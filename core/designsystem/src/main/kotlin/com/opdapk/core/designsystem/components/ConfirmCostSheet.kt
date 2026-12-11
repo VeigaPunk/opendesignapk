@@ -28,10 +28,10 @@ import com.opdapk.core.model.CostConfirmation
 
 /**
  * Paid-call confirmation sheet. It states the model and kind, renders the gateway's published
- * estimate (a fixed amount, a bounded range, or an honest "estimate unavailable"), shows the
- * remaining daily allowance when known, and says plainly that the provider will charge the account.
- * A missing estimate is never shown as zero. Content scrolls while the two 48 dp actions stay
- * pinned, so it stays usable at font scale 2.0 and in landscape.
+ * estimate (a fixed amount, a range with both bounds, or an honest "Estimate unavailable"), shows
+ * the remaining daily allowance when known, and says plainly that the provider will charge the
+ * account. A missing estimate is never shown as zero. Content scrolls while the two 48 dp actions
+ * stay pinned, so it stays usable at font scale 2.0 and in landscape.
  */
 @Composable
 fun ConfirmCostSheet(
@@ -74,14 +74,21 @@ fun ConfirmCostSheet(
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(top = OpdSpacing.sm),
                 )
-                val published = estimate?.label()
-                when {
-                    published != null -> EstimateRow(label = "Published", value = published)
-                    estimate?.kind == "unknown" || estimate == null -> EstimateRow(
-                        label = "Estimate",
-                        value = "unavailable for this model",
+                val amount = CostEstimateText.amount(estimate)
+                EstimateRow(
+                    label = if (amount != null && estimate?.kind == "range") {
+                        "Estimate range"
+                    } else {
+                        "Estimate"
+                    },
+                    value = amount ?: CostEstimateText.UNAVAILABLE,
+                )
+                CostEstimateText.provenance(estimate)?.let { provenance ->
+                    Text(
+                        text = provenance,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    else -> EstimateRow(label = "Estimate", value = "unavailable for this model")
                 }
                 estimate?.basis?.takeIf { it.isNotBlank() }?.let { basis ->
                     Text(

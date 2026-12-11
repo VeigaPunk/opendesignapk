@@ -1,0 +1,399 @@
+{
+  "source": "Trimmed from the captured GET /api/runs/:id/events stream: first 40 events, two keepalives, terminal end.",
+  "recordCount": 41,
+  "keepalivesAfterIds": [
+    10,
+    25
+  ],
+  "events": [
+    {
+      "id": 1,
+      "event": "pipeline_stage_started",
+      "data": {
+        "kind": "pipeline_stage_started",
+        "runId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+        "snapshotId": "640a6689-1c84-4452-88a4-1a285c7eb0db",
+        "stageId": "discovery",
+        "iteration": 0,
+        "startedAt": 1797030624351
+      }
+    },
+    {
+      "id": 2,
+      "event": "pipeline_stage_completed",
+      "data": {
+        "kind": "pipeline_stage_completed",
+        "runId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+        "snapshotId": "640a6689-1c84-4452-88a4-1a285c7eb0db",
+        "stageId": "discovery",
+        "iteration": 0,
+        "completedAt": 1797030624360,
+        "converged": true
+      }
+    },
+    {
+      "id": 3,
+      "event": "pipeline_stage_started",
+      "data": {
+        "kind": "pipeline_stage_started",
+        "stageId": "implementation",
+        "iteration": 0,
+        "startedAt": 1797030624651
+      }
+    },
+    {
+      "id": 4,
+      "event": "pipeline_stage_completed",
+      "data": {
+        "kind": "pipeline_stage_completed",
+        "stageId": "implementation",
+        "iteration": 0,
+        "completedAt": 1797030624760,
+        "converged": true
+      }
+    },
+    {
+      "id": 5,
+      "event": "pipeline_stage_started",
+      "data": {
+        "kind": "pipeline_stage_started",
+        "stageId": "verification",
+        "iteration": 0,
+        "startedAt": 1797030624851
+      }
+    },
+    {
+      "id": 6,
+      "event": "pipeline_stage_completed",
+      "data": {
+        "kind": "pipeline_stage_completed",
+        "stageId": "verification",
+        "iteration": 0,
+        "completedAt": 1797030624960,
+        "converged": true
+      }
+    },
+    {
+      "id": 7,
+      "event": "diagnostic",
+      "data": {
+        "type": "native_session_recovery",
+        "nativeSessionRecovery": {
+          "agentId": "amr",
+          "state": "no_recoverable_session"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "event": "start",
+      "data": {
+        "runId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+        "agentId": "amr",
+        "streamFormat": "acp-json-rpc",
+        "projectId": "opd-recon-run",
+        "model": "deepseek-v4.1-flash"
+      }
+    },
+    {
+      "id": 9,
+      "event": "diagnostic",
+      "data": {
+        "type": "runtime_progress",
+        "phase": "execution",
+        "elapsedMs": 1450
+      }
+    },
+    {
+      "id": 10,
+      "event": "agent",
+      "data": {
+        "type": "done_key",
+        "key": "<redacted-key>"
+      }
+    },
+    {
+      "id": 11,
+      "event": "agent",
+      "data": {
+        "type": "status",
+        "label": "model",
+        "model": "deepseek-v4.1-flash"
+      }
+    },
+    {
+      "id": 12,
+      "event": "agent",
+      "data": {
+        "type": "diagnostic",
+        "phase": "thinking",
+        "elapsedMs": 1480,
+        "frameBytes": 76
+      }
+    },
+    {
+      "id": 13,
+      "event": "agent",
+      "data": {
+        "type": "status",
+        "label": "model",
+        "model": "deepseek-v4.1-flash",
+        "elapsedMs": 513
+      }
+    },
+    {
+      "id": 14,
+      "event": "agent",
+      "data": {
+        "type": "diagnostic",
+        "phase": "thinking",
+        "elapsedMs": 1560,
+        "frameBytes": 78
+      }
+    },
+    {
+      "id": 15,
+      "event": "agent",
+      "data": {
+        "type": "diagnostic",
+        "phase": "thinking",
+        "elapsedMs": 1600,
+        "frameBytes": 79
+      }
+    },
+    {
+      "id": 16,
+      "event": "agent",
+      "data": {
+        "type": "diagnostic",
+        "phase": "thinking",
+        "elapsedMs": 1640,
+        "frameBytes": 80
+      }
+    },
+    {
+      "id": 17,
+      "event": "agent",
+      "data": {
+        "type": "thinking_start"
+      }
+    },
+    {
+      "id": 18,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text>"
+      }
+    },
+    {
+      "id": 19,
+      "event": "agent",
+      "data": {
+        "type": "diagnostic",
+        "phase": "thinking",
+        "elapsedMs": 1760,
+        "frameBytes": 83
+      }
+    },
+    {
+      "id": 20,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-20>"
+      }
+    },
+    {
+      "id": 21,
+      "event": "agent",
+      "data": {
+        "type": "diagnostic",
+        "phase": "thinking",
+        "elapsedMs": 1840,
+        "frameBytes": 85
+      }
+    },
+    {
+      "id": 22,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-22>"
+      }
+    },
+    {
+      "id": 23,
+      "event": "agent",
+      "data": {
+        "type": "diagnostic",
+        "phase": "thinking",
+        "elapsedMs": 1920,
+        "frameBytes": 87
+      }
+    },
+    {
+      "id": 24,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-24>"
+      }
+    },
+    {
+      "id": 25,
+      "event": "agent",
+      "data": {
+        "type": "diagnostic",
+        "phase": "thinking",
+        "elapsedMs": 2000,
+        "frameBytes": 89
+      }
+    },
+    {
+      "id": 26,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-26>"
+      }
+    },
+    {
+      "id": 27,
+      "event": "agent",
+      "data": {
+        "type": "diagnostic",
+        "phase": "thinking",
+        "elapsedMs": 2080,
+        "frameBytes": 91
+      }
+    },
+    {
+      "id": 28,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-28>"
+      }
+    },
+    {
+      "id": 29,
+      "event": "agent",
+      "data": {
+        "type": "diagnostic",
+        "phase": "thinking",
+        "elapsedMs": 2160,
+        "frameBytes": 93
+      }
+    },
+    {
+      "id": 30,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-30>"
+      }
+    },
+    {
+      "id": 31,
+      "event": "agent",
+      "data": {
+        "type": "diagnostic",
+        "phase": "thinking",
+        "elapsedMs": 2240,
+        "frameBytes": 95
+      }
+    },
+    {
+      "id": 32,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-32>"
+      }
+    },
+    {
+      "id": 33,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-33>"
+      }
+    },
+    {
+      "id": 34,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-34>"
+      }
+    },
+    {
+      "id": 35,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-35>"
+      }
+    },
+    {
+      "id": 36,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-36>"
+      }
+    },
+    {
+      "id": 37,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-37>"
+      }
+    },
+    {
+      "id": 38,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-38>"
+      }
+    },
+    {
+      "id": 39,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-39>"
+      }
+    },
+    {
+      "id": 40,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text-40>"
+      }
+    },
+    {
+      "id": 1242,
+      "event": "end",
+      "data": {
+        "status": "succeeded",
+        "code": 0,
+        "signal": null,
+        "terminalAt": 1797030666467,
+        "artifactCount": 1,
+        "artifactPaths": [
+          "index.html"
+        ],
+        "endedWithUnfinishedWork": false,
+        "resumable": false,
+        "retryable": null,
+        "failureCategory": null,
+        "failureAction": null
+      }
+    }
+  ]
+}

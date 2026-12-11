@@ -18,15 +18,17 @@ import kotlinx.serialization.json.doubleOrNull
  * Keys are dotted paths: a top-level field is reported as `prompt`, a field inside the `output`
  * group as `output.resolution`. [com.opdapk.core.designsystem.components.SchemaForm] looks each
  * field up by its own path and renders the message underneath it. Excluded keys are neither
- * rendered nor validated.
+ * rendered nor validated; keys the gateway cannot forward ([unsupported]) stay visible but are
+ * never validated, because the user cannot fix the gateway's refusal.
  */
 fun validate(
     schema: JsonObject,
     values: JsonObject,
     excludedKeys: Set<String> = emptySet(),
+    unsupported: Map<String, String> = emptyMap(),
 ): Map<String, String> {
     val messages = LinkedHashMap<String, String>()
-    validateObject(schema, values, prefix = "", excludedKeys, messages)
+    validateObject(schema, values, prefix = "", excludedKeys, unsupported.keys, messages)
     return messages
 }
 
@@ -35,6 +37,7 @@ private fun validateObject(
     values: JsonObject,
     prefix: String,
     excludedKeys: Set<String>,
+    unsupportedKeys: Set<String>,
     messages: MutableMap<String, String>,
 ) {
     val properties = schema.obj("properties") ?: return
@@ -43,12 +46,14 @@ private fun validateObject(
         if (key in excludedKeys) continue
         val spec = element as? JsonObject ?: continue
         val path = pathOf(prefix, key)
+        if (isUnsupported(key, path, unsupportedKeys)) continue
         val value = values[key]
         if (value == null || value.isMissing()) {
-            if (key in required) messages[path] = "Required"
+            // `const` is supplied by the app on every request, so its absence is not user-fixable.
+            if (key in required && spec["const"].primitiveOrNull() == null) messages[path] = "Required"
             continue
         }
-        validateValue(spec, value, path, excludedKeys, messages)
+        validateValue(spec, value, path, excludedKeys, unsupportedKeys, messages)
     }
 }
 
@@ -57,6 +62,7 @@ private fun validateValue(
     value: JsonElement,
     path: String,
     excludedKeys: Set<String>,
+    unsupportedKeys: Set<String>,
     messages: MutableMap<String, String>,
 ) {
     val types = schemaTypes(spec)
@@ -118,9 +124,12 @@ private fun validateValue(
 
     if ("object" in types) {
         val nested = value as? JsonObject ?: return
-        validateObject(spec, nested, path, excludedKeys, messages)
+        validateObject(spec, nested, path, excludedKeys, unsupportedKeys, messages)
     }
 }
+
+private fun isUnsupported(key: String, path: String, unsupportedKeys: Set<String>): Boolean =
+    key in unsupportedKeys || path in unsupportedKeys
 
 private fun JsonElement?.isMissing(): Boolean = when (this) {
     null, JsonNull -> true

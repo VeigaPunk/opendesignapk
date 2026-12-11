@@ -19,6 +19,12 @@ data class SchemaOption(val value: JsonPrimitive) {
     val label: String get() = value.content
 }
 
+/** How a bounded number is edited: a slider or a numeric field with explicit increment buttons. */
+enum class NumberControl { Slider, Stepper }
+
+/** A boolean with a published `default` is a switch; without one it must stay unset/on/off. */
+enum class BooleanControl { Switch, TriState }
+
 /**
  * A renderable field of an `input_schema`. Each subtype carries exactly the constraints the form
  * needs, so rendering never re-reads raw JSON and never guesses a widget twice.
@@ -47,9 +53,15 @@ data class ChoiceField(
     override val required: Boolean,
     val options: List<SchemaOption>,
     val segmented: Boolean,
+    /** Published `default`, preselected for display but never written into untouched values. */
+    val default: SchemaOption? = null,
 ) : SchemaField
 
-/** `integer`/`number`, including `type: ["number", "null"]`. A bounded small span becomes a slider. */
+/**
+ * `integer`/`number`, including `type: ["number", "null"]`. Integers stay exact steppers unless the
+ * schema publishes a `multipleOf` step (a discrete slider); floats up to [SchemaFields.SLIDER_MAX_SPAN]
+ * are continuous sliders and wider or unbounded floats stay numeric steppers.
+ */
 data class NumberField(
     override val key: String,
     override val title: String,
@@ -58,16 +70,29 @@ data class NumberField(
     val integer: Boolean,
     val minimum: Double?,
     val maximum: Double?,
-    val slider: Boolean,
+    val control: NumberControl,
+    /** Increment published by `multipleOf`, else 1 for integers and 0.1 for decimals. */
+    val step: Double,
+    /** True when [step] comes from `multipleOf`, which makes a slider discrete. */
+    val stepped: Boolean,
     val default: JsonPrimitive?,
-) : SchemaField
+) : SchemaField {
+    val slider: Boolean get() = control == NumberControl.Slider
+}
 
+/**
+ * A boolean, including the `[true]`-only `enum` on `magi-2`. [default] is null when the schema
+ * publishes none: guessing would change provider behaviour, so the row stays tri-state.
+ * [lockedValue] is the single published enum value, rendered as an always-on/always-off switch.
+ */
 data class SwitchField(
     override val key: String,
     override val title: String,
     override val description: String?,
     override val required: Boolean,
-    val default: Boolean,
+    val default: Boolean?,
+    val control: BooleanControl,
+    val lockedValue: Boolean? = null,
 ) : SchemaField
 
 data class TextField(
@@ -119,6 +144,8 @@ object SchemaFields {
     const val SEGMENTED_LIMIT = 4
     const val SLIDER_MAX_SPAN = 100.0
 
+    const val ADVANCED_PARAMETERS = "Advanced parameters"
+
     fun extract(schema: JsonObject, excludedKeys: Set<String> = emptySet()): List<SchemaField> {
         val properties = schema.obj("properties") ?: return emptyList()
         return fieldsOf(properties, schema.strings("required").toSet(), excludedKeys)
@@ -146,9 +173,30 @@ object SchemaFields {
             return ReadOnlyField(key, title, description, required, fixed.content)
         }
 
+        val types = schemaTypes(spec)
+
+        // Boolean enums such as magi-2's `generate_audio: [true]` are still switches, not choice rows.
+        if ("boolean" in types) {
+            val default = spec["default"].primitiveOrNull()?.booleanOrNull
+            val lockedValue = spec.array("enum")
+                ?.mapNotNull { it.primitiveOrNull()?.booleanOrNull }
+                ?.takeIf { it.size == 1 }
+                ?.single()
+            return SwitchField(
+                key = key,
+                title = title,
+                description = description,
+                required = required,
+                default = default,
+                control = if (default == null) BooleanControl.TriState else BooleanControl.Switch,
+                lockedValue = lockedValue,
+            )
+        }
+
         spec.array("enum")?.let { enumValues ->
             val options = enumValues.mapNotNull { it.primitiveOrNull() }.map(::SchemaOption)
             if (options.isNotEmpty()) {
+                val publishedDefault = spec["default"].primitiveOrNull()
                 return ChoiceField(
                     key = key,
                     title = title,
@@ -156,11 +204,10 @@ object SchemaFields {
                     required = required,
                     options = options,
                     segmented = options.size <= SEGMENTED_LIMIT,
+                    default = options.firstOrNull { it.value == publishedDefault },
                 )
             }
         }
-
-        val types = schemaTypes(spec)
 
         spec.array("oneOf")?.let { oneOf ->
             val options = oneOf.mapNotNull { (it as? JsonObject)?.let(::oneOfOption) }
@@ -196,33 +243,36 @@ object SchemaFields {
             return if (fields.isEmpty()) {
                 null
             } else {
-                GroupField(key, title, description, required, fields)
+                // Audio entries nest their real fields under `parameters` without a title.
+                val groupTitle = spec.string("title")
+                    ?: if (key == "parameters") ADVANCED_PARAMETERS else humanizeKey(key)
+                GroupField(key, groupTitle, description, required, fields)
             }
         }
 
-        if ("boolean" in types) {
-            return SwitchField(
-                key = key,
-                title = title,
-                description = description,
-                required = required,
-                default = spec["default"].primitiveOrNull()?.booleanOrNull ?: false,
-            )
-        }
-
         if ("integer" in types || "number" in types) {
+            val integer = "integer" in types
             val minimum = spec.double("minimum")
             val maximum = spec.double("maximum")
             val span = if (minimum != null && maximum != null) maximum - minimum else null
+            val multipleOf = spec.double("multipleOf")?.takeIf { it > 0.0 }
+            val control = when {
+                multipleOf != null && span != null && span > 0.0 -> NumberControl.Slider
+                !integer && span != null && span > 0.0 && span <= SLIDER_MAX_SPAN -> NumberControl.Slider
+                else -> NumberControl.Stepper
+            }
+            val step = multipleOf ?: if (integer) 1.0 else 0.1
             return NumberField(
                 key = key,
                 title = title,
                 description = description,
                 required = required,
-                integer = "integer" in types,
+                integer = integer,
                 minimum = minimum,
                 maximum = maximum,
-                slider = span != null && span > 0.0 && span <= SLIDER_MAX_SPAN,
+                control = control,
+                step = step,
+                stepped = multipleOf != null,
                 default = spec["default"].primitiveOrNull(),
             )
         }

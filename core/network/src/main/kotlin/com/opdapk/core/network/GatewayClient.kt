@@ -78,7 +78,9 @@ import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
@@ -468,29 +470,110 @@ class GatewayClient(
         )
     }
 
+    /**
+     * Raw `data:` payloads of a run's event stream. The stream resumes from the highest `id:`
+     * seen after any drop, completes on the terminal `end` event, and drops a single event whose
+     * data exceeds 256 KiB instead of ending the stream. A rejected token ends it with
+     * [GatewayException.STREAM_ENDED]; five failed reconnects in a row do the same.
+     */
     override fun odRunEvents(runId: String): Flow<String> = callbackFlow {
-        val source = sseFactory.newEventSource(
-            sseRequest(odRouteUrl("/runs/$runId/events")),
-            object : EventSourceListener() {
-                override fun onEvent(
-                    eventSource: EventSource,
-                    id: String?,
-                    type: String?,
-                    data: String,
-                ) {
-                    if (data.isNotEmpty()) trySend(data)
-                }
+        val current = AtomicReference<EventSource?>(null)
+        val highestId = AtomicLong(0L)
+        val sawEnd = AtomicBoolean(false)
+        val worker = launch(Dispatchers.IO) {
+            try {
+                val url = odRouteUrl("/runs/$runId/events")
+                var attempt = 0
+                var failedReconnects = 0
+                while (isActive && !sawEnd.get()) {
+                    val outcome = CompletableDeferred<StreamOutcome>()
+                    val opened = AtomicBoolean(false)
+                    val request = sseRequest(url).newBuilder()
+                        .apply {
+                            val last = highestId.get()
+                            if (last > 0L) header("Last-Event-ID", last.toString())
+                        }
+                        .build()
+                    val source = sseFactory.newEventSource(
+                        request,
+                        object : EventSourceListener() {
+                            override fun onOpen(eventSource: EventSource, response: Response) {
+                                opened.set(true)
+                            }
 
-                override fun onClosed(eventSource: EventSource) {
-                    this@callbackFlow.close()
-                }
+                            override fun onEvent(
+                                eventSource: EventSource,
+                                id: String?,
+                                type: String?,
+                                data: String,
+                            ) {
+                                if (sawEnd.get()) return
+                                id?.toLongOrNull()?.let { highestId.accumulateAndGet(it, ::maxOf) }
+                                if (type == "end") {
+                                    sawEnd.set(true)
+                                    if (data.isNotEmpty() && !isOversizedEventData(data)) trySend(data)
+                                    outcome.complete(StreamOutcome(REASON_ENDED, unauthorized = false))
+                                    return
+                                }
+                                if (data.isNotEmpty() && !isOversizedEventData(data)) trySend(data)
+                            }
 
-                override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
-                    this@callbackFlow.close()
+                            override fun onClosed(eventSource: EventSource) {
+                                outcome.complete(StreamOutcome(REASON_CLOSED, unauthorized = false))
+                            }
+
+                            override fun onFailure(
+                                eventSource: EventSource,
+                                t: Throwable?,
+                                response: Response?,
+                            ) {
+                                outcome.complete(
+                                    StreamOutcome(reasonFor(response), unauthorized = response?.code == 401),
+                                )
+                            }
+                        },
+                    )
+                    current.set(source)
+                    val result = outcome.await()
+                    current.getAndSet(null)?.cancel()
+                    if (result.unauthorized) {
+                        close(
+                            GatewayException(
+                                code = GatewayException.STREAM_ENDED,
+                                message = "The run event stream ended because the gateway rejected this " +
+                                    "device's token. Pair with the gateway again.",
+                                retryable = false,
+                                httpStatus = 401,
+                            ),
+                        )
+                        return@launch
+                    }
+                    if (sawEnd.get()) break
+                    if (opened.get()) {
+                        failedReconnects = 0
+                        attempt = 0
+                    } else if (++failedReconnects > MAX_OD_EVENT_RECONNECTS) {
+                        close(
+                            GatewayException.transport(
+                                GatewayException.STREAM_ENDED,
+                                "The run event stream ended before the run reported completion.",
+                                retryable = true,
+                            ),
+                        )
+                        return@launch
+                    }
+                    delay(reconnectDelayMs(attempt))
+                    attempt++
                 }
-            },
-        )
-        awaitClose { source.cancel() }
+                close()
+            } finally {
+                current.getAndSet(null)?.cancel()
+            }
+        }
+        awaitClose {
+            worker.cancel()
+            current.getAndSet(null)?.cancel()
+        }
     }
 
     override fun odUrl(path: String): String = odBuilder(path).build().toString()
@@ -750,7 +833,7 @@ class GatewayClient(
     )
 
     private fun decodeEvent(type: String?, data: String): GatewayEvent? {
-        if (data.length > MAX_EVENT_DATA_CHARS) return null
+        if (isOversizedEventData(data)) return null
         return when (type) {
             "job" -> runCatching { GatewayEvent.JobChanged(OpdJson.decodeFromString<Job>(data)) }.getOrNull()
             "asset" -> runCatching { GatewayEvent.AssetChanged(OpdJson.decodeFromString<Asset>(data)) }.getOrNull()
@@ -761,6 +844,29 @@ class GatewayClient(
 
     private fun reasonFor(response: Response?): String =
         if (response != null) "The gateway answered HTTP ${response.code}." else REASON_UNREACHABLE
+
+    /** True when [data] would exceed the 256 KiB per-event budget as UTF-8. */
+    private fun isOversizedEventData(data: String): Boolean {
+        if (data.length > MAX_EVENT_DATA_BYTES) return true
+        if (data.length <= MAX_EVENT_DATA_BYTES / 3) return false
+        var bytes = 0
+        var index = 0
+        while (index < data.length) {
+            val c = data[index]
+            bytes += when {
+                c.code < 0x80 -> 1
+                c.code < 0x800 -> 2
+                c.isHighSurrogate() && index + 1 < data.length && data[index + 1].isLowSurrogate() -> {
+                    index++
+                    4
+                }
+                else -> 3
+            }
+            if (bytes > MAX_EVENT_DATA_BYTES) return true
+            index++
+        }
+        return false
+    }
 
     private fun queryOf(vararg pairs: Pair<String, String?>): Map<String, String> =
         pairs.mapNotNull { (key, value) -> value?.let { key to it } }.toMap()
@@ -800,13 +906,15 @@ class GatewayClient(
         const val MAX_JSON_BYTES = 4L * 1024 * 1024
         const val MAX_ASSET_BYTES = 64L * 1024 * 1024
         const val MAX_ERROR_BODY = 1L * 1024 * 1024
-        const val MAX_EVENT_DATA_CHARS = 256 * 1024
+        const val MAX_EVENT_DATA_BYTES = 256 * 1024
+        const val MAX_OD_EVENT_RECONNECTS = 5
 
         const val BUFFER_SIZE = 8 * 1024
         const val MIN_BUFFER = 1024
         const val MAX_CAUSE_DEPTH = 8
 
         const val REASON_CLOSED = "The gateway closed the event stream."
+        const val REASON_ENDED = "The run reported completion."
         const val REASON_UNAUTHORIZED = "The gateway rejected this device's token."
         const val REASON_UNREACHABLE = "The event stream could not reach the gateway."
     }
