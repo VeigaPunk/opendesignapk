@@ -4,6 +4,7 @@
 )
 package com.opdapk.core.designsystem.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -28,6 +31,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -47,25 +51,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import com.opdapk.core.designsystem.schema.BooleanControl
 import com.opdapk.core.designsystem.schema.ChoiceField
+import com.opdapk.core.designsystem.schema.FormRow
 import com.opdapk.core.designsystem.schema.GroupField
 import com.opdapk.core.designsystem.schema.MultiChoiceField
+import com.opdapk.core.designsystem.schema.NumberControl
 import com.opdapk.core.designsystem.schema.NumberField
 import com.opdapk.core.designsystem.schema.OneOfField
 import com.opdapk.core.designsystem.schema.ReadOnlyField
 import com.opdapk.core.designsystem.schema.SchemaField
 import com.opdapk.core.designsystem.schema.SchemaFields
+import com.opdapk.core.designsystem.schema.SchemaFormState
 import com.opdapk.core.designsystem.schema.SchemaValues
 import com.opdapk.core.designsystem.schema.SwitchField
 import com.opdapk.core.designsystem.schema.TextField
 import com.opdapk.core.designsystem.schema.validate
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.model.obj
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
 import kotlin.math.roundToLong
 
 /**
@@ -74,14 +89,25 @@ import kotlin.math.roundToLong
  * The form is controlled: [values] is the single source of truth and every edit calls [onChange]
  * with the complete updated object. Widget choice follows the schema rather than the key name —
  * `const` is read-only, small string enums are segmented buttons, larger or numeric enums are
- * dropdowns, bounded small numeric spans are sliders, booleans are switches, enum arrays are
- * filter chips, nested objects become titled groups, and an object `oneOf` becomes a single dropdown
- * that writes the whole object.
+ * dropdowns, bounded integers are steppers and floats up to a small span are sliders, a boolean
+ * with a published default is a switch while one without stays tri-state (Unset/On/Off), enum
+ * arrays are filter chips, nested objects become titled, collapsible groups, and an object `oneOf`
+ * becomes a single dropdown that writes the whole object.
  *
  * [excludedKeys] are owned by another control (generally a reference picker) and are neither
- * rendered nor validated. Validation messages come from the pure [validate] function and render
- * under the field that produced them. Every row keeps at least a 48 dp interactive height and no
- * row fixes a height, so the form survives font scale 2.0 and landscape.
+ * rendered nor validated. [unsupported] maps a field name (or dotted group path) to the reason the
+ * gateway cannot forward it; those fields stay visible as disabled rows so the user sees why the
+ * schema promises more than the request can send, and they are excluded from validation.
+ *
+ * [defaults] carries caller-resolved defaults (for example capabilities defaults the schema itself
+ * does not publish). A published `default` is preselected for display and caller defaults fill in
+ * only when the schema has none; neither is written into [values]. [onChange] keeps receiving the
+ * complete current state, so untouched optional keys stay absent and the caller merges the defaults
+ * it wants to send.
+ *
+ * Validation messages come from the pure [validate] function and render under the field that
+ * produced them. Every row keeps at least a 48 dp interactive height and no row fixes a height, so
+ * the form survives font scale 2.0 and landscape.
  */
 @Composable
 fun SchemaForm(
@@ -91,24 +117,57 @@ fun SchemaForm(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     excludedKeys: Set<String> = emptySet(),
+    unsupported: Map<String, String> = emptyMap(),
+    defaults: JsonObject = JsonObject(emptyMap()),
 ) {
     val fields = remember(schema, excludedKeys) { SchemaFields.extract(schema, excludedKeys) }
-    val errors = remember(schema, values, excludedKeys) { validate(schema, values, excludedKeys) }
+    val rows = remember(fields, unsupported) { SchemaFormState.rows(fields, unsupported) }
+    val errors = remember(schema, values, excludedKeys, unsupported) {
+        validate(schema, values, excludedKeys, unsupported)
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg),
     ) {
-        for (field in fields) {
-            FieldRow(
-                field = field,
-                path = field.key,
+        for (row in rows) {
+            FormRowContent(
+                row = row,
                 values = values,
+                defaults = defaults,
                 errors = errors,
                 enabled = enabled,
                 excludedKeys = excludedKeys,
+                unsupported = unsupported,
                 onChange = onChange,
             )
         }
+    }
+}
+
+@Composable
+private fun FormRowContent(
+    row: FormRow,
+    values: JsonObject,
+    defaults: JsonObject,
+    errors: Map<String, String>,
+    enabled: Boolean,
+    excludedKeys: Set<String>,
+    unsupported: Map<String, String>,
+    onChange: (JsonObject) -> Unit,
+) {
+    when (row) {
+        is FormRow.Unsupported -> UnsupportedRow(row.field, row.reason)
+        is FormRow.Editable -> FieldRow(
+            field = row.field,
+            path = row.path,
+            values = values,
+            defaults = defaults,
+            errors = errors,
+            enabled = enabled,
+            excludedKeys = excludedKeys,
+            unsupported = unsupported,
+            onChange = onChange,
+        )
     }
 }
 
@@ -117,21 +176,63 @@ private fun FieldRow(
     field: SchemaField,
     path: String,
     values: JsonObject,
+    defaults: JsonObject,
     errors: Map<String, String>,
     enabled: Boolean,
     excludedKeys: Set<String>,
+    unsupported: Map<String, String>,
     onChange: (JsonObject) -> Unit,
 ) {
     val error = errors[path]
     when (field) {
         is ReadOnlyField -> ReadOnlyRow(field, error)
-        is ChoiceField -> ChoiceRow(field, values, error, enabled, onChange)
-        is NumberField -> NumberRow(field, values, error, enabled, onChange)
-        is SwitchField -> SwitchRow(field, values, error, enabled, onChange)
-        is TextField -> TextRow(field, values, error, enabled, onChange)
-        is MultiChoiceField -> MultiChoiceRow(field, values, error, enabled, onChange)
-        is GroupField -> GroupRow(field, path, values, errors, enabled, excludedKeys, onChange)
+        is ChoiceField -> ChoiceRow(field, values, defaults, error, enabled, onChange)
+        is NumberField -> NumberRow(field, values, defaults, error, enabled, onChange)
+        is SwitchField -> when (field.control) {
+            BooleanControl.Switch -> SwitchRow(field, values, defaults, error, enabled, onChange)
+            BooleanControl.TriState -> TriStateRow(field, values, error, enabled, onChange)
+        }
+        is TextField -> TextRow(field, values, defaults, error, enabled, onChange)
+        is MultiChoiceField -> MultiChoiceRow(field, values, defaults, error, enabled, onChange)
+        is GroupField -> GroupRow(
+            field = field,
+            path = path,
+            values = values,
+            defaults = defaults,
+            errors = errors,
+            enabled = enabled,
+            excludedKeys = excludedKeys,
+            unsupported = unsupported,
+            onChange = onChange,
+        )
         is OneOfField -> OneOfRow(field, values, error, enabled, onChange)
+    }
+}
+
+/**
+ * A schema field the gateway refuses to forward. It keeps its label and the gateway's reason, is
+ * announced as disabled, and has no control because no edit could reach the provider.
+ */
+@Composable
+private fun UnsupportedRow(field: SchemaField, reason: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = OpdSpacing.touchTarget)
+            .semantics { disabled() }
+            .padding(vertical = OpdSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+    ) {
+        Text(
+            text = field.title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = reason,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -170,14 +271,17 @@ private fun ReadOnlyRow(field: ReadOnlyField, error: String?) {
 private fun ChoiceRow(
     field: ChoiceField,
     values: JsonObject,
+    defaults: JsonObject,
     error: String?,
     enabled: Boolean,
     onChange: (JsonObject) -> Unit,
 ) {
-    val selected = field.options.firstOrNull { it.value == values[field.key] }
+    val selected = field.options.firstOrNull {
+        it.value == SchemaFormState.effective(field, values, defaults)
+    }
     if (field.segmented) {
         Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-            FieldTitle(field.title)
+            FieldTitle(field.title, field.required)
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -206,6 +310,7 @@ private fun ChoiceRow(
     } else {
         DropdownField(
             label = field.title,
+            required = field.required,
             description = field.description,
             error = error,
             enabled = enabled,
@@ -222,22 +327,17 @@ private fun ChoiceRow(
 private fun NumberRow(
     field: NumberField,
     values: JsonObject,
+    defaults: JsonObject,
     error: String?,
     enabled: Boolean,
     onChange: (JsonObject) -> Unit,
 ) {
-    val stored = if (field.integer) {
-        SchemaValues.integerValue(values, field.key)?.toDouble()
+    val effective = SchemaFormState.effective(field, values, defaults)
+    val stored = (effective as? JsonPrimitive)?.doubleOrNull
+    if (field.control == NumberControl.Slider) {
+        SliderRow(field, values, error, enabled, stored, onChange)
     } else {
-        SchemaValues.numberValue(values, field.key)
-    }
-    val default = field.default?.let { primitive ->
-        if (field.integer) primitive.longOrNull?.toDouble() else primitive.doubleOrNull
-    }
-    if (field.slider) {
-        SliderRow(field, values, error, enabled, stored ?: default, onChange)
-    } else {
-        NumericFieldRow(field, values, error, enabled, stored, default, onChange)
+        NumericFieldRow(field, values, error, enabled, stored, onChange)
     }
 }
 
@@ -252,9 +352,16 @@ private fun SliderRow(
 ) {
     val minimum = field.minimum ?: 0.0
     val maximum = field.maximum ?: 1.0
-    val value = snapNumber(initial ?: minimum, field.integer).coerceIn(minimum, maximum)
-    val steps = if (field.integer) {
-        ((maximum - minimum).roundToLong().toInt() - 1).coerceAtLeast(0)
+    val snap: (Double) -> Double = { raw ->
+        if (field.stepped) {
+            snapToStep(raw, minimum, field.step, field.integer)
+        } else {
+            snapNumber(raw, field.integer)
+        }
+    }
+    val value = snap(initial ?: minimum).coerceIn(minimum, maximum)
+    val steps = if (field.stepped) {
+        (((maximum - minimum) / field.step).roundToLong().toInt() - 1).coerceAtLeast(0)
     } else {
         0
     }
@@ -263,7 +370,7 @@ private fun SliderRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FieldTitle(field.title, modifier = Modifier.weight(1f))
+            FieldTitle(field.title, field.required, modifier = Modifier.weight(1f))
             Text(
                 text = visibleNumber(value, field.integer),
                 style = MaterialTheme.typography.labelMedium,
@@ -274,7 +381,7 @@ private fun SliderRow(
             value = value.toFloat(),
             onValueChange = { raw ->
                 if (enabled) {
-                    val next = snapNumber(raw.toDouble(), field.integer).coerceIn(minimum, maximum)
+                    val next = snap(raw.toDouble()).coerceIn(minimum, maximum)
                     onChange(
                         SchemaValues.set(
                             values,
@@ -302,7 +409,6 @@ private fun NumericFieldRow(
     error: String?,
     enabled: Boolean,
     stored: Double?,
-    default: Double?,
     onChange: (JsonObject) -> Unit,
 ) {
     val externalText = stored?.let { visibleNumber(it, field.integer) }.orEmpty()
@@ -341,7 +447,7 @@ private fun NumericFieldRow(
                 }
             },
             enabled = enabled,
-            label = { Text(field.title) },
+            label = { FieldLabel(field.title, field.required, LocalTextStyle.current) },
             isError = error != null,
             supportingText = supporting,
             singleLine = true,
@@ -355,11 +461,14 @@ private fun NumericFieldRow(
                 .onFocusChanged { focused = it.isFocused },
         )
 
-        val step = if (field.integer) 1.0 else 0.1
         IconButton(
             onClick = {
-                val base = text.trim().toDoubleOrNull() ?: stored ?: default ?: field.minimum ?: 0.0
-                val next = clamp(snapNumber(base + step, field.integer), field.minimum, field.maximum)
+                val base = text.trim().toDoubleOrNull() ?: stored ?: field.minimum ?: 0.0
+                val next = clamp(
+                    snapToStep(base + field.step, field.minimum ?: base, field.step, field.integer),
+                    field.minimum,
+                    field.maximum,
+                )
                 text = visibleNumber(next, field.integer)
                 onChange(
                     SchemaValues.set(
@@ -376,8 +485,12 @@ private fun NumericFieldRow(
         }
         IconButton(
             onClick = {
-                val base = text.trim().toDoubleOrNull() ?: stored ?: default ?: field.minimum ?: 0.0
-                val next = clamp(snapNumber(base - step, field.integer), field.minimum, field.maximum)
+                val base = text.trim().toDoubleOrNull() ?: stored ?: field.minimum ?: 0.0
+                val next = clamp(
+                    snapToStep(base - field.step, field.minimum ?: base, field.step, field.integer),
+                    field.minimum,
+                    field.maximum,
+                )
                 text = visibleNumber(next, field.integer)
                 onChange(
                     SchemaValues.set(
@@ -399,23 +512,29 @@ private fun NumericFieldRow(
 private fun SwitchRow(
     field: SwitchField,
     values: JsonObject,
+    defaults: JsonObject,
     error: String?,
     enabled: Boolean,
     onChange: (JsonObject) -> Unit,
 ) {
-    val checked = SchemaValues.booleanValue(values, field.key) ?: field.default
+    val effective = SchemaFormState.effective(field, values, defaults)
+    val checked = field.lockedValue
+        ?: (effective as? JsonPrimitive)?.booleanOrNull
+        ?: field.default
+        ?: false
+    val interactive = enabled && field.lockedValue == null
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = OpdSpacing.touchTarget)
-                .toggleable(value = checked, enabled = enabled, role = Role.Switch) { next ->
+                .toggleable(value = checked, enabled = interactive, role = Role.Switch) { next ->
                     onChange(SchemaValues.setBoolean(values, field.key, next))
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = field.title, style = MaterialTheme.typography.bodyLarge)
+                FieldLabel(field.title, field.required, MaterialTheme.typography.bodyLarge)
                 if (!field.description.isNullOrBlank()) {
                     Text(
                         text = field.description,
@@ -424,27 +543,83 @@ private fun SwitchRow(
                     )
                 }
             }
-            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+            Switch(checked = checked, onCheckedChange = null, enabled = interactive)
         }
         if (error != null) FieldSupport(error, null)
     }
+}
+
+/**
+ * A boolean with no published default: the user can leave the provider's own default in place
+ * (Unset), or send an explicit On/Off. Guessing here would change provider behaviour.
+ */
+@Composable
+private fun TriStateRow(
+    field: SwitchField,
+    values: JsonObject,
+    error: String?,
+    enabled: Boolean,
+    onChange: (JsonObject) -> Unit,
+) {
+    // Unset is the absence of the key itself. A caller-supplied default must not make "Unset"
+    // unrepresentable, so tri-state reads the controlled values only.
+    val selected = (values[field.key] as? JsonPrimitive)?.booleanOrNull
+    Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+        FieldTitle(field.title, field.required)
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            TriStateOption.entries.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = selected == option.value,
+                    onClick = {
+                        if (enabled) {
+                            when (val next = option.value) {
+                                null -> onChange(SchemaValues.remove(values, field.key))
+                                else -> onChange(SchemaValues.setBoolean(values, field.key, next))
+                            }
+                        }
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = TriStateOption.entries.size,
+                    ),
+                    enabled = enabled,
+                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                    label = { Text(option.label) },
+                )
+            }
+        }
+        FieldSupport(error, field.description)
+    }
+}
+
+private enum class TriStateOption(val label: String, val value: Boolean?) {
+    UNSET("Unset", null),
+    ON("On", true),
+    OFF("Off", false),
 }
 
 @Composable
 private fun TextRow(
     field: TextField,
     values: JsonObject,
+    defaults: JsonObject,
     error: String?,
     enabled: Boolean,
     onChange: (JsonObject) -> Unit,
 ) {
+    val effective = SchemaFormState.effective(field, values, defaults)
+    val text = (effective as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
     OutlinedTextField(
-        value = SchemaValues.stringValue(values, field.key).orEmpty(),
+        value = text,
         onValueChange = { input ->
             if (enabled) onChange(SchemaValues.setString(values, field.key, input))
         },
         enabled = enabled,
-        label = { Text(field.title) },
+        label = { FieldLabel(field.title, field.required, LocalTextStyle.current) },
         isError = error != null,
         supportingText = supportingText(error, field.description),
         minLines = 1,
@@ -460,13 +635,17 @@ private fun TextRow(
 private fun MultiChoiceRow(
     field: MultiChoiceField,
     values: JsonObject,
+    defaults: JsonObject,
     error: String?,
     enabled: Boolean,
     onChange: (JsonObject) -> Unit,
 ) {
-    val selected = SchemaValues.stringItems(values, field.key).toSet()
+    val effective = SchemaFormState.effective(field, values, defaults)
+    val selected = ((effective as? JsonArray) ?: JsonArray(emptyList()))
+        .mapNotNull { (it as? JsonPrimitive)?.takeIf { primitive -> primitive.isString }?.content }
+        .toSet()
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-        FieldTitle(field.title)
+        FieldTitle(field.title, field.required)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
@@ -507,12 +686,18 @@ private fun GroupRow(
     field: GroupField,
     path: String,
     values: JsonObject,
+    defaults: JsonObject,
     errors: Map<String, String>,
     enabled: Boolean,
     excludedKeys: Set<String>,
+    unsupported: Map<String, String>,
     onChange: (JsonObject) -> Unit,
 ) {
     val nested = SchemaValues.nested(values, field.key)
+    val nestedDefaults = defaults.obj(field.key) ?: JsonObject(emptyMap())
+    val rows = SchemaFormState.rows(field.fields, unsupported, prefix = path)
+    var expanded by remember(path, field.required) { mutableStateOf(field.required) }
+    val hiddenError = !expanded && rows.any { errors.containsKey(it.path) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -525,19 +710,53 @@ private fun GroupRow(
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-                Text(text = field.title, style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = OpdSpacing.touchTarget)
+                        .clickable(role = Role.Button) { expanded = !expanded },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        FieldLabel(field.title, field.required, MaterialTheme.typography.titleSmall)
+                        if (hiddenError) {
+                            Text(
+                                text = "Some fields need attention",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = if (expanded) {
+                            "Hide ${field.title}"
+                        } else {
+                            "Show ${field.title}"
+                        },
+                    )
+                }
                 FieldSupport(errors[path], field.description)
             }
-            for (child in field.fields) {
-                FieldRow(
-                    field = child,
-                    path = childPath(path, child.key),
-                    values = nested,
-                    errors = errors,
-                    enabled = enabled,
-                    excludedKeys = excludedKeys,
-                    onChange = { updated -> onChange(SchemaValues.setObject(values, field.key, updated)) },
-                )
+            if (expanded) {
+                for (row in rows) {
+                    FormRowContent(
+                        row = row,
+                        values = nested,
+                        defaults = nestedDefaults,
+                        errors = errors,
+                        enabled = enabled,
+                        excludedKeys = excludedKeys,
+                        unsupported = unsupported,
+                        onChange = { updated ->
+                            if (updated.isEmpty()) {
+                                onChange(SchemaValues.remove(values, field.key))
+                            } else {
+                                onChange(SchemaValues.setObject(values, field.key, updated))
+                            }
+                        },
+                    )
+                }
             }
         }
     }
@@ -555,6 +774,7 @@ private fun OneOfRow(
     val selected = field.options.firstOrNull { it.values == current }
     DropdownField(
         label = field.title,
+        required = field.required,
         description = field.description,
         error = error,
         enabled = enabled,
@@ -569,6 +789,7 @@ private fun OneOfRow(
 @Composable
 private fun DropdownField(
     label: String,
+    required: Boolean,
     description: String?,
     error: String?,
     enabled: Boolean,
@@ -587,7 +808,7 @@ private fun DropdownField(
             onValueChange = {},
             readOnly = true,
             enabled = enabled,
-            label = { Text(label) },
+            label = { FieldLabel(label, required, LocalTextStyle.current) },
             isError = error != null,
             supportingText = supportingText(error, description),
             trailingIcon = {
@@ -616,13 +837,31 @@ private fun DropdownField(
     }
 }
 
+/**
+ * Field label with a visible required marker. The marker's TalkBack description is "required", so
+ * the requirement is announced instead of leaving a bare asterisk.
+ */
 @Composable
-private fun FieldTitle(text: String, modifier: Modifier = Modifier) {
+private fun FieldLabel(
+    text: String,
+    required: Boolean,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
     Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = modifier,
+        text = if (required) "$text *" else text,
+        style = style,
+        modifier = if (required) {
+            modifier.semantics { contentDescription = "$text, required" }
+        } else {
+            modifier
+        },
     )
+}
+
+@Composable
+private fun FieldTitle(text: String, required: Boolean = false, modifier: Modifier = Modifier) {
+    FieldLabel(text, required, MaterialTheme.typography.labelLarge, modifier)
 }
 
 @Composable
@@ -649,10 +888,16 @@ private fun supportingText(error: String?, description: String?): (@Composable (
         null
     }
 
-private fun childPath(prefix: String, key: String): String = "$prefix.$key"
-
 private fun snapNumber(value: Double, integer: Boolean): Double =
     if (integer) value.roundToLong().toDouble() else (value * 1000.0).roundToLong() / 1000.0
+
+/** Snap a value onto [step] counted from [minimum], keeping integer values exact. */
+private fun snapToStep(value: Double, minimum: Double, step: Double, integer: Boolean): Double {
+    if (step <= 0.0) return snapNumber(value, integer)
+    val steps = ((value - minimum) / step).roundToLong()
+    val snapped = minimum + steps * step
+    return if (integer) snapped.roundToLong().toDouble() else snapNumber(snapped, integer)
+}
 
 private fun clamp(value: Double, minimum: Double?, maximum: Double?): Double {
     var result = value

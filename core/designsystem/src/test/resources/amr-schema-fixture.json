@@ -1,12 +1,253 @@
 [
   {
-    "model": "gpt-image-2",
+    "id": "gpt-image-2",
     "kind": "image",
+    "displayName": "GPT Image 2.0",
+    "description": "High-quality general image generation and editing (1K/2K, up to 5 reference images) with tiered low/medium/high quality ($0.0091–$0.222/image).",
+    "recommendedCapabilities": [
+      "text_to_image",
+      "image_editing",
+      "high_quality"
+    ],
+    "pricing": {
+      "available": true,
+      "source": "description_prose",
+      "raw": "$0.0091–$0.222/image",
+      "currency": "USD",
+      "unit": "image",
+      "min": 0.0091,
+      "max": 0.222,
+      "estimateable": true,
+      "parse": "derived_regex",
+      "multiplyBy": "n when the model exposes n, else 1",
+      "tierFactor": "not_published; min/max spans size/quality tiers"
+    },
+    "capabilities": {
+      "edits": true,
+      "max_input_images": 10,
+      "sizes": {
+        "values": [
+          "1K",
+          "2K",
+          "3K",
+          "4K"
+        ],
+        "default": "1K"
+      },
+      "quality": {
+        "values": [
+          "high",
+          "low",
+          "medium"
+        ],
+        "default": "low"
+      },
+      "profiles": {
+        "generations": {
+          "profiles": [
+            {
+              "aspect_ratio": "1:1",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "4:3",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "3:4",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "3:2",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "2:3",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "1:1",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "16:9",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "9:16",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "4:3",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "3:4",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "21:9",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "9:21",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "4:3",
+              "resolution": "3K"
+            },
+            {
+              "aspect_ratio": "3:4",
+              "resolution": "3K"
+            },
+            {
+              "aspect_ratio": "16:9",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "9:16",
+              "resolution": "4K"
+            }
+          ],
+          "default": {
+            "aspect_ratio": "16:9",
+            "resolution": "2K"
+          },
+          "legacyAliases": {
+            "1K": {
+              "aspect_ratio": "1:1",
+              "resolution": "1K"
+            },
+            "2K": {
+              "aspect_ratio": "1:1",
+              "resolution": "2K"
+            },
+            "3K": {
+              "aspect_ratio": "4:3",
+              "resolution": "3K"
+            },
+            "4K": {
+              "aspect_ratio": "16:9",
+              "resolution": "4K"
+            }
+          }
+        },
+        "edits": {
+          "profiles": [
+            {
+              "aspect_ratio": "1:1",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "4:3",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "3:4",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "3:2",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "2:3",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "1:1",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "16:9",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "9:16",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "4:3",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "3:4",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "21:9",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "9:21",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "4:3",
+              "resolution": "3K"
+            },
+            {
+              "aspect_ratio": "3:4",
+              "resolution": "3K"
+            },
+            {
+              "aspect_ratio": "16:9",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "9:16",
+              "resolution": "4K"
+            }
+          ],
+          "default": {
+            "aspect_ratio": "16:9",
+            "resolution": "2K"
+          },
+          "legacyAliases": {
+            "1K": {
+              "aspect_ratio": "1:1",
+              "resolution": "1K"
+            },
+            "2K": {
+              "aspect_ratio": "1:1",
+              "resolution": "2K"
+            },
+            "3K": {
+              "aspect_ratio": "4:3",
+              "resolution": "3K"
+            },
+            "4K": {
+              "aspect_ratio": "16:9",
+              "resolution": "4K"
+            }
+          }
+        }
+      },
+      "parameters": {
+        "output_format": {
+          "type": "enum",
+          "values": [
+            "jpeg",
+            "png"
+          ],
+          "default": "png"
+        }
+      }
+    },
+    "limits": {
+      "max_file_bytes": 31457280,
+      "allowed_mime_types": [
+        "image/webp",
+        "image/jpeg",
+        "image/png"
+      ]
+    },
     "endpoints": [
       {
         "method": "POST",
         "path": "/api/v1/media/images/generations",
-        "input_schema": {
+        "inputSchema": {
           "type": "object",
           "properties": {
             "model": {
@@ -30,56 +271,98 @@
             },
             "output": {
               "type": "object",
-              "oneOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "aspect_ratio": {
-                      "const": "1:1"
-                    },
-                    "resolution": {
-                      "const": "1K"
-                    }
-                  },
-                  "required": [
-                    "aspect_ratio",
-                    "resolution"
-                  ],
-                  "additionalProperties": false
+              "properties": {
+                "aspect_ratio": {
+                  "type": "string",
+                  "enum": [
+                    "1:1",
+                    "4:3",
+                    "3:4",
+                    "3:2",
+                    "2:3",
+                    "16:9",
+                    "9:16",
+                    "21:9",
+                    "9:21"
+                  ]
                 },
-                {
-                  "type": "object",
-                  "properties": {
-                    "aspect_ratio": {
-                      "const": "4:3"
-                    },
-                    "resolution": {
-                      "const": "1K"
-                    }
-                  },
-                  "required": [
-                    "aspect_ratio",
-                    "resolution"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "aspect_ratio": {
-                      "const": "3:4"
-                    },
-                    "resolution": {
-                      "const": "1K"
-                    }
-                  },
-                  "required": [
-                    "aspect_ratio",
-                    "resolution"
-                  ],
-                  "additionalProperties": false
+                "resolution": {
+                  "type": "string",
+                  "enum": [
+                    "1K",
+                    "2K",
+                    "3K",
+                    "4K"
+                  ]
                 }
-              ]
+              },
+              "x-allowed-pairs": [
+                {
+                  "aspect_ratio": "1:1",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "4:3",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "3:4",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "3:2",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "2:3",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "1:1",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "16:9",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "9:16",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "4:3",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "3:4",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "21:9",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "9:21",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "4:3",
+                  "resolution": "3K"
+                },
+                {
+                  "aspect_ratio": "3:4",
+                  "resolution": "3K"
+                },
+                {
+                  "aspect_ratio": "16:9",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "9:16",
+                  "resolution": "4K"
+                }
+              ],
+              "x-collapsed-from": "exact-pair oneOf; verified equal to capabilities.profiles for this operation"
             },
             "quality": {
               "type": "string",
@@ -104,19 +387,781 @@
           "required": [
             "model",
             "prompt"
-          ]
-        }
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "size",
+                  "output"
+                ]
+              },
+              {
+                "required": [
+                  "background"
+                ]
+              },
+              {
+                "required": [
+                  "complexity"
+                ]
+              },
+              {
+                "required": [
+                  "moderation"
+                ]
+              },
+              {
+                "required": [
+                  "n"
+                ]
+              },
+              {
+                "required": [
+                  "frame_count"
+                ]
+              },
+              {
+                "required": [
+                  "frame_duration_ms"
+                ]
+              },
+              {
+                "required": [
+                  "mask_asset_id"
+                ]
+              },
+              {
+                "required": [
+                  "markup_asset_id"
+                ]
+              },
+              {
+                "required": [
+                  "seed"
+                ]
+              },
+              {
+                "required": [
+                  "negative_prompt"
+                ]
+              },
+              {
+                "required": [
+                  "optimize_prompt"
+                ]
+              },
+              {
+                "required": [
+                  "prompt_optimization_mode"
+                ]
+              },
+              {
+                "required": [
+                  "thinking_level"
+                ]
+              },
+              {
+                "required": [
+                  "task"
+                ]
+              },
+              {
+                "required": [
+                  "web_search"
+                ]
+              },
+              {
+                "required": [
+                  "image_search"
+                ]
+              },
+              {
+                "required": [
+                  "temperature"
+                ]
+              },
+              {
+                "required": [
+                  "top_p"
+                ]
+              },
+              {
+                "required": [
+                  "watermark"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "prompt"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/media/images/edits",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "const": "gpt-image-2"
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "size": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "1K",
+                "2K",
+                "3K",
+                "4K"
+              ]
+            },
+            "output": {
+              "type": "object",
+              "properties": {
+                "aspect_ratio": {
+                  "type": "string",
+                  "enum": [
+                    "1:1",
+                    "4:3",
+                    "3:4",
+                    "3:2",
+                    "2:3",
+                    "16:9",
+                    "9:16",
+                    "21:9",
+                    "9:21"
+                  ]
+                },
+                "resolution": {
+                  "type": "string",
+                  "enum": [
+                    "1K",
+                    "2K",
+                    "3K",
+                    "4K"
+                  ]
+                }
+              },
+              "x-allowed-pairs": [
+                {
+                  "aspect_ratio": "1:1",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "4:3",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "3:4",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "3:2",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "2:3",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "1:1",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "16:9",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "9:16",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "4:3",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "3:4",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "21:9",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "9:21",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "4:3",
+                  "resolution": "3K"
+                },
+                {
+                  "aspect_ratio": "3:4",
+                  "resolution": "3K"
+                },
+                {
+                  "aspect_ratio": "16:9",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "9:16",
+                  "resolution": "4K"
+                }
+              ],
+              "x-collapsed-from": "exact-pair oneOf; verified equal to capabilities.profiles for this operation"
+            },
+            "quality": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "high",
+                "low",
+                "medium"
+              ],
+              "default": "low"
+            },
+            "output_format": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "jpeg",
+                "png"
+              ],
+              "default": "png"
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1,
+              "maxItems": 10
+            }
+          },
+          "required": [
+            "model",
+            "prompt",
+            "images"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "size",
+                  "output"
+                ]
+              },
+              {
+                "required": [
+                  "background"
+                ]
+              },
+              {
+                "required": [
+                  "complexity"
+                ]
+              },
+              {
+                "required": [
+                  "moderation"
+                ]
+              },
+              {
+                "required": [
+                  "n"
+                ]
+              },
+              {
+                "required": [
+                  "frame_count"
+                ]
+              },
+              {
+                "required": [
+                  "frame_duration_ms"
+                ]
+              },
+              {
+                "required": [
+                  "mask_asset_id"
+                ]
+              },
+              {
+                "required": [
+                  "markup_asset_id"
+                ]
+              },
+              {
+                "required": [
+                  "seed"
+                ]
+              },
+              {
+                "required": [
+                  "negative_prompt"
+                ]
+              },
+              {
+                "required": [
+                  "optimize_prompt"
+                ]
+              },
+              {
+                "required": [
+                  "prompt_optimization_mode"
+                ]
+              },
+              {
+                "required": [
+                  "thinking_level"
+                ]
+              },
+              {
+                "required": [
+                  "task"
+                ]
+              },
+              {
+                "required": [
+                  "web_search"
+                ]
+              },
+              {
+                "required": [
+                  "image_search"
+                ]
+              },
+              {
+                "required": [
+                  "temperature"
+                ]
+              },
+              {
+                "required": [
+                  "top_p"
+                ]
+              },
+              {
+                "required": [
+                  "watermark"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "prompt",
+          "images"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/media/images/tasks/{taskId}"
       }
-    ]
+    ],
+    "defaults": {
+      "quality": "low",
+      "output_format": "png"
+    },
+    "uiHints": {
+      "primaryPost": "/api/v1/media/images/generations",
+      "editPost": "/api/v1/media/images/edits",
+      "maxReferenceImages": 10,
+      "editOnlyFields": [],
+      "conditionalFields": [],
+      "imageRoles": [],
+      "maxInputVideos": null,
+      "maxInputAudios": null,
+      "maxTotalInputs": null,
+      "allowStandaloneLastFrame": null
+    },
+    "conflicts": [
+      "Description says up to 5 reference images; edits schema and capabilities.max_input_images allow 10.",
+      "output and legacy size are documented as mutually exclusive; the schema does not encode the exclusion."
+    ],
+    "catalog": {
+      "v1Models": true,
+      "nativeSchema": true
+    }
   },
   {
-    "model": "nano-banana-2",
+    "id": "nano-banana-2",
     "kind": "image",
+    "displayName": "Nano Banana 2",
+    "description": "High-detail image generation and editing across standard 1K/2K aspect ratios, up to 5 reference images ($0.08–$0.12/image).",
+    "recommendedCapabilities": [
+      "text_to_image",
+      "image_editing",
+      "high_quality"
+    ],
+    "pricing": {
+      "available": true,
+      "source": "description_prose",
+      "raw": "$0.08–$0.12/image",
+      "currency": "USD",
+      "unit": "image",
+      "min": 0.08,
+      "max": 0.12,
+      "estimateable": true,
+      "parse": "derived_regex",
+      "multiplyBy": "n when the model exposes n, else 1",
+      "tierFactor": "not_published; min/max spans size/quality tiers"
+    },
+    "capabilities": {
+      "edits": true,
+      "max_input_images": 14,
+      "sizes": {
+        "values": [
+          "1K",
+          "2K",
+          "4K"
+        ],
+        "default": "1K"
+      },
+      "profiles": {
+        "generations": {
+          "profiles": [
+            {
+              "aspect_ratio": "1:1",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "1:1",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "1:1",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "3:2",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "3:2",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "3:2",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "2:3",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "2:3",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "2:3",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "3:4",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "3:4",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "3:4",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "4:3",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "4:3",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "4:3",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "4:5",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "4:5",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "4:5",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "5:4",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "5:4",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "5:4",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "9:16",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "9:16",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "9:16",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "16:9",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "16:9",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "16:9",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "21:9",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "21:9",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "21:9",
+              "resolution": "4K"
+            }
+          ],
+          "default": {
+            "aspect_ratio": "1:1",
+            "resolution": "2K"
+          },
+          "legacyAliases": {
+            "1K": {
+              "aspect_ratio": "1:1",
+              "resolution": "1K"
+            },
+            "2K": {
+              "aspect_ratio": "1:1",
+              "resolution": "2K"
+            },
+            "4K": {
+              "aspect_ratio": "1:1",
+              "resolution": "4K"
+            }
+          }
+        },
+        "edits": {
+          "profiles": [
+            {
+              "aspect_ratio": "1:1",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "1:1",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "1:1",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "3:2",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "3:2",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "3:2",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "2:3",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "2:3",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "2:3",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "3:4",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "3:4",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "3:4",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "4:3",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "4:3",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "4:3",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "4:5",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "4:5",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "4:5",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "5:4",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "5:4",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "5:4",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "9:16",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "9:16",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "9:16",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "16:9",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "16:9",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "16:9",
+              "resolution": "4K"
+            },
+            {
+              "aspect_ratio": "21:9",
+              "resolution": "1K"
+            },
+            {
+              "aspect_ratio": "21:9",
+              "resolution": "2K"
+            },
+            {
+              "aspect_ratio": "21:9",
+              "resolution": "4K"
+            }
+          ],
+          "default": {
+            "aspect_ratio": "1:1",
+            "resolution": "2K"
+          },
+          "legacyAliases": {
+            "1K": {
+              "aspect_ratio": "1:1",
+              "resolution": "1K"
+            },
+            "2K": {
+              "aspect_ratio": "1:1",
+              "resolution": "2K"
+            },
+            "4K": {
+              "aspect_ratio": "1:1",
+              "resolution": "4K"
+            }
+          }
+        }
+      },
+      "parameters": {
+        "seed": {
+          "type": "integer",
+          "min": -1,
+          "max": 2147483647
+        },
+        "top_p": {
+          "type": "number",
+          "min": 0,
+          "max": 1
+        },
+        "web_search": {
+          "type": "boolean",
+          "default": false
+        },
+        "temperature": {
+          "type": "number",
+          "min": 0,
+          "max": 1
+        },
+        "image_search": {
+          "type": "boolean",
+          "default": false
+        },
+        "thinking_level": {
+          "type": "enum",
+          "values": [
+            "minimal",
+            "high"
+          ],
+          "default": "minimal"
+        }
+      }
+    },
+    "limits": {
+      "max_file_bytes": 31457280,
+      "allowed_mime_types": [
+        "image/webp",
+        "image/jpeg",
+        "image/png"
+      ]
+    },
     "endpoints": [
       {
         "method": "POST",
         "path": "/api/v1/media/images/generations",
-        "input_schema": {
+        "inputSchema": {
           "type": "object",
           "properties": {
             "model": {
@@ -139,72 +1184,154 @@
             },
             "output": {
               "type": "object",
-              "oneOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "aspect_ratio": {
-                      "const": "1:1"
-                    },
-                    "resolution": {
-                      "const": "1K"
-                    }
-                  },
-                  "required": [
-                    "aspect_ratio",
-                    "resolution"
-                  ],
-                  "additionalProperties": false
+              "properties": {
+                "aspect_ratio": {
+                  "type": "string",
+                  "enum": [
+                    "1:1",
+                    "3:2",
+                    "2:3",
+                    "3:4",
+                    "4:3",
+                    "4:5",
+                    "5:4",
+                    "9:16",
+                    "16:9",
+                    "21:9"
+                  ]
                 },
-                {
-                  "type": "object",
-                  "properties": {
-                    "aspect_ratio": {
-                      "const": "1:1"
-                    },
-                    "resolution": {
-                      "const": "2K"
-                    }
-                  },
-                  "required": [
-                    "aspect_ratio",
-                    "resolution"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "aspect_ratio": {
-                      "const": "1:1"
-                    },
-                    "resolution": {
-                      "const": "4K"
-                    }
-                  },
-                  "required": [
-                    "aspect_ratio",
-                    "resolution"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "aspect_ratio": {
-                      "const": "3:2"
-                    },
-                    "resolution": {
-                      "const": "1K"
-                    }
-                  },
-                  "required": [
-                    "aspect_ratio",
-                    "resolution"
-                  ],
-                  "additionalProperties": false
+                "resolution": {
+                  "type": "string",
+                  "enum": [
+                    "1K",
+                    "2K",
+                    "4K"
+                  ]
                 }
-              ]
+              },
+              "x-allowed-pairs": [
+                {
+                  "aspect_ratio": "1:1",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "1:1",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "1:1",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "3:2",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "3:2",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "3:2",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "2:3",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "2:3",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "2:3",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "3:4",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "3:4",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "3:4",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "4:3",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "4:3",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "4:3",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "4:5",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "4:5",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "4:5",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "5:4",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "5:4",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "5:4",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "9:16",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "9:16",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "9:16",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "16:9",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "16:9",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "16:9",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "21:9",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "21:9",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "21:9",
+                  "resolution": "4K"
+                }
+              ],
+              "x-collapsed-from": "exact-pair oneOf; verified equal to capabilities.profiles for this operation"
             },
             "seed": {
               "type": "integer",
@@ -242,25 +1369,108 @@
           "required": [
             "model",
             "prompt"
-          ]
-        }
-      }
-    ]
-  },
-  {
-    "model": "seedream-5.0",
-    "kind": "image",
-    "endpoints": [
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "size",
+                  "output"
+                ]
+              },
+              {
+                "required": [
+                  "quality"
+                ]
+              },
+              {
+                "required": [
+                  "output_format"
+                ]
+              },
+              {
+                "required": [
+                  "background"
+                ]
+              },
+              {
+                "required": [
+                  "complexity"
+                ]
+              },
+              {
+                "required": [
+                  "moderation"
+                ]
+              },
+              {
+                "required": [
+                  "n"
+                ]
+              },
+              {
+                "required": [
+                  "frame_count"
+                ]
+              },
+              {
+                "required": [
+                  "frame_duration_ms"
+                ]
+              },
+              {
+                "required": [
+                  "mask_asset_id"
+                ]
+              },
+              {
+                "required": [
+                  "markup_asset_id"
+                ]
+              },
+              {
+                "required": [
+                  "negative_prompt"
+                ]
+              },
+              {
+                "required": [
+                  "optimize_prompt"
+                ]
+              },
+              {
+                "required": [
+                  "prompt_optimization_mode"
+                ]
+              },
+              {
+                "required": [
+                  "task"
+                ]
+              },
+              {
+                "required": [
+                  "watermark"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "prompt"
+        ]
+      },
       {
         "method": "POST",
-        "path": "/api/v1/media/images/generations",
-        "input_schema": {
+        "path": "/api/v1/media/images/edits",
+        "inputSchema": {
           "type": "object",
           "properties": {
             "model": {
               "type": "string",
               "minLength": 1,
-              "const": "seedream-5.0"
+              "const": "nano-banana-2"
             },
             "prompt": {
               "type": "string",
@@ -270,89 +1480,407 @@
               "type": "string",
               "minLength": 1,
               "enum": [
+                "1K",
                 "2K",
-                "3K"
+                "4K"
               ]
             },
             "output": {
               "type": "object",
-              "oneOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "aspect_ratio": {
-                      "const": "1:1"
-                    },
-                    "resolution": {
-                      "const": "2K"
-                    }
-                  },
-                  "required": [
-                    "aspect_ratio",
-                    "resolution"
-                  ],
-                  "additionalProperties": false
+              "properties": {
+                "aspect_ratio": {
+                  "type": "string",
+                  "enum": [
+                    "1:1",
+                    "3:2",
+                    "2:3",
+                    "3:4",
+                    "4:3",
+                    "4:5",
+                    "5:4",
+                    "9:16",
+                    "16:9",
+                    "21:9"
+                  ]
                 },
-                {
-                  "type": "object",
-                  "properties": {
-                    "aspect_ratio": {
-                      "const": "4:3"
-                    },
-                    "resolution": {
-                      "const": "2K"
-                    }
-                  },
-                  "required": [
-                    "aspect_ratio",
-                    "resolution"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "aspect_ratio": {
-                      "const": "3:4"
-                    },
-                    "resolution": {
-                      "const": "2K"
-                    }
-                  },
-                  "required": [
-                    "aspect_ratio",
-                    "resolution"
-                  ],
-                  "additionalProperties": false
+                "resolution": {
+                  "type": "string",
+                  "enum": [
+                    "1K",
+                    "2K",
+                    "4K"
+                  ]
                 }
-              ]
+              },
+              "x-allowed-pairs": [
+                {
+                  "aspect_ratio": "1:1",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "1:1",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "1:1",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "3:2",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "3:2",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "3:2",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "2:3",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "2:3",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "2:3",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "3:4",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "3:4",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "3:4",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "4:3",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "4:3",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "4:3",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "4:5",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "4:5",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "4:5",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "5:4",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "5:4",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "5:4",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "9:16",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "9:16",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "9:16",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "16:9",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "16:9",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "16:9",
+                  "resolution": "4K"
+                },
+                {
+                  "aspect_ratio": "21:9",
+                  "resolution": "1K"
+                },
+                {
+                  "aspect_ratio": "21:9",
+                  "resolution": "2K"
+                },
+                {
+                  "aspect_ratio": "21:9",
+                  "resolution": "4K"
+                }
+              ],
+              "x-collapsed-from": "exact-pair oneOf; verified equal to capabilities.profiles for this operation"
             },
-            "output_format": {
+            "seed": {
+              "type": "integer",
+              "minimum": -1,
+              "maximum": 2147483647
+            },
+            "thinking_level": {
               "type": "string",
               "minLength": 1,
               "enum": [
-                "jpeg",
-                "png"
+                "minimal",
+                "high"
               ],
-              "default": "jpeg"
+              "default": "minimal"
+            },
+            "web_search": {
+              "type": "boolean",
+              "default": false
+            },
+            "image_search": {
+              "type": "boolean",
+              "default": false
+            },
+            "temperature": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "top_p": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1,
+              "maxItems": 14
             }
           },
           "required": [
             "model",
-            "prompt"
-          ]
-        }
+            "prompt",
+            "images"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "size",
+                  "output"
+                ]
+              },
+              {
+                "required": [
+                  "quality"
+                ]
+              },
+              {
+                "required": [
+                  "output_format"
+                ]
+              },
+              {
+                "required": [
+                  "background"
+                ]
+              },
+              {
+                "required": [
+                  "complexity"
+                ]
+              },
+              {
+                "required": [
+                  "moderation"
+                ]
+              },
+              {
+                "required": [
+                  "n"
+                ]
+              },
+              {
+                "required": [
+                  "frame_count"
+                ]
+              },
+              {
+                "required": [
+                  "frame_duration_ms"
+                ]
+              },
+              {
+                "required": [
+                  "mask_asset_id"
+                ]
+              },
+              {
+                "required": [
+                  "markup_asset_id"
+                ]
+              },
+              {
+                "required": [
+                  "negative_prompt"
+                ]
+              },
+              {
+                "required": [
+                  "optimize_prompt"
+                ]
+              },
+              {
+                "required": [
+                  "prompt_optimization_mode"
+                ]
+              },
+              {
+                "required": [
+                  "task"
+                ]
+              },
+              {
+                "required": [
+                  "watermark"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "prompt",
+          "images"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/media/images/tasks/{taskId}"
       }
-    ]
+    ],
+    "defaults": {
+      "thinking_level": "minimal",
+      "web_search": false,
+      "image_search": false
+    },
+    "uiHints": {
+      "primaryPost": "/api/v1/media/images/generations",
+      "editPost": "/api/v1/media/images/edits",
+      "maxReferenceImages": 14,
+      "editOnlyFields": [],
+      "conditionalFields": [],
+      "imageRoles": [],
+      "maxInputVideos": null,
+      "maxInputAudios": null,
+      "maxTotalInputs": null,
+      "allowStandaloneLastFrame": null
+    },
+    "conflicts": [
+      "Description says up to 5 reference images; edits schema and capabilities.max_input_images allow 14.",
+      "seed minimum is -1; the meaning of -1 is not documented in the catalog."
+    ],
+    "catalog": {
+      "v1Models": true,
+      "nativeSchema": true
+    }
   },
   {
-    "model": "wan-2.7",
+    "id": "wan-2.7",
     "kind": "video",
+    "displayName": "Wan 2.7",
+    "description": "Versatile 720p/1080p text-to-video and image-to-video (2–15s, up to 1 reference image, $0.10–$0.15/s).",
+    "recommendedCapabilities": [
+      "text_to_video",
+      "image_to_video",
+      "1080p"
+    ],
+    "pricing": {
+      "available": true,
+      "source": "description_prose",
+      "raw": "$0.10–$0.15/s",
+      "currency": "USD",
+      "unit": "second",
+      "min": 0.1,
+      "max": 0.15,
+      "estimateable": true,
+      "parse": "derived_regex",
+      "multiplyBy": "duration seconds"
+    },
+    "capabilities": {
+      "max_input_images": 1,
+      "durations": {
+        "values": [
+          5,
+          2,
+          3,
+          4,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "default": 5
+      },
+      "resolutions": {
+        "values": [
+          "720p",
+          "1080p"
+        ],
+        "default": "720p"
+      },
+      "ratios": {
+        "values": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4",
+          "adaptive"
+        ],
+        "default": "16:9"
+      }
+    },
+    "limits": {
+      "max_file_bytes": 31457280,
+      "allowed_mime_types": [
+        "image/webp",
+        "image/jpeg",
+        "image/png"
+      ]
+    },
     "endpoints": [
       {
         "method": "POST",
         "path": "/api/v1/media/videos/tasks",
-        "input_schema": {
+        "inputSchema": {
           "type": "object",
           "properties": {
             "model": {
@@ -432,9 +1960,752 @@
           "required": [
             "model",
             "prompt"
+          ],
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "images": {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "enum": [
+                            "first_frame",
+                            "last_frame"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "role"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "images"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "ratio": {
+                    "const": "adaptive"
+                  }
+                }
+              }
+            }
           ]
-        }
+        },
+        "required": [
+          "model",
+          "prompt"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/media/videos/tasks/{taskId}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/media/videos/tasks/{taskId}/content"
       }
-    ]
+    ],
+    "defaults": {
+      "duration": 5
+    },
+    "uiHints": {
+      "primaryPost": "/api/v1/media/videos/tasks",
+      "editPost": null,
+      "maxReferenceImages": 1,
+      "editOnlyFields": [],
+      "conditionalFields": [],
+      "imageRoles": [
+        "first_frame",
+        "reference"
+      ],
+      "maxInputVideos": null,
+      "maxInputAudios": null,
+      "maxTotalInputs": null,
+      "allowStandaloneLastFrame": null
+    },
+    "conflicts": [
+      "An earlier observation reported capabilities.resolutions.default as the malformed string 'p'; this retrieval shows '720p', so the defect was not reproduced. Send an explicit 720p/1080p value.",
+      "No audio control is published for this model; do not show a generate_audio switch."
+    ],
+    "catalog": {
+      "v1Models": true,
+      "nativeSchema": true
+    }
+  },
+  {
+    "id": "magi-2",
+    "kind": "video",
+    "displayName": "Magi-2",
+    "description": "Native 1080p text-to-video and multi-reference video generation (4–5s, up to 5 reference images, $0.048–$0.052/s).",
+    "recommendedCapabilities": [
+      "text_to_video",
+      "image_to_video",
+      "multi_reference",
+      "1080p"
+    ],
+    "pricing": {
+      "available": true,
+      "source": "description_prose",
+      "raw": "$0.048–$0.052/s",
+      "currency": "USD",
+      "unit": "second",
+      "min": 0.048,
+      "max": 0.052,
+      "estimateable": true,
+      "parse": "derived_regex",
+      "multiplyBy": "duration seconds"
+    },
+    "capabilities": {
+      "max_input_images": 5,
+      "durations": {
+        "values": [
+          4,
+          5
+        ],
+        "default": 4
+      },
+      "resolutions": {
+        "values": [
+          "1080p"
+        ],
+        "default": "1080p"
+      },
+      "ratios": {
+        "values": [
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16",
+          "21:9"
+        ],
+        "default": "16:9"
+      }
+    },
+    "limits": {
+      "max_file_bytes": 31457280,
+      "allowed_mime_types": [
+        "image/webp",
+        "image/jpeg",
+        "image/png"
+      ]
+    },
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/api/v1/media/videos/tasks",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "const": "magi-2"
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "asset_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "first_frame",
+                      "last_frame",
+                      "reference"
+                    ]
+                  }
+                },
+                "required": [
+                  "asset_id"
+                ]
+              },
+              "maxItems": 5
+            },
+            "ratio": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "16:9",
+                "4:3",
+                "1:1",
+                "3:4",
+                "9:16",
+                "21:9"
+              ]
+            },
+            "duration": {
+              "type": "integer",
+              "enum": [
+                4,
+                5
+              ],
+              "default": 5
+            },
+            "resolution": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "1080p"
+              ]
+            },
+            "generate_audio": {
+              "type": "boolean",
+              "enum": [
+                true
+              ],
+              "default": true
+            }
+          },
+          "required": [
+            "model",
+            "prompt"
+          ]
+        },
+        "required": [
+          "model",
+          "prompt"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/media/videos/tasks/{taskId}"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/media/videos/tasks/{taskId}/content"
+      }
+    ],
+    "defaults": {
+      "duration": 5,
+      "generate_audio": true
+    },
+    "uiHints": {
+      "primaryPost": "/api/v1/media/videos/tasks",
+      "editPost": null,
+      "maxReferenceImages": 5,
+      "editOnlyFields": [],
+      "conditionalFields": [],
+      "imageRoles": [
+        "first_frame",
+        "last_frame",
+        "reference"
+      ],
+      "maxInputVideos": null,
+      "maxInputAudios": null,
+      "maxTotalInputs": null,
+      "allowStandaloneLastFrame": null
+    },
+    "conflicts": [
+      "duration default conflicts: input_schema default 5, capabilities default 4; require an explicit 4 or 5.",
+      "generate_audio is enum [true] with default true; official documentation says false returns HTTP 400.",
+      "resolution is 1080p only and duration is limited to 4 or 5 seconds."
+    ],
+    "catalog": {
+      "v1Models": true,
+      "nativeSchema": true
+    }
+  },
+  {
+    "id": "byteplus-tts-2",
+    "kind": "audio_speech",
+    "displayName": "BytePlus Seed Speech",
+    "description": "Low-cost, fast multilingual text-to-speech synthesis ($0.03/1K characters).",
+    "recommendedCapabilities": [
+      "text_to_speech",
+      "budget",
+      "fast"
+    ],
+    "pricing": {
+      "available": true,
+      "source": "description_prose",
+      "raw": "$0.03/1K characters",
+      "currency": "USD",
+      "unit": "1K_characters",
+      "min": 0.03,
+      "max": 0.03,
+      "estimateable": true,
+      "parse": "derived_regex"
+    },
+    "capabilities": {},
+    "limits": {
+      "max_prompt_length": 1024
+    },
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/api/v1/media/audio/speech",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "const": "byteplus-tts-2"
+            },
+            "voice": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "zh_female_vv_uranus_bigtts",
+                "zh_male_m191_uranus_bigtts",
+                "zh_female_xiaohe_uranus_bigtts",
+                "zh_female_xiaoxue_uranus_bigtts",
+                "zh_female_liuchangnv_uranus_bigtts",
+                "zh_female_tianmeitaozi_uranus_bigtts",
+                "zh_female_yuanqi_uranus_bigtts",
+                "en_female_stokie_uranus_bigtts",
+                "en_male_tim_uranus_bigtts",
+                "en_female_jenny_uranus_bigtts"
+              ]
+            },
+            "parameters": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "text"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Text to synthesize into speech."
+                },
+                "audio_params": {
+                  "type": "object",
+                  "properties": {
+                    "format": {
+                      "enum": [
+                        "mp3",
+                        "wav",
+                        "pcm",
+                        "ogg_opus"
+                      ],
+                      "type": "string",
+                      "default": "mp3"
+                    },
+                    "sample_rate": {
+                      "enum": [
+                        8000,
+                        16000,
+                        22050,
+                        24000,
+                        32000,
+                        44100,
+                        48000
+                      ],
+                      "type": "integer"
+                    },
+                    "speech_rate": {
+                      "type": "integer",
+                      "maximum": 100,
+                      "minimum": -50
+                    },
+                    "loudness_rate": {
+                      "type": "integer",
+                      "maximum": 100,
+                      "minimum": -50
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "required": [
+            "model",
+            "voice",
+            "parameters"
+          ],
+          "additionalProperties": false
+        },
+        "required": [
+          "model",
+          "voice",
+          "parameters"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/media/audio/tasks/{taskId}"
+      }
+    ],
+    "defaults": {
+      "parameters.audio_params.format": "mp3"
+    },
+    "uiHints": {
+      "primaryPost": "/api/v1/media/audio/speech",
+      "editPost": null,
+      "maxReferenceImages": null,
+      "editOnlyFields": [],
+      "conditionalFields": [],
+      "imageRoles": [],
+      "maxInputVideos": null,
+      "maxInputAudios": null,
+      "maxTotalInputs": null,
+      "allowStandaloneLastFrame": null
+    },
+    "conflicts": [
+      "Voice enum has 10 opaque voice ids; no display names are published.",
+      "Native audio entries are absent from /v1/models and were not exercised by a generation request."
+    ],
+    "catalog": {
+      "v1Models": false,
+      "nativeSchema": true
+    }
+  },
+  {
+    "id": "elevenlabs-v3",
+    "kind": "audio_speech",
+    "displayName": "ElevenLabs V3",
+    "description": "Expressive, high-naturalness multilingual text-to-speech synthesis ($0.10/1K characters).",
+    "recommendedCapabilities": [
+      "text_to_speech",
+      "high_quality",
+      "multilingual"
+    ],
+    "pricing": {
+      "available": true,
+      "source": "description_prose",
+      "raw": "$0.10/1K characters",
+      "currency": "USD",
+      "unit": "1K_characters",
+      "min": 0.1,
+      "max": 0.1,
+      "estimateable": true,
+      "parse": "derived_regex"
+    },
+    "capabilities": {},
+    "limits": {
+      "max_prompt_length": 5000
+    },
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/api/v1/media/audio/speech",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "const": "elevenlabs-v3"
+            },
+            "voice": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "21m00Tcm4TlvDq8ikWAM",
+                "EXAVITQu4vr4xnSDxMaL",
+                "ErXwobaYiN019PkySvjV",
+                "pNInz6obpgDQGcFmaJgB",
+                "JBFqnCBsd6RMkjVDRZzb",
+                "nPczCjzI2devNBz1zQrb",
+                "pFZP5JQG7iQjIQuC4Bku"
+              ]
+            },
+            "parameters": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "text"
+              ],
+              "properties": {
+                "seed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Text to synthesize into speech."
+                },
+                "language_code": {
+                  "type": "string",
+                  "minLength": 2
+                },
+                "voice_settings": {
+                  "type": "object",
+                  "properties": {
+                    "speed": {
+                      "type": "number",
+                      "maximum": 1.2,
+                      "minimum": 0.7
+                    },
+                    "style": {
+                      "type": "number",
+                      "maximum": 1,
+                      "minimum": 0
+                    },
+                    "stability": {
+                      "type": "number",
+                      "maximum": 1,
+                      "minimum": 0
+                    },
+                    "similarity_boost": {
+                      "type": "number",
+                      "maximum": 1,
+                      "minimum": 0
+                    },
+                    "use_speaker_boost": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "required": [
+            "model",
+            "voice",
+            "parameters"
+          ],
+          "additionalProperties": false
+        },
+        "required": [
+          "model",
+          "voice",
+          "parameters"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/media/audio/tasks/{taskId}"
+      }
+    ],
+    "defaults": {},
+    "uiHints": {
+      "primaryPost": "/api/v1/media/audio/speech",
+      "editPost": null,
+      "maxReferenceImages": null,
+      "editOnlyFields": [],
+      "conditionalFields": [],
+      "imageRoles": [],
+      "maxInputVideos": null,
+      "maxInputAudios": null,
+      "maxTotalInputs": null,
+      "allowStandaloneLastFrame": null
+    },
+    "conflicts": [
+      "Voice enum has 7 opaque voice ids; no display names are published.",
+      "Native audio entries are absent from /v1/models and were not exercised by a generation request."
+    ],
+    "catalog": {
+      "v1Models": false,
+      "nativeSchema": true
+    }
+  },
+  {
+    "id": "elevenlabs-music-v2",
+    "kind": "audio_music",
+    "displayName": "ElevenLabs Music V2",
+    "description": "Text-to-music generation for background scores and songs ($0.15/minute).",
+    "recommendedCapabilities": [
+      "text_to_music"
+    ],
+    "pricing": {
+      "available": true,
+      "source": "description_prose",
+      "raw": "$0.15/minute",
+      "currency": "USD",
+      "unit": "minute",
+      "min": 0.15,
+      "max": 0.15,
+      "estimateable": true,
+      "parse": "derived_regex"
+    },
+    "capabilities": {},
+    "limits": {
+      "max_prompt_length": 2000
+    },
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/api/v1/media/audio/music",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "const": "elevenlabs-music-v2"
+            },
+            "parameters": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "prompt"
+              ],
+              "properties": {
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Text prompt describing the music to compose."
+                },
+                "music_length_ms": {
+                  "type": "integer",
+                  "maximum": 300000,
+                  "minimum": 10000
+                },
+                "force_instrumental": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "required": [
+            "model",
+            "parameters"
+          ],
+          "additionalProperties": false
+        },
+        "required": [
+          "model",
+          "parameters"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/media/audio/tasks/{taskId}"
+      }
+    ],
+    "defaults": {},
+    "uiHints": {
+      "primaryPost": "/api/v1/media/audio/music",
+      "editPost": null,
+      "maxReferenceImages": null,
+      "editOnlyFields": [],
+      "conditionalFields": [],
+      "imageRoles": [],
+      "maxInputVideos": null,
+      "maxInputAudios": null,
+      "maxTotalInputs": null,
+      "allowStandaloneLastFrame": null
+    },
+    "conflicts": [
+      "music_length_ms range is 10000-300000 with no default.",
+      "Native audio entries are absent from /v1/models and were not exercised by a generation request."
+    ],
+    "catalog": {
+      "v1Models": false,
+      "nativeSchema": true
+    }
+  },
+  {
+    "id": "elevenlabs-sound-v3",
+    "kind": "audio_sound_effects",
+    "displayName": "ElevenLabs SFX V3",
+    "description": "Text-to-sound-effects generation for foley, ambience, and game/video SFX (credit-billed).",
+    "recommendedCapabilities": [
+      "sound_effects",
+      "sfx"
+    ],
+    "pricing": {
+      "available": false,
+      "reason": "credit-billed; no per-unit amount published",
+      "raw": "Text-to-sound-effects generation for foley, ambience, and game/video SFX (credit-billed)."
+    },
+    "capabilities": {},
+    "limits": {
+      "max_prompt_length": 450
+    },
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/api/v1/media/audio/sound-effects",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "const": "elevenlabs-sound-v3"
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "loop": {
+                  "type": "boolean"
+                },
+                "duration_seconds": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "prompt_influence": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "output_format": {
+                  "type": "string"
+                },
+                "enable_logging": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "text"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "parameters"
+          ],
+          "additionalProperties": false
+        },
+        "required": [
+          "model",
+          "parameters"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/media/audio/tasks/{taskId}"
+      }
+    ],
+    "defaults": {},
+    "uiHints": {
+      "primaryPost": "/api/v1/media/audio/sound-effects",
+      "editPost": null,
+      "maxReferenceImages": null,
+      "editOnlyFields": [],
+      "conditionalFields": [],
+      "imageRoles": [],
+      "maxInputVideos": null,
+      "maxInputAudios": null,
+      "maxTotalInputs": null,
+      "allowStandaloneLastFrame": null
+    },
+    "conflicts": [
+      "Description says credit-billed; no per-unit price is published.",
+      "output_format is an unconstrained string; no enum is published.",
+      "Native audio entries are absent from /v1/models and were not exercised by a generation request."
+    ],
+    "catalog": {
+      "v1Models": false,
+      "nativeSchema": true
+    }
   }
 ]
