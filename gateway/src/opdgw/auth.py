@@ -45,6 +45,7 @@ from .errors import GatewayError, json_body, now, page, require_str
 PAIR_CODE_TTL_SECONDS = 10 * 60
 PAIR_FAILURE_LIMIT = 5
 PAIR_FAILURE_WINDOW_SECONDS = 60.0
+LAST_SEEN_INTERVAL_SECONDS = 60.0
 
 _AUTH_FILE = "auth.json"
 _LOCK_FILE = ".auth.lock"
@@ -173,6 +174,14 @@ def _valid_digest(value: Any) -> bool:
     )
 
 
+def _valid_pin(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdefABCDEF" for character in value)
+    )
+
+
 def _clean_device_name(value: Any) -> str:
     if not isinstance(value, str):
         raise GatewayError(
@@ -217,12 +226,16 @@ def _parse_devices(raw: Any) -> list[dict[str, str]]:
         if not _valid_digest(token_hash) or device_id in seen:
             continue
         seen.add(device_id)
+        last_seen_at = item.get("lastSeenAt")
+        if not isinstance(last_seen_at, str) or not last_seen_at:
+            last_seen_at = created_at
         devices.append(
             {
                 "id": device_id,
                 "name": name[:_DEVICE_NAME_LIMIT],
                 "tokenHash": token_hash,
                 "createdAt": created_at,
+                "lastSeenAt": last_seen_at,
             }
         )
     return devices
@@ -258,6 +271,7 @@ class Auth:
         self._lock_path = self.data_dir / _LOCK_FILE
         self._lock = threading.RLock()
         self._failures: dict[str, list[float]] = {}
+        self._last_seen_writes: dict[str, float] = {}
         with self._lock:
             self._load_locked()
 
@@ -277,6 +291,12 @@ class Auth:
         if pair_code is not None and time.time() >= pair_code["expiresAt"]:
             pair_code = None
         self._pair_code = pair_code
+        current = time.monotonic()
+        live = {device["id"] for device in self._devices}
+        self._last_seen_writes = {
+            device_id: self._last_seen_writes.get(device_id, current)
+            for device_id in live
+        }
 
     def _write_state_locked(
         self,
@@ -333,6 +353,31 @@ class Auth:
     def _record_failure_locked(self, key: str) -> None:
         self._failures.setdefault(key, []).append(time.monotonic())
         self._prune_failures_locked()
+
+    def _touch_locked(self, device_id: str) -> None:
+        """Persist ``lastSeenAt``, at most once per device per minute.
+
+        The caller holds the process lock; the state is reloaded under the file
+        lock so a concurrent revocation cannot be undone by a stale snapshot.
+        """
+        current = time.monotonic()
+        previous = self._last_seen_writes.get(device_id)
+        if previous is not None and current - previous < LAST_SEEN_INTERVAL_SECONDS:
+            return
+        with self._file_lock():
+            self._load_locked()
+            devices: list[dict[str, str]] = []
+            found = False
+            for device in self._devices:
+                if device["id"] == device_id:
+                    device = {**device, "lastSeenAt": now()}
+                    found = True
+                devices.append(device)
+            if not found:
+                raise _unauthorized()
+            self._write_state_locked(devices, self._pair_code)
+            self._devices = devices
+        self._last_seen_writes[device_id] = current
 
     # -- public API --------------------------------------------------------
 
@@ -394,16 +439,19 @@ class Auth:
 
                 token = secrets.token_urlsafe(_TOKEN_BYTES)
                 device_id = "dev_" + secrets.token_urlsafe(12)
+                stamp = now()
                 device = {
                     "id": device_id,
                     "name": name,
                     "tokenHash": _digest(token),
-                    "createdAt": now(),
+                    "createdAt": stamp,
+                    "lastSeenAt": stamp,
                 }
                 devices = [*self._devices, device]
                 self._write_state_locked(devices, None)
                 self._devices = devices
                 self._pair_code = None
+                self._last_seen_writes[device_id] = time.monotonic()
             self._failures.pop(key, None)
         return {"token": token, "deviceId": device_id}
 
@@ -415,16 +463,22 @@ class Auth:
         with self._lock:
             for device in self._devices:
                 if hmac.compare_digest(digest, device["tokenHash"]):
-                    return device["id"]
+                    device_id = device["id"]
+                    self._touch_locked(device_id)
+                    return device_id
         raise _unauthorized()
 
-    def list_devices(self) -> list[dict[str, str]]:
+    def list_devices(
+        self, current_device_id: str | None = None
+    ) -> list[dict[str, Any]]:
         with self._lock:
             return [
                 {
                     "id": device["id"],
                     "name": device["name"],
                     "createdAt": device["createdAt"],
+                    "lastSeenAt": device["lastSeenAt"],
+                    "current": device["id"] == current_device_id,
                 }
                 for device in self._devices
             ]
@@ -443,6 +497,7 @@ class Auth:
                 return False
             self._write_state_locked(remaining, self._pair_code)
             self._devices = remaining
+            self._last_seen_writes.pop(device_id, None)
             return True
 
 
@@ -658,16 +713,24 @@ async def pair_device(request: Request) -> JSONResponse:
     payload = await json_body(request)
     code = require_str(payload, "code")
     device_name = require_str(payload, "deviceName")
+    pin_sha256 = payload.get("pinSha256")
+    if pin_sha256 is not None and not _valid_pin(pin_sha256):
+        raise GatewayError(
+            "invalid_request",
+            "pinSha256 must be a 64-character hex string.",
+            status=400,
+        )
     result = await run_in_threadpool(
         request.app.state.auth.pair, code, device_name, _client_key(request)
     )
-    return JSONResponse(
-        {
-            "token": result["token"],
-            "deviceId": result["deviceId"],
-            "gateway": {"name": NAME, "version": VERSION},
-        }
-    )
+    body = {
+        "token": result["token"],
+        "deviceId": result["deviceId"],
+        "gateway": {"name": NAME, "version": VERSION},
+    }
+    if pin_sha256 is not None:
+        body["pinSha256"] = pin_sha256
+    return JSONResponse(body)
 
 
 async def list_devices(request: Request) -> JSONResponse:
@@ -684,7 +747,8 @@ async def list_devices(request: Request) -> JSONResponse:
             raise GatewayError(
                 "invalid_request", "Invalid pagination cursor.", status=400
             )
-    items = request.app.state.auth.list_devices()
+    current_device_id = getattr(request.state, "device_id", None)
+    items = request.app.state.auth.list_devices(current_device_id)
     window = items[start : start + limit]
     next_cursor = (
         str(start + limit) if start + limit < len(items) else None
