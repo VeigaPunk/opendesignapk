@@ -3,7 +3,8 @@
 `opdgw` is the small host-side service behind the OPD Studio Android app. It keeps every
 credential on the host and gives the phone one bearer-authenticated JSON/SSE API for:
 
-- AMR native media generation (image and video) and AMR text models for metadata/prompt drafts,
+- AMR native media generation (image, video and audio) and AMR text models for metadata/prompt
+  drafts,
 - cover composition with local HTML templates and headless Chromium,
 - the media pipeline `probe → plan → render → verify → loudness → metadata → upload` for
   YouTube, Vimeo, TikTok, X and Pornhub,
@@ -57,7 +58,8 @@ opdgw serve --host 0.0.0.0        # LAN bind, self-signed TLS generated on first
 | `--data-dir` | `~/.local/share/opdgw` | Database, assets, certificates. Created on first start. |
 | `--tls` | `auto` | `auto` or `off`. `auto` is plain HTTP on a loopback bind and self-signed TLS otherwise; `off` forces plain HTTP and warns. |
 | `--od-url` | `$OD_DAEMON_URL` or `http://127.0.0.1:7456` | Open Design daemon base URL. |
-| `--paid-per-day` | `20` | Hard cap on paid AMR submissions per UTC day. |
+| `--paid-per-day` | `20` | Hard cap on paid AMR submissions per UTC day (image, video and audio). |
+| `--draft-model` | `deepseek-v4.1-flash` | Text model behind `POST /v1/amr/draft`; unavailable models fall back through `gpt-6-luna` and `claude-haiku-5.5`. |
 
 Environment variables are read once at start:
 
@@ -115,12 +117,28 @@ Route groups: `health`, `pair`, `devices`, `status`, `events`, `jobs`, `assets`,
 `platforms`, `media`, `od`. The phone's client library mirrors them; see the repository's
 `CONTRACT.md` for the exact DTOs.
 
+`GET /v1/status` reports what the host can actually do: AMR configuration, the Open Design daemon
+and its renderer (`desktop`, `headless` or `none`), the FFmpeg/ffprobe/Chromium presence and the
+paid budget. A headless daemon exports `html`, `zip` and `mp4`; `pdf`, `pptx` and `image` need the
+desktop renderer and answer `not_configured`.
+
+`GET /v1/amr/models?kind=image|video|audio|text` merges both AMR catalogues with the local
+generation roles, so the app can render a form per model: `roles` lists every pipeline role, `native`
+carries the published schema for image/video/audio models and `estimate` carries the published
+price range when the provider's description states one.
+
 ### Cost and disclosure gates
 
-Paid AMR submissions need `"confirm": true`; without it the gateway answers
-`409 confirmation_required` with the model, kind and estimate and sends nothing. A second gate
-counts paid submissions per UTC day and answers `429 budget_exceeded` at the cap. Both gates are
-server-side, so a misbehaving client cannot spend past them.
+Paid AMR submissions (`/v1/amr/images`, `/v1/amr/videos`, `/v1/amr/audio`) need
+`"confirm": true`; without it the gateway answers `409 confirmation_required` with the model, kind
+and estimate and sends nothing. Estimates are `{kind: fixed|range|unknown, currency, min?, max?,
+unit?, basis}` and never a fabricated zero. A second gate counts paid submissions per UTC day and
+answers `429 budget_exceeded` at the cap. Both gates are server-side, so a misbehaving client cannot
+spend past them.
+
+Model parameters are forwarded only where the generation client really sends them; a field the
+provider path cannot carry is refused with `invalid_request` and `detail.unsupported` instead of
+being dropped.
 
 An asset that came from a generative model, or a cover composed from one, is `synthetic`. Uploading
 one over a surface with a documented disclosure control requires `"ackDisclosure": true`; without

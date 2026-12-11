@@ -84,6 +84,10 @@ class Gateway:
     def post(self, path: str, **kwargs: Any) -> httpx.Response:
         return self.request("POST", path, **kwargs)
 
+    def submit(self, path: str, payload: dict[str, Any], **kwargs: Any) -> httpx.Response:
+        """Start a Job: long work answers 202 with the Job body."""
+        return self.post(path, expect=(202,), json=payload, **kwargs)
+
     def delete(self, path: str, **kwargs: Any) -> httpx.Response:
         return self.request("DELETE", path, **kwargs)
 
@@ -288,9 +292,9 @@ def run(smoke: Gateway, data_dir: Path, work: Path) -> None:
     image_path = work / "smoke-background.png"
     make_test_image(image_path)
     background = smoke.upload_asset(image_path, "image/png")
-    compose = smoke.post(
+    compose = smoke.submit(
         "/v1/compose/cover",
-        json={
+        {
             "backgroundAssetId": background["id"],
             "title": "OPD Studio smoke",
             "subtitle": "host pipeline check",
@@ -307,7 +311,7 @@ def run(smoke: Gateway, data_dir: Path, work: Path) -> None:
     make_test_clip(clip_path)
     clip = smoke.upload_asset(clip_path, "video/mp4")
 
-    probed = smoke.job("media.probe", smoke.post("/v1/media/probe", json={"assetId": clip["id"]}), timeout=120)
+    probed = smoke.job("media.probe", smoke.submit("/v1/media/probe", {"assetId": clip["id"]}), timeout=120)
     result = probed.get("result") or {}
     streams = result.get("streams") if isinstance(result, dict) else None
     kinds = {stream.get("codec_type") for stream in streams or [] if isinstance(stream, dict)}
@@ -316,13 +320,13 @@ def run(smoke: Gateway, data_dir: Path, work: Path) -> None:
     print(f"probe: {len(result.get('streams', []))} stream(s), container {result.get('format', {}).get('format_name')}")
 
     plan_body = {"assetId": clip["id"], "platform": "youtube", "frame": "landscape", "fit": "cover"}
-    planned = smoke.job("media.plan", smoke.post("/v1/media/plan", json=plan_body), timeout=120)
+    planned = smoke.job("media.plan", smoke.submit("/v1/media/plan", plan_body), timeout=120)
     plan_result = planned.get("result")
     if not isinstance(plan_result, dict) or not plan_result:
         raise SmokeFailure("plan job returned no plan")
     print(f"plan: action {plan_result.get('action')}")
 
-    rendered = smoke.job("media.render", smoke.post("/v1/media/render", json=plan_body), timeout=300)
+    rendered = smoke.job("media.render", smoke.submit("/v1/media/render", plan_body), timeout=300)
     if not rendered.get("assetIds"):
         raise SmokeFailure("render job produced no asset")
     rendered_id = rendered["assetIds"][0]
@@ -331,16 +335,16 @@ def run(smoke: Gateway, data_dir: Path, work: Path) -> None:
 
     verified = smoke.job(
         "media.verify",
-        smoke.post("/v1/media/verify", json={"assetId": rendered_id, "platform": "youtube"}),
+        smoke.submit("/v1/media/verify", {"assetId": rendered_id, "platform": "youtube"}),
         timeout=180,
     )
     print(f"verify: checks {len((verified.get('result') or {}).get('checks', []))}")
 
     metadata = smoke.job(
         "media.metadata",
-        smoke.post(
+        smoke.submit(
             "/v1/media/metadata",
-            json={
+            {
                 "assetId": rendered_id,
                 "platform": "youtube",
                 "title": "OPD Studio smoke",
@@ -356,9 +360,9 @@ def run(smoke: Gateway, data_dir: Path, work: Path) -> None:
 
     upload = smoke.job(
         "media.upload",
-        smoke.post(
+        smoke.submit(
             "/v1/media/upload",
-            json={
+            {
                 "surface": "api",
                 "action": "upload",
                 "platform": "vimeo",

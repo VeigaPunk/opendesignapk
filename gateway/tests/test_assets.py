@@ -13,12 +13,13 @@ import pytest
 
 pytest.importorskip("opdgw.errors")
 
-from opdgw import assets as asset_module
-from opdgw.assets import Assets
-from opdgw.errors import GatewayError
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.testclient import TestClient
+
+from opdgw import assets as asset_module
+from opdgw.assets import Assets
+from opdgw.errors import GatewayError
 
 PNG_1X1 = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
