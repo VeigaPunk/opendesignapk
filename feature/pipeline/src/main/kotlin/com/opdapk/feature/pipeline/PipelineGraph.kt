@@ -59,12 +59,11 @@ internal fun PipelineScreen(assetId: String?) {
         loading = false
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = OpdSpacing.lg)) {
-        Text(
-            text = "Pipeline",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(vertical = OpdSpacing.md),
-        )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+    ) {
         if (assetId != null) {
             Text(
                 text = "Publishing a selected asset.",

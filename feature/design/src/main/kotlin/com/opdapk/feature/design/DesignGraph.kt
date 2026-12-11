@@ -59,12 +59,11 @@ internal fun DesignScreen(projectId: String?) {
         loading = false
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = OpdSpacing.lg)) {
-        Text(
-            text = "Design",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(vertical = OpdSpacing.md),
-        )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+    ) {
         when {
             loading -> SkeletonCardList(count = 3)
             error != null -> ErrorState(

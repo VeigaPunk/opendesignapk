@@ -42,12 +42,11 @@ internal fun LibraryScreen(assetId: String?) {
     val state by graph.jobs.state.collectAsStateWithLifecycle()
     val api = graph.gateway.api
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = OpdSpacing.lg)) {
-        Text(
-            text = "Library",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(vertical = OpdSpacing.md),
-        )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+    ) {
         when {
             !state.loaded -> com.opdapk.core.designsystem.components.SkeletonCardList(count = 4)
             state.error != null && state.assets.isEmpty() -> ErrorState(
@@ -69,7 +68,12 @@ internal fun LibraryScreen(assetId: String?) {
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
             ) {
                 items(state.assets, key = { it.id }) { asset ->
-                    AssetCard(asset, api?.authHeaders().orEmpty(), isSelected = asset.id == assetId)
+                    AssetCard(
+                        asset = asset,
+                        thumbnailUrl = api?.thumbnailUrl(asset.id),
+                        headers = api?.authHeaders().orEmpty(),
+                        isSelected = asset.id == assetId,
+                    )
                 }
             }
         }
@@ -77,10 +81,15 @@ internal fun LibraryScreen(assetId: String?) {
 }
 
 @Composable
-private fun AssetCard(asset: Asset, headers: Map<String, String>, isSelected: Boolean) {
+private fun AssetCard(
+    asset: Asset,
+    thumbnailUrl: String?,
+    headers: Map<String, String>,
+    isSelected: Boolean,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs), modifier = Modifier.fillMaxWidth()) {
         AssetThumbnail(
-            model = null,
+            model = thumbnailUrl,
             kind = asset.kind,
             headers = headers,
             contentDescription = asset.name,

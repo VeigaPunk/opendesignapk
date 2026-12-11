@@ -14,7 +14,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +44,7 @@ import com.opdapk.core.data.settings.Settings
 import com.opdapk.core.data.settings.ThemeMode
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ConnectionState
+import kotlinx.coroutines.launch
 
 /** Connection, this device, appearance, and the one generation default that costs money. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,6 +54,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpenLicences: () -> Unit, onPairAgain: 
     val settings by graph.settings.settings.collectAsStateWithLifecycle(Settings())
     val connection by graph.gateway.state.collectAsStateWithLifecycle()
     var confirmUnpair by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
 
     Scaffold(
         topBar = {
@@ -93,7 +96,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenLicences: () -> Unit, onPairAgain: 
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
                     OutlinedButton(
-                        onClick = { },
+                        onClick = { scope.launch { graph.gateway.refresh() } },
                         modifier = Modifier.heightIn(min = 48.dp),
                         enabled = connection.pairing != null,
                     ) { Text("Reconnect") }
@@ -111,7 +114,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenLicences: () -> Unit, onPairAgain: 
                     ThemeMode.entries.forEachIndexed { index, mode ->
                         SegmentedButton(
                             selected = settings.themeMode == mode,
-                            onClick = { },
+                            onClick = { scope.launch { graph.settings.setThemeMode(mode) } },
                             shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
                         ) { Text(mode.label) }
                     }
@@ -120,7 +123,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenLicences: () -> Unit, onPairAgain: 
                     title = "Match the wallpaper",
                     subtitle = "Use the system's material colours instead of the studio palette.",
                     checked = settings.dynamicColor,
-                    onCheckedChange = { },
+                    onCheckedChange = { enabled -> scope.launch { graph.settings.setDynamicColor(enabled) } },
                     enabled = android.os.Build.VERSION.SDK_INT >= 31,
                 )
             }
@@ -130,7 +133,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenLicences: () -> Unit, onPairAgain: 
                     title = "Ask before paid calls",
                     subtitle = "Show the estimated cost before an image or video generation is sent.",
                     checked = settings.confirmPaidByDefault,
-                    onCheckedChange = { },
+                    onCheckedChange = { enabled -> scope.launch { graph.settings.setConfirmPaidByDefault(enabled) } },
                 )
             }
 
@@ -154,7 +157,15 @@ fun SettingsScreen(onBack: () -> Unit, onOpenLicences: () -> Unit, onPairAgain: 
             title = { Text("Forget this gateway?") },
             text = { Text("The device token is removed from this phone. You can pair again with a new code.") },
             confirmButton = {
-                TextButton(onClick = { confirmUnpair = false }) { Text("Forget") }
+                TextButton(
+                    onClick = {
+                        confirmUnpair = false
+                        scope.launch {
+                            graph.gateway.unpair()
+                            onPairAgain()
+                        }
+                    },
+                ) { Text("Forget") }
             },
             dismissButton = { TextButton(onClick = { confirmUnpair = false }) { Text("Keep") } },
         )
@@ -216,5 +227,4 @@ private fun SwitchRow(
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
-    HorizontalDivider()
 }

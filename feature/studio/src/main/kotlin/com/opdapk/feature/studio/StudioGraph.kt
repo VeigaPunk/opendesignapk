@@ -60,12 +60,11 @@ internal fun StudioScreen(refAssetId: String?) {
         loading = false
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = OpdSpacing.lg)) {
-        Text(
-            text = "Studio",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(vertical = OpdSpacing.md),
-        )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+    ) {
         when {
             loading -> SkeletonCardList(count = 3)
             error != null -> ErrorState(

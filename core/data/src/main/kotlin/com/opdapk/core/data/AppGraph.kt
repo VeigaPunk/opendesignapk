@@ -42,7 +42,8 @@ class AppGraph(
 
     init {
         jobs.start(scope)
-        scope.launch { gateway.refresh() }
+        // The pairing watch owns the first check: an unpaired store is already UNPAIRED, and a
+        // stored pairing triggers one refresh as soon as its token is readable.
     }
 
     /**

@@ -282,6 +282,9 @@ class GatewayRepository(
                 )
             }
         }
+        // A pairing that appears (at startup, or after re-pairing) is the only thing that triggers
+        // the first check: doing it here keeps the epoch bump and the check in one order.
+        if (!sameDevice) scope.launch { refresh() }
     }
 
     private fun onPairingCleared() {
