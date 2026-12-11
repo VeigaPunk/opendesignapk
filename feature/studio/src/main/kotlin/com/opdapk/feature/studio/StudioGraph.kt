@@ -47,8 +47,10 @@ internal fun StudioScreen(refAssetId: String?) {
     var models by remember { mutableStateOf<List<AmrModel>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
+    var reload by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reload) {
+        loading = true
         val api = graph.gateway.api
         if (api == null) {
             loading = false
@@ -70,7 +72,7 @@ internal fun StudioScreen(refAssetId: String?) {
             error != null -> ErrorState(
                 title = "The model catalogue did not answer",
                 message = error,
-                onRetry = { loading = true; error = null },
+                onRetry = { error = null; reload++ },
             )
             models.isNullOrEmpty() -> EmptyState(
                 title = "No models yet",

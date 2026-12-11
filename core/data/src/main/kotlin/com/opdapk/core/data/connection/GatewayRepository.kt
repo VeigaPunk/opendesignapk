@@ -234,6 +234,25 @@ class GatewayRepository(
     }
 
     /** Called by any request that receives a 401: the token is stale, the pairing is not. */
+    /**
+     * Records that the gateway could not be reached by a real call, without dropping the pairing.
+     * A later successful [refresh] moves the state back to ONLINE.
+     */
+    fun noteUnreachable(message: String?) {
+        _state.update { snapshot ->
+            if (snapshot.state == ConnectionState.UNPAIRED || snapshot.pairing == null) {
+                snapshot
+            } else {
+                snapshot.copy(
+                    state = ConnectionState.OFFLINE,
+                    error = message ?: "The gateway could not be reached.",
+                    checkedAt = now(),
+                    loaded = true,
+                )
+            }
+        }
+    }
+
     fun noteUnauthorized() {
         _state.update { snapshot ->
             if (snapshot.state == ConnectionState.UNPAIRED) {

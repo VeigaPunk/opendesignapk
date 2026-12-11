@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.heading
@@ -63,14 +64,20 @@ fun LicensesScreen(onBack: () -> Unit) {
             }
             items(Licenses.entries, key = { it.name }) { entry ->
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(OpdSpacing.lg),
-                        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+                    Row(
+                        modifier = Modifier.padding(start = OpdSpacing.lg, end = OpdSpacing.sm, top = OpdSpacing.sm, bottom = OpdSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(entry.name, style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md)) {
-                            Text(entry.license, style = MaterialTheme.typography.labelMedium)
-                            Text(entry.version, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(entry.name, style = MaterialTheme.typography.titleSmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md)) {
+                                Text(entry.license, style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    text = entry.version,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         TextButton(
                             onClick = { runCatching { uriHandler.openUri(entry.url) } },
