@@ -1751,7 +1751,10 @@ def _parse_clip_target(value: Any) -> _ClipTarget:
         raise _bad_request("target must be a JSON object")
     project_id: str | None = None
     if value.get("projectId") is not None:
-        project_id = _safe_id(value["projectId"])
+        raw_project = value["projectId"]
+        if isinstance(raw_project, str):
+            raw_project = raw_project.strip()
+        project_id = _safe_id(raw_project)
     new_project_name: str | None = None
     if value.get("newProjectName") is not None:
         if not isinstance(value["newProjectName"], str):
@@ -1817,10 +1820,15 @@ def _escape_html(value: str) -> str:
     )
 
 
+def _escape_comment(value: str) -> str:
+    return _escape_html(" ".join(value.split())).replace("--", "- -")
+
+
 def _reference_comment(title: str, url: str) -> str:
-    cleaned = _escape_html(" ".join(title.split())).replace("--", "- -")
-    escaped_url = _escape_html(url)
-    return f"<!-- Open Design clip | title: {cleaned} | url: {escaped_url} -->\n"
+    return (
+        f"<!-- Open Design clip | title: {_escape_comment(title)} "
+        f"| url: {_escape_comment(url)} -->\n"
+    )
 
 
 def _reference_page(title: str, url: str, selection_html: str | None) -> str:

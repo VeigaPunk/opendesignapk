@@ -22,9 +22,6 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.testclient import TestClient
 
-PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
-
-
 # ── Local daemon fixture ────────────────────────────────────────────────────
 
 
