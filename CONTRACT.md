@@ -217,3 +217,54 @@ A single-file preview cannot carry its sibling assets, and a sandboxed iframe se
   thumbnails and exports; it does not mint scopes.
 
 DTO field names follow the OD daemon responses at the pinned commit; `contract.ts` cites the OD source
+## Wave-2 amendments (2026-12-11, from `research/` recon)
+
+Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `research/SYNTHESIS.md`.
+
+1. **AMR model DTO.** `GET /v1/amr/models?kind=image|video|audio|text` serves every kind. Item:
+   `{id, kind, enabled, inputModalities, outputModalities, roles:[string], notes?:string, native:{endpoints, inputSchema, capabilities, limits}|null}`.
+   `roles` comes from `catalog/generation.json` `pipeline_roles` (array — never invent one role); `native`
+   comes from the expanded native catalog, cached 10 min, and is `null` for text models. Text models are
+   those from `/v1/models` whose output modalities include text and whose architecture accepts the
+   needed input; audio entries come from the native catalog (`audio_speech`, `audio_music`,
+   `audio_sound_effects`).
+2. **`params` forwarding.** `POST /v1/amr/images|videos` may carry `params` (schema field names).
+   The gateway forwards a field only through a real library/`AMRClient` request path; a field with no
+   such path is rejected `invalid_request` with `detail:{unsupported:[…]}` — never silently dropped.
+   Image requests use exact published `aspect_ratio`/`resolution` pairs; video has no `seed`; `magi-2`
+   takes `generate_audio:true` only; HappyWan/MAGI durations are always explicit from the published
+   enum, never `-1`. Validate the platform clip `max_seconds` before a paid submit.
+3. **Audio generation.** `POST /v1/amr/audio` `{model, params, voice?, confirm}` → Job `amr.audio`
+   (asset kind `audio`); native routes `POST /api/v1/media/audio/{speech|music|sound-effects}` + poll
+   `/api/v1/media/audio/tasks/{id}`; same `confirm`, budget and provenance rules. Speech takes
+   `voice` + `parameters.text`; music/sound-effects take `parameters.{prompt|text}`.
+4. **Drafting.** Default model `deepseek-v4.1-flash`, fallbacks `gpt-6-luna`, `claude-haiku-5.5`
+   (all AMR text models; configurable by `--draft-model`). No JSON mode: the gateway validates and
+   repairs the JSON, and over-limit fields are trimmed and reported in `fields.trimmed:[…]`.
+5. **Estimates.** `estimate = {kind:"fixed"|"range"|"unknown", currency:"USD", min?, max?, unit?, basis}`
+   from the models' published price prose; `unknown` is never rendered as 0. `confirmation_required` and
+   `/v1/amr/models` both carry it.
+6. **Cancellation.** `POST /v1/jobs/{id}/cancel` stops the gateway's work and polling only; the provider
+   task is not cancelled (AMR exposes no cancel route). Result/error say so.
+7. **OD capabilities and queries.** `/v1/status.openDesign.renderer ∈ {"desktop","headless","none"}`;
+   headless export delivers `html`, `zip`, `mp4` (existing file only); `pdf`, `pptx`, `image` need the
+   desktop renderer and answer `not_configured` without it. `/v1/od/runs` accepts `projectId`,
+   `conversationId`, `status`; live-artifact list/preview/refresh require `projectId` (refresh takes no body).
+   `/v1/od/runs/:id/events` passes SSE through with numeric ids, keepalives and `Last-Event-ID` support.
+8. **OD sanitization.** Every proxied JSON body and SSE event is scrubbed of host paths (`baseDir`,
+   `localPath`, `resolvedSource`, `fsPath`, `cwd`, `skillRoot`, `eventsLogPath`) and secrets
+   (`done_key.key`, token metadata) while keeping ids, types and status/artifact fields.
+9. **ZIP import** (`/v1/od/import/claude-design`) takes raw ZIP bytes (not multipart), accepted content
+   types `application/zip` (or `application/octet-stream`), cap 100 MiB.
+10. **Template details.** Allowlisted in addition: `GET /v1/od/prompt-templates/:id` and
+    `GET /v1/od/design-templates/:id` (+ `/example`); list responses omit prompt bodies.
+11. **Pipeline fidelity.** `plan`/`render` take `clip:{start,duration}` (never a string) and a profile
+    `frame`; `render` returns `(exitCode, report)` and a failing report is a failed Job with
+    `error.detail.checks`; render provenance is the library manifest plus `generatedFrom:[assetId]` and
+    `synthetic` propagated from the inputs; metadata over-limit fields are trimmed and flagged in
+    `result.trimmed`; error `message`/`detail` are scrubbed of absolute paths; the disclosure gate reads
+    asset provenance, not the metadata file. Gateway-owned display metadata: template `name`/`description`,
+    platform `name`, `transports`, and a public `disclosure.operatorStep` (from ytchan
+    `research/opdapk` recon and `clients/common.py`).
+12. **Upload.** `surface:"api"` accepts `action:null|"upload"` (the library dispatches on `platform`);
+    `webbridge`/`agent-browser` require `action ∈ {upload}` and their documented sub-fields.
