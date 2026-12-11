@@ -1,0 +1,19 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+.idea/
+.kotlin/
+captures/
+# Python
+__pycache__/
+.venv/
+*.egg-info/
+.pytest_cache/
+# Tower
+.tower/

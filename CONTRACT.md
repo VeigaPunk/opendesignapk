@@ -1,0 +1,218 @@
+# opdapk — shared contract
+
+Owner: the tower parent. Lanes change this file only through the parent (send the change in your handoff).
+
+## What we are building
+
+One polished Android app ("OPD Studio", `applicationId com.opdapk`) that reaches every surface already
+mapped on this host, through one host-side service:
+
+| Mapped surface | Where it was mapped | Reached by |
+| --- | --- | --- |
+| AMR native media generation (image, video; catalog with schemas; reference uploads; async tasks) | `~/Projects/ytchan/research/opendesign/{synthesis,wire}.md`, `ytchan/docs/GENERATION.md`, `ytchan/src/trndsttr_media/clients/amr.py` | gateway `/v1/amr/*` |
+| AMR text models (metadata / prompt drafting, optional QA) | `ytchan/research/opendesign/synthesis.md` §4 | gateway `/v1/amr/draft` |
+| Cover composition (local HTML templates + headless Chromium) | `ytchan/src/trndsttr_media/compose.py` | gateway `/v1/compose/*` |
+| Media pipeline `probe → plan → render → verify → loudness → metadata → upload` for YouTube, Vimeo, TikTok, X, Pornhub | `ytchan/README.md`, `ytchan/docs/{TOPOLOGY,FALLBACKS}.md`, `ytchan/platforms/*.json` | gateway `/v1/media/*`, `/v1/platforms` |
+| Open Design daemon (projects, runs, exports, design systems, skills, plugins, templates, brands, live artifacts, clip, previews) | `~/Projects/ompfeatures/features/omp/omp-open-design-integration.md`; route inventory `/fast/scratch/opendesign/od-routes.tsv`; omp proxy contract (appendix A) | gateway `/v1/od/*` |
+| Android share-intent handoff to platform apps | `ytchan/src/trndsttr_media/clients/android.py` | done natively in the APK (ACTION_SEND), gated by the disclosure rule below |
+
+Bridges that make it one flow (not five apps in one): an AMR image becomes a cover background; an Open
+Design export (mp4/image/pdf) becomes a gateway asset that enters the media pipeline; any gateway asset
+can be pushed into an Open Design project.
+
+## Topology
+
+```
+APK (Kotlin/Compose)  ──HTTPS (pinned self-signed) or loopback HTTP──►  opdgw gateway (Python, host)
+                                                                          ├─ AMR native HTTP (key stays on host)
+                                                                          ├─ trndsttr_media (ytchan) library + ffmpeg/chromium
+                                                                          └─ Open Design daemon (allowlisted proxy)
+```
+
+Secrets never reach the device: `AMR_API_KEY`, `OD_API_TOKEN`, platform tokens (`VIMEO_ACCESS_TOKEN`, …)
+live only in the gateway's environment. The device holds one per-device bearer token.
+
+## Gateway (`gateway/`, Python ≥3.11, uv project, package `opdgw`, console script `opdgw`)
+
+- Depends on `trndsttr-media` (the ytchan checkout) as a uv path source
+  (`[tool.uv.sources] trndsttr-media = { path = "/home/vgpnk/Projects/ytchan", editable = true }`) and
+  calls its library functions; it does not shell out to the `media` CLI and does not re-implement AMR,
+  compose, or pipeline logic that already exists there.
+- Runtime deps allowed: `starlette`, `uvicorn`, `httpx`, `cryptography`, `segno` (terminal QR). Anything
+  else needs the parent.
+- `opdgw serve [--host 127.0.0.1] [--port 8790] [--data-dir ~/.local/share/opdgw] [--tls auto|off] [--od-url URL]`.
+  `--tls auto` (default whenever host is not loopback) generates a self-signed cert once into the data dir.
+  Loopback binds serve plain HTTP (used with `adb reverse tcp:8790 tcp:8790`).
+- `opdgw pair` prints a one-time pairing code (8 digits, 10-minute TTL, single use) and a terminal QR of
+  `opdapk://pair?url=<urlencoded base>&code=<code>&fp=<sha256 hex of cert DER, or "none" for http>`.
+- Discovery: `OD_DAEMON_URL` (default `http://127.0.0.1:7456`), `OD_API_TOKEN`, `AMR_API_KEY`,
+  `AMR_BASE_URL`; never logged or echoed.
+
+### Conventions
+
+- Base path `/v1`. JSON bodies, `camelCase` fields, UTC ISO-8601 timestamps, ids are opaque strings.
+- Auth: `Authorization: Bearer <token>` on every route except `GET /v1/health` and `POST /v1/pair`.
+  Tokens are 32 random bytes base64url, stored hashed (SHA-256) server-side.
+- Error envelope (any non-2xx): `{"error": {"code": "<snake_case>", "message": "<human>", "retryable": <bool>, "detail": {…}?}}`.
+  Codes: `unauthorized` 401, `forbidden` 403, `not_found` 404, `invalid_request` 400, `confirmation_required` 409,
+  `budget_exceeded` 429, `conflict` 409, `payload_too_large` 413, `not_configured` 503, `upstream_unreachable` 502,
+  `upstream_error` 502, `auth_failed` 502, `quota_exceeded` 402, `rate_limited` 429, `model_not_found` 404,
+  `disclosure_unacknowledged` 409, `internal` 500. AMR codes are the ones `trndsttr_media` already raises.
+- Pagination: `?limit=` (default 50, max 200) and `?cursor=` → `{"items": [...], "nextCursor": string|null}`.
+- Long work is a **Job** (202 + Job body). Short reads are synchronous.
+
+### Core DTOs
+
+```jsonc
+Job   { "id", "kind", "status": "queued|running|succeeded|failed|canceled", "createdAt", "updatedAt",
+        "progress": {"phase": string, "fraction": number|null} | null,
+        "input": {…sanitized request…}, "result": {…}|null, "error": ErrorBody|null,
+        "assetIds": [string], "providerTaskId": string|null }
+// kind ∈ amr.image | amr.video | compose.cover | media.probe | media.plan | media.render | media.verify
+//        | media.loudness | media.metadata | media.upload | od.export | od.push
+Asset { "id", "kind": "image|video|audio|document|other", "mime", "bytes", "sha256", "name",
+        "width": int|null, "height": int|null, "durationSec": number|null, "createdAt",
+        "origin": "upload|amr|compose|render|metadata|od-export",
+        "synthetic": bool, "provenance": {…the <asset>.generation.json…}|null, "jobId": string|null }
+```
+
+### Routes
+
+| Route | Behaviour |
+| --- | --- |
+| `GET /v1/health` | `{ok, name, version, tls}` (no auth) |
+| `POST /v1/pair` `{code, deviceName}` | `{token, deviceId, gateway:{name, version}}`; wrong/expired code → 401; 5 failures/min → 429 |
+| `GET /v1/devices`, `DELETE /v1/devices/{id}` | list / revoke paired devices |
+| `GET /v1/status` | `{gateway:{name,version}, amr:{configured, baseUrl}, openDesign:{reachable, daemonUrl, version}, pipeline:{ffmpeg, ffprobe, chromium, mediaVersion}, budget:{paidPerDay, usedToday}}` |
+| `GET /v1/events` | SSE. `event: job` / `event: asset` (data = DTO JSON), `event: ping` every 15 s. Clients refetch lists on (re)connect. |
+| `GET /v1/jobs?kind=&status=` · `GET /v1/jobs/{id}` · `POST /v1/jobs/{id}/cancel` | job list/detail/cancel (cancel of a paid AMR job stops polling; it never claims the provider task was cancelled) |
+| `GET /v1/assets?kind=&origin=&synthetic=` · `GET /v1/assets/{id}` · `DELETE /v1/assets/{id}` | asset store |
+| `POST /v1/assets` multipart `file` (+`name`) | streamed to disk, ≤ 4 GiB → `Asset` |
+| `GET /v1/assets/{id}/content` | bytes, `Range` supported, correct `Content-Type` |
+| `GET /v1/assets/{id}/thumbnail` | JPEG, longest side ≤ 512 (image scaled, video frame at 10%, audio/other 404) |
+| `GET /v1/amr/models?kind=image\|video\|text` | `{items:[{id, kind, enabled, inputModalities, outputModalities, role, notes, native:{endpoints, inputSchema, capabilities, limits}\|null}]}`; merged from both AMR catalogs + `catalog/generation.json` roles; cached 10 min |
+| `POST /v1/amr/images` `{model, prompt, platform?, refAssetIds?, seed?, params?, confirm}` | paid → Job `amr.image`; `confirm` must be `true` else 409 `confirmation_required` with `detail:{model, kind, estimate}`; daily cap → 429 `budget_exceeded` |
+| `POST /v1/amr/videos` `{model, prompt, platform?, durationSec, refAssetIds?, params?, confirm}` | paid → Job `amr.video`; same gates |
+| `POST /v1/amr/draft` `{task:"metadata"\|"prompt", platform?, model?, context:{title?, notes?, assetId?}}` | sync, text model; `{model, text, fields?:{title, description, tags}}` with fields validated against the platform limits (over-limit fields are trimmed and flagged, never silently passed) |
+| `GET /v1/compose/templates` | `[{id, name, description}]` |
+| `POST /v1/compose/cover` `{backgroundAssetId, title, subtitle?, template?, platform}` | Job `compose.cover` → image asset with provenance pointing at the background |
+| `GET /v1/platforms` | `[{id, name, profile:{…platforms/<id>.json…}, disclosure:{field\|null, operatorStep\|null}, transports:[…]}]` |
+| `POST /v1/media/probe` `{assetId}` | Job `media.probe`, `result` = probe JSON |
+| `POST /v1/media/plan` `{assetId, platform, frame?, fit?, clip?, posterAt?}` | Job `media.plan` |
+| `POST /v1/media/render` `{…plan body…}` | Job `media.render` → rendered asset (+ poster asset when `posterAt`) and manifest in `result` |
+| `POST /v1/media/verify` `{assetId, platform}` · `POST /v1/media/loudness` `{assetId}` | Jobs |
+| `POST /v1/media/metadata` `{assetId, platform, title, description?, tags?, chapters?, generatedAssetIds?}` | Job `media.metadata` → `document` asset (origin `metadata`); disclosure fields set from provenance exactly as `media metadata --generated` |
+| `POST /v1/media/upload` `{surface:"api"\|"webbridge"\|"agent-browser", action, platform, assetId, metadataAssetId?, execute, ackDisclosure, privacy?, title?, description?}` | Job `media.upload`, mirrors `media upload`; dry-run unless `execute:true`; a synthetic asset without `ackDisclosure:true` fails `disclosure_unacknowledged` |
+| `/v1/od/**` | Open Design proxy, appendix A table with prefix `/api/open-design` → `/v1/od`; same allowlist, header stripping, CSP and preview-scope rules |
+| `POST /v1/od/projects/{id}/export` | additionally records the export as a Job `od.export` and stores the file as an asset (origin `od-export`) |
+| `POST /v1/od/projects/{id}/push` `{assetId, name?}` | Job `od.push`: uploads a gateway asset into the project's files |
+
+Preview scopes: `url` returned by `POST /v1/od/projects/{id}/preview-scope` is absolute to the gateway
+(`<base>/v1/od/preview/<scope>/<entry>`) and needs no bearer, so a WebView can load it directly.
+
+### Disclosure rule (shared by gateway and APK)
+
+An asset is synthetic when `origin ∈ {amr, compose}` with a synthetic background, or its provenance says
+`synthetic:true`, or it was rendered from a synthetic asset. Before any upload or Android share of a
+synthetic asset the user must acknowledge the platform's disclosure step (`/v1/platforms` →
+`disclosure`). The gateway enforces it on `/v1/media/upload`; the APK enforces it before ACTION_SEND.
+
+## Android app (repo root Gradle build)
+
+Toolchain copied from `~/Projects/search-apk-public` (AGP 9.5.2, Kotlin 2.4.21, Gradle 9.6.1, compileSdk/targetSdk 36,
+minSdk 29, JDK 21 shell default, Compose BOM 2026.06.01, OkHttp 5.4.0 + okhttp-sse, kotlinx-serialization,
+Coil 3.5.0, navigation-compose 2.9.8, DataStore 1.3.0). Also allowed: Media3 (exoplayer/ui), androidx.webkit,
+WorkManager, CameraX + `com.google.zxing:core` for QR (no Play Services: the app must build F-Droid clean).
+
+### Modules and ownership
+
+| Module | Owner after wave 1 | Exposes |
+| --- | --- | --- |
+| `:app` | foundation lane, then parent | `MainActivity`, adaptive `NavigationSuiteScaffold` shell (Studio, Design, Pipeline, Library; Settings from the top bar), onboarding/pairing flow, deep link `opdapk://pair`, share target (`text/plain` URL → Design clip, `image/*`/`video/*` → upload to Library) |
+| `:core:model` | foundation | `@Serializable` DTOs for every route above (names = JSON names) |
+| `:core:network` | foundation | `GatewayClient` (one suspend fun per route, typed `GatewayException(code, message, retryable, httpStatus)`), `events(): Flow<GatewayEvent>` with backoff reconnect, upload with progress, pinned-cert `OkHttpClient` (SHA-256 of leaf DER from pairing; redirects off; no cleartext except loopback) |
+| `:core:data` | foundation | `GatewayRepository` (connection state, token in Android Keystore-wrapped DataStore), `JobsRepository` (live job/asset cache fed by SSE), `SettingsRepository` |
+| `:core:designsystem` | foundation | theme (dynamic color + brand fallback, dark/light), typography, spacing tokens, shared components: `JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `ConfirmCostSheet`, `DisclosureAckSheet`, `SchemaForm` contract (`@Composable fun SchemaForm(schema: JsonObject, values, onChange)`), skeleton loaders with semantics |
+| `:feature:studio` | wave 2, m_k31 | AMR generate (image/video), schema-driven params, references from Library, cost confirm, cover compose |
+| `:feature:design` | wave 2, m_opus | Open Design projects, runs (live events), previews (sandboxed WebView), exports, design systems / templates / skills / plugins / brands, clip |
+| `:feature:pipeline` | wave 2, m_opus | platform picker, probe → plan → render → verify → loudness → metadata (with AMR draft) → upload / Android share, disclosure gate |
+| `:feature:library` | wave 2, m_opus | assets grid, filters, detail (image zoom, Media3 player), provenance, jobs list, push to Design / send to Pipeline / use as Studio reference |
+
+Each feature module exposes exactly `fun NavGraphBuilder.<feature>Graph(nav: NavHostController)` and a
+`@Serializable object <Feature>Route` start destination; cross-feature navigation goes through
+`:core:navigation`-style route objects declared in `:core:model` (`StudioRoute(refAssetId?)`,
+`PipelineRoute(assetId?)`, `DesignRoute(projectId?)`, `LibraryRoute(assetId?)`). Features depend only on
+`:core:*`, never on each other. New library versions go into `gradle/libs.versions.toml` only via the parent.
+
+### Polish bar
+
+Lessons from `/fast/scratch/apk-polish-shared/findings.md` are requirements: http(s)-only external links with
+CATEGORY_BROWSABLE, no auto-loaded remote images in untrusted content, redirects off for credentialed
+clients, capped SSE/body reads, `usesCleartextTraffic=false` (loopback allowed via network security config),
+`dropUnlessResumed` back, `heightIn(min=…)` not fixed heights, 48 dp targets, font scale 2.0 and landscape
+usable, insets applied before scroll, SavedStateHandle for user selections, loading semantics for TalkBack,
+`vcsInfo { include = false }`, licences screen listing every bundled component, no internal process wording
+(lane, slice, wave, worktree) in user-visible text or public docs.
+
+## Branches and worktrees
+
+Every lane works only in its own worktree under `/fast/scratch/opdapk/wt/<lane>` on branch
+`tower/apk/<lane>`. Scratch goes to `/fast/scratch/opdapk/`, never `/tmp`. Node, if ever needed, comes from fnm.
+
+## Appendix A — Open Design proxy table (verbatim from the omp integration contract)
+
+Source: `/fast/scratch/opendesign/wt/base/packages/open-design/CONTRACT.md` (omp branch `feat/open-design`),
+OD daemon pinned at `nexu-io/open-design@5898d2fe` (v0.27.4). Prefix `/api/open-design` there is `/v1/od` here;
+"the host's auth" here is the gateway bearer.
+
+### Proxy routes (all under `/api/open-design`)
+
+Reads are open to the local surface; writes require `POST`/`PUT`/`DELETE` plus the host server's own
+auth/CSRF rule. The router refuses any path not in this table (no generic passthrough).
+
+| Area | Routes | OD daemon routes used |
+| --- | --- | --- |
+| status | `GET /status` → `{ reachable, daemonUrl, version, auth }` | `/api/health`, `/api/version` |
+| agents | `GET /agents` | `/api/agents` |
+| projects | `GET /projects`, `POST /projects`, `GET /projects/:id`, `DELETE /projects/:id`, `GET /projects/:id/files`, `GET /projects/:id/files/:name/preview`, `GET /projects/:id/conversations`, `GET /projects/:id/preview-url`, `POST /projects/:id/duplicate` | `/api/projects*` |
+| runs | `GET /runs`, `POST /runs`, `GET /runs/:id`, `POST /runs/:id/cancel`, `GET /runs/:id/events` (SSE passthrough) | `/api/runs*`, `/api/chat` |
+| export | `GET /projects/:id/export/manifest`, `POST /projects/:id/export` body `{ format: "html" \| "pdf" \| "pptx" \| "mp4" \| "zip" \| "image" }` | `/api/projects/:id/export*`, deck/pdf export |
+| deploy | `POST /projects/:id/deploy/preflight`, `POST /projects/:id/deploy`, `GET /projects/:id/deployments` | `/api/projects/:id/deploy*` |
+| design systems | `GET /design-systems`, `GET /design-systems/:id`, `GET /design-systems/:id/preview`, `GET /design-systems/:id/showcase`, `POST /design-systems/import` body `{ source: "github" \| "local" \| "shadcn", … }` | `/api/design-systems*` |
+| skills | `GET /skills`, `GET /skills/:id`, `GET /skills/:id/example` | `/api/skills*` |
+| plugins | `GET /plugins`, `GET /plugins/:id`, `POST /plugins/install`, `POST /plugins/:id/apply`, `POST /plugins/:id/uninstall` | `/api/plugins*` |
+| templates | `GET /templates`, `GET /design-templates`, `GET /prompt-templates` | same names |
+| brands | `GET /brands`, `GET /brands/:id`, `POST /brands/extract` body `{ url? , html? , name }` | `/api/brands*` |
+| live artifacts | `GET /live-artifacts`, `GET /live-artifacts/:id/preview`, `POST /live-artifacts/:id/refresh` | `/api/live-artifacts*` |
+| media | `GET /media/models`, `GET /projects/:id/media/tasks` | `/api/media*` |
+| import | `POST /import/claude-design` (zip body), `POST /import/folder` | `/api/import*` |
+| critique | `POST /projects/:id/critique`, `GET /critique/conformance` | `/api/critique*` |
+| automations | `GET /routines`, `POST /routines/:id/run` | `/api/routines*` |
+| clip | `POST /clip` body `{ url, title, html?, selectionHtml?, screenshotPng?, target: { projectId? , newProjectName? , asBrand? } }` | brands extract-from-html or project create + upload |
+| preview scope | `POST /projects/:id/preview-scope` body `{ entry? }` → `{ scope, url, expiresAt }` | none (capability minted by the proxy) |
+| preview files | `GET /preview/:scope/*path` → one project file, read-only | `/api/projects/:id/raw/*` through the scope's project |
+
+Preview bodies (`…/preview`, export downloads) stream through unchanged with their content type; the
+surfaces render HTML previews only in `<iframe sandbox="allow-scripts">` without `allow-same-origin`.
+
+### Preview scopes (multi-file previews)
+
+A single-file preview cannot carry its sibling assets, and a sandboxed iframe sends no `Origin`, no
+`Authorization` and no other header. Multi-file previews therefore use a capability:
+
+- `POST /projects/:id/preview-scope` is a write (it goes through the host's `authorizeWrite`, the relay's
+  paired-extension bearer, and the stats action header like every other write). It mints
+  `{ scope, url, expiresAt }`: `scope` is 32 random bytes as base64url, bound to that one project, valid for
+  30 minutes, minted in the router's memory (256 live scopes, LRU eviction), and `url` addresses the entry
+  file (`{ entry }`, default `index.html`) as `<prefix>/preview/<scope>/<entry>`.
+- `GET /preview/:scope/*path` is read-only and exempt from the host's bearer/`Origin`/CSRF rules — the
+  unguessable scope is the authorization — but never from loopback binding. It serves the scope's project
+  file at the project-relative path from the daemon's raw file route, preserving content type, with
+  `Content-Security-Policy: sandbox allow-scripts` on HTML/SVG, `X-Content-Type-Options: nosniff`,
+  `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Unknown, expired or malformed scopes and
+  any unsafe path answer a bare `404` that confirms nothing.
+- Browser code mints with `createOpenDesignBrowserClient().createPreviewScope(projectId, entry?)` and uses
+  the returned `url` (or `previewScopeUrl(scope, path)`) as the iframe `src`. The agent tool keeps
+  thumbnails and exports; it does not mint scopes.
+
+DTO field names follow the OD daemon responses at the pinned commit; `contract.ts` cites the OD source
