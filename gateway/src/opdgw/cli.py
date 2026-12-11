@@ -24,6 +24,7 @@ from .errors import now
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8790
 DEFAULT_PAID_PER_DAY = 20
+DEFAULT_DRAFT_MODEL = "deepseek-v4.1-flash"
 SETTINGS_FILE = "settings.json"
 
 
@@ -166,6 +167,7 @@ def command_serve(args: argparse.Namespace) -> int:
         od_url=args.od_url,
         tls=use_tls,
         paid_per_day=args.paid_per_day,
+        draft_model=args.draft_model,
     )
     save_last_url(
         data_dir,
@@ -260,6 +262,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     serve.add_argument(
         "--paid-per-day", type=_paid_per_day, default=DEFAULT_PAID_PER_DAY
+    )
+    serve.add_argument(
+        "--draft-model",
+        default=DEFAULT_DRAFT_MODEL,
+        help=f"AMR text model for drafting (default: {DEFAULT_DRAFT_MODEL})",
     )
     serve.set_defaults(handler=command_serve)
 

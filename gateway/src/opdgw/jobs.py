@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 STATUSES = frozenset({"queued", "running", "succeeded", "failed", "canceled"})
 TERMINAL_STATUSES = frozenset({"succeeded", "failed", "canceled"})
-PAID_KINDS = frozenset({"amr.image", "amr.video"})
+PAID_KINDS = frozenset({"amr.image", "amr.video", "amr.audio"})
 
 PING_SECONDS = 15.0
 SSE_QUEUE_SIZE = 128
