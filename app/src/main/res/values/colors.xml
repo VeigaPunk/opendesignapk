@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_background">#F5F2EA</color>
+    <color name="splash_mark">#12403C</color>
+    <color name="ic_launcher_background">#12403C</color>
+    <color name="ic_launcher_foreground">#F5F2EA</color>
+    <color name="window_background">#F5F2EA</color>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_background">#0D1414</color>
+    <color name="splash_mark">#BFE6DC</color>
+    <color name="window_background">#0D1414</color>
+</resources>
