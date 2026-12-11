@@ -1,0 +1,173 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+package com.opdapk.core.designsystem.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.model.BudgetStatus
+import com.opdapk.core.model.CostConfirmation
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import java.util.Locale
+
+/**
+ * Paid-call confirmation sheet. It states the model and kind, renders the gateway's `estimate` as
+ * label/value rows (money keys such as `cost`, `price`, `usd` and `amount` are formatted as
+ * `$x.xx`), shows the remaining daily allowance when known, and says plainly that the provider will
+ * charge the account. Content scrolls while the two 48 dp actions stay pinned, so it stays usable at
+ * font scale 2.0 and in landscape.
+ */
+@Composable
+fun ConfirmCostSheet(
+    confirmation: CostConfirmation,
+    budget: BudgetStatus? = null,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = OpdSpacing.xl)
+                .padding(bottom = OpdSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+        ) {
+            Text(
+                text = "Confirm generation",
+                style = MaterialTheme.typography.headlineSmall,
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = OpdSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
+            ) {
+                confirmation.model?.takeIf { it.isNotBlank() }?.let { model ->
+                    EstimateRow(label = "Model", value = model)
+                }
+                confirmation.kind?.takeIf { it.isNotBlank() }?.let { kind ->
+                    EstimateRow(label = "Kind", value = kind)
+                }
+
+                val estimate = confirmation.estimate
+                if (estimate != null && estimate.isNotEmpty()) {
+                    Text(
+                        text = "Estimate",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = OpdSpacing.sm),
+                    )
+                    for ((key, element) in estimate) {
+                        EstimateRow(label = key, value = estimateValue(key, element))
+                    }
+                }
+
+                val allowance = budget?.paidPerDay
+                val remaining = budget?.remaining
+                if (remaining != null && allowance != null) {
+                    Text(
+                        text = "$remaining of $allowance paid generations left today.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (remaining == 0) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+
+                Text(
+                    text = "The model provider will charge your account for this generation. " +
+                        "Confirming starts the job immediately.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = OpdSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = OpdSpacing.touchTarget),
+                ) {
+                    Text("Dismiss")
+                }
+                Button(
+                    onClick = onConfirm,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = OpdSpacing.touchTarget),
+                ) {
+                    Text("Confirm")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EstimateRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = OpdSpacing.touchTarget),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(OpdSpacing.md))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+private val MONEY_HINTS = listOf("cost", "price", "usd", "amount")
+
+private fun estimateValue(key: String, element: JsonElement): String = when {
+    element is JsonNull -> "—"
+    element is JsonPrimitive -> {
+        val number = if (element.isString) null else element.doubleOrNull
+        if (number != null && MONEY_HINTS.any { key.lowercase().contains(it) }) {
+            String.format(Locale.US, "\$%.2f", number)
+        } else {
+            element.content
+        }
+    }
+    else -> element.toString()
+}
