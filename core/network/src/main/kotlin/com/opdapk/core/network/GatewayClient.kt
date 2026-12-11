@@ -812,7 +812,12 @@ class GatewayClient(
             OpdJson.decodeFromString<T>(text)
         } catch (e: SerializationException) {
             throw badResponse(e)
+        } catch (e: IllegalArgumentException) {
+            // A type mismatch in a JSON field (a number where a string belongs, say) is a malformed
+            // answer, not a crash.
+            throw badResponse(e)
         }
+
 
     private fun elementOf(text: String): JsonElement {
         if (text.isBlank()) return JsonNull

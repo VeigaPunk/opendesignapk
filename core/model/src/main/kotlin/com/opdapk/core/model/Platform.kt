@@ -23,14 +23,30 @@ data class CoverRequest(
  * `GET /v1/platforms` entry. `profile` is `platforms/<id>.json` verbatim, so it stays raw and is
  * read through [limits] and the helpers below.
  */
+/**
+ * One upload path to a platform: `api`, `webbridge` or `agent-browser`. The gateway reports whether
+ * the path is actually usable here and where the browser surfaces start.
+ */
+@Serializable
+data class Transport(
+    val id: String = "",
+    val available: Boolean = true,
+    val entryUrl: String? = null,
+    val docs: String? = null,
+    val note: String? = null,
+)
+
+/** A platform row with its profile, its disclosure step and the upload paths it offers. */
 @Serializable
 data class Platform(
     val id: String,
     val name: String,
     val profile: JsonObject? = null,
     val disclosure: Disclosure? = null,
-    val transports: List<String> = emptyList(),
+    val transports: List<Transport> = emptyList(),
 ) {
+    /** Names of the usable transports, for a one-line summary. */
+    val availableTransports: List<String> get() = transports.filter { it.available }.map { it.id }
     val limits: PlatformLimits?
         get() = profile?.obj("metadata")?.let {
             PlatformLimits(
