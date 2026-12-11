@@ -199,6 +199,59 @@ def make_test_clip(path: Path) -> None:
     ])
 
 
+def check_od_bridge(smoke: Gateway, asset_id: str) -> None:
+    """Push an asset into a project, preview it through a scope, export the project."""
+    project_id = f"smoke-bridge-{uuid.uuid4().hex[:10]}"
+    try:
+        created = smoke.post(
+            "/v1/od/projects",
+            expect=(200, 201),
+            json={"id": project_id, "name": "OPD Studio smoke bridge"},
+        )
+        project_id = ((created.json() or {}).get("project") or {}).get("id") or project_id
+        pushed = smoke.job(
+            "od.push",
+            smoke.submit(f"/v1/od/projects/{project_id}/push", {"assetId": asset_id, "name": "cover.jpg"}),
+            timeout=120,
+        )
+        if not pushed.get("result"):
+            raise SmokeFailure("od.push produced no result")
+        files = _items(smoke.get(f"/v1/od/projects/{project_id}/files").json(), "files")
+        names = [item.get("name") for item in files if isinstance(item, dict)]
+        if "cover.jpg" not in names:
+            raise SmokeFailure(f"pushed file missing from the project files: {names}")
+        print(f"od: asset pushed into {project_id} ({len(names)} file(s))")
+
+        minted = smoke.post(
+            f"/v1/od/projects/{project_id}/preview-scope",
+            expect=(200, 201),
+            json={"entry": "cover.jpg"},
+        ).json()
+        path = urlsplit(str(minted.get("url"))).path
+        served = smoke.get(path, auth=False, expect=(200,))
+        if not served.content:
+            raise SmokeFailure("scoped preview served no bytes")
+        print(f"od: preview scope served cover.jpg ({len(served.content)} bytes)")
+
+        exported = smoke.job(
+            "od.export",
+            smoke.submit(f"/v1/od/projects/{project_id}/export", {"format": "zip"}),
+            timeout=180,
+        )
+        if not exported.get("assetIds"):
+            raise SmokeFailure("od.export stored no asset")
+        asset = smoke.get(f"/v1/assets/{exported['assetIds'][0]}").json()
+        if asset.get("origin") != "od-export":
+            raise SmokeFailure(f"export asset origin is {asset.get('origin')!r}")
+        print(f"od: export asset {asset['id']} ({asset.get('mime')}, {asset.get('bytes')} bytes)")
+    finally:
+        try:
+            smoke.delete(f"/v1/od/projects/{project_id}", expect=(200, 204, 404))
+            print(f"od: project {project_id} deleted")
+        except SmokeFailure as exc:
+            print(f"od: cleanup warning: {exc}", file=sys.stderr)
+
+
 def check_daemon(status: dict[str, Any]) -> str:
     open_design = status.get("openDesign") or {}
     daemon_url = open_design.get("daemonUrl")
@@ -232,6 +285,10 @@ def run(smoke: Gateway, data_dir: Path, work: Path) -> None:
 
     status = smoke.get("/v1/status").json()
     check_daemon(status)
+    renderer = (status.get("openDesign") or {}).get("renderer")
+    if renderer not in {"desktop", "headless", "none"}:
+        raise SmokeFailure(f"status reports an unusable Open Design renderer: {renderer!r}")
+    print(f"status: OD renderer {renderer}")
     budget = status.get("budget") or {}
     print(f"status: paid budget {budget.get('usedToday')}/{budget.get('paidPerDay')}")
 
@@ -281,6 +338,18 @@ def run(smoke: Gateway, data_dir: Path, work: Path) -> None:
         if not models:
             raise SmokeFailure("AMR model catalogue is empty")
         print(f"amr: {len(models)} image model(s)")
+        for kind in ("video", "audio", "text"):
+            rows = _items(smoke.get(f"/v1/amr/models?kind={kind}").json(), "items")
+            print(f"amr: {len(rows)} {kind} model(s)")
+        text_models = _items(smoke.get("/v1/amr/models?kind=text").json(), "items")
+        if not text_models:
+            raise SmokeFailure("the text model catalogue is empty")
+        if not all(item.get("native") is None for item in text_models):
+            raise SmokeFailure("a text model carries a native generation entry")
+        image_estimate = next((item.get("estimate") for item in models if item.get("estimate")), None)
+        if not isinstance(image_estimate, dict) or image_estimate.get("kind") not in {"fixed", "range", "unknown"}:
+            raise SmokeFailure("model items carry no estimate")
+        print(f"amr: estimate sample {image_estimate.get('kind')} {image_estimate.get('min')}..{image_estimate.get('max')}")
 
     templates = _items(smoke.get("/v1/compose/templates").json(), "items")
     names = [item.get("id") for item in templates if isinstance(item, dict)]
@@ -306,6 +375,9 @@ def run(smoke: Gateway, data_dir: Path, work: Path) -> None:
     if not compose_job.get("assetIds"):
         raise SmokeFailure("compose job produced no asset")
     print(f"compose: cover asset {compose_job['assetIds'][0]}")
+
+    cover_asset = compose_job["assetIds"][0]
+    check_od_bridge(smoke, cover_asset)
 
     clip_path = work / "smoke-clip.mp4"
     make_test_clip(clip_path)

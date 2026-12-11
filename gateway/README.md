@@ -171,10 +171,14 @@ acknowledged the step; it never sets the platform field for you and never claims
 
 ```
 ~/.local/share/opdgw/
-├── gateway.db          # devices, pairing codes, jobs, assets, budget ledger
-├── assets/<id>/        # stored asset bytes + <name>.generation.json provenance
+├── auth.json           # paired devices (token hashes) and the live pairing code
+├── gateway.db          # job index and the daily paid-call ledger
+├── assets.sqlite3      # asset index
+├── assets/<id>/        # stored bytes (content) + content.generation.json provenance + thumbnail
 ├── jobs/<id>/          # scratch space for a running job, removed when it settles
-└── tls/                # self-signed certificate and key (0600)
+├── settings.json       # the last base URL printed by `opdgw serve`
+├── tls/                # self-signed certificate and key (0600)
+└── tmp/                # streamed uploads and imports, removed as they finish
 ```
 
 Back the directory up to keep the library; delete it to start over (paired devices must pair again).
