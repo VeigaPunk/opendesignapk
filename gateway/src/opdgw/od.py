@@ -103,12 +103,10 @@ _JSON_CONTENT_TYPES = {
     "text/plain",
 }
 
+#: The Claude Design import takes raw ZIP bytes in exactly these representations.
 _ZIP_CONTENT_TYPES = {
     "application/zip",
-    "application/x-zip",
-    "application/x-zip-compressed",
     "application/octet-stream",
-    "binary/octet-stream",
 }
 
 #: Extensions an iframe/img tag can consume directly from the daemon's raw route.
@@ -169,20 +167,134 @@ _IMAGE_EXTENSIONS = {
     "image/avif": "avif",
 }
 
+#: Daemon JSON fields that carry a host filesystem location; the value is dropped.
+_PATH_KEYS = frozenset(
+    {
+        "basedir",
+        "cwd",
+        "eventslogpath",
+        "fspath",
+        "localpath",
+        "resolveddir",
+        "resolvedsource",
+        "skillroot",
+    }
+)
+
+#: Credential-bearing fields, matched on the normalized key, plus a suffix rule for
+#: the camelCase forms (``accessToken``, ``clientSecret``, ``x-api-key``, …).
+_SECRET_KEYS = frozenset(
+    {
+        "authorization",
+        "bearer",
+        "cookie",
+        "cookies",
+        "credential",
+        "credentials",
+        "tooltokenexpiresat",
+    }
+)
+_SECRET_KEY_RE = re.compile(
+    r"(?:apikey|secretkey|privatekey|accesskey|token|secret|password|passwd)$"
+)
+
+#: Absolute host paths: any value that contains one is redacted in place.
+_HOST_PATH_RE = re.compile(
+    r"(?<![\w./-])/(?:home|root|tmp|var|mnt|srv|opt|usr|etc|fast|Users)(?:/[\w.@%+-]+)+"
+)
+
+_REDACTED = "[redacted]"
+
+
+def _normalized_key(key: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", key.lower())
+
+
+def _host_url_pattern(host: str | None) -> re.Pattern[str] | None:
+    """Match daemon-host URLs that expose the daemon's own ``/api`` or ``/home`` paths."""
+    if not host:
+        return None
+    netloc = urllib.parse.urlsplit(host).netloc
+    if not netloc:
+        return None
+    return re.compile(
+        r"(?:https?://)?" + re.escape(netloc) + r"/(?:api|home)/[^\s\"'<>]*"
+    )
+
+
+def _scrub_value(value: Any, url_pattern: re.Pattern[str] | None) -> Any:
+    if isinstance(value, dict):
+        done_key_event = value.get("kind") == "done_key" or value.get("type") == "done_key"
+        cleaned: dict[str, Any] = {}
+        for raw_key, item in value.items():
+            if not isinstance(raw_key, str):
+                continue
+            key = _normalized_key(raw_key)
+            if key in _PATH_KEYS:
+                continue
+            if key in _SECRET_KEYS or _SECRET_KEY_RE.search(key):
+                cleaned[raw_key] = _REDACTED if isinstance(item, str) else None
+                continue
+            if done_key_event and key == "key":
+                cleaned[raw_key] = _REDACTED if isinstance(item, str) else None
+                continue
+            if key == "donekey":
+                if isinstance(item, dict):
+                    nested = _scrub_value(item, url_pattern)
+                    if isinstance(nested, dict) and "key" in nested:
+                        nested["key"] = _REDACTED
+                    cleaned[raw_key] = nested
+                elif isinstance(item, str):
+                    cleaned[raw_key] = _REDACTED
+                continue
+            cleaned[raw_key] = _scrub_value(item, url_pattern)
+        return cleaned
+    if isinstance(value, list):
+        return [_scrub_value(item, url_pattern) for item in value]
+    if isinstance(value, str):
+        text = value
+        if url_pattern is not None:
+            text = url_pattern.sub(_REDACTED, text)
+        return _HOST_PATH_RE.sub(_REDACTED, text)
+    return value
+
+
+def _scrub(payload: Any, host: str | None = None) -> Any:
+    """Strip host paths and credentials from one daemon JSON value.
+
+    Ids, types, statuses, artifact names and relative file names are preserved;
+    only the listed path keys, credential fields, ``done_key`` identities and
+    absolute host paths / daemon-host URLs are removed or redacted.
+    """
+    return _scrub_value(payload, _host_url_pattern(host))
+
 
 # ── Upstream errors ─────────────────────────────────────────────────────────
 
 
-def _sanitize_message(message: str, token: str | None = None) -> str:
+def _sanitize_message(
+    message: str, token: str | None = None, host: str | None = None
+) -> str:
     """Remove credentials, control characters and host paths from an error text."""
     text = _CONTROL.sub(" ", message)
     if token:
         text = text.replace(token, "[redacted]")
     text = re.sub(r"\bBearer\s+\S+", "Bearer [redacted]", text, flags=re.IGNORECASE)
+    text = re.sub(
+        r"\b(token|api[_-]?key|secret|password)\b\s*[:=]\s*[^\s,;]+",
+        r"\1=[redacted]",
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = re.sub(r'("(?:key|token|secret)"\s*:\s*")[^"]+(")', r"\1[redacted]\2", text)
     text = re.sub(r"\bfile://[^\s\"']+", "[path]", text, flags=re.IGNORECASE)
     text = re.sub(r"\b[A-Za-z]:\\[^\s\"']+", "[path]", text)
     text = re.sub(r"~/[^\s\"']*", "[path]", text)
     text = re.sub(r"/(?:[A-Za-z0-9._@%+~-]+/)+[A-Za-z0-9._@%+~-]*", "[path]", text)
+    if host:
+        pattern = _host_url_pattern(host)
+        if pattern is not None:
+            text = pattern.sub(_REDACTED, text)
     text = " ".join(text.split())
     if not text:
         return "Open Design request failed"
@@ -218,9 +330,12 @@ def _map_upstream_error(
     named: str | None,
     message: str | None,
     token: str | None,
+    host: str | None = None,
 ) -> GatewayError:
     """Translate one daemon failure into the gateway error envelope vocabulary."""
-    text = _sanitize_message(message or f"Open Design daemon answered {status}", token)
+    text = _sanitize_message(
+        message or f"Open Design daemon answered {status}", token, host
+    )
 
     if named in {"UNAUTHORIZED", "FORBIDDEN"} or status in {401, 403}:
         return GatewayError("auth_failed", text, retryable=False, status=502)
@@ -272,6 +387,24 @@ def _not_found(message: str = "Unknown Open Design route") -> GatewayError:
 
 def _upstream_invalid(message: str) -> GatewayError:
     return GatewayError("upstream_error", message, retryable=True, status=502)
+
+
+def _decode_json_body(data: bytes) -> Any:
+    try:
+        return json.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeError):
+        raise _upstream_invalid("Open Design daemon returned invalid JSON") from None
+
+
+def _json_bytes(payload: Any) -> bytes:
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _scrubbed_json_bytes(data: bytes, host: str) -> bytes:
+    """Re-serialize a daemon JSON body with host paths and credentials removed."""
+    if not data:
+        return b""
+    return _json_bytes(_scrub(_decode_json_body(data), host))
 
 
 def _has_body(request: Request) -> bool:
@@ -332,7 +465,11 @@ def _json_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
     return headers
 
 
-def _json_response(payload: Any, *, status_code: int = 200) -> JSONResponse:
+def _json_response(
+    payload: Any, *, status_code: int = 200, host: str | None = None
+) -> JSONResponse:
+    if host is not None:
+        payload = _scrub(payload, host)
     return JSONResponse(payload, status_code=status_code, headers=_json_headers())
 
 
@@ -443,6 +580,17 @@ def _read_version(payload: Any) -> str | None:
         if isinstance(nested, str) and nested:
             return nested
     return None
+
+
+def _read_packaged(payload: Any) -> bool | None:
+    """Read the daemon's ``packaged`` runtime fact from its ``/api/version`` payload."""
+    if not isinstance(payload, dict):
+        return None
+    version = payload.get("version")
+    if not isinstance(version, dict):
+        return None
+    packaged = version.get("packaged")
+    return packaged if isinstance(packaged, bool) else None
 
 
 def _filename_from_disposition(value: str) -> str:
@@ -757,7 +905,7 @@ class OpenDesign:
 
     def _upstream_error(self, status: int, body: bytes) -> GatewayError:
         named, message = _daemon_error_body(body)
-        return _map_upstream_error(status, named, message, self._token)
+        return _map_upstream_error(status, named, message, self._token, self.daemon_url)
 
     async def open(
         self,
@@ -782,7 +930,7 @@ class OpenDesign:
                     body, ensure_ascii=False, separators=(",", ":")
                 ).encode("utf-8")
             except (TypeError, ValueError, UnicodeError):
-                raise _bad_request("Request body is not JSON-serializable")
+                raise _bad_request("Request body is not JSON-serializable") from None
             headers["content-type"] = "application/json"
 
         client = self._client(timeout if timeout is not None else _STREAM_TIMEOUT)
@@ -797,9 +945,9 @@ class OpenDesign:
             try:
                 response = await client.send(request, stream=True)
             except httpx.TimeoutException:
-                raise _transport_error(True)
+                raise _transport_error(True) from None
             except httpx.HTTPError:
-                raise _transport_error(False)
+                raise _transport_error(False) from None
             if not 200 <= response.status_code < 300:
                 error_body = await _read_capped(response, _MAX_ERROR_BYTES)
                 raise self._upstream_error(response.status_code, error_body)
@@ -905,35 +1053,46 @@ class OpenDesign:
                         raise self._upstream_error(status_code, body)
                     return status_code, response_headers, body
             except httpx.TimeoutException:
-                raise _transport_error(True)
+                raise _transport_error(True) from None
             except httpx.HTTPError:
-                raise _transport_error(False)
+                raise _transport_error(False) from None
         finally:
             if handle is not None:
                 handle.close()
             client.close()
 
     async def status(self) -> dict[str, Any]:
-        """Reachability, version and auth summary; never throws for a down daemon."""
+        """Reachability, renderer capability, version and auth; never throws for a down daemon.
+
+        ``renderer`` is ``desktop`` for a packaged daemon (its Electron runtime owns
+        the screenshot exporter), ``headless`` for any other reachable daemon, and
+        ``none`` when no daemon answered.
+        """
         summary: dict[str, Any] = {
             "reachable": False,
             "daemonUrl": self.daemon_url,
             "version": None,
             "auth": self.has_token,
+            "renderer": "none",
         }
         if self._config_error is not None:
             return summary
-        try:
-            health = await self._probe("/api/health")
-        except GatewayError:
+        health, version_payload = await asyncio.gather(
+            self._probe("/api/health"),
+            self._probe("/api/version"),
+            return_exceptions=True,
+        )
+        health_ok = not isinstance(health, BaseException)
+        version_ok = not isinstance(version_payload, BaseException)
+        if not health_ok and not version_ok:
             return summary
         summary["reachable"] = True
-        summary["version"] = _read_version(health)
-        if summary["version"] is None:
-            try:
-                summary["version"] = _read_version(await self._probe("/api/version"))
-            except GatewayError:
-                pass
+        version = _read_version(health) if health_ok else None
+        if version is None and version_ok:
+            version = _read_version(version_payload)
+        summary["version"] = version
+        packaged = _read_packaged(version_payload) if version_ok else None
+        summary["renderer"] = "desktop" if packaged is True else "headless"
         return summary
 
     async def _probe(self, path: str) -> Any:
@@ -950,7 +1109,7 @@ class OpenDesign:
         try:
             return json.loads(data.decode("utf-8"))
         except (ValueError, UnicodeError):
-            raise _upstream_invalid("Open Design daemon returned invalid JSON")
+            raise _upstream_invalid("Open Design daemon returned invalid JSON") from None
 
 
 # ── Route table ─────────────────────────────────────────────────────────────
@@ -989,6 +1148,8 @@ _DAEMON_PATHS: dict[str, str] = {
     "uninstallPlugin": "/api/plugins/:id/uninstall",
     "templates": "/api/templates",
     "designTemplates": "/api/design-templates",
+    "designTemplate": "/api/design-templates/:id",
+    "designTemplateExample": "/api/skills/:id/example",
     "promptTemplates": "/api/prompt-templates",
     "brands": "/api/brands",
     "brand": "/api/brands/:id",
@@ -1008,14 +1169,21 @@ _QUERY_KEYS: dict[str, tuple[str, ...]] = {
     "project": ("ensureDir",),
     "files": ("since",),
     "previewUrl": ("file",),
-    "runs": ("after",),
+    "runs": ("projectId", "conversationId", "status"),
     "runEvents": ("after",),
     "liveArtifacts": ("projectId",),
-    "liveArtifactPreview": ("projectId", "variant"),
+    "liveArtifactPreview": ("projectId",),
     "refreshLiveArtifact": ("projectId",),
     "mediaModels": ("cloud", "projectId"),
     "mediaTasks": ("includeDone",),
     "conformance": ("windowDays", "shippedThreshold", "cleanParseThreshold"),
+}
+
+#: Query keys a live-artifact action cannot work without.
+_REQUIRED_QUERY_KEYS: dict[str, tuple[str, ...]] = {
+    "liveArtifacts": ("projectId",),
+    "liveArtifactPreview": ("projectId",),
+    "refreshLiveArtifact": ("projectId",),
 }
 
 #: Parameterized routes whose literal value is a different daemon route.
@@ -1057,9 +1225,42 @@ _CRITIQUE_FIELDS = (
     "skillIds",
 )
 
+#: Template catalogs whose list responses must never carry a prompt or template body.
+_TEMPLATE_LIST_KEYS = {
+    "templates": "templates",
+    "designTemplates": "designTemplates",
+    "promptTemplates": "promptTemplates",
+}
+_TEMPLATE_BODY_KEYS = frozenset({"body", "files", "html", "prompt"})
+
+
+def _template_list(payload: dict[str, Any], key: str) -> dict[str, Any]:
+    items = payload.get(key)
+    if not isinstance(items, list):
+        return payload
+    projected = dict(payload)
+    projected[key] = [
+        {
+            name: value
+            for name, value in item.items()
+            if name not in _TEMPLATE_BODY_KEYS
+        }
+        if isinstance(item, dict)
+        else item
+        for item in items
+    ]
+    return projected
+
 
 def _filtered_query(request: Request, action: str) -> list[tuple[str, str]]:
     items = request.query_params.multi_items()
+    required = _REQUIRED_QUERY_KEYS.get(action, ())
+    present = {name for name, _ in items}
+    for key in required:
+        if key not in present:
+            raise _bad_request(
+                f"Open Design action {action} requires query parameter {key}"
+            )
     if not items:
         return []
     allowed = _QUERY_KEYS.get(action)
@@ -1074,6 +1275,10 @@ def _filtered_query(request: Request, action: str) -> list[tuple[str, str]]:
     total = 0
     result: list[tuple[str, str]] = []
     for key, value in items:
+        if key in required and not value.strip():
+            raise _bad_request(
+                f"Open Design action {action} requires query parameter {key}"
+            )
         if len(value) > 2048:
             raise _bad_request("Open Design query parameter is too long")
         total += len(key) + len(value)
@@ -1091,11 +1296,7 @@ def _fill_path(template: str, action: str, request: Request) -> str:
 
 
 async def _read_json(stream: UpstreamStream) -> Any:
-    data = await stream.read(_MAX_JSON_BYTES)
-    try:
-        return json.loads(data.decode("utf-8"))
-    except (ValueError, UnicodeError):
-        raise _upstream_invalid("Open Design daemon returned invalid JSON")
+    return _decode_json_body(await stream.read(_MAX_JSON_BYTES))
 
 
 async def _raw_response(stream: UpstreamStream, *, sandbox: bool) -> Response:
@@ -1116,16 +1317,75 @@ async def _raw_response(stream: UpstreamStream, *, sandbox: bool) -> Response:
     return StreamingResponse(body(), status_code=stream.status_code, headers=headers)
 
 
-async def _sse_response(stream: UpstreamStream) -> Response:
+def _sse_event(lines: list[str], url_pattern: re.Pattern[str] | None) -> bytes:
+    """Re-emit one SSE event, scrubbing its JSON data while keeping framing and ids."""
+    data_indices = [
+        index for index, line in enumerate(lines) if line.startswith("data:")
+    ]
+    if not data_indices:
+        return ("\n".join(lines) + "\n\n").encode("utf-8")
+    parts: list[str] = []
+    for index in data_indices:
+        value = lines[index][5:]
+        parts.append(value[1:] if value.startswith(" ") else value)
+    try:
+        payload = json.loads("\n".join(parts))
+    except (ValueError, UnicodeError):
+        # Not one JSON document (for example a multi-line pretty print); leaving it
+        # intact is better than emitting invalid JSON.
+        return ("\n".join(lines) + "\n\n").encode("utf-8")
+    first = data_indices[0]
+    rendered: list[str] = []
+    for index, line in enumerate(lines):
+        if index == first:
+            rendered.append(
+                "data: " + _json_bytes(_scrub_value(payload, url_pattern)).decode()
+            )
+        elif index in data_indices:
+            continue
+        else:
+            rendered.append(line)
+    return ("\n".join(rendered) + "\n\n").encode("utf-8")
+
+
+async def _scrubbed_sse(
+    chunks: AsyncIterator[bytes], url_pattern: re.Pattern[str] | None
+) -> AsyncIterator[bytes]:
+    """Parse the SSE byte stream line by line and scrub each event's data payload."""
+    buffer = b""
+    lines: list[str] = []
+    async for chunk in chunks:
+        buffer += chunk
+        while True:
+            index = buffer.find(b"\n")
+            if index < 0:
+                break
+            line = buffer[:index].decode("utf-8", "replace").rstrip("\r")
+            buffer = buffer[index + 1 :]
+            if line == "":
+                yield _sse_event(lines, url_pattern)
+                lines = []
+            else:
+                lines.append(line)
+    if buffer:
+        line = buffer.decode("utf-8", "replace").rstrip("\r")
+        if line:
+            lines.append(line)
+    if lines:
+        yield _sse_event(lines, url_pattern)
+
+
+async def _sse_response(stream: UpstreamStream, *, host: str | None = None) -> Response:
     headers = _response_headers(stream.headers)
     if "content-type" not in headers:
         headers["content-type"] = "text/event-stream; charset=utf-8"
     headers["x-content-type-options"] = "nosniff"
+    url_pattern = _host_url_pattern(host)
 
     async def body() -> AsyncIterator[bytes]:
         try:
-            async for chunk in stream.iter_bytes():
-                yield chunk
+            async for event in _scrubbed_sse(stream.iter_bytes(), url_pattern):
+                yield event
         finally:
             await stream.aclose()
 
@@ -1254,7 +1514,7 @@ async def _handle_preview_url(request: Request) -> Response:
         f"/v1/od/projects/{_quote_segment(project_id)}/files/"
         f"{_quote_segment(file_name)}/preview"
     )
-    return _json_response(rewritten)
+    return _json_response(rewritten, host=od.daemon_url)
 
 
 async def _handle_raw_proxy(request: Request, action: str) -> Response:
@@ -1286,13 +1546,15 @@ async def _handle_sse_proxy(request: Request, action: str, method: str) -> Respo
         last_event_id=last_event_id,
         timeout=_SSE_TIMEOUT,
     )
-    return await _sse_response(stream)
+    return await _sse_response(stream, host=od.daemon_url)
 
 
 async def _handle_proxy(request: Request, action: str, method: str) -> Response:
     od = _od(request)
     path = _fill_path(_DAEMON_PATHS[action], action, request)
     query = _filtered_query(request, action)
+    if action == "refreshLiveArtifact" and _has_body(request):
+        raise _bad_request("Open Design live-artifact refresh takes no request body")
     body: Any = _UNSET
     if method == "POST":
         if action == "createProject":
@@ -1319,6 +1581,12 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
         data = await stream.read(_MAX_JSON_BYTES)
     finally:
         await stream.aclose()
+    if data:
+        payload = _decode_json_body(data)
+        list_key = _TEMPLATE_LIST_KEYS.get(action)
+        if list_key is not None:
+            payload = _template_list(payload, list_key)
+        data = _json_bytes(_scrub(payload, od.daemon_url))
     headers = _response_headers(upstream_headers)
     if "content-type" not in headers and data:
         headers["content-type"] = "application/json; charset=utf-8"
@@ -1569,7 +1837,9 @@ async def _push_job(
     try:
         size = source.stat().st_size
     except OSError:
-        raise GatewayError("not_found", "Asset content is not available", status=404)
+        raise GatewayError(
+            "not_found", "Asset content is not available", status=404
+        ) from None
     if job.cancelled():
         raise GatewayError("conflict", "Job was canceled", retryable=False, status=409)
     job.progress("upload", 0.1)
@@ -1685,7 +1955,7 @@ def _optional_http_url(value: Any, field: str) -> str | None:
     try:
         parsed = urllib.parse.urlsplit(trimmed)
     except ValueError:
-        raise _bad_request(f"{field} must be an absolute http(s) URL")
+        raise _bad_request(f"{field} must be an absolute http(s) URL") from None
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise _bad_request(f"{field} must be an absolute http(s) URL")
     return urllib.parse.urlunsplit(parsed)
@@ -1735,7 +2005,7 @@ def _optional_png(value: Any) -> bytes | None:
     try:
         data = base64.b64decode(payload, validate=True)
     except (binascii.Error, ValueError):
-        raise _bad_request("screenshotPng is not valid base64")
+        raise _bad_request("screenshotPng is not valid base64") from None
     if not data:
         raise _bad_request("screenshotPng is empty")
     if len(data) > _MAX_CLIP_SCREENSHOT_BYTES:
@@ -1888,7 +2158,9 @@ async def _clip_as_brand(od: OpenDesign, clip: _Clip) -> Response:
         f"/api/brands/{_quote_segment(brand_id)}/extract-from-html",
         {"html": clip.html, "baseUrl": clip.url},
     )
-    return _json_response({"brand": _require_brand(finalized.get("brand"))})
+    return _json_response(
+        {"brand": _require_brand(finalized.get("brand"))}, host=od.daemon_url
+    )
 
 
 async def _clip_to_project(od: OpenDesign, clip: _Clip) -> Response:
@@ -1964,7 +2236,7 @@ async def _clip_to_project(od: OpenDesign, clip: _Clip) -> Response:
                 od, project_id, screenshot_name, clip.screenshot_png, "image/png"
             )
 
-        return _json_response({"project": project})
+        return _json_response({"project": project}, host=od.daemon_url)
     except BaseException:
         if created:
             try:
@@ -2006,7 +2278,7 @@ async def _handle_extract_brand(request: Request) -> Response:
         else {"designMd": f"# {name}\n", "description": name},
     )
     if html is None:
-        return _json_response(created)
+        return _json_response(created, host=od.daemon_url)
     brand_id = _require_id(created, "brand extraction")
     finalized = await _json_call(
         od,
@@ -2014,7 +2286,7 @@ async def _handle_extract_brand(request: Request) -> Response:
         f"/api/brands/{_quote_segment(brand_id)}/extract-from-html",
         {"html": html, **({"baseUrl": url} if url is not None else {})},
     )
-    return _json_response(finalized)
+    return _json_response(finalized, host=od.daemon_url)
 
 
 _DESIGN_SYSTEM_IMPORTS = {
@@ -2057,7 +2329,7 @@ async def _handle_design_system_import(request: Request) -> Response:
         forwarded.pop("path", None)
         forwarded.pop("localPath", None)
     payload = await _json_call(od, "POST", _DESIGN_SYSTEM_IMPORTS[source], forwarded)
-    return _json_response(payload)
+    return _json_response(payload, host=od.daemon_url)
 
 
 async def _handle_import_folder(request: Request) -> Response:
@@ -2077,7 +2349,7 @@ async def _handle_import_folder(request: Request) -> Response:
     forwarded["baseDir"] = base_dir
     forwarded.pop("path", None)
     payload = await _json_call(od, "POST", "/api/import/folder", forwarded)
-    return _json_response(payload)
+    return _json_response(payload, host=od.daemon_url)
 
 
 async def _spool_zip(request: Request) -> Path:
@@ -2136,7 +2408,11 @@ async def _handle_import_claude_design(request: Request) -> Response:
     finally:
         temporary.unlink(missing_ok=True)
     response_headers = _response_headers(headers)
-    return Response(body, status_code=status_code, headers=response_headers)
+    return Response(
+        _scrubbed_json_bytes(body, od.daemon_url),
+        status_code=status_code,
+        headers=response_headers,
+    )
 
 
 async def _handle_critique(request: Request) -> Response:
@@ -2166,7 +2442,25 @@ async def _handle_critique(request: Request) -> Response:
         "/api/runs",
         {"projectId": project_id, "message": critique, **forwarded},
     )
-    return _json_response(payload)
+    return _json_response(payload, host=od.daemon_url)
+
+
+async def _handle_prompt_template(request: Request) -> Response:
+    """Serve one prompt preset from the daemon's ``:surface/:id`` detail route.
+
+    The gateway route carries a single id, so the two documented surfaces are
+    probed in order; a template is filed under exactly one of them.
+    """
+    od = _od(request)
+    template_id = _safe_id(request.path_params.get("id"))
+    encoded = _quote_segment(template_id)
+    try:
+        payload = await _json_call(od, "GET", f"/api/prompt-templates/image/{encoded}")
+    except GatewayError as error:
+        if error.body.get("code") != "not_found":
+            raise
+        payload = await _json_call(od, "GET", f"/api/prompt-templates/video/{encoded}")
+    return _json_response(payload, host=od.daemon_url)
 
 
 # ── Route definitions ───────────────────────────────────────────────────────
@@ -2199,6 +2493,7 @@ _PROXY_SPECS: tuple[tuple[str, str, str], ...] = (
     ("POST", "/v1/od/plugins/{id}/uninstall", "uninstallPlugin"),
     ("GET", "/v1/od/templates", "templates"),
     ("GET", "/v1/od/design-templates", "designTemplates"),
+    ("GET", "/v1/od/design-templates/{id}", "designTemplate"),
     ("GET", "/v1/od/prompt-templates", "promptTemplates"),
     ("GET", "/v1/od/brands", "brands"),
     ("GET", "/v1/od/brands/{id}", "brand"),
@@ -2280,6 +2575,23 @@ routes: list[Route] = [
         methods=["GET"],
     ),
     Route("/v1/od/skills/{id}/example", _raw_endpoint("skillExample"), methods=["GET"]),
+    Route(
+        "/v1/od/design-templates/{id}/example",
+        _raw_endpoint("designTemplateExample"),
+        methods=["GET"],
+    ),
+    # The daemon has no separate prompt-template example asset; its detail
+    # payload is the full preset (prompt plus preview media), so /example serves it.
+    Route(
+        "/v1/od/prompt-templates/{id}/example",
+        _handle_prompt_template,
+        methods=["GET"],
+    ),
+    Route(
+        "/v1/od/prompt-templates/{id}",
+        _handle_prompt_template,
+        methods=["GET"],
+    ),
     Route(
         "/v1/od/live-artifacts/{id}/preview",
         _raw_endpoint("liveArtifactPreview"),
