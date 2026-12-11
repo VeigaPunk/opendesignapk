@@ -768,6 +768,24 @@ def test_zip_import_rejects_a_non_zip_content_type(
     assert len(upstream.requests) == before
 
 
+def test_platforms_describe_upload_availability(client: TestClient, headers: dict):
+    response = client.get("/v1/platforms", headers=headers)
+    assert response.status_code == 200
+    platforms = {platform["id"]: platform for platform in response.json()}
+    for platform in platforms.values():
+        transports = {item["id"]: item for item in platform["transports"]}
+        assert transports.keys() == {"api", "webbridge", "agent-browser"}
+        for item in transports.values():
+            assert isinstance(item["available"], bool)
+            if not item["available"]:
+                assert item["note"]
+            elif item["id"] != "api":
+                assert item["entryUrl"].startswith("https://")
+        if platform["id"] == "vimeo":
+            assert transports["api"]["available"] is True
+    assert "vimeo" in platforms
+
+
 # --------------------------------------------------------------------------- media render
 
 
