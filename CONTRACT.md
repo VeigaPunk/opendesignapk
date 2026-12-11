@@ -265,6 +265,6 @@ Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `r
     `result.trimmed`; error `message`/`detail` are scrubbed of absolute paths; the disclosure gate reads
     asset provenance, not the metadata file. Gateway-owned display metadata: template `name`/`description`,
     platform `name`, `transports`, and a public `disclosure.operatorStep` (from ytchan
-    `research/opdapk` recon and `clients/common.py`).
+    `/fast/scratch/opdapk/handoff/recon/` recon and `clients/common.py`).
 12. **Upload.** `surface:"api"` accepts `action:null|"upload"` (the library dispatches on `platform`);
     `webbridge`/`agent-browser` require `action ∈ {upload}` and their documented sub-fields.
