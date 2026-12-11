@@ -7,6 +7,9 @@ Pinned source: `nexu-io/open-design@5898d2fe6b4fe3696dac5b813a52a2ddeabbff45` (r
 `0.27.4`). All source paths below are relative to that checkout. The live daemon runs that source
 tree from `apps/daemon` via `node dist/cli.js --port 7476 --host 127.0.0.1 --no-open`.
 
+Source aliases used below: `ROLLOUT` is the pinned [task observation rollout implementation](https://github.com/nexu-io/open-design/blob/5898d2fe6b4fe3696dac5b813a52a2ddeabbff45/apps/daemon/src/observability/task%2Dobservation-rollout.ts);
+`AGGREGATE` is the pinned [task observation aggregation implementation](https://github.com/nexu-io/open-design/blob/5898d2fe6b4fe3696dac5b813a52a2ddeabbff45/apps/daemon/src/observability/task%2Dobservation-aggregation.ts).
+
 ## Evidence labels
 
 Every material claim is tagged with one of these labels:
@@ -69,10 +72,10 @@ This is the same control documented as **Settings → Privacy → Anonymous metr
 without a daemon restart because the daemon re-reads `app-config.json` per report
 (`apps/daemon/src/langfuse-bridge.ts:1569-1575`).
 
-### Do not confuse these with the task-observation mode
+### Do not confuse these with the task observation mode
 
 `OD_NEXT_TASK_OBSERVABILITY_MODE` controls task aggregation, not run telemetry as a whole
-(`apps/daemon/src/observability/task-observation-rollout.ts:249-278`):
+(`ROLLOUT:249-278`):
 
 - unset, empty, or `auto` → `send` (default);
 - `send` → task hierarchy delivery enabled;
@@ -102,7 +105,7 @@ These facts were read from the running process and its HTTP surface. Nothing was
     effectiveSink: { kind: 'vela', host: 'amr-api.open-design.ai', protocol: 'https' },
     taskProtocol: 'legacy-v1', readyToSend: true, schemaReady: true, blockedReason: null }`
 
-  **environment_observed.** “`kind vela`” is the sink; “`mode send`” is the task-observation
+  **environment_observed.** “`kind vela`” is the sink; “`mode send`” is the task observation
   rollout mode. They are separate log lines and separate concepts, not one enum.
 - `GET /api/app-config` on the live daemon returned
   `{"config":{"telemetry":{"metrics":true,"content":true}}}`. **environment_observed.** No
@@ -201,21 +204,20 @@ row owns the Run, the Task aggregate suppresses this single-Run trace
 (`apps/daemon/src/server.ts:2484-2515`); the single-Run path is the fallback when task mode is
 `off`/`observe`, when the Task is not eligible, or when a claim fails.
 
-### Task-hierarchy trace
+### Task hierarchy trace
 
 Trigger: the strategy task reaches a terminal outcome (`completed`, `blocked`, or `canceled`) and its
 durable delivery row is pending; finalization builds an aggregate and sends it through the same sink
-(`apps/daemon/src/observability/task-observation-rollout.ts:1139-1310`). The trace name is
-`open-design-strategy-task` (`apps/daemon/src/observability/task-observation-aggregation.ts:1109-1123`).
+(`ROLLOUT:1139-1310`). The trace name is
+`open-design-strategy-task` (`AGGREGATE:1109-1123`).
 It contains the task root, stage observations, model calls, tool calls, usage/timing, task and run
 identities, project/conversation ids, strategy/snapshot hashes, agent/runtime versions, rollout
 admission facts, coverage and stage totals, and quality projections. When content consent is on, it
 can also include the prompt/output projection, tool input/output, and the conversation title
-(`apps/daemon/src/observability/task-observation-rollout.ts:659-669`; aggregation
-`:1040-1075`).
+(`ROLLOUT:659-669`; `AGGREGATE:1040-1075`).
 
 The same payload builder is gated by `deriveRunTelemetryExportExpectation`
-(`apps/daemon/src/observability/task-observation-aggregation.ts:1246-1262`), so metrics/content
+(`AGGREGATE:1246-1262`), so metrics/content
 opt-out produces `not_expected` before any network call.
 
 ### Feedback scores
@@ -283,13 +285,13 @@ same limitation for free-form content (`PRIVACY.md:74-79`).
   (`:2811-2821`, `:2961-2978`).
 - On `401`/`403`, a completed-run batch may fall back to the anonymous relay/direct Langfuse sink if
   one is configured; feedback does not use that fallback (`:2784-2802`, `:3308-3325`).
-- Task delivery caps the total attempts at 2 (`apps/daemon/src/observability/task-observation-rollout.ts:1106-1117`).
+- Task delivery caps the total attempts at 2 (`ROLLOUT:1106-1117`).
 - A missing sink produces `not_expected` with `missing_sink_config`, not a retry loop. The daemon logs
   one process-level warning when metrics are enabled but no sink exists
   (`apps/daemon/src/langfuse-trace.ts:3082-3096`).
 - With Vela disabled and no fallback, there is no queue growth from run/task traces; the exporters
   return before payload construction. Vela task delivery does have a durable delivery row and a
-  startup crash-window reconciliation (`apps/daemon/src/observability/task-observation-rollout.ts:713-719`),
+  startup crash-window reconciliation (`ROLLOUT:713-719`),
   but it is only claimed when a sink and send mode exist.
 
 ## What disabling the Vela sink does not affect
@@ -421,7 +423,7 @@ The live daemon serves `GET /api/app-config` and `PUT /api/app-config` on the lo
 when the field is absent (`apps/daemon/src/app-config.ts:722-740`). The config gate is read per
 event, so no restart is needed for that part.
 
-`OD_NEXT_TASK_OBSERVABILITY_MODE=off` can be added to reduce task-aggregation work, but it is not a
+`OD_NEXT_TASK_OBSERVABILITY_MODE=off` can be added to reduce task aggregation work, but it is not a
 substitute for either control above. **operator_required.**
 
 ### Expected verification after applying
@@ -472,7 +474,7 @@ No daemon restart, no network requests, and no live configuration writes were pe
 | Vela sink is selected by default and can be disabled with `OPEN_DESIGN_VELA_TELEMETRY` | documented (source) | `apps/daemon/src/langfuse-trace.ts:504-539`; `apps/daemon/tests/langfuse-trace.test.ts:246-321` |
 | Off values are `0`, `false`, `off`, `no` | documented (source) | `apps/daemon/src/langfuse-trace.ts:504-507` |
 | `OPEN_DESIGN_VELA_TELEMETRY` is undocumented | unavailable | no occurrence in `README.md`, `QUICKSTART.md`, `PRIVACY.md`, `CHANGELOG.md`, `apps/daemon/DIAGNOSTICS.md` |
-| Task mode defaults to `send`; `off` only disables task aggregate | documented (source) | `apps/daemon/src/observability/task-observation-rollout.ts:249-278`; `apps/daemon/src/server.ts:2470-2517` |
+| Task mode defaults to `send`; `off` only disables task aggregate | documented (source) | `ROLLOUT:249-278`; `apps/daemon/src/server.ts:2470-2517` |
 | Consent gate requires both metrics and content | documented (docs + source) | `PRIVACY.md:24-56`, `81-96`; `apps/daemon/src/observability/run-exporter.ts:33-59`; `apps/daemon/src/langfuse-trace.ts:3073-3079` |
 | Live sink is `kind: vela` to `amr-api.open-design.ai`; task mode is `send` | environment_observed | daemon startup log on `127.0.0.1:7476` |
 | Live consent is `metrics:true, content:true` | environment_observed | `GET /api/app-config`; defaults at `apps/daemon/src/app-config.ts:722-740` |
