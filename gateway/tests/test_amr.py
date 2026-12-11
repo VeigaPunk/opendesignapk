@@ -111,7 +111,7 @@ def test_catalog_merge_keeps_both_sources():
     items = _merge_catalog(openai, native, roles)
     assert [item["id"] for item in items] == ["test-image", "test-text"]
     image, text = items
-    assert image["role"] == "cover"
+    assert image["roles"] == ["cover"]
     assert image["notes"] == "note"
     assert image["native"]["inputSchema"]["properties"]["n"]["maximum"] == 10
     assert text["native"] is None

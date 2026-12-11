@@ -1,4 +1,4 @@
-"""AMR routes: model discovery, image/video generation jobs, and text drafts.
+"""AMR routes: model discovery, image/video/audio generation jobs, and text drafts.
 
 Generation reuses ``trndsttr_media`` (the AMR client and the provenance writer);
 the gateway only validates before a paid submission, hooks the provider task id,
@@ -54,7 +54,7 @@ MODALITIES = {"text", "image", "video", "audio"}
 IMAGE_MIMES = {"image/png", "image/jpeg", "image/webp", "image/jpg"}
 IMAGE_SUFFIX_MIME = {".png": "image/png", ".jpg": "image/jpeg"}
 _NORM_IMAGE_FORMAT = {"jpg": "jpeg", "jpeg": "jpeg", "png": "png"}
-_PROTECTED_PARAMS = {
+_CONTROLLED_PARAMS = {
     "model", "prompt", "image", "images", "video", "videos", "audio", "audios",
     "duration", "seed", "mask_asset_id", "markup_asset_id", "asset_id",
 }
@@ -71,7 +71,17 @@ _AMR_STATUS = {
     "job_failed": 502,
     "asset_error": 502,
 }
-_KIND_ORDER = {"image": 0, "video": 1, "text": 2}
+_KIND_ORDER = {"image": 0, "video": 1, "audio": 2, "text": 3}
+_AUDIO_NATIVE_KINDS = ("audio_speech", "audio_music", "audio_sound_effects")
+_DRAFT_MODELS = ("deepseek-v4.1-flash", "gpt-6-luna", "claude-haiku-5.5")
+_PRICE_RE = re.compile(
+    r"\$\s*(?P<min>\d+(?:\.\d+)?)\s*"
+    r"(?:[–—−-]\s*\$?\s*(?P<max>\d+(?:\.\d+)?))?\s*"
+    r"/\s*(?P<unit>[A-Za-z0-9][A-Za-z0-9_.-]*"
+    r"(?:\s+(?:tokens?|characters?|images?|videos?|seconds?|minutes?|tasks?|credits?|"
+    r"generations?|frames?|calls?|requests?))?)"
+    r"(?=[)\],;.]|\s|$)"
+)
 
 
 # --------------------------------------------------------------------------- config
@@ -242,6 +252,35 @@ def _load_roles() -> dict[str, dict]:
     return roles
 
 
+def estimate_for(native_row: dict | None) -> dict:
+    """Parse published price prose into the shared estimate shape."""
+    if not isinstance(native_row, dict):
+        return {"kind": "unknown", "currency": "USD", "basis": "no native catalog entry"}
+    prose: list[tuple[str, str]] = []
+    for source in ("description", "llm_description"):
+        value = native_row.get(source)
+        if isinstance(value, str) and value.strip():
+            prose.append((source, value))
+    for source, value in prose:
+        match = _PRICE_RE.search(value)
+        if match is None:
+            continue
+        low = float(match.group("min"))
+        high = float(match.group("max")) if match.group("max") else low
+        unit = " ".join(match.group("unit").split())
+        raw = " ".join(match.group(0).split())
+        return {
+            "kind": "range" if high != low else "fixed",
+            "currency": "USD",
+            "min": low,
+            "max": high,
+            "unit": unit,
+            "basis": f'catalog {source}: "{raw}"',
+        }
+    reason = "catalog description has no numeric price" if prose else "catalog entry has no description"
+    return {"kind": "unknown", "currency": "USD", "basis": reason}
+
+
 def _merge_catalog(openai_rows: list[dict], native: dict[str, dict],
                    roles: dict[str, dict]) -> list[dict]:
     merged: dict[str, dict] = {}
@@ -254,29 +293,27 @@ def _merge_catalog(openai_rows: list[dict], native: dict[str, dict],
             "id": model,
             "kind": kind,
             "enabled": row["enabled"],
-            "inputModalities": row["inputModalities"],
-            "outputModalities": row["outputModalities"],
-            "role": None,
-            "notes": None,
+            "inputModalities": list(row["inputModalities"]),
+            "outputModalities": list(row["outputModalities"]),
             "native": None,
         }
     for model, entry in native.items():
+        native_kind = entry["kind"]
+        kind = "audio" if native_kind in _AUDIO_NATIVE_KINDS else native_kind
         item = merged.get(model)
         if item is None:
             item = {
                 "id": model,
-                "kind": entry["kind"],
+                "kind": kind,
                 "enabled": entry["enabled"],
-                "inputModalities": [],
-                "outputModalities": [entry["kind"]],
-                "role": None,
-                "notes": None,
+                "inputModalities": ["text"] if kind == "audio" else [],
+                "outputModalities": [kind],
                 "native": None,
             }
             merged[model] = item
         else:
             item["enabled"] = item["enabled"] and entry["enabled"]
-            item["kind"] = entry["kind"]
+            item["kind"] = kind
         item["native"] = {
             "endpoints": entry["endpoints"],
             "inputSchema": entry["inputSchema"],
@@ -286,8 +323,13 @@ def _merge_catalog(openai_rows: list[dict], native: dict[str, dict],
     items = []
     for model, item in merged.items():
         role = roles.get(model) or {}
-        item["role"] = (role.get("roles") or [None])[0]
-        item["notes"] = role.get("notes")
+        item["roles"] = [value for value in role.get("roles") or [] if isinstance(value, str)]
+        notes = role.get("notes")
+        if isinstance(notes, str) and notes:
+            item["notes"] = notes
+        if item["kind"] == "text":
+            item["native"] = None
+        item["estimate"] = estimate_for(native.get(model) if item["native"] is not None else None)
         items.append(item)
     items.sort(key=lambda item: (_KIND_ORDER.get(item["kind"], 9), item["id"]))
     return items
@@ -312,11 +354,20 @@ async def _fetch_openai(client: httpx.AsyncClient, url: str, key: str) -> list[d
     return result
 
 
+def _endpoint_schema(raw: dict) -> dict | None:
+    for key in ("input_schema", "inputSchema"):
+        body = raw.get(key)
+        if isinstance(body, dict):
+            return body
+    return None
+
+
 def _clean_endpoints(value: Any) -> tuple[list[dict], dict]:
     endpoints: list[dict] = []
     schema: dict = {}
     if not isinstance(value, list):
         return endpoints, schema
+    fallback: dict = {}
     for raw in value[:20]:
         if not isinstance(raw, dict):
             continue
@@ -327,22 +378,15 @@ def _clean_endpoints(value: Any) -> tuple[list[dict], dict]:
         if not isinstance(path, str) or len(path) > 300 or _HTTP_PATH_RE.fullmatch(path) is None:
             continue
         endpoints.append({"method": method.upper(), "path": path})
-        body = raw.get("input_schema")
-        if (
-            not schema
-            and method.upper() == "POST"
-            and isinstance(body, dict)
-            and ("/images/generations" in path or "/videos/tasks" in path)
-        ):
-            schema = body
-    if not schema:
-        for raw in value[:20]:
-            if not isinstance(raw, dict) or raw.get("method") != "POST":
-                continue
-            if isinstance(raw.get("input_schema"), dict):
-                schema = raw["input_schema"]
-                break
-    return endpoints, schema
+        body = _endpoint_schema(raw)
+        if method.upper() != "POST" or body is None:
+            continue
+        if "/images/generations" in path or "/videos/tasks" in path or "/audio/" in path:
+            if not schema:
+                schema = body
+        elif not fallback:
+            fallback = body
+    return endpoints, schema or fallback
 
 
 async def _fetch_native(client: httpx.AsyncClient, url: str, key: str) -> dict[str, dict]:
@@ -356,9 +400,15 @@ async def _fetch_native(client: httpx.AsyncClient, url: str, key: str) -> dict[s
             continue
         model = row.get("model")
         kind = row.get("kind")
-        if not _valid_model_id(model, key) or kind not in ("image", "video"):
+        if not _valid_model_id(model, key) or not (
+            kind in ("image", "video") or kind in _AUDIO_NATIVE_KINDS
+        ):
             continue
         endpoints, schema = _clean_endpoints(row.get("endpoints"))
+        if not schema:
+            schema = _endpoint_schema(row) or {}
+        description = row.get("description")
+        llm_description = row.get("llm_description")
         native[model] = {
             "model": model,
             "kind": kind,
@@ -367,6 +417,8 @@ async def _fetch_native(client: httpx.AsyncClient, url: str, key: str) -> dict[s
             "inputSchema": schema,
             "capabilities": row.get("capabilities") if isinstance(row.get("capabilities"), dict) else {},
             "limits": row.get("limits") if isinstance(row.get("limits"), dict) else {},
+            "description": description if isinstance(description, str) else "",
+            "llm_description": llm_description if isinstance(llm_description, str) else "",
         }
     return native
 
@@ -628,14 +680,18 @@ def _validate_generation_params(params: dict, native: dict, *, kind: str, has_re
     properties = _schema_params_properties(native.get("inputSchema") or {})
     capabilities = native.get("capabilities") or {}
     parameters = capabilities.get("parameters") if isinstance(capabilities.get("parameters"), dict) else {}
+    controlled = set(_CONTROLLED_PARAMS)
+    if platform is not None:
+        controlled.add("output")
+    unsupported = sorted({key for key in params if key in controlled or key not in properties})
+    if unsupported:
+        raise GatewayError(
+            "invalid_request",
+            "params contain fields that cannot be forwarded",
+            detail={"unsupported": unsupported},
+            status=400,
+        )
     cleaned: dict = {}
-    for key in params:
-        if key in _PROTECTED_PARAMS:
-            raise GatewayError("invalid_request", f"params.{key} is controlled by the request",
-                               detail={"param": key}, status=400)
-        if properties and key not in properties:
-            raise GatewayError("invalid_request", f"params.{key} is not supported by this model",
-                               detail={"param": key}, status=400)
     if kind == "image":
         if "n" in params:
             value = params["n"]
@@ -661,7 +717,7 @@ def _validate_generation_params(params: dict, native: dict, *, kind: str, has_re
                 (row.get("aspect_ratio"), row.get("resolution"))
                 for row in profiles if isinstance(row, dict)
             }
-            if pairs and (ratio, resolution) not in pairs:
+            if (ratio, resolution) not in pairs:
                 raise GatewayError("invalid_request", "params.output is not a published profile",
                                    detail={"param": "output"}, status=400)
             cleaned["output"] = {"aspect_ratio": ratio, "resolution": resolution}
@@ -676,7 +732,15 @@ def _validate_generation_params(params: dict, native: dict, *, kind: str, has_re
             if normalized is None:
                 raise GatewayError("invalid_request", "output format is unsupported",
                                    detail={"param": "output_format"}, status=400)
+            _check_schema_value("output_format", normalized, properties.get("output_format") or {})
             cleaned["output_format"] = normalized
+    if (
+        native.get("model") == "magi-2"
+        and "generate_audio" in params
+        and params["generate_audio"] is not True
+    ):
+        raise GatewayError("invalid_request", "magi-2 accepts generate_audio:true only",
+                           detail={"unsupported": ["generate_audio"]}, status=400)
     for key, value in params.items():
         if key in cleaned:
             continue
@@ -758,19 +822,19 @@ def _duration_seconds(value: Any, native: dict) -> int:
         raise GatewayError("invalid_request", "durationSec must be a positive whole number", status=400)
     duration = int(value)
     values = (native.get("capabilities") or {}).get("durations", {}).get("values")
-    if isinstance(values, list) and duration not in values:
+    if isinstance(values, list) and (duration == -1 or duration not in values):
         raise GatewayError("invalid_request", "durationSec is not supported by this model",
                            detail={"durationSec": duration}, status=400)
     return duration
 
 
-def _confirm_gate(body: dict, model: str, kind: str) -> None:
+def _confirm_gate(body: dict, model: str, kind: str, estimate: dict) -> None:
     if body.get("confirm") is True:
         return
     raise GatewayError(
         "confirmation_required",
         "confirm must be true to submit a paid AMR generation",
-        detail={"model": model, "kind": kind, "estimate": {"provider": "amr", "tasks": 1, "paid": True}},
+        detail={"model": model, "kind": kind, "estimate": estimate},
         status=409,
     )
 
@@ -1017,7 +1081,9 @@ async def _generation(request: Request, kind: str) -> JSONResponse:
     _guard_secret(model, "model")
     prompt = _text_value(body.get("prompt"), "prompt")
     platform_id = _optional_str(body.get("platform"), "platform")
-    _confirm_gate(body, model, kind)
+    # Both gates answer before any AMR request, so an unconfirmed or over-budget
+    # submission costs nothing and works while the provider is unreachable.
+    _confirm_gate(body, model, kind, estimate_for(None))
     budget = request.app.state.jobs.budget()
     if inspect.isawaitable(budget):
         budget = await budget
@@ -1037,18 +1103,28 @@ async def _generation(request: Request, kind: str) -> JSONResponse:
                 detail={"paidPerDay": paid, "usedToday": used},
                 status=429,
             )
-    platform = _load_platform_checked(platform_id)
-    target = _platform_target(platform, kind)
-    ref_ids = _ref_ids(body)
-    params = _check_params_shape(body.get("params"))
-    seed = _seed_value(body)
-    _amr_config()
     catalog = await _catalog(request.app, require_native=True)
     native = catalog.native.get(model)
     if native is None or native.get("kind") != kind or not native.get("enabled", True):
         raise GatewayError("model_not_found", f"model {model} is not available for {kind} generation",
                            detail={"model": model, "kind": kind}, status=404)
+    platform = _load_platform_checked(platform_id)
+    target = _platform_target(platform, kind)
+    ref_ids = _ref_ids(body)
+    params = _check_params_shape(body.get("params"))
+    if kind == "video":
+        if body.get("seed") is not None:
+            raise GatewayError("invalid_request", "video generation does not support seed",
+                               detail={"unsupported": ["seed"]}, status=400)
+        seed = None
+    else:
+        seed = _seed_value(body)
     duration = _duration_seconds(body.get("durationSec"), native) if kind == "video" else None
+    if kind == "video" and duration is not None and isinstance(target, dict):
+        max_seconds = target.get("max_seconds")
+        if isinstance(max_seconds, int) and not isinstance(max_seconds, bool) and duration > max_seconds:
+            raise GatewayError("invalid_request", "durationSec exceeds the platform clip limit",
+                               detail={"maxSeconds": max_seconds}, status=400)
     limitations = native.get("limits") or {}
     max_prompt = limitations.get("max_prompt_length")
     if isinstance(max_prompt, int) and not isinstance(max_prompt, bool) and len(prompt) > max_prompt:
@@ -1057,7 +1133,7 @@ async def _generation(request: Request, kind: str) -> JSONResponse:
         seed_schema = _schema_params_properties(native.get("inputSchema") or {}).get("seed")
         if not isinstance(seed_schema, dict):
             raise GatewayError("invalid_request", "seed is not supported by this model",
-                               detail={"model": model}, status=400)
+                               detail={"unsupported": ["seed"]}, status=400)
         _check_schema_value("seed", seed, seed_schema)
     params = _validate_generation_params(
         params, native, kind=kind, has_refs=bool(ref_ids), platform=platform
@@ -1109,8 +1185,8 @@ async def amr_videos(request: Request) -> JSONResponse:
 
 async def amr_models(request: Request) -> JSONResponse:
     kind = request.query_params.get("kind")
-    if kind is not None and kind not in ("image", "video", "text"):
-        raise GatewayError("invalid_request", "kind must be image, video or text", status=400)
+    if kind is not None and kind not in ("image", "video", "audio", "text"):
+        raise GatewayError("invalid_request", "kind must be image, video, audio or text", status=400)
     catalog = await _catalog(request.app)
     items = catalog.items
     if kind is not None:
@@ -1214,19 +1290,112 @@ def _strip_fences(text: str) -> str:
     return "\n".join(lines).strip()
 
 
+def _json_load(text: str) -> dict | None:
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _first_json_object(text: str) -> str | None:
+    start = text.find("{")
+    if start < 0:
+        return None
+    depth = 0
+    in_string = False
+    escaped = False
+    for index in range(start, len(text)):
+        char = text[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start:index + 1]
+    return text[start:]
+
+
+def _strip_trailing_commas(text: str) -> str:
+    out: list[str] = []
+    in_string = False
+    escaped = False
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if in_string:
+            out.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            index += 1
+            continue
+        if char == '"':
+            in_string = True
+            out.append(char)
+            index += 1
+            continue
+        if char == ",":
+            look = index + 1
+            while look < len(text) and text[look].isspace():
+                look += 1
+            if look < len(text) and text[look] in "}]":
+                index += 1
+                continue
+        out.append(char)
+        index += 1
+    return "".join(out)
+
+
+def _balance_json(text: str) -> str:
+    stack: list[str] = []
+    in_string = False
+    escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "{":
+            stack.append("}")
+        elif char == "[":
+            stack.append("]")
+        elif char in "}]" and stack and stack[-1] == char:
+            stack.pop()
+    return text + "".join(reversed(stack))
+
+
 def _json_object(text: str) -> dict | None:
     candidate = _strip_fences(text)
-    try:
-        value = json.loads(candidate)
-    except ValueError:
-        start, end = candidate.find("{"), candidate.rfind("}")
-        if start < 0 or end <= start:
-            return None
-        try:
-            value = json.loads(candidate[start:end + 1])
-        except ValueError:
-            return None
-    return value if isinstance(value, dict) else None
+    value = _json_load(candidate)
+    if value is not None:
+        return value
+    extracted = _first_json_object(candidate)
+    if extracted is None:
+        return None
+    value = _json_load(extracted)
+    if value is not None:
+        return value
+    return _json_load(_balance_json(_strip_trailing_commas(extracted)))
 
 
 def _assistant_text(payload: dict) -> str:
@@ -1317,6 +1486,26 @@ def _draft_user(task: str, context: dict, asset_context: str | None) -> str:
     return "\n".join(lines)
 
 
+_STRICT_JSON_INSTRUCTION = (
+    "The previous reply was not valid JSON. Return exactly one JSON object and nothing else: "
+    "no markdown fences and no commentary."
+)
+
+
+def _draft_model(app: Any, available: set[str]) -> str | None:
+    configured = getattr(app.state, "draft_model", None)
+    candidates = [configured.strip()] if isinstance(configured, str) and configured.strip() else []
+    candidates.extend(_DRAFT_MODELS)
+    return next((candidate for candidate in candidates if candidate in available), None)
+
+
+def _trim_draft_text(text: str, flags: list[dict]) -> str:
+    if len(text) > MAX_DRAFT_TEXT:
+        flags.append({"field": "text", "limit": MAX_DRAFT_TEXT, "originalChars": len(text)})
+        return text[:MAX_DRAFT_TEXT].rstrip()
+    return text
+
+
 async def amr_draft(request: Request) -> JSONResponse:
     body = await json_body(request)
     task = require_str(body, "task")
@@ -1349,62 +1538,78 @@ async def amr_draft(request: Request) -> JSONResponse:
         raise GatewayError("upstream_unreachable", "AMR text catalog is unavailable",
                            retryable=True, status=502)
     text_models = [
-        item for item in catalog.items if item["kind"] == "text" and item.get("enabled", True)
+        item
+        for item in catalog.items
+        if item["kind"] == "text" and item.get("enabled", True) and "text" in item["inputModalities"]
     ]
+    available = {item["id"] for item in text_models}
     requested = body.get("model")
     if requested is not None:
         if not _valid_model_id(requested):
             raise GatewayError("invalid_request", "model is invalid", status=400)
         _guard_secret(requested, "model")
+        if requested not in available:
+            raise GatewayError("model_not_found", f"model {requested} is not a text model",
+                               detail={"model": requested, "kind": "text"}, status=404)
         model = requested
-        if not any(item["id"] == model for item in text_models):
-            raise GatewayError("model_not_found", f"model {model} is not a text model",
-                               detail={"model": model, "kind": "text"}, status=404)
-    elif text_models:
-        model = text_models[0]["id"]
     else:
-        raise GatewayError("upstream_error", "no AMR text model is available", status=502)
+        model = _draft_model(request.app, available)
+        if model is None:
+            raise GatewayError("upstream_error", "no AMR text model is available", status=502)
     key, base, _ = _amr_config()
     system = _draft_system(task, platform_id, allowed, limits)
     user = _draft_user(task, context, asset_context)
-    payload = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-        "max_tokens": 700 if task == "metadata" else 400,
-        "stream": False,
-    }
     headers = {"Accept": "application/json", "Authorization": f"Bearer {key}", "User-Agent": "opdgw"}
+    parsed: dict | None = None
+    text = ""
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(60.0), follow_redirects=False, trust_env=False, headers=headers
     ) as client:
-        response = await _post_json(
-            client, base + "/chat/completions", payload, DRAFT_READ_LIMIT,
-            "AMR text model", not_found="model_not_found",
-        )
-    text = _assistant_text(response)
+        for attempt in range(2):
+            instruction = system if attempt == 0 else f"{system} {_STRICT_JSON_INSTRUCTION}"
+            payload = {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": instruction},
+                    {"role": "user", "content": user},
+                ],
+                "max_tokens": 700 if task == "metadata" else 400,
+                "stream": False,
+            }
+            response = await _post_json(
+                client, base + "/chat/completions", payload, DRAFT_READ_LIMIT,
+                "AMR text model", not_found="model_not_found",
+            )
+            text = _assistant_text(response)
+            if task != "metadata":
+                break
+            parsed = _json_object(text)
+            if parsed is not None:
+                break
+    if task == "metadata" and parsed is None:
+        raise GatewayError("upstream_error", "AMR text model did not return valid JSON", status=502)
     flags: list[dict] = []
-    if len(text) > MAX_DRAFT_TEXT:
-        flags.append({"field": "text", "limit": MAX_DRAFT_TEXT, "originalChars": len(text)})
-        text = text[:MAX_DRAFT_TEXT].rstrip()
-    result: dict[str, Any] = {"model": model, "text": text}
+    result: dict[str, Any] = {"model": model, "text": _trim_draft_text(text, flags)}
     if task == "metadata":
-        parsed = _json_object(text)
-        if parsed is not None:
-            fields, field_flags = _normalize_fields(parsed, allowed, limits)
-            if fields:
-                result["fields"] = fields
-            flags.extend(field_flags)
-    if flags:
-        result["truncatedFields"] = flags
+        fields, field_flags = _normalize_fields(parsed, allowed, limits)
+        flags.extend(field_flags)
+        if flags:
+            fields["trimmed"] = flags
+        if fields:
+            result["fields"] = fields
+    elif flags:
+        result["fields"] = {"trimmed": flags}
     return JSONResponse(result)
 
+
+# Imported after the helpers above: the audio routes import them, so the names
+# must already exist when this module loads.
+from .audio import routes as audio_routes  # noqa: E402
 
 routes = [
     Route("/v1/amr/models", amr_models, methods=["GET"]),
     Route("/v1/amr/images", amr_images, methods=["POST"]),
     Route("/v1/amr/videos", amr_videos, methods=["POST"]),
     Route("/v1/amr/draft", amr_draft, methods=["POST"]),
+    *audio_routes,
 ]
