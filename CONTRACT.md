@@ -13,7 +13,7 @@ mapped on this host, through one host-side service:
 | AMR text models (metadata / prompt drafting, optional QA) | `ytchan/research/opendesign/synthesis.md` §4 | gateway `/v1/amr/draft` |
 | Cover composition (local HTML templates + headless Chromium) | `ytchan/src/trndsttr_media/compose.py` | gateway `/v1/compose/*` |
 | Media pipeline `probe → plan → render → verify → loudness → metadata → upload` for YouTube, Vimeo, TikTok, X, Pornhub | `ytchan/README.md`, `ytchan/docs/{TOPOLOGY,FALLBACKS}.md`, `ytchan/platforms/*.json` | gateway `/v1/media/*`, `/v1/platforms` |
-| Open Design daemon (projects, runs, exports, design systems, skills, plugins, templates, brands, live artifacts, clip, previews) | `~/Projects/ompfeatures/features/omp/omp-open-design-integration.md`; route inventory `/fast/scratch/opendesign/od-routes.tsv`; omp proxy contract (appendix A) | gateway `/v1/od/*` |
+| Open Design daemon (projects, runs, exports, design systems, skills, plugins, templates, brands, live artifacts, clip, previews) | `~/Projects/ompfeatures/features/omp/omp-open-design-integration.md`; route inventory `docs/reference/od-daemon-routes.tsv` (403 daemon routes); omp proxy contract (appendix A); omp implementation `/fast/scratch/opendesign/wt/base/packages/open-design/src/{router,client,contract}.ts` | gateway `/v1/od/*` |
 | Android share-intent handoff to platform apps | `ytchan/src/trndsttr_media/clients/android.py` | done natively in the APK (ACTION_SEND), gated by the disclosure rule below |
 
 Bridges that make it one flow (not five apps in one): an AMR image becomes a cover background; an Open
