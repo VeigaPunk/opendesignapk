@@ -464,7 +464,7 @@ Two export-quality caveats:
   a cover.
 - **Do not adopt** presenter mode on Android; expose next/prev/first/last via a host bridge.
 - **Do not implement PPTX in the APK.** Call gateway `/v1/od/projects/{id}/export` and show the format
-  only when `/v1/status` reports a usable OD renderer; otherwise offer HTML/PDF.
+  only when `/v1/status` reports a usable OD renderer; otherwise offer HTML/ZIP and any existing MP4.
 - **Do not use `render.sh` in the gateway**: it requires Node/npx and Playwright's managed Chromium. If a
   headless deck renderer is needed, reuse the host Chromium already used by `compose.py` or delegate to
   the daemon.
