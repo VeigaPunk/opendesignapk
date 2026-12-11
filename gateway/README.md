@@ -1,0 +1,162 @@
+# opdgw — OPD Studio host gateway
+
+`opdgw` is the small host-side service behind the OPD Studio Android app. It keeps every
+credential on the host and gives the phone one bearer-authenticated JSON/SSE API for:
+
+- AMR native media generation (image and video) and AMR text models for metadata/prompt drafts,
+- cover composition with local HTML templates and headless Chromium,
+- the media pipeline `probe → plan → render → verify → loudness → metadata → upload` for
+  YouTube, Vimeo, TikTok, X and Pornhub,
+- an allowlisted proxy to a local Open Design daemon, including preview capabilities, export
+  capture and pushing a gateway asset into a project.
+
+All media, composition and publishing work is executed by the `trndsttr_media` library from the
+local trndsttr-media toolchain; the gateway adds transport, job management, an asset store,
+authorization and the phone-facing contract.
+
+## Requirements
+
+- Python 3.11 or newer, `uv`
+- FFmpeg and ffprobe on `PATH`
+- Chromium for cover composition (`chromium`, `chromium-browser` or `google-chrome-stable`)
+- Optional: a local Open Design daemon (default `http://127.0.0.1:7456`)
+
+## Install
+
+From this directory (`gateway/`):
+
+```sh
+uv tool install --with-editable /home/vgpnk/Projects/ytchan .
+```
+
+`--with-editable` links the `trndsttr-media` checkout named by `[tool.uv.sources]` in
+`pyproject.toml`, so library fixes are picked up without reinstalling the gateway. A plain
+`uv tool install .` also works when that checkout already provides the installed
+`trndsttr-media` version.
+
+For development:
+
+```sh
+uv sync
+uv run pytest -q
+uv run opdgw serve --data-dir /fast/scratch/opdapk-gw --port 8790
+```
+
+## Run
+
+```sh
+opdgw serve                       # 127.0.0.1:8790, plain HTTP, data in ~/.local/share/opdgw
+opdgw serve --port 8790 --data-dir ~/.local/share/opdgw
+opdgw serve --host 0.0.0.0        # LAN bind, self-signed TLS generated on first start
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--host` | `127.0.0.1` | Bind address. Anything that is not loopback turns TLS on. |
+| `--port` | `8790` | Listen port. |
+| `--data-dir` | `~/.local/share/opdgw` | Database, assets, certificates. Created on first start. |
+| `--tls` | `auto` | `auto`, `on` or `off`. `auto` is plain HTTP on a loopback bind and self-signed TLS otherwise. |
+| `--od-url` | `$OD_DAEMON_URL` or `http://127.0.0.1:7456` | Open Design daemon base URL. |
+| `--paid-per-day` | `20` | Hard cap on paid AMR submissions per UTC day. |
+
+Environment variables are read once at start:
+
+| Variable | Used for |
+| --- | --- |
+| `AMR_API_KEY` | AMR bearer token. Never sent to the device, never logged. |
+| `AMR_BASE_URL` | AMR API origin (default `https://amr-link.open-design.ai/v1`). |
+| `OD_DAEMON_URL` | Open Design daemon base URL, when `--od-url` is absent. |
+| `OD_API_TOKEN` | Bearer for the daemon when it runs with auth enabled. |
+| `VIMEO_ACCESS_TOKEN` | Vimeo upload token, read only by an executed Vimeo upload. |
+
+## Pair a phone
+
+Pairing mints one device token. Codes are 8 digits, valid for 10 minutes and single use; five
+wrong attempts in a minute return `429`.
+
+### Over USB (loopback HTTP)
+
+```sh
+adb reverse tcp:8790 tcp:8790
+opdgw pair --url http://127.0.0.1:8790            # prints the code and a QR for the app
+```
+
+The app then talks to `http://127.0.0.1:8790` through the reverse tunnel: no TLS, no certificate
+pinning, nothing exposed to the network.
+
+### Over the LAN (self-signed TLS)
+
+```sh
+opdgw serve --host 0.0.0.0 --port 8790
+opdgw pair --url https://192.0.2.10:8790           # use the host's LAN address
+```
+
+The QR carries `opdapk://pair?url=…&code=…&fp=<sha256 of the certificate DER>`. The app pins that
+fingerprint, so a changed certificate is a changed fingerprint and pairing is required again.
+`fp=none` marks a plain-HTTP pairing. Point the app at the address the phone can reach; the
+self-signed certificate includes the host's LAN addresses as subject alternative names.
+
+`opdgw pair` writes the code into the data directory named by `--data-dir`, so pass the same value
+to `serve` when you moved it.
+
+### Devices
+
+`GET /v1/devices` lists paired devices, `DELETE /v1/devices/{id}` revokes one. A revoked token
+stops working immediately.
+
+## API
+
+Base path `/v1`. JSON bodies, `camelCase`, UTC ISO-8601 timestamps, opaque string ids,
+`Authorization: Bearer <token>` everywhere except `GET /v1/health` and `POST /v1/pair`. Long work
+answers `202` with a Job; progress, results and new assets stream over `GET /v1/events` (SSE).
+Errors are `{"error": {"code", "message", "retryable", "detail"?}}`.
+
+Route groups: `health`, `pair`, `devices`, `status`, `events`, `jobs`, `assets`, `amr`, `compose`,
+`platforms`, `media`, `od`. The phone's client library mirrors them; see the repository's
+`CONTRACT.md` for the exact DTOs.
+
+### Cost and disclosure gates
+
+Paid AMR submissions need `"confirm": true`; without it the gateway answers
+`409 confirmation_required` with the model, kind and estimate and sends nothing. A second gate
+counts paid submissions per UTC day and answers `429 budget_exceeded` at the cap. Both gates are
+server-side, so a misbehaving client cannot spend past them.
+
+An asset that came from a generative model, or a cover composed from one, is `synthetic`. Uploading
+one over a surface with a documented disclosure control requires `"ackDisclosure": true`; without
+it the request fails `409 disclosure_unacknowledged`. The gateway records that the operator
+acknowledged the step; it never sets the platform field for you and never claims a publication.
+
+## Security model
+
+- The server binds `127.0.0.1` by default. A LAN bind is an explicit choice and comes with TLS.
+- One bearer token per device, 32 random bytes, base64url, stored only as a SHA-256 hash. Token
+  comparison is constant time.
+- Upstream credentials (`AMR_API_KEY`, `OD_API_TOKEN`, `VIMEO_ACCESS_TOKEN`) exist only in the
+  gateway's environment and are never forwarded to the device, written to logs or embedded in job
+  input, asset provenance or Open Design preview URLs.
+- Request bodies are capped (1 MiB JSON; 4 GiB streamed uploads, aborted and deleted past the cap).
+  Upstream reads and event streams are bounded as well.
+- The Open Design proxy forwards only the routes in the published allowlist. It never forwards
+  `Authorization`, `Cookie`, `Origin`, `Range` or other browser headers upstream, adds
+  `CSP: sandbox allow-scripts`, `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`,
+  and refuses unknown paths with `404`.
+- Preview capabilities are 32 random bytes, project-bound, valid for 30 minutes, capped at 256 live
+  scopes with LRU eviction. They are the only authorization for preview file reads, which is what a
+  sandboxed `iframe` or `WebView` can send. Unknown, expired or malformed scopes and any unsafe
+  path answer a bare `404`.
+- Asset and preview paths are resolved against the data directory and refused when they escape it,
+  are symlinks, or contain `.`/`..`, encoded separators or NUL bytes.
+- Access logs are off by default; the log line for a request carries method, path and status only.
+
+## Data directory
+
+```
+~/.local/share/opdgw/
+├── gateway.db          # devices, pairing codes, jobs, assets, budget ledger
+├── assets/<id>/        # stored asset bytes + <name>.generation.json provenance
+├── jobs/<id>/          # scratch space for a running job, removed when it settles
+└── tls/                # self-signed certificate and key (0600)
+```
+
+Back the directory up to keep the library; delete it to start over (paired devices must pair again).
