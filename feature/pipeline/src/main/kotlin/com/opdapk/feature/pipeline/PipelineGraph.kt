@@ -102,9 +102,10 @@ private fun PlatformCard(platform: Platform) {
                     Text("Up to ${it.toInt()}s", style = MaterialTheme.typography.labelMedium)
                 }
             }
-            if (platform.transports.isNotEmpty()) {
+            val available = platform.availableTransports
+            if (available.isNotEmpty()) {
                 Text(
-                    text = platform.transports.joinToString(" · "),
+                    text = available.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
