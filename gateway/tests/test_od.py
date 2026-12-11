@@ -7,12 +7,15 @@ in-memory doubles: the proxy only needs their documented interface.
 
 from __future__ import annotations
 
+import asyncio
+import io
 import json
 import threading
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -29,6 +32,8 @@ from opdgw.errors import GatewayError
 class _Daemon:
     def __init__(self) -> None:
         self.requests: list[dict[str, Any]] = []
+        self.packaged: bool | None = None
+        self.url = ""
 
     def respond(
         self,
@@ -52,7 +57,10 @@ class _Daemon:
         if path == "/api/health":
             return json_response({"status": "ok", "version": "0.27.4"})
         if path == "/api/version":
-            return json_response({"version": {"version": "0.27.4"}})
+            info: dict[str, Any] = {"version": "0.27.4"}
+            if self.packaged is not None:
+                info["packaged"] = self.packaged
+            return json_response({"version": info})
         if path == "/api/agents":
             return json_response({"agents": []})
         if path == "/api/projects":
@@ -71,7 +79,16 @@ class _Daemon:
         if path == "/api/projects/p1":
             if method == "DELETE":
                 return 204, {}, b""
-            return json_response({"project": {"id": "p1", "name": "Deck"}})
+            return json_response(
+                {
+                    "project": {
+                        "id": "p1",
+                        "name": "Deck",
+                        "localPath": "/home/user/projects/p1",
+                        "metadata": {"baseDir": "/home/user/projects/p1"},
+                    }
+                }
+            )
         if path == "/api/projects/p1/files":
             if method == "GET":
                 return json_response(
@@ -153,9 +170,21 @@ class _Daemon:
                     "content-type": "text/event-stream; charset=utf-8",
                     "x-internal": "secret",
                 },
-                b'event: message\ndata: {"seq":2}\n\n',
+                (
+                    b"id: 41\nevent: agent\n"
+                    b'data: {"type":"status","seq":2,"cwd":"/home/user/project"}\n\n'
+                    b": keepalive\n\n"
+                    b"id: 42\nevent: agent\n"
+                    b'data: {"type":"done_key","key":"session-secret",'
+                    b'"authorization":"Bearer token"}\n\n'
+                    b"id: 43\nevent: end\n"
+                    b'data: {"status":"succeeded","artifactPaths":["index.html"],'
+                    b'"eventsLogPath":"/home/user/project/.od/events.log"}\n\n'
+                ),
             )
-        if path == "/api/runs" and method == "POST":
+        if path == "/api/runs":
+            if method == "GET":
+                return json_response({"runs": []})
             return json_response({"run": {"id": "r1"}}, status=201)
         if path == "/api/brands" and method == "POST":
             return json_response({"id": "b1", "brand": {"name": "Example"}}, status=201)
@@ -171,8 +200,120 @@ class _Daemon:
             return json_response({"designSystem": {"id": "ds2", "name": "Local"}})
         if path == "/api/design-systems/import/shadcn":
             return json_response({"designSystem": {"id": "ds3", "name": "Shadcn"}})
+        if path == "/api/live-artifacts":
+            return json_response({"artifacts": []})
         if path == "/api/live-artifacts/l1/preview":
             return 200, {"content-type": "text/html"}, b"<html>live</html>"
+        if path == "/api/live-artifacts/l1/refresh" and method == "POST":
+            return json_response(
+                {
+                    "artifact": {"id": "l1", "status": "ready"},
+                    "refresh": {"id": "r1", "status": "succeeded"},
+                }
+            )
+        if path == "/api/plugins/leaky":
+            return json_response(
+                {
+                    "id": "leaky",
+                    "type": "plugin",
+                    "status": "installed",
+                    "baseDir": "/home/user/plugins/leaky",
+                    "localPath": "/home/user/plugins/leaky/local",
+                    "meta": {
+                        "resolvedSource": "/home/user/src/leaky",
+                        "fsPath": "/fast/scratch/leaky",
+                        "cwd": "/home/user/project",
+                        "skillRoot": "/home/user/skills",
+                        "eventsLogPath": "/home/user/project/.od/events.log",
+                    },
+                    "done_key": {"key": "session-like-secret"},
+                    "authorization": "Bearer daemon-token",
+                    "accessToken": "secret-token",
+                    "fileName": "plugin.json",
+                    "artifact": {
+                        "id": "a1",
+                        "type": "html",
+                        "status": "ready",
+                        "name": "index.html",
+                    },
+                    "downloadUrl": f"{self.url}/api/plugins/leaky/file",
+                }
+            )
+        if path == "/api/templates":
+            return json_response(
+                {
+                    "templates": [
+                        {
+                            "id": "t1",
+                            "name": "Deck",
+                            "description": "Snapshot",
+                            "files": [
+                                {"name": "index.html", "content": "<html>snap</html>"}
+                            ],
+                        }
+                    ]
+                }
+            )
+        if path == "/api/design-templates":
+            return json_response(
+                {
+                    "designTemplates": [
+                        {
+                            "id": "dt1",
+                            "name": "Magazine",
+                            "description": "Editorial poster",
+                            "kind": "template",
+                            "tags": ["poster"],
+                            "body": "<html>list body</html>",
+                        }
+                    ]
+                }
+            )
+        if path == "/api/design-templates/dt1":
+            return json_response(
+                {
+                    "id": "dt1",
+                    "name": "Magazine",
+                    "description": "Editorial poster",
+                    "body": "<html>full template</html>",
+                    "fsPath": "/home/user/templates/dt1",
+                }
+            )
+        if path == "/api/skills/dt1/example":
+            return 200, {"content-type": "text/html"}, b"<html>example</html>"
+        if path == "/api/prompt-templates":
+            return json_response(
+                {
+                    "promptTemplates": [
+                        {
+                            "id": "pt1",
+                            "surface": "image",
+                            "title": "Stone staircase",
+                            "summary": "A 3D infographic",
+                            "category": "Infographic",
+                            "tags": ["3d"],
+                            "prompt": "a long prompt body",
+                        }
+                    ]
+                }
+            )
+        if path == "/api/prompt-templates/image/pt1":
+            return json_response(
+                {
+                    "promptTemplate": {
+                        "id": "pt1",
+                        "surface": "image",
+                        "title": "Stone staircase",
+                        "prompt": "a long prompt body",
+                    }
+                }
+            )
+        if path.startswith("/api/prompt-templates/video/"):
+            return (
+                404,
+                {"content-type": "application/json"},
+                b'{"error":{"code":"NOT_FOUND","message":"prompt template not found"}}',
+            )
 
         # Project-scoped writes used by clip with a freshly minted UUID.
         if (
@@ -235,10 +376,11 @@ def daemon() -> Any:
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     server.daemon_threads = True
     server.daemon = state  # type: ignore[attr-defined]
+    state.url = f"http://127.0.0.1:{server.server_address[1]}"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield state, f"http://127.0.0.1:{server.server_address[1]}"
+        yield state, state.url
     finally:
         server.shutdown()
         server.server_close()
@@ -416,14 +558,29 @@ def test_status_and_inbound_secrets_do_not_reach_the_daemon(
         "daemonUrl": url,
         "version": "0.27.4",
         "auth": True,
+        "renderer": "headless",
     }
-    upstream = state.requests[-1]
-    assert upstream["path"] == "/api/health"
-    assert upstream["headers"]["authorization"] == "Bearer od-secret"
-    assert "cookie" not in upstream["headers"]
-    assert "origin" not in upstream["headers"]
-    assert "x-internal-test" not in upstream["headers"]
+    probes = {request["path"]: request for request in state.requests}
+    assert set(probes) == {"/api/health", "/api/version"}
+    for request in probes.values():
+        assert request["headers"]["authorization"] == "Bearer od-secret"
+        assert "cookie" not in request["headers"]
+        assert "origin" not in request["headers"]
+        assert "x-internal-test" not in request["headers"]
     assert response.json()["daemonUrl"] == url
+
+
+def test_status_reports_the_desktop_renderer_for_a_packaged_daemon(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    state.packaged = True
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.get("/v1/od/status")
+    assert response.status_code == 200
+    assert response.json()["renderer"] == "desktop"
+    assert response.json()["version"] == "0.27.4"
 
 
 def test_unknown_routes_and_reserved_ids_never_reach_the_daemon(
@@ -442,7 +599,7 @@ def test_unknown_routes_and_reserved_ids_never_reach_the_daemon(
             ("GET", "/v1/od/runs/active-count"),
             ("GET", "/v1/od/brands/extract"),
             ("GET", "/v1/od/design-systems/import"),
-            ("GET", "/v1/od/design-templates/anything"),
+            ("GET", "/v1/od/design-templates/anything/extra"),
             ("DELETE", "/v1/od/projects/p1/files/index.html"),
         ):
             response = http.request(method, path)
@@ -654,9 +811,31 @@ def test_run_events_stream_and_last_event_id(daemon: Any, tmp_path: Path) -> Non
         )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
-    assert "event: message" in response.text
-    assert '"seq":2' in response.text
+    assert "event: agent" in response.text
+    assert "id: 41" in response.text
+    assert "id: 42" in response.text
+    assert "id: 43" in response.text
+    assert ": keepalive" in response.text
     assert "x-internal" not in response.headers
+    assert "/home/user" not in response.text
+    data_lines = [
+        line.removeprefix("data: ")
+        for line in response.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    payloads = [json.loads(line) for line in data_lines]
+    assert [payload.get("type") for payload in payloads] == [
+        "status",
+        "done_key",
+        None,
+    ]
+    assert payloads[0]["seq"] == 2
+    assert "cwd" not in payloads[0]
+    assert payloads[1]["key"] == "[redacted]"
+    assert payloads[1]["authorization"] == "[redacted]"
+    assert payloads[2]["status"] == "succeeded"
+    assert payloads[2]["artifactPaths"] == ["index.html"]
+    assert "eventsLogPath" not in payloads[2]
     request = next(
         request
         for request in state.requests
@@ -705,6 +884,14 @@ def test_clip_validates_input_and_writes_a_safe_reference_page(
         )
         assert brand.status_code == 200
         assert brand.json() == {}
+
+        targeted = http.post(
+            "/v1/od/clip",
+            json={"url": "https://example.com", "target": {"projectId": "p1"}},
+        )
+        assert targeted.status_code == 200
+        assert "baseDir" not in json.dumps(targeted.json())
+        assert "localPath" not in json.dumps(targeted.json())
 
     project_request = next(
         request
@@ -760,7 +947,7 @@ def test_critique_starts_a_run_without_forwarding_unknown_fields(
 
 
 def test_zip_and_folder_imports_are_forwarded_with_bounded_input(
-    daemon: Any, tmp_path: Path
+    daemon: Any, tmp_path: Path, monkeypatch: Any
 ) -> None:
     state, url = daemon
     app, _client, _assets, _jobs = _build_app(url, tmp_path)
@@ -771,6 +958,17 @@ def test_zip_and_folder_imports_are_forwarded_with_bounded_input(
             headers={"Content-Type": "application/zip"},
         )
         assert zipped.status_code == 200
+        octet = http.post(
+            "/v1/od/import/claude-design",
+            content=b"PK\x03\x04octet",
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        assert octet.status_code == 200
+        absent = http.post(
+            "/v1/od/import/claude-design",
+            content=io.BytesIO(b"PK\x03\x04raw"),
+        )
+        assert absent.status_code == 200
         empty = http.post(
             "/v1/od/import/claude-design",
             content=b"",
@@ -783,6 +981,28 @@ def test_zip_and_folder_imports_are_forwarded_with_bounded_input(
             headers={"Content-Type": "text/plain"},
         )
         assert wrong_type.status_code == 400
+
+        monkeypatch.setattr(od, "_MAX_ZIP_BYTES", 8)
+        oversized = http.post(
+            "/v1/od/import/claude-design",
+            content=b"PK\x03\x04" + b"x" * 16,
+            headers={"Content-Type": "application/zip"},
+        )
+        assert oversized.status_code == 413
+        assert oversized.json()["error"]["code"] == "payload_too_large"
+
+        def chunks() -> Any:
+            yield b"PK\x03\x04"
+            yield b"x" * 16
+
+        streamed = http.post(
+            "/v1/od/import/claude-design",
+            content=chunks(),
+            headers={"Content-Type": "application/zip"},
+        )
+        assert streamed.status_code == 413
+        assert streamed.json()["error"]["code"] == "payload_too_large"
+        assert not list((tmp_path / "data" / "tmp").glob("od-import-*"))
 
         relative = http.post("/v1/od/import/folder", json={"path": "relative/dir"})
         assert relative.status_code == 400
@@ -803,6 +1023,11 @@ def test_zip_and_folder_imports_are_forwarded_with_bounded_input(
     )
     assert b"claude-design.zip" in zip_request["body"]
     assert b"PK\x03\x04fake" in zip_request["body"]
+    assert any(
+        request["path"] == "/api/import/claude-design"
+        and b"PK\x03\x04raw" in request["body"]
+        for request in state.requests
+    )
     folder_request = next(
         request for request in state.requests if request["path"] == "/api/import/folder"
     )
@@ -818,6 +1043,29 @@ def test_zip_and_folder_imports_are_forwarded_with_bounded_input(
     assert "path" not in local_body
 
 
+def test_zip_spool_accepts_an_absent_content_type(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    chunks = [b"PK\x03\x04raw"]
+
+    class Request:
+        headers: dict[str, str] = {}
+
+        async def stream(self) -> Any:
+            for chunk in chunks:
+                yield chunk
+
+    request = Request()
+    request.app = SimpleNamespace(  # type: ignore[attr-defined]
+        state=SimpleNamespace(data_dir=data_dir)
+    )
+    path = asyncio.run(od._spool_zip(request))
+    try:
+        assert path.parent == data_dir / "tmp"
+        assert path.read_bytes() == b"PK\x03\x04raw"
+    finally:
+        path.unlink()
+
+
 def test_invalid_token_is_rejected_without_touching_the_daemon(tmp_path: Path) -> None:
     app, od_client, _assets, _jobs = _build_app(
         "http://127.0.0.1:9", tmp_path, token="bad\r\ntoken"
@@ -829,6 +1077,7 @@ def test_invalid_token_is_rejected_without_touching_the_daemon(tmp_path: Path) -
     assert status.status_code == 200
     assert status.json()["auth"] is False
     assert status.json()["reachable"] is False
+    assert status.json()["renderer"] == "none"
     assert projects.status_code == 503
     assert projects.json()["error"]["code"] == "not_configured"
 
@@ -841,5 +1090,136 @@ def test_unconfigured_daemon_url_is_reported_without_throwing(tmp_path: Path) ->
     assert status.status_code == 200
     assert status.json()["reachable"] is False
     assert status.json()["version"] is None
+    assert status.json()["renderer"] == "none"
     assert projects.status_code == 503
     assert projects.json()["error"]["code"] == "not_configured"
+
+
+def test_proxied_json_is_scrubbed_of_host_paths_and_secrets(
+    daemon: Any, tmp_path: Path
+) -> None:
+    _state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.get("/v1/od/plugins/leaky")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["id"] == "leaky"
+    assert payload["type"] == "plugin"
+    assert payload["status"] == "installed"
+    assert payload["fileName"] == "plugin.json"
+    assert payload["artifact"] == {
+        "id": "a1",
+        "type": "html",
+        "status": "ready",
+        "name": "index.html",
+    }
+    assert payload["done_key"] == {"key": "[redacted]"}
+    assert payload["authorization"] == "[redacted]"
+    assert payload["accessToken"] == "[redacted]"
+    assert payload["downloadUrl"] == "[redacted]"
+    assert "baseDir" not in payload
+    assert "localPath" not in payload
+    assert payload["meta"] == {}
+    text = json.dumps(payload)
+    for leaked in (
+        "/home/user",
+        "/fast/scratch",
+        "session-like-secret",
+        "daemon-token",
+        "secret-token",
+    ):
+        assert leaked not in text
+
+
+def test_template_details_and_examples_are_explicit(daemon: Any, tmp_path: Path) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        design_list = http.get("/v1/od/design-templates")
+        assert design_list.status_code == 200
+        listed = design_list.json()["designTemplates"][0]
+        assert listed["name"] == "Magazine"
+        assert "body" not in listed
+        templates = http.get("/v1/od/templates")
+        assert "files" not in templates.json()["templates"][0]
+        prompts = http.get("/v1/od/prompt-templates")
+        prompt_item = prompts.json()["promptTemplates"][0]
+        assert prompt_item["title"] == "Stone staircase"
+        assert "prompt" not in prompt_item
+
+        design = http.get("/v1/od/design-templates/dt1")
+        assert design.status_code == 200
+        assert design.json()["body"] == "<html>full template</html>"
+        assert "fsPath" not in design.json()
+        example = http.get("/v1/od/design-templates/dt1/example")
+        assert example.status_code == 200
+        assert example.text == "<html>example</html>"
+        assert example.headers["content-security-policy"] == "sandbox allow-scripts"
+
+        prompt = http.get("/v1/od/prompt-templates/pt1")
+        assert prompt.status_code == 200
+        assert prompt.json()["promptTemplate"]["prompt"] == "a long prompt body"
+        prompt_example = http.get("/v1/od/prompt-templates/pt1/example")
+        assert prompt_example.json() == prompt.json()
+        missing = http.get("/v1/od/prompt-templates/absent")
+        assert missing.status_code == 404
+        assert missing.json()["error"]["code"] == "not_found"
+
+    paths = [request["path"] for request in state.requests]
+    assert "/api/design-templates/dt1" in paths
+    assert "/api/skills/dt1/example" in paths
+    assert "/api/prompt-templates/image/pt1" in paths
+    assert "/api/prompt-templates/image/absent" in paths
+    assert "/api/prompt-templates/video/absent" in paths
+    assert "/api/prompt-templates/video/pt1" not in paths
+
+
+def test_runs_and_live_artifacts_forward_only_documented_queries(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        runs = http.get(
+            "/v1/od/runs?projectId=p1&conversationId=c1&status=succeeded"
+        )
+        assert runs.status_code == 200
+        rejected_runs = http.get("/v1/od/runs?after=10")
+        assert rejected_runs.status_code == 400
+        assert rejected_runs.json()["error"]["code"] == "invalid_request"
+
+        missing = http.get("/v1/od/live-artifacts")
+        assert missing.status_code == 400
+        listed = http.get("/v1/od/live-artifacts?projectId=p1")
+        assert listed.status_code == 200
+        preview_missing = http.get("/v1/od/live-artifacts/l1/preview")
+        assert preview_missing.status_code == 400
+        preview = http.get("/v1/od/live-artifacts/l1/preview?projectId=p1")
+        assert preview.status_code == 200
+        variant = http.get(
+            "/v1/od/live-artifacts/l1/preview?projectId=p1&variant=template"
+        )
+        assert variant.status_code == 400
+        refresh_missing = http.post("/v1/od/live-artifacts/l1/refresh")
+        assert refresh_missing.status_code == 400
+        refresh = http.post("/v1/od/live-artifacts/l1/refresh?projectId=p1")
+        assert refresh.status_code == 200
+        refresh_body = http.post(
+            "/v1/od/live-artifacts/l1/refresh?projectId=p1", json={}
+        )
+        assert refresh_body.status_code == 400
+
+    assert any(
+        request["path"]
+        == "/api/runs?projectId=p1&conversationId=c1&status=succeeded"
+        for request in state.requests
+    )
+    assert any(
+        request["path"] == "/api/live-artifacts?projectId=p1"
+        for request in state.requests
+    )
+    assert not any("after=10" in request["path"] for request in state.requests)
+    assert not any(
+        "variant=template" in request["path"] for request in state.requests
+    )
