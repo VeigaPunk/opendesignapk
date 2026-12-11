@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -117,7 +119,8 @@ fun PairingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = OpdSpacing.xl),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = OpdSpacing.xl, vertical = OpdSpacing.md),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
         ) {
             if (scanning) {
