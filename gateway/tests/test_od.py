@@ -1,0 +1,832 @@
+"""Tests for the Open Design proxy routes.
+
+The daemon is a small local HTTP server so the tests exercise the real httpx
+transport, header handling and streaming. Job and asset stores are minimal
+in-memory doubles: the proxy only needs their documented interface.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import pytest
+from opdgw import od
+from opdgw.errors import GatewayError
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+from starlette.testclient import TestClient
+
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+
+
+# ── Local daemon fixture ────────────────────────────────────────────────────
+
+
+class _Daemon:
+    def __init__(self) -> None:
+        self.requests: list[dict[str, Any]] = []
+
+    def respond(
+        self,
+        method: str,
+        raw_path: str,
+        headers: dict[str, str],
+        body: bytes,
+    ) -> tuple[int, dict[str, str], bytes]:
+        parsed = urllib.parse.urlsplit(raw_path)
+        path = parsed.path
+
+        def json_response(
+            payload: Any, status: int = 200
+        ) -> tuple[int, dict[str, str], bytes]:
+            return (
+                status,
+                {"content-type": "application/json"},
+                json.dumps(payload).encode(),
+            )
+
+        if path == "/api/health":
+            return json_response({"status": "ok", "version": "0.27.4"})
+        if path == "/api/version":
+            return json_response({"version": {"version": "0.27.4"}})
+        if path == "/api/agents":
+            return json_response({"agents": []})
+        if path == "/api/projects":
+            if method == "GET":
+                return json_response({"projects": []})
+            request = json.loads(body or b"{}")
+            return json_response(
+                {
+                    "project": {
+                        "id": request["id"],
+                        "name": request.get("name", "Untitled"),
+                    }
+                },
+                status=201,
+            )
+        if path == "/api/projects/p1":
+            if method == "DELETE":
+                return 204, {}, b""
+            return json_response({"project": {"id": "p1", "name": "Deck"}})
+        if path == "/api/projects/p1/files":
+            if method == "GET":
+                return json_response(
+                    {
+                        "files": [
+                            {"name": "index.html", "type": "file"},
+                            {"name": "media", "type": "dir"},
+                        ]
+                    }
+                )
+            return json_response({"file": {"name": "uploaded"}})
+        if path == "/api/projects/p1/conversations":
+            return json_response({"conversations": []})
+        if path == "/api/projects/p1/preview-url":
+            return json_response(
+                {
+                    "url": "http://127.0.0.1:7456/api/projects/p1/preview/daemon-secret/index.html",
+                    "file": "index.html",
+                    "csp": "sandbox allow-scripts",
+                    "iframeSandbox": "allow-scripts",
+                    "opaqueOrigin": True,
+                    "expiresAt": 1_700_000_000_000,
+                }
+            )
+        if path == "/api/projects/p1/export/manifest":
+            return json_response(
+                {
+                    "entryFile": "index.html",
+                    "files": [
+                        {"name": "index.html", "type": "file"},
+                        {"name": "demo.mp4", "type": "file"},
+                    ],
+                }
+            )
+        if path == "/api/projects/p1/export" and method == "POST":
+            return (
+                200,
+                {
+                    "content-type": "application/pdf",
+                    "content-disposition": 'attachment; filename="deck.pdf"',
+                    "set-cookie": "daemon=leak",
+                    "x-internal": "secret",
+                },
+                b"%PDF-1.7 fake",
+            )
+        if path == "/api/projects/p1/archive":
+            return (
+                200,
+                {
+                    "content-type": "application/zip",
+                    "content-disposition": 'attachment; filename="deck.zip"',
+                },
+                b"PK\x03\x04fake",
+            )
+        if path == "/api/projects/p1/raw/demo.mp4":
+            return (
+                200,
+                {
+                    "content-type": "video/mp4",
+                    "content-disposition": 'attachment; filename="demo.mp4"',
+                },
+                b"\x00\x00\x00\x18ftypmp42",
+            )
+        if path == "/api/projects/p1/raw/index.html":
+            return (
+                200,
+                {
+                    "content-type": "text/html; charset=utf-8",
+                    "set-cookie": "daemon=leak",
+                    "x-internal": "secret",
+                    "cache-control": "public, max-age=3600",
+                },
+                b"<!doctype html><html><body>preview</body></html>",
+            )
+        if path == "/api/runs/r1/events":
+            return (
+                200,
+                {
+                    "content-type": "text/event-stream; charset=utf-8",
+                    "x-internal": "secret",
+                },
+                b'event: message\ndata: {"seq":2}\n\n',
+            )
+        if path == "/api/runs" and method == "POST":
+            return json_response({"run": {"id": "r1"}}, status=201)
+        if path == "/api/brands" and method == "POST":
+            return json_response({"id": "b1", "brand": {"name": "Example"}}, status=201)
+        if path == "/api/brands/b1/extract-from-html":
+            return json_response({"brand": {"name": "Example", "colors": ["#fff"]}})
+        if path == "/api/import/folder":
+            return json_response({"project": {"id": "imp1", "name": "Imported"}})
+        if path == "/api/import/claude-design":
+            return json_response({"project": {"id": "zip1", "name": "Zipped"}})
+        if path == "/api/design-systems/import/github":
+            return json_response({"designSystem": {"id": "ds1", "name": "DS"}})
+        if path == "/api/design-systems/import/local":
+            return json_response({"designSystem": {"id": "ds2", "name": "Local"}})
+        if path == "/api/design-systems/import/shadcn":
+            return json_response({"designSystem": {"id": "ds3", "name": "Shadcn"}})
+        if path == "/api/live-artifacts/l1/preview":
+            return 200, {"content-type": "text/html"}, b"<html>live</html>"
+
+        # Project-scoped writes used by clip with a freshly minted UUID.
+        if (
+            method == "POST"
+            and path.startswith("/api/projects/")
+            and path.endswith("/files")
+        ):
+            return json_response({"file": {"name": "uploaded"}})
+        if method == "DELETE" and path.startswith("/api/projects/"):
+            return json_response({"deleted": True})
+
+        return (
+            404,
+            {"content-type": "application/json"},
+            b'{"error":{"code":"NOT_FOUND","message":"nope"}}',
+        )
+
+
+class _Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format: str, *args: Any) -> None:
+        return
+
+    def _handle(self) -> None:
+        length = int(self.headers.get("content-length") or 0)
+        body = self.rfile.read(length) if length else b""
+        daemon: _Daemon = self.server.daemon  # type: ignore[attr-defined]
+        daemon.requests.append(
+            {
+                "method": self.command,
+                "path": self.path,
+                "headers": {key.lower(): value for key, value in self.headers.items()},
+                "body": body,
+            }
+        )
+        status, headers, payload = daemon.respond(
+            self.command,
+            self.path,
+            {key.lower(): value for key, value in self.headers.items()},
+            body,
+        )
+        self.send_response(status)
+        for key, value in headers.items():
+            self.send_header(key, value)
+        self.send_header("content-length", str(len(payload)))
+        self.send_header("connection", "close")
+        self.end_headers()
+        if payload:
+            self.wfile.write(payload)
+
+    do_GET = _handle
+    do_POST = _handle
+    do_DELETE = _handle
+
+
+@pytest.fixture()
+def daemon() -> Any:
+    state = _Daemon()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    server.daemon_threads = True
+    server.daemon = state  # type: ignore[attr-defined]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield state, f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+# ── Store doubles ───────────────────────────────────────────────────────────
+
+
+class _Job:
+    _next = 0
+
+    def __init__(self, directory: Path) -> None:
+        _Job._next += 1
+        self.id = f"job-{_Job._next}"
+        self.directory = directory
+        self.progress_calls: list[tuple[str, float | None]] = []
+        self.asset_ids: list[str] = []
+        self.provider_ids: list[str] = []
+
+    def progress(self, phase: str, fraction: float | None = None) -> None:
+        self.progress_calls.append((phase, fraction))
+
+    def provider(self, task_id: str) -> None:
+        self.provider_ids.append(task_id)
+
+    def cancelled(self) -> bool:
+        return False
+
+    def attach(self, asset_id: str) -> None:
+        self.asset_ids.append(asset_id)
+
+
+class _Assets:
+    _next = 0
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.files: dict[str, dict[str, Any]] = {}
+        self.added: list[dict[str, Any]] = []
+
+    def register(self, name: str, content: bytes, mime: str) -> dict[str, Any]:
+        _Assets._next += 1
+        asset_id = f"asset-{_Assets._next}"
+        path = self.root / f"{asset_id}-{name}"
+        path.write_bytes(content)
+        meta = {"id": asset_id, "name": name, "mime": mime, "bytes": len(content)}
+        self.files[asset_id] = {"path": path, "meta": meta}
+        return meta
+
+    def get(self, asset_id: str) -> dict[str, Any]:
+        try:
+            return self.files[asset_id]["meta"]
+        except KeyError:
+            raise GatewayError("not_found", "Asset not found", status=404)
+
+    def path(self, asset_id: str) -> Path:
+        try:
+            return self.files[asset_id]["path"]
+        except KeyError:
+            raise GatewayError("not_found", "Asset not found", status=404)
+
+    def add(
+        self,
+        path: Path,
+        *,
+        name: str,
+        origin: str,
+        job_id: str | None = None,
+        provenance: dict[str, Any] | None = None,
+        synthetic: bool = False,
+        mime: str | None = None,
+    ) -> dict[str, Any]:
+        _Assets._next += 1
+        asset_id = f"asset-{_Assets._next}"
+        destination = self.root / f"{asset_id}-{name}"
+        Path(path).replace(destination)
+        meta = {
+            "id": asset_id,
+            "name": name,
+            "mime": mime,
+            "origin": origin,
+            "jobId": job_id,
+            "provenance": provenance,
+            "synthetic": synthetic,
+        }
+        self.files[asset_id] = {"path": destination, "meta": meta}
+        self.added.append({**meta, "bytes": destination.stat().st_size})
+        return meta
+
+
+class _Jobs:
+    def __init__(self, assets: _Assets, root: Path) -> None:
+        self.assets = assets
+        self.root = root
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def submit(self, kind: str, data: dict[str, Any], work: Any) -> dict[str, Any]:
+        job = _Job(self.root / f"{kind}-next")
+        job.directory.mkdir(parents=True, exist_ok=True)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            try:
+                result = pool.submit(work, job).result(timeout=30)
+                status = "succeeded"
+                error = None
+            except GatewayError as exc:
+                result = None
+                status = "failed"
+                error = exc.body
+        dto = {
+            "id": job.id,
+            "kind": kind,
+            "status": status,
+            "createdAt": "2026-12-11T00:00:00Z",
+            "updatedAt": "2026-12-11T00:00:01Z",
+            "progress": None,
+            "input": data,
+            "result": result,
+            "error": error,
+            "assetIds": job.asset_ids,
+            "providerTaskId": None,
+        }
+        job.directory.rmdir() if not any(job.directory.iterdir()) else None
+        return dto
+
+    def emit(self, event: str, dto: dict[str, Any]) -> None:
+        return
+
+
+def _build_app(
+    daemon_url: str,
+    root: Path,
+    *,
+    token: str | None = "od-secret",
+) -> tuple[Starlette, od.OpenDesign, _Assets, _Daemon]:
+    client = od.OpenDesign(daemon_url, token)
+    assets = _Assets(root / "assets")
+    jobs = _Jobs(assets, root / "jobs")
+    app = Starlette(routes=od.routes)
+    app.state.data_dir = root / "data"
+    app.state.data_dir.mkdir(parents=True, exist_ok=True)
+    app.state.od = client
+    app.state.assets = assets
+    app.state.jobs = jobs
+
+    async def gateway_error(request: Any, exc: GatewayError) -> JSONResponse:
+        return JSONResponse({"error": exc.body}, status_code=exc.status)
+
+    app.add_exception_handler(GatewayError, gateway_error)
+    return app, client, assets, jobs
+
+
+# ── Tests ───────────────────────────────────────────────────────────────────
+
+
+def test_status_and_inbound_secrets_do_not_reach_the_daemon(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.get(
+            "/v1/od/status",
+            headers={
+                "Authorization": "Bearer device-token",
+                "Cookie": "session=private",
+                "Origin": "https://evil.example",
+                "X-Internal-Test": "leak",
+            },
+        )
+    assert response.status_code == 200
+    assert response.json() == {
+        "reachable": True,
+        "daemonUrl": url,
+        "version": "0.27.4",
+        "auth": True,
+    }
+    upstream = state.requests[-1]
+    assert upstream["path"] == "/api/health"
+    assert upstream["headers"]["authorization"] == "Bearer od-secret"
+    assert "cookie" not in upstream["headers"]
+    assert "origin" not in upstream["headers"]
+    assert "x-internal-test" not in upstream["headers"]
+    assert response.json()["daemonUrl"] == url
+
+
+def test_unknown_routes_and_reserved_ids_never_reach_the_daemon(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    before = len(state.requests)
+    with TestClient(app) as http:
+        for method, path in (
+            ("GET", "/v1/od/not-a-route"),
+            ("GET", "/v1/od/projects/p1/workspace-scope"),
+            ("POST", "/v1/od/runs/r1/steer"),
+            ("GET", "/v1/od/plugins/events"),
+            ("GET", "/v1/od/plugins/stats"),
+            ("GET", "/v1/od/runs/active-count"),
+            ("GET", "/v1/od/brands/extract"),
+            ("GET", "/v1/od/design-systems/import"),
+            ("GET", "/v1/od/design-templates/anything"),
+            ("DELETE", "/v1/od/projects/p1/files/index.html"),
+        ):
+            response = http.request(method, path)
+            assert response.status_code == 404, (method, path, response.text)
+    assert len(state.requests) == before
+
+
+def test_query_allowlist_is_enforced(daemon: Any, tmp_path: Path) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        rejected = http.get("/v1/od/projects?evil=1")
+        assert rejected.status_code == 400
+        assert rejected.json()["error"]["code"] == "invalid_request"
+        rejected_project = http.get("/v1/od/projects/p1?evil=1")
+        assert rejected_project.status_code == 400
+        accepted = http.get("/v1/od/projects?view=grid")
+        assert accepted.status_code == 200
+    assert any("view=grid" in request["path"] for request in state.requests)
+    assert not any("evil=1" in request["path"] for request in state.requests)
+
+
+def test_daemon_response_headers_are_stripped_and_markup_is_sandboxed(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.get(
+            "/v1/od/projects/p1/files/index.html/preview",
+            headers={"X-Internal-Test": "leak", "Cookie": "private=1"},
+        )
+    assert response.status_code == 200
+    assert response.text == "<!doctype html><html><body>preview</body></html>"
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert response.headers["content-security-policy"] == "sandbox allow-scripts"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "set-cookie" not in response.headers
+    assert "x-internal" not in response.headers
+    assert "x-internal-test" not in response.headers
+    upstream = state.requests[-1]
+    assert upstream["headers"]["authorization"] == "Bearer od-secret"
+    assert "cookie" not in upstream["headers"]
+
+
+def test_preview_url_is_rewritten_away_from_the_daemon(
+    daemon: Any, tmp_path: Path
+) -> None:
+    _state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.get("/v1/od/projects/p1/preview-url")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["url"] == "/v1/od/projects/p1/files/index.html/preview"
+    assert "daemon-secret" not in response.text
+    assert "127.0.0.1" not in response.text
+    assert payload["file"] == "index.html"
+
+
+def test_preview_scope_lifecycle_expiry_and_traversal(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    app, od_client, _assets, _jobs = _build_app(url, tmp_path)
+    clock = {"now": 1_000.0}
+    od_client.preview_scopes = od.PreviewScopes(clock=lambda: clock["now"])
+
+    with TestClient(app) as http:
+        minted = http.post(
+            "/v1/od/projects/p1/preview-scope",
+            json={"entry": "index.html"},
+        )
+        assert minted.status_code == 200
+        payload = minted.json()
+        assert len(payload["scope"]) == 43
+        assert payload["url"].startswith("http://testserver/v1/od/preview/")
+        assert payload["url"].endswith("/index.html")
+        assert payload["expiresAt"].endswith("Z")
+
+        path = urllib.parse.urlsplit(payload["url"]).path
+        served = http.get(path)
+        assert served.status_code == 200
+        assert b"preview" in served.content
+        assert served.headers["content-security-policy"] == "sandbox allow-scripts"
+        assert served.headers["referrer-policy"] == "no-referrer"
+        assert served.headers["cache-control"] == "no-store"
+        assert "set-cookie" not in served.headers
+        assert any(
+            request["path"] == "/api/projects/p1/raw/index.html"
+            for request in state.requests
+        )
+
+        before = len(state.requests)
+        for unsafe in (
+            "../secret",
+            "a/../secret",
+            "/absolute/secret",
+            "nested%2fsecret",
+            "nested%252fsecret",
+            "a\\b",
+            "a\x00b",
+            "",
+        ):
+            assert od._scope_path(unsafe) is None, unsafe
+
+        for traversal in (
+            f"/v1/od/preview/{payload['scope']}/..%2Fsecret",
+            f"/v1/od/preview/{payload['scope']}/%2e%2e%2fsecret",
+            "/v1/od/preview/short/index.html",
+            f"/v1/od/preview/{'a' * 43}/index.html",
+        ):
+            response = http.get(traversal)
+            assert response.status_code == 404, traversal
+        assert len(state.requests) == before, [r["path"] for r in state.requests]
+
+        clock["now"] += 30 * 60 + 1
+        expired = http.get(path)
+        assert expired.status_code == 404
+        assert expired.text == "Not Found"
+        unknown_scope = http.get(f"/v1/od/preview/{'a' * 43}/index.html")
+        assert unknown_scope.status_code == 404
+        assert unknown_scope.text == "Not Found"
+
+
+def test_export_job_stores_the_download_as_an_asset(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    app, _client, assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        pdf = http.post(
+            "/v1/od/projects/p1/export", json={"format": "pdf", "unexpected": "drop"}
+        )
+        assert pdf.status_code == 202
+        assert pdf.json()["kind"] == "od.export"
+        assert pdf.json()["status"] == "succeeded"
+        assert pdf.json()["result"]["format"] == "pdf"
+        assert pdf.json()["result"]["fileName"] == "deck.pdf"
+        assert pdf.json()["assetIds"]
+
+        mp4 = http.post("/v1/od/projects/p1/export", json={"format": "mp4"})
+        assert mp4.status_code == 202
+        assert mp4.json()["result"]["fileName"] == "demo.mp4"
+        assert mp4.json()["result"]["contentType"] == "video/mp4"
+
+        invalid = http.post("/v1/od/projects/p1/export", json={"format": "exe"})
+        assert invalid.status_code == 400
+        traversal = http.post(
+            "/v1/od/projects/p1/export", json={"format": "pdf", "fileName": "../secret"}
+        )
+        assert traversal.status_code == 400
+
+    added = {entry["name"]: entry for entry in assets.added}
+    assert added["deck.pdf"]["origin"] == "od-export"
+    assert added["deck.pdf"]["mime"] == "application/pdf"
+    assert added["deck.pdf"]["provenance"]["projectId"] == "p1"
+    assert added["demo.mp4"]["mime"] == "video/mp4"
+    export_request = next(
+        request
+        for request in state.requests
+        if request["method"] == "POST" and request["path"] == "/api/projects/p1/export"
+    )
+    body = json.loads(export_request["body"])
+    assert body == {"format": "pdf", "fileName": "index.html"}
+    assert any(
+        request["path"] == "/api/projects/p1/raw/demo.mp4" for request in state.requests
+    )
+
+
+def test_push_job_uploads_the_asset_multipart(daemon: Any, tmp_path: Path) -> None:
+    state, url = daemon
+    app, _client, assets, _jobs = _build_app(url, tmp_path)
+    asset = assets.register("clip.mp4", b"asset-bytes", "video/mp4")
+    with TestClient(app) as http:
+        response = http.post(
+            "/v1/od/projects/p1/push",
+            json={"assetId": asset["id"], "name": "media/clip.mp4"},
+        )
+        assert response.status_code == 202
+        assert response.json()["kind"] == "od.push"
+        assert response.json()["status"] == "succeeded"
+        assert response.json()["result"]["file"] == "media/clip.mp4"
+
+        missing = http.post("/v1/od/projects/p1/push", json={"assetId": "missing"})
+        assert missing.status_code == 404
+
+    uploads = [
+        request
+        for request in state.requests
+        if request["method"] == "POST" and request["path"] == "/api/projects/p1/files"
+    ]
+    assert uploads
+    body = uploads[-1]["body"]
+    assert b'name="name"' in body
+    assert b"media/clip.mp4" in body
+    assert b'name="file"' in body
+    assert b"asset-bytes" in body
+
+
+def test_run_events_stream_and_last_event_id(daemon: Any, tmp_path: Path) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.get(
+            "/v1/od/runs/r1/events",
+            headers={"Last-Event-ID": "41", "Accept": "text/event-stream"},
+        )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert "event: message" in response.text
+    assert '"seq":2' in response.text
+    assert "x-internal" not in response.headers
+    request = next(
+        request
+        for request in state.requests
+        if request["path"] == "/api/runs/r1/events"
+    )
+    assert request["headers"]["last-event-id"] == "41"
+    assert request["headers"]["authorization"] == "Bearer od-secret"
+
+
+def test_clip_validates_input_and_writes_a_safe_reference_page(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        bad_url = http.post("/v1/od/clip", json={"url": "javascript:alert(1)"})
+        assert bad_url.status_code == 400
+        bad_target = http.post(
+            "/v1/od/clip",
+            json={"url": "https://example.com", "target": {"projectId": "../x"}},
+        )
+        assert bad_target.status_code == 400
+        bad_target_url = http.post(
+            "/v1/od/clip",
+            json={
+                "url": "https://example.com",
+                "target": {"projectId": "p1", "asBrand": True},
+            },
+        )
+        assert bad_target_url.status_code == 400
+
+        created = http.post(
+            "/v1/od/clip",
+            json={
+                "url": "https://example.com/page",
+                "title": 'X"><script>alert(1)</script>',
+            },
+        )
+        assert created.status_code == 200
+        project = created.json()["project"]
+        assert project["id"]
+
+        brand = http.post(
+            "/v1/od/clip",
+            json={"url": "https://example.com", "target": {"asBrand": True}},
+        )
+        assert brand.status_code == 200
+        assert brand.json() == {}
+
+    project_request = next(
+        request
+        for request in state.requests
+        if request["method"] == "POST" and request["path"] == "/api/projects"
+    )
+    project_body = json.loads(project_request["body"])
+    assert project_body["name"].startswith('X"><script>')
+    upload = next(
+        request
+        for request in state.requests
+        if request["method"] == "POST"
+        and request["path"].endswith("/files")
+        and b"index.html" in request["body"]
+    )
+    page = upload["body"]
+    assert b"&lt;script&gt;" in page
+    assert b"<script>alert(1)</script>" not in page
+
+
+def test_critique_starts_a_run_without_forwarding_unknown_fields(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.post(
+            "/v1/od/projects/p1/critique",
+            json={
+                "fileName": "index.html",
+                "message": "Too noisy",
+                "model": "m1",
+                "unexpected": "drop",
+            },
+        )
+        assert response.status_code == 200
+        traversal = http.post(
+            "/v1/od/projects/p1/critique", json={"fileName": "../secret"}
+        )
+        assert traversal.status_code == 400
+    request = next(
+        request
+        for request in state.requests
+        if request["method"] == "POST" and request["path"] == "/api/runs"
+    )
+    body = json.loads(request["body"])
+    assert body["projectId"] == "p1"
+    assert body["model"] == "m1"
+    assert "unexpected" not in body
+    assert "5-dimension" in body["message"]
+    assert "Too noisy" in body["message"]
+    assert "index.html" in body["message"]
+
+
+def test_zip_and_folder_imports_are_forwarded_with_bounded_input(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        zipped = http.post(
+            "/v1/od/import/claude-design",
+            content=b"PK\x03\x04fake",
+            headers={"Content-Type": "application/zip"},
+        )
+        assert zipped.status_code == 200
+        empty = http.post(
+            "/v1/od/import/claude-design",
+            content=b"",
+            headers={"Content-Type": "application/zip"},
+        )
+        assert empty.status_code == 400
+        wrong_type = http.post(
+            "/v1/od/import/claude-design",
+            content=b"PK",
+            headers={"Content-Type": "text/plain"},
+        )
+        assert wrong_type.status_code == 400
+
+        relative = http.post("/v1/od/import/folder", json={"path": "relative/dir"})
+        assert relative.status_code == 400
+        absolute = http.post(
+            "/v1/od/import/folder", json={"path": "/home/user/project"}
+        )
+        assert absolute.status_code == 200
+        local = http.post(
+            "/v1/od/design-systems/import",
+            json={"source": "local", "path": "/home/user/system"},
+        )
+        assert local.status_code == 200
+
+    zip_request = next(
+        request
+        for request in state.requests
+        if request["path"] == "/api/import/claude-design"
+    )
+    assert b"claude-design.zip" in zip_request["body"]
+    assert b"PK\x03\x04fake" in zip_request["body"]
+    folder_request = next(
+        request for request in state.requests if request["path"] == "/api/import/folder"
+    )
+    folder_body = json.loads(folder_request["body"])
+    assert folder_body == {"baseDir": "/home/user/project"}
+    local_request = next(
+        request
+        for request in state.requests
+        if request["path"] == "/api/design-systems/import/local"
+    )
+    local_body = json.loads(local_request["body"])
+    assert local_body["baseDir"] == "/home/user/system"
+    assert "path" not in local_body
+
+
+def test_unconfigured_daemon_url_is_reported_without_throwing(tmp_path: Path) -> None:
+    app, _od_client, _assets, _jobs = _build_app("ftp://127.0.0.1:7456", tmp_path)
+    with TestClient(app) as http:
+        status = http.get("/v1/od/status")
+        projects = http.get("/v1/od/projects")
+    assert status.status_code == 200
+    assert status.json()["reachable"] is False
+    assert status.json()["version"] is None
+    assert projects.status_code == 503
+    assert projects.json()["error"]["code"] == "not_configured"
