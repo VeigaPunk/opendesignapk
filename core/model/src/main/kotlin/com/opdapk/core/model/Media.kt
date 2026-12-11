@@ -16,8 +16,16 @@ data class PlanRequest(
     val platform: String,
     val frame: JsonObject? = null,
     val fit: String? = null,
-    val clip: JsonObject? = null,
+    /** `clip:{start,duration}` — always an object, never a string. */
+    val clip: ClipRange? = null,
     val posterAt: Double? = null,
+)
+
+/** Source window of a clip, in seconds. */
+@Serializable
+data class ClipRange(
+    val start: Double = 0.0,
+    val duration: Double,
 )
 
 /** `POST /v1/media/render` takes the plan body; the request is the same shape. */
@@ -46,7 +54,8 @@ data class MetadataRequest(
 @Serializable
 data class UploadRequest(
     val surface: String = UploadSurface.API.wire,
-    val action: String,
+    /** `surface:"api"` accepts null (the library dispatches on platform); the browser surfaces need `upload`. */
+    val action: String? = null,
     val platform: String,
     val assetId: String,
     val metadataAssetId: String? = null,

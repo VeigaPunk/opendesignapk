@@ -23,15 +23,21 @@ data class AmrModel(
     val enabled: Boolean = true,
     val inputModalities: List<String> = emptyList(),
     val outputModalities: List<String> = emptyList(),
-    val role: String? = null,
+    /** Pipeline roles from `catalog/generation.json`; a model can serve several. */
+    val roles: List<String> = emptyList(),
     val notes: String? = null,
     val native: AmrNative? = null,
+    /** Published price estimate, when the gateway can read one out of the model's prose. */
+    val estimate: CostEstimate? = null,
     @SerialName("display_name") val displayName: String? = null,
     val description: String? = null,
     @SerialName("llm_description") val llmDescription: String? = null,
     @SerialName("recommended_capabilities") val recommendedCapabilities: List<String> = emptyList(),
 ) {
     val name: String get() = displayName ?: id
+
+    /** First role, for lists that have room for one label only. */
+    val primaryRole: String? get() = roles.firstOrNull()
 
     val summary: String? get() = description ?: llmDescription
 
@@ -66,6 +72,7 @@ data class AmrModelList(val items: List<AmrModel> = emptyList())
 enum class AmrModelKind {
     @SerialName("image") IMAGE,
     @SerialName("video") VIDEO,
+    @SerialName("audio") AUDIO,
     @SerialName("text") TEXT,
     ;
 
@@ -73,9 +80,23 @@ enum class AmrModelKind {
         get() = when (this) {
             IMAGE -> "image"
             VIDEO -> "video"
+            AUDIO -> "audio"
             TEXT -> "text"
         }
 }
+
+/**
+ * `POST /v1/amr/audio` body: speech takes [voice] plus `parameters.text`, music and sound effects
+ * take `parameters.{prompt|text}`. [params] holds schema field names, forwarded only where the
+ * gateway has a real request path.
+ */
+@Serializable
+data class AmrAudioRequest(
+    val model: String,
+    val params: JsonObject? = null,
+    val voice: String? = null,
+    val confirm: Boolean = false,
+)
 
 private fun JsonObject.hasProperties(): Boolean = (obj("properties")?.isNotEmpty() == true)
 

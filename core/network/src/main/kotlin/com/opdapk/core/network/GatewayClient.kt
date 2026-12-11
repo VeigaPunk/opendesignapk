@@ -1,5 +1,6 @@
 package com.opdapk.core.network
 
+import com.opdapk.core.model.AmrAudioRequest
 import com.opdapk.core.model.AmrImageRequest
 import com.opdapk.core.model.AmrModelList
 import com.opdapk.core.model.AmrVideoRequest
@@ -264,6 +265,9 @@ class GatewayClient(
     override suspend fun amrVideo(request: AmrVideoRequest): Job =
         decodeJson(postBody(routeUrl("amr", "videos"), request))
 
+    override suspend fun amrAudio(request: AmrAudioRequest): Job =
+        decodeJson(postBody(routeUrl("amr", "audio"), request))
+
     override suspend fun draft(request: DraftRequest): DraftResponse =
         decodeJson(postBody(routeUrl("amr", "draft"), request))
 
@@ -405,8 +409,19 @@ class GatewayClient(
         odDelete("/projects/$id")
     }
 
-    override suspend fun odRuns(projectId: String?): OdRuns =
-        OdRuns(objectAt(odGet("/runs", query = projectId?.let { mapOf("projectId" to it) } ?: emptyMap())))
+    override suspend fun odRuns(projectId: String?, conversationId: String?, status: String?): OdRuns =
+        OdRuns(
+            objectAt(
+                odGet(
+                    "/runs",
+                    query = buildMap {
+                        projectId?.let { put("projectId", it) }
+                        conversationId?.let { put("conversationId", it) }
+                        status?.let { put("status", it) }
+                    },
+                ),
+            ),
+        )
 
     override suspend fun odStartRun(body: JsonObject): JsonObject = objectAt(odPost("/runs", body))
 

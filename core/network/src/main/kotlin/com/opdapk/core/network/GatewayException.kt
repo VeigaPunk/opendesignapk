@@ -3,7 +3,9 @@ package com.opdapk.core.network
 import com.opdapk.core.model.CostConfirmation
 import com.opdapk.core.model.ErrorCodes
 import com.opdapk.core.model.ErrorBody
+import com.opdapk.core.model.array
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Every failed gateway call throws this. [code] is the envelope's snake_case code, or one of the
@@ -29,6 +31,10 @@ class GatewayException(
     val isConfirmationRequired: Boolean get() = code == ErrorCodes.CONFIRMATION_REQUIRED
 
     val isBudgetExceeded: Boolean get() = code == ErrorCodes.BUDGET_EXCEEDED
+
+    /** Fields the gateway refused to forward because it has no request path for them. */
+    val unsupportedFields: List<String>
+        get() = detail?.array("unsupported")?.mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }.orEmpty()
 
     /** Local codes: the request never produced a gateway envelope. */
     val isTransport: Boolean get() = httpStatus == 0

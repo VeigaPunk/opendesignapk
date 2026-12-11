@@ -169,7 +169,21 @@ data class ClipTarget(
 @Serializable
 data class OdExportRequest(val format: String)
 
-/** Export formats accepted by the OD proxy. */
+/**
+ * Which export formats a gateway can deliver. A headless renderer produces `html`, `zip` and `mp4`
+ * (an existing file only); `pdf`, `pptx` and `image` need the desktop renderer and answer
+ * `not_configured` without it.
+ */
 object OdExportFormats {
-    val all = listOf("html", "pdf", "pptx", "mp4", "zip", "image")
+    val headless: List<String> = listOf("html", "zip", "mp4")
+    val desktopOnly: List<String> = listOf("pdf", "pptx", "image")
+    val all: List<String> = headless + desktopOnly
+
+    fun available(renderer: String?): List<String> = when (renderer) {
+        "desktop" -> all
+        "headless" -> headless
+        else -> emptyList()
+    }
+
+    fun requiresDesktop(format: String): Boolean = format in desktopOnly
 }

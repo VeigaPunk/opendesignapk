@@ -1,5 +1,6 @@
 package com.opdapk.core.network
 
+import com.opdapk.core.model.AmrAudioRequest
 import com.opdapk.core.model.AmrImageRequest
 import com.opdapk.core.model.AmrModelList
 import com.opdapk.core.model.AmrVideoRequest
@@ -69,7 +70,10 @@ interface GatewayApi {
 
     suspend fun job(id: String): Job
 
-    /** `POST /v1/jobs/{id}/cancel` */
+    /**
+     * `POST /v1/jobs/{id}/cancel` — stops the gateway's work and polling only. The provider task is
+     * not cancelled (AMR exposes no cancel route), so the result says the provider may still finish.
+     */
     suspend fun cancelJob(id: String): Job
 
     // --- assets ----------------------------------------------------------------------------------
@@ -115,6 +119,9 @@ interface GatewayApi {
     suspend fun amrImage(request: AmrImageRequest): Job
 
     suspend fun amrVideo(request: AmrVideoRequest): Job
+
+    /** `POST /v1/amr/audio` — speech, music or sound effects; paid, same confirmation gate. */
+    suspend fun amrAudio(request: AmrAudioRequest): Job
 
     suspend fun draft(request: DraftRequest): DraftResponse
 
@@ -172,7 +179,11 @@ interface GatewayApi {
 
     suspend fun odDeleteProject(id: String)
 
-    suspend fun odRuns(projectId: String? = null): OdRuns
+    suspend fun odRuns(
+        projectId: String? = null,
+        conversationId: String? = null,
+        status: String? = null,
+    ): OdRuns
 
     suspend fun odStartRun(body: JsonObject): JsonObject
 
@@ -188,7 +199,10 @@ interface GatewayApi {
     /** `POST /v1/od/projects/{id}/push` — uploads a gateway asset into the project. */
     suspend fun odPush(projectId: String, assetId: String, name: String? = null): Job
 
-    /** Raw `data:` payloads of `GET /v1/od/runs/{id}/events`. */
+    /**
+     * Raw `data:` payloads of `GET /v1/od/runs/{id}/events`. The stream resumes with
+     * `Last-Event-ID` after a drop, and completes on the terminal `end` event.
+     */
     fun odRunEvents(runId: String): Flow<String>
 
     /** Absolute URL for an `od` route, for WebView loads that cannot send a bearer. */

@@ -1,6 +1,5 @@
 package com.opdapk.core.model
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -46,20 +45,66 @@ data class Page<T>(
     val hasMore: Boolean get() = nextCursor != null
 }
 
+/**
+ * A published price estimate: `{kind:"fixed"|"range"|"unknown", currency, min?, max?, unit?, basis}`.
+ * `unknown` means the price could not be read from the model's prose — it must never render as 0.
+ */
+@Serializable
+data class CostEstimate(
+    val kind: String = "unknown",
+    val currency: String = "USD",
+    val min: Double? = null,
+    val max: Double? = null,
+    val unit: String? = null,
+    val basis: String? = null,
+) {
+    val isKnown: Boolean get() = kind == "fixed" || kind == "range"
+
+    /** `$0.04`, `$0.02–$0.05`, `per call`, or null when nothing can be said honestly. */
+    fun label(): String? {
+        fun money(value: Double): String {
+            val symbol = when (currency.uppercase()) {
+                "USD" -> "$"
+                "EUR" -> "€"
+                "GBP" -> "£"
+                else -> ""
+            }
+            val amount = if (value >= 1.0) "%.2f".format(value) else "%.3f".format(value).trimEnd('0').trimEnd('.')
+            return if (symbol.isEmpty()) "$amount ${currency.uppercase()}" else "$symbol$amount"
+        }
+        val suffix = unit?.takeIf { it.isNotBlank() }?.let { " per $it" }.orEmpty()
+        return when (kind) {
+            "fixed" -> min?.let { money(it) + suffix }
+            "range" -> when {
+                min != null && max != null -> money(min) + "–" + money(max) + suffix
+                min != null -> "from " + money(min) + suffix
+                max != null -> "up to " + money(max) + suffix
+                else -> null
+            }
+            else -> null
+        }
+    }
+}
+
 /** `detail` of a 409 `confirmation_required`. */
 @Serializable
 data class CostConfirmation(
     val model: String? = null,
     val kind: String? = null,
-    val estimate: JsonObject? = null,
+    val estimate: CostEstimate? = null,
 ) {
     companion object {
         fun from(detail: JsonObject?): CostConfirmation? {
             if (detail == null) return null
+            val estimate = detail.obj("estimate")
             return CostConfirmation(
                 model = detail.string("model"),
                 kind = detail.string("kind"),
-                estimate = detail.obj("estimate"),
+                estimate = if (estimate == null) {
+                    null
+                } else {
+                    runCatching { OpdJson.decodeFromJsonElement(CostEstimate.serializer(), estimate) }.getOrNull()
+                },
             )
         }
     }

@@ -57,6 +57,7 @@ object JobKinds {
     const val MEDIA_LOUDNESS = "media.loudness"
     const val MEDIA_METADATA = "media.metadata"
     const val MEDIA_UPLOAD = "media.upload"
+    const val AMR_AUDIO = "amr.audio"
     const val OD_EXPORT = "od.export"
     const val OD_PUSH = "od.push"
 
@@ -64,6 +65,7 @@ object JobKinds {
     fun label(kind: String): String = when (kind) {
         AMR_IMAGE -> "Image generation"
         AMR_VIDEO -> "Video generation"
+        AMR_AUDIO -> "Audio generation"
         COMPOSE_COVER -> "Cover compose"
         MEDIA_PROBE -> "Probe"
         MEDIA_PLAN -> "Plan"

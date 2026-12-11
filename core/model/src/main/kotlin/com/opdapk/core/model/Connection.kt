@@ -66,6 +66,8 @@ data class OpenDesignStatus(
     val reachable: Boolean = false,
     val daemonUrl: String? = null,
     val version: String? = null,
+    /** `desktop`, `headless` or `none`; decides which export formats work. */
+    val renderer: String? = null,
 )
 
 @Serializable
