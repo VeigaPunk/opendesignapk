@@ -268,3 +268,14 @@ Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `r
     `/fast/scratch/opdapk/handoff/recon/` recon and `clients/common.py`).
 12. **Upload.** `surface:"api"` accepts `action:null|"upload"` (the library dispatches on `platform`);
     `webbridge`/`agent-browser` require `action ∈ {upload}` and their documented sub-fields.
+13. **Devices.** `GET /v1/devices` items are `{id, name, createdAt, lastSeenAt, current}` (`current` is true
+    for the calling device). `POST /v1/pair` accepts an optional `pinSha256` (the leaf-cert SHA-256 the app
+    read from the QR) and echoes it back in the response so a later session can re-pin.
+14. **Transports.** `GET /v1/platforms` `transports` is a list of objects
+    `{id:"api"|"webbridge"|"agent-browser", available:bool, entryUrl?, docs?, note?}`, not strings.
+15. **OD clip / export.** `POST /v1/od/clip` answers `{project:{id,name,skillId?,designSystemId?,createdAt,updatedAt}}`.
+    An export format that needs the desktop renderer answers `not_configured` with
+    `detail:{format, renderer}`; it never creates an empty asset.
+16. **Large catalogs.** `GET /v1/od/plugins` (and `/skills`, `/design-systems`) accept `?summary=1` and answer
+    `{items:[{id,name?,title?,summary?,category?,source?,installed?}], total}`; without it the full daemon
+    array passes through unchanged.
