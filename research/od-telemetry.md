@@ -101,11 +101,12 @@ These facts were read from the running process and its HTTP surface. Nothing was
 - The daemon startup logs contain the two independent facts that are often quoted together:
   - `[telemetry] effective run sink { kind: 'vela', host: 'amr-api.open-design.ai', protocol: 'https' }`
   - `[telemetry] effective task observation rollout { requestedMode: 'auto', mode: 'send',
-    effectiveMode: 'send', environment: 'development', tag: 'od-next-task-v1',
+    effectiveMode: 'send', environment: 'development',
     effectiveSink: { kind: 'vela', host: 'amr-api.open-design.ai', protocol: 'https' },
     taskProtocol: 'legacy-v1', readyToSend: true, schemaReady: true, blockedReason: null }`
 
-  **environment_observed.** “`kind vela`” is the sink; “`mode send`” is the task observation
+  **environment_observed.** The rollout's internal tag field is omitted because it is not
+  contract-relevant. “`kind vela`” is the sink; “`mode send`” is the task observation
   rollout mode. They are separate log lines and separate concepts, not one enum.
 - `GET /api/app-config` on the live daemon returned
   `{"config":{"telemetry":{"metrics":true,"content":true}}}`. **environment_observed.** No
