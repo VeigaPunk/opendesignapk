@@ -15,7 +15,6 @@ subprojects {
             compileSdk = 36
             defaultConfig {
                 minSdk = 29
-                consumerProguardFiles("consumer-rules.pro")
             }
             compileOptions {
                 sourceCompatibility = JavaVersion.VERSION_17
