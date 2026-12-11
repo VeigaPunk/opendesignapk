@@ -817,6 +817,21 @@ def test_zip_and_folder_imports_are_forwarded_with_bounded_input(
     assert "path" not in local_body
 
 
+def test_invalid_token_is_rejected_without_touching_the_daemon(tmp_path: Path) -> None:
+    app, od_client, _assets, _jobs = _build_app(
+        "http://127.0.0.1:9", tmp_path, token="bad\r\ntoken"
+    )
+    assert od_client.has_token is False
+    with TestClient(app) as http:
+        status = http.get("/v1/od/status")
+        projects = http.get("/v1/od/projects")
+    assert status.status_code == 200
+    assert status.json()["auth"] is False
+    assert status.json()["reachable"] is False
+    assert projects.status_code == 503
+    assert projects.json()["error"]["code"] == "not_configured"
+
+
 def test_unconfigured_daemon_url_is_reported_without_throwing(tmp_path: Path) -> None:
     app, _od_client, _assets, _jobs = _build_app("ftp://127.0.0.1:7456", tmp_path)
     with TestClient(app) as http:

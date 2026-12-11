@@ -709,9 +709,12 @@ class OpenDesign:
         self.daemon_url, self._config_error = _normalize_daemon_url(raw_url)
         if token is None:
             token = os.environ.get("OD_API_TOKEN")
-        self._token = (
-            token.strip() if isinstance(token, str) and token.strip() else None
-        )
+        candidate = token.strip() if isinstance(token, str) else ""
+        if candidate and (not candidate.isascii() or re.search(r"\s", candidate)):
+            self._token = None
+            self._config_error = self._config_error or "Open Design token is invalid"
+        else:
+            self._token = candidate or None
         self.preview_scopes = preview_scopes or PreviewScopes()
 
     @property
