@@ -19,10 +19,11 @@ import shutil
 import sqlite3
 import threading
 import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
@@ -34,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 STATUSES = frozenset({"queued", "running", "succeeded", "failed", "canceled"})
 TERMINAL_STATUSES = frozenset({"succeeded", "failed", "canceled"})
-PAID_KINDS = frozenset({"amr.image", "amr.video"})
+PAID_KINDS = frozenset({"amr.image", "amr.video", "amr.audio"})
 
 PING_SECONDS = 15.0
 SSE_QUEUE_SIZE = 128
@@ -103,7 +104,7 @@ _DROP = object()
 
 
 def _utc_day() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return datetime.now(UTC).strftime("%Y-%m-%d")
 
 
 def _clean_text(value: str, limit: int) -> str:
@@ -732,7 +733,7 @@ class Jobs:
                 remaining = max(0.0, deadline - loop.time())
                 try:
                     chunk = await asyncio.wait_for(queue.get(), timeout=remaining)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     yield "event: ping\ndata: {}\n\n"
                     deadline = loop.time() + PING_SECONDS
                     continue

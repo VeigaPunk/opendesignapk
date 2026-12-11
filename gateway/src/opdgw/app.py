@@ -21,10 +21,10 @@ import inspect
 import logging
 import os
 import shutil
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, AsyncIterator
+from typing import Any
 
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -38,17 +38,23 @@ from trndsttr_media.compose import ChromiumNotFound, find_chromium
 
 from . import NAME, VERSION
 from .amr import routes as amr_routes
-from .assets import Assets, routes as assets_routes
-from .auth import Auth, routes as auth_routes
-from .errors import GatewayError, MAX_JSON_BYTES
-from .jobs import Jobs, routes as jobs_routes
-from .od import OpenDesign, routes as od_routes
+from .assets import Assets
+from .assets import routes as assets_routes
+from .auth import Auth
+from .auth import routes as auth_routes
+from .errors import MAX_JSON_BYTES, GatewayError
+from .jobs import Jobs
+from .jobs import routes as jobs_routes
+from .od import OpenDesign
+from .od import routes as od_routes
 from .pipeline import routes as pipeline_routes
 
 logger = logging.getLogger("opdgw")
 
 DEFAULT_OD_DAEMON_URL = "http://127.0.0.1:7456"
+DEFAULT_DRAFT_MODEL = "deepseek-v4.1-flash"
 PREVIEW_PREFIX = "/v1/od/preview/"
+_OD_RENDERERS = ("desktop", "headless", "none")
 
 _HEADER_NAMES = {
     "content-length": b"content-length",
@@ -375,6 +381,7 @@ async def status(request: Request) -> JSONResponse:
         "reachable": False,
         "daemonUrl": state.od_url,
         "version": None,
+        "renderer": "none",
     }
     try:
         summary = await state.od.status()
@@ -388,6 +395,9 @@ async def status(request: Request) -> JSONResponse:
                 open_design["daemonUrl"] = daemon_url
             version = summary.get("version")
             open_design["version"] = version if isinstance(version, str) else None
+            renderer = summary.get("renderer")
+            if renderer in _OD_RENDERERS:
+                open_design["renderer"] = renderer
 
     budget = state.jobs.budget()
     if inspect.isawaitable(budget):
@@ -421,6 +431,7 @@ def create_app(
     od_url: str | None = None,
     tls: bool = False,
     paid_per_day: int = 20,
+    draft_model: str = DEFAULT_DRAFT_MODEL,
 ) -> Starlette:
     """Build the gateway application bound to ``data_dir``."""
     root = Path(data_dir).expanduser().resolve()
@@ -458,6 +469,7 @@ def create_app(
     state.od_url = daemon_url
     state.od_token = od_token
     state.tls = bool(tls)
+    state.draft_model = draft_model
     state.auth = Auth(root)
     state.jobs = Jobs(root, paid_per_day)
     state.assets = Assets(root, state.jobs.emit)
