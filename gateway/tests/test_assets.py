@@ -4,22 +4,21 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import importlib
 import json
 import shutil
 import struct
 from pathlib import Path
 
 import pytest
-
-pytest.importorskip("opdgw.errors")
-
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.testclient import TestClient
 
-from opdgw import assets as asset_module
-from opdgw.assets import Assets
-from opdgw.errors import GatewayError
+errors_module = pytest.importorskip("opdgw.errors")
+asset_module = importlib.import_module("opdgw.assets")
+Assets = asset_module.Assets
+GatewayError = errors_module.GatewayError
 
 PNG_1X1 = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -170,7 +169,17 @@ def test_upload_enforces_the_file_cap(client: TestClient, store: Assets, monkeyp
     assert not list(store.tmp_dir.iterdir())
 
 
-def test_provenance_sidecar_and_synthetic(client: TestClient, store: Assets, tmp_path: Path):
+def test_store_rejects_files_over_the_cap(store: Assets, tmp_path: Path):
+    source = tmp_path / "large.bin"
+    with source.open("wb") as handle:
+        handle.truncate(asset_module.MAX_FILE_BYTES + 1)
+    with pytest.raises(GatewayError) as raised:
+        store.add(source, name="large.bin", origin="upload")
+    assert raised.value.status == 413
+    assert source.exists()
+
+
+def test_provenance_sidecar_and_synthetic(store: Assets, tmp_path: Path):
     source = tmp_path / "generated.png"
     source.write_bytes(PNG_1X1)
     provenance = {"synthetic": True, "model": "test-model", "prompt": "a cover"}

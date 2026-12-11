@@ -898,6 +898,8 @@ class Assets:
             raise _invalid("source is not a regular file")
         if source_info.st_size <= 0:
             raise _invalid("source file is empty")
+        if source_info.st_size > MAX_FILE_BYTES:
+            raise GatewayError("payload_too_large", "file exceeds the 4 GiB limit")
 
         display_name = _sanitize_name(name, source.name or "asset")
         if job_id is not None:
@@ -908,6 +910,8 @@ class Assets:
         size, digest, head = _analyse(source)
         if size <= 0:
             raise _invalid("source file is empty")
+        if size > MAX_FILE_BYTES:
+            raise GatewayError("payload_too_large", "file exceeds the 4 GiB limit")
         mime_type = self._resolve_mime(mime, head, display_name)
         kind = _kind_for_mime(mime_type)
         width = height = None
