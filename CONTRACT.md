@@ -38,8 +38,9 @@ live only in the gateway's environment. The device holds one per-device bearer t
   (`[tool.uv.sources] trndsttr-media = { path = "/home/vgpnk/Projects/ytchan", editable = true }`) and
   calls its library functions; it does not shell out to the `media` CLI and does not re-implement AMR,
   compose, or pipeline logic that already exists there.
-- Runtime deps allowed: `starlette`, `uvicorn`, `httpx`, `cryptography`, `segno` (terminal QR). Anything
-  else needs the parent.
+- Runtime deps allowed: `starlette`, `uvicorn`, `httpx`, `cryptography`, `segno` (terminal QR),
+  `python-multipart` (streamed multipart; the 4 GiB cap is enforced while spooling). Anything else needs the parent.
+- Install: `uv tool install --with-editable /home/vgpnk/Projects/ytchan ./gateway` (uv tool ignores path sources).
 - `opdgw serve [--host 127.0.0.1] [--port 8790] [--data-dir ~/.local/share/opdgw] [--tls auto|off] [--od-url URL]`.
   `--tls auto` (default whenever host is not loopback) generates a self-signed cert once into the data dir.
   Loopback binds serve plain HTTP (used with `adb reverse tcp:8790 tcp:8790`).
