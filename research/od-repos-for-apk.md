@@ -770,7 +770,7 @@ These are listed as `operator_required`; this note does not modify `CONTRACT.md`
 | `html-ppt` themes / full decks | 36 / 15 | `environment_observed`; README documents 36/15/31/47 |
 | `html-ppt` runtime / base CSS | 37,082 B / 8,187 B | `environment_observed` |
 | `assets/frames` total | 20,636 B across 5 frames | `environment_observed` |
-| `packages/components` source | 40,768 B across 11 files | `environment_observed` |
+| `packages/components` source | 40,768 B across 13 files | `environment_observed` |
 | `apps/web` component entries | 326 | `environment_observed` |
 | `html-video` templates | 23 | `environment_observed` |
 | `motion-anything` recipe YAMLs | 218 (README claims 403) | `environment_observed` |
