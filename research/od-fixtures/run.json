@@ -1,0 +1,1033 @@
+{
+  "capturedAt": "2026-12-11T23:14:13.395991Z",
+  "evidence": "empirically_tested",
+  "daemon": "http://127.0.0.1:7476",
+  "daemonVersion": "0.27.4",
+  "create": {
+    "httpStatus": 202,
+    "request": {
+      "projectId": "opd-recon-run",
+      "agentId": "amr",
+      "model": "deepseek-v4.1-flash",
+      "clientRequestId": "opd-recon-short-run-20261211",
+      "message": "<short static HTML brief>"
+    },
+    "response": {
+      "userSubmission": {
+        "id": "run-7d89349a-e321-45fe-a02c-c314bda6d3f9",
+        "projectId": "opd-recon-run",
+        "conversationId": "ba1a2115-de5a-4e7b-9c84-5b80cabdfc8c",
+        "acceptedAt": 1797030624335
+      },
+      "runId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+      "conversationId": "ba1a2115-de5a-4e7b-9c84-5b80cabdfc8c",
+      "assistantMessageId": "244dbc19-b7ef-448f-978c-504008904184",
+      "clientRequestId": "opd-recon-short-run-20261211",
+      "reused": false,
+      "resumed": false,
+      "appliedPluginSnapshotId": "640a6689-1c84-4452-88a4-1a285c7eb0db",
+      "pluginId": "od-next-strategy",
+      "taskExecutionId": "odnext_c920746ba95a46dd8e906d3f615df66f",
+      "strategyTask": {
+        "taskExecutionId": "odnext_c920746ba95a46dd8e906d3f615df66f",
+        "display": {
+          "id": "odnext_c920746ba95a46dd8e906d3f615df66f",
+          "currentRunId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+          "runIds": [
+            "7d89349a-e321-45fe-a02c-c314bda6d3f9"
+          ],
+          "revision": 1,
+          "state": "preparing",
+          "elapsedMs": null,
+          "observedAt": 1797030624350,
+          "ticking": false
+        },
+        "strategy": {
+          "id": "od-next-strategy",
+          "version": "3.3.9",
+          "packageHash": "783933b430fc3e929d59c38cdf81cd43ad8f7acb2fa4ce577fe19401bc577093",
+          "snapshotId": "640a6689-1c84-4452-88a4-1a285c7eb0db"
+        },
+        "inputStage": "request",
+        "outcome": "running",
+        "route": null,
+        "executionMode": null,
+        "activeRunId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+        "runMappings": [
+          {
+            "runId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+            "taskRunIndex": 0
+          }
+        ],
+        "terminal": false
+      }
+    }
+  },
+  "detail": {
+    "httpStatus": 200,
+    "response": {
+      "id": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+      "status": "succeeded",
+      "projectId": "opd-recon-run",
+      "conversationId": "ba1a2115-de5a-4e7b-9c84-5b80cabdfc8c",
+      "assistantMessageId": "244dbc19-b7ef-448f-978c-504008904184",
+      "clientRequestId": "opd-recon-short-run-20261211",
+      "agentId": "amr",
+      "designSystemId": null,
+      "appliedPluginSnapshotId": "640a6689-1c84-4452-88a4-1a285c7eb0db",
+      "pluginId": "od-next-strategy",
+      "createdAt": 1797030624334,
+      "updatedAt": 1797030666467,
+      "startedAt": 1797030624463,
+      "terminalAt": 1797030666467,
+      "cancelRequested": false,
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "errorCode": null,
+      "failureCategory": null,
+      "failureDetail": null,
+      "failureAction": null,
+      "retryable": null,
+      "resumable": false,
+      "endedWithUnfinishedWork": false,
+      "artifactCount": 1,
+      "artifactPaths": [
+        "index.html"
+      ],
+      "workspace": {
+        "storage": {
+          "kind": "od-owned",
+          "baseDir": null
+        },
+        "provenance": null
+      },
+      "mediaExecution": {
+        "mode": "enabled"
+      },
+      "toolBundle": {
+        "mcpServers": []
+      },
+      "clientType": "web",
+      "deliverableValid": true,
+      "deliverableValidation": "valid",
+      "deliverableEntryFile": "index.html",
+      "deliverableArtifactKind": "html",
+      "strategyTask": {
+        "taskExecutionId": "odnext_c920746ba95a46dd8e906d3f615df66f",
+        "display": {
+          "id": "odnext_c920746ba95a46dd8e906d3f615df66f",
+          "currentRunId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+          "runIds": [
+            "7d89349a-e321-45fe-a02c-c314bda6d3f9"
+          ],
+          "revision": 4,
+          "state": "completed",
+          "elapsedMs": 42004,
+          "observedAt": 1797030666506,
+          "ticking": false
+        },
+        "strategy": {
+          "id": "od-next-strategy",
+          "version": "3.3.9",
+          "packageHash": "783933b430fc3e929d59c38cdf81cd43ad8f7acb2fa4ce577fe19401bc577093",
+          "snapshotId": "640a6689-1c84-4452-88a4-1a285c7eb0db"
+        },
+        "inputStage": "request",
+        "settlementReason": "ended",
+        "settlementFacts": {
+          "physicalStatus": "succeeded",
+          "deliverableValid": true,
+          "truncated": false,
+          "todoUnfinished": false,
+          "askedUserQuestion": false,
+          "productionReady": false,
+          "emptyReply": false,
+          "executionIntent": "produce"
+        },
+        "deliverableValid": true,
+        "outcome": "completed",
+        "route": "full_plan",
+        "executionMode": null,
+        "activeRunId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+        "runMappings": [
+          {
+            "runId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+            "taskRunIndex": 0
+          }
+        ],
+        "terminal": true
+      },
+      "taskTelemetry": {
+        "version": 1,
+        "taskExecutionId": "odnext_c920746ba95a46dd8e906d3f615df66f",
+        "status": "unknown",
+        "traceId": null,
+        "protocol": null,
+        "transport": null,
+        "attemptCount": null,
+        "reason": "delivery_not_recorded",
+        "environment": null,
+        "sampledAt": 1797030666509,
+        "remoteVerification": "not_checked"
+      }
+    }
+  },
+  "cancelTerminal": {
+    "httpStatus": 200,
+    "response": {
+      "ok": true,
+      "run": {
+        "id": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+        "status": "succeeded",
+        "projectId": "opd-recon-run",
+        "conversationId": "ba1a2115-de5a-4e7b-9c84-5b80cabdfc8c",
+        "assistantMessageId": "244dbc19-b7ef-448f-978c-504008904184",
+        "clientRequestId": "opd-recon-short-run-20261211",
+        "agentId": "amr",
+        "designSystemId": null,
+        "appliedPluginSnapshotId": "640a6689-1c84-4452-88a4-1a285c7eb0db",
+        "pluginId": "od-next-strategy",
+        "createdAt": 1797030624334,
+        "updatedAt": 1797030666467,
+        "startedAt": 1797030624463,
+        "terminalAt": 1797030666467,
+        "cancelRequested": false,
+        "exitCode": 0,
+        "signal": null,
+        "error": null,
+        "errorCode": null,
+        "failureCategory": null,
+        "failureDetail": null,
+        "failureAction": null,
+        "retryable": null,
+        "resumable": false,
+        "endedWithUnfinishedWork": false,
+        "artifactCount": 1,
+        "artifactPaths": [
+          "index.html"
+        ],
+        "workspace": {
+          "storage": {
+            "kind": "od-owned",
+            "baseDir": null
+          },
+          "provenance": null
+        },
+        "mediaExecution": {
+          "mode": "enabled"
+        },
+        "toolBundle": {
+          "mcpServers": []
+        },
+        "clientType": "web",
+        "deliverableValid": true,
+        "deliverableValidation": "valid",
+        "deliverableEntryFile": "index.html",
+        "deliverableArtifactKind": "html",
+        "strategyTask": {
+          "taskExecutionId": "odnext_c920746ba95a46dd8e906d3f615df66f",
+          "display": {
+            "id": "odnext_c920746ba95a46dd8e906d3f615df66f",
+            "currentRunId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+            "runIds": [
+              "7d89349a-e321-45fe-a02c-c314bda6d3f9"
+            ],
+            "revision": 4,
+            "state": "completed",
+            "elapsedMs": 42004,
+            "observedAt": 1797030703530,
+            "ticking": false
+          },
+          "strategy": {
+            "id": "od-next-strategy",
+            "version": "3.3.9",
+            "packageHash": "783933b430fc3e929d59c38cdf81cd43ad8f7acb2fa4ce577fe19401bc577093",
+            "snapshotId": "640a6689-1c84-4452-88a4-1a285c7eb0db"
+          },
+          "inputStage": "request",
+          "settlementReason": "ended",
+          "settlementFacts": {
+            "physicalStatus": "succeeded",
+            "deliverableValid": true,
+            "truncated": false,
+            "todoUnfinished": false,
+            "askedUserQuestion": false,
+            "productionReady": false,
+            "emptyReply": false,
+            "executionIntent": "produce"
+          },
+          "deliverableValid": true,
+          "outcome": "completed",
+          "route": "full_plan",
+          "executionMode": null,
+          "activeRunId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+          "runMappings": [
+            {
+              "runId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+              "taskRunIndex": 0
+            }
+          ],
+          "terminal": true
+        },
+        "taskTelemetry": {
+          "version": 1,
+          "taskExecutionId": "odnext_c920746ba95a46dd8e906d3f615df66f",
+          "status": "not_expected",
+          "traceId": null,
+          "protocol": null,
+          "transport": null,
+          "attemptCount": 0,
+          "reason": "missing_sink_config",
+          "environment": "development",
+          "sampledAt": 1797030703533,
+          "remoteVerification": "not_checked"
+        }
+      }
+    }
+  },
+  "filteredList": {
+    "httpStatus": 200,
+    "query": {
+      "projectId": "opd-recon-run",
+      "status": "succeeded"
+    },
+    "response": {
+      "runs": [
+        {
+          "id": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+          "projectId": "opd-recon-run",
+          "conversationId": "ba1a2115-de5a-4e7b-9c84-5b80cabdfc8c",
+          "assistantMessageId": "244dbc19-b7ef-448f-978c-504008904184",
+          "clientRequestId": "opd-recon-short-run-20261211",
+          "agentId": "amr",
+          "designSystemId": null,
+          "designSystemRequestedId": null,
+          "designSystemSelectionSource": "none",
+          "designSystemDigest": null,
+          "appliedPluginSnapshotId": "640a6689-1c84-4452-88a4-1a285c7eb0db",
+          "pluginId": "od-next-strategy",
+          "strategyRolloutDecision": {
+            "schemaVersion": 1,
+            "decisionClass": "active",
+            "requestedMode": "active",
+            "effectiveMode": "active",
+            "taskType": "discovery",
+            "assignmentBucket": 1153,
+            "eligible": true,
+            "syntheticCanary": false,
+            "reasonCodes": [],
+            "primaryReasonCode": "od_next_rollout_eligible"
+          },
+          "status": "succeeded",
+          "createdAt": 1797030624334,
+          "updatedAt": 1797030666467,
+          "startedAt": 1797030624463,
+          "terminalAt": 1797030666467,
+          "cancelRequested": false,
+          "cancelOrigin": null,
+          "terminalTrigger": null,
+          "childPid": 506071,
+          "processGroupId": 506071,
+          "childExited": true,
+          "childExitObservedAt": null,
+          "exitCode": 0,
+          "signal": null,
+          "error": null,
+          "errorCode": null,
+          "failureCategory": null,
+          "failureDetail": null,
+          "failureAction": null,
+          "retryable": null,
+          "resumable": false,
+          "endedWithUnfinishedWork": false,
+          "artifactCount": 1,
+          "artifactPaths": [
+            "index.html"
+          ],
+          "workspace": {
+            "storage": {
+              "kind": "od-owned",
+              "baseDir": null
+            },
+            "provenance": null
+          },
+          "mediaExecution": {
+            "mode": "enabled"
+          },
+          "toolBundle": {
+            "mcpServers": []
+          },
+          "promptCache": {
+            "stablePromptHash": "59839e714666c50c9bdb1a387ebd08ae2c11037cb9f1c2c3d9d47c04cd402855",
+            "hit": false,
+            "missReason": "new-session",
+            "changedSections": null
+          },
+          "nativeSessionRecovery": {
+            "agentId": "amr",
+            "state": "captured_not_resumed",
+            "acquisition": "acp-session-load",
+            "continuation": "acp-session-load",
+            "handle": {
+              "present": true,
+              "kind": "acp-session-handle",
+              "display": null,
+              "sha256": "11ff6dac900230114a5bb042e222fb2d870ed35ae167d55b5f52162398409916",
+              "redacted": true
+            },
+            "guardReason": null,
+            "fallbackReason": null,
+            "updatedAt": 1797030666421
+          },
+          "clientType": "web",
+          "manualResumeAttemptCount": 0,
+          "rechargeWaitDurationMs": 0,
+          "deliverableValid": true,
+          "deliverableValidation": "valid",
+          "deliverableEntryFile": "index.html",
+          "deliverableArtifactKind": "html",
+          "deliverableSyntaxValidation": {
+            "schema": "open-design.deliverable-syntax-tool/v1",
+            "checker": "web-syntax@1",
+            "status": "pass",
+            "candidateHash": "sha256:7b29b02a69b186dbea251d4495d591efd6811bc20b8ad9d03b14102dc8ffd527",
+            "checkedFiles": [
+              "index.html"
+            ],
+            "diagnostics": [],
+            "source": "run_finalizer",
+            "checkedAt": 1797030666448,
+            "metrics": {
+              "schema": "open-design.deliverable-syntax-metrics/v1",
+              "checkCount": 1,
+              "checkerDurationMs": 1.8775209999876097,
+              "repairableCheckCount": 0,
+              "initialDiagnosticCount": 0,
+              "latestDiagnosticCount": 0
+            },
+            "finalization": {
+              "summaryVersion": 1,
+              "initialStatus": "pass",
+              "repairEngine": "host-safe-fixer@2",
+              "stagedPatchCount": 0,
+              "committedPatchCount": 0,
+              "committedRepairRules": [],
+              "action": "allow"
+            }
+          },
+          "strategyTask": {
+            "taskExecutionId": "odnext_c920746ba95a46dd8e906d3f615df66f",
+            "display": {
+              "id": "odnext_c920746ba95a46dd8e906d3f615df66f",
+              "currentRunId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+              "runIds": [
+                "7d89349a-e321-45fe-a02c-c314bda6d3f9"
+              ],
+              "revision": 4,
+              "state": "completed",
+              "elapsedMs": 42004,
+              "observedAt": 1797030703561,
+              "ticking": false
+            },
+            "strategy": {
+              "id": "od-next-strategy",
+              "version": "3.3.9",
+              "packageHash": "783933b430fc3e929d59c38cdf81cd43ad8f7acb2fa4ce577fe19401bc577093",
+              "snapshotId": "640a6689-1c84-4452-88a4-1a285c7eb0db"
+            },
+            "inputStage": "request",
+            "settlementReason": "ended",
+            "settlementFacts": {
+              "physicalStatus": "succeeded",
+              "deliverableValid": true,
+              "truncated": false,
+              "todoUnfinished": false,
+              "askedUserQuestion": false,
+              "productionReady": false,
+              "emptyReply": false,
+              "executionIntent": "produce"
+            },
+            "deliverableValid": true,
+            "outcome": "completed",
+            "route": "full_plan",
+            "executionMode": null,
+            "activeRunId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+            "runMappings": [
+              {
+                "runId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+                "taskRunIndex": 0
+              }
+            ],
+            "terminal": true
+          },
+          "terminalLifecycle": {
+            "version": 1,
+            "runAttempt": 0,
+            "runtimeGenerationId": null,
+            "terminationOrigin": "unknown",
+            "terminalIntegrity": "canonical",
+            "terminalPersistence": {
+              "status": "acknowledged",
+              "errorType": null
+            },
+            "posthogDelivery": {
+              "status": "unknown",
+              "acknowledgement": "unknown",
+              "attemptCount": 0,
+              "errorType": null
+            },
+            "unfinishedState": "unknown",
+            "duplicateTerminalCount": 0,
+            "lateTerminalCount": 0
+          },
+          "executionDiagnostics": {
+            "schemaVersion": 1,
+            "collectorVersion": "open-design-execution-diagnostics-v2",
+            "collectedAt": 1797030666467,
+            "eventStreamCompleteness": "complete",
+            "timing": {
+              "queueDurationMs": {
+                "state": "available",
+                "value": 21,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "run accepted to execution start"
+              },
+              "promptBuildDurationMs": {
+                "state": "available",
+                "value": 57,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "prompt build start to end"
+              },
+              "launchPreflightDurationMs": {
+                "state": "available",
+                "value": 56,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "runtime preflight start to end"
+              },
+              "processSpawnDurationMs": {
+                "state": "available",
+                "value": 4,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "process spawn start to child ready"
+              },
+              "stdinWriteDurationMs": {
+                "state": "upstream_unavailable",
+                "source": "open-design-daemon",
+                "missingReason": "upstream_did_not_emit_metric"
+              },
+              "firstModelEventWaitMs": {
+                "state": "available",
+                "value": 6442,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "execution start to first model event"
+              },
+              "firstVisibleOutputWaitMs": {
+                "state": "available",
+                "value": 6442,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "execution start to first visible assistant output"
+              },
+              "agentExecutionDurationMs": {
+                "state": "available",
+                "value": 35670,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "first model event to terminal run state"
+              },
+              "toolDurationMs": {
+                "state": "available",
+                "value": 2980,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "sum of paired tool_use to tool_result intervals"
+              },
+              "artifactWriteDurationMs": {
+                "state": "available",
+                "value": 2559,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "first observed artifact-write tool interval"
+              },
+              "totalDurationMs": {
+                "state": "available",
+                "value": 42133,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "run accepted to terminal state"
+              },
+              "phaseTimingStatus": "partial",
+              "bottleneckPhase": "stream_output"
+            },
+            "modelSteps": {
+              "count": {
+                "state": "available",
+                "value": 5,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "unique observed model-step lifecycle records"
+              },
+              "totalDurationMs": {
+                "state": "available",
+                "value": 38215,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "sum of measured model-step durations"
+              },
+              "averageDurationMs": {
+                "state": "available",
+                "value": 7643,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "average measured model-step duration; shown with at least 3 samples"
+              },
+              "p50DurationMs": {
+                "state": "available",
+                "value": 4636,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "nearest-rank p50 measured model-step duration; shown with at least 3 samples"
+              },
+              "p90DurationMs": {
+                "state": "upstream_unavailable",
+                "source": "agent-runtime",
+                "missingReason": "insufficient_model_step_samples_min_10"
+              },
+              "maxDurationMs": {
+                "state": "available",
+                "value": 20354,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "maximum measured model-step duration"
+              },
+              "over60sCount": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "measured model steps longer than 60 seconds"
+              },
+              "durationSampleCount": {
+                "state": "available",
+                "value": 5,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "model steps with both start and end timing boundaries"
+              },
+              "completed": {
+                "state": "available",
+                "value": 5,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "model steps ending completed"
+              },
+              "failed": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "model steps ending failed"
+              },
+              "cancelled": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "model steps ending cancelled"
+              },
+              "incomplete": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "model steps without a terminal lifecycle event"
+              },
+              "retryCount": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "runtime-observed model retry events; retries do not increment model-step count"
+              },
+              "reasoningTokens": {
+                "state": "available",
+                "value": 3067,
+                "evidence": "computed",
+                "source": "model-provider",
+                "complete": true,
+                "definition": "provider-reported reasoning token count summed across unique model steps when turn-level usage is absent"
+              },
+              "reasoningDurationMs": {
+                "state": "not_collected",
+                "source": "agent-runtime",
+                "missingReason": "reasoning_interval_boundaries_not_exposed_by_runtime"
+              }
+            },
+            "assistantMessages": {
+              "count": {
+                "state": "available",
+                "value": 5,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "unique observed assistant-message lifecycle records"
+              },
+              "totalDurationMs": {
+                "state": "available",
+                "value": 38185,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "sum of measured assistant-message durations"
+              },
+              "averageDurationMs": {
+                "state": "available",
+                "value": 7637,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "average measured assistant-message duration"
+              },
+              "maxDurationMs": {
+                "state": "available",
+                "value": 20347,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "maximum measured assistant-message duration"
+              },
+              "durationSampleCount": {
+                "state": "available",
+                "value": 5,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "assistant messages with both timing boundaries"
+              },
+              "completed": {
+                "state": "available",
+                "value": 5,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "assistant messages ending completed"
+              },
+              "failed": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "assistant messages ending failed"
+              },
+              "cancelled": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "assistant messages ending cancelled"
+              },
+              "incomplete": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "assistant messages without a terminal lifecycle event"
+              }
+            },
+            "anomalies": {
+              "retryCount": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "runtime-observed model retry events"
+              },
+              "rateLimitedCount": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "runtime-observed 429 or rate-limit events"
+              },
+              "timeoutCount": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "runtime-observed provider timeout events"
+              },
+              "upstreamErrorCount": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "runtime-observed upstream provider errors"
+              }
+            },
+            "tools": {
+              "total": {
+                "state": "available",
+                "value": 5,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "count of observed tool_use events"
+              },
+              "succeeded": {
+                "state": "available",
+                "value": 5,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "tool_result events without isError"
+              },
+              "failed": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "tool_result events with isError"
+              },
+              "unknown": {
+                "state": "available",
+                "value": 0,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "tool_use events without a matching terminal result"
+              },
+              "durationMs": {
+                "state": "available",
+                "value": 2980,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "sum of paired tool_use to tool_result intervals"
+              },
+              "byName": {
+                "state": "available",
+                "value": {
+                  "Bash": 3,
+                  "Read": 1,
+                  "Write": 1
+                },
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "tool_use count grouped by redacted tool name"
+              }
+            },
+            "cache": {
+              "inputTokensEffective": {
+                "state": "available",
+                "value": 176861,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "normalized full prompt tokens"
+              },
+              "cacheReadInputTokens": {
+                "state": "available",
+                "value": 142336,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "provider-reported cache-read input tokens"
+              },
+              "cacheCreationInputTokens": {
+                "state": "upstream_unavailable",
+                "source": "agent-runtime",
+                "missingReason": "upstream_did_not_emit_metric"
+              },
+              "uncachedInputTokens": {
+                "state": "available",
+                "value": 34525,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "normalized uncached input tokens"
+              },
+              "cacheHitRatio": {
+                "state": "available",
+                "value": 0.8047902024753902,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "cache read tokens divided by effective input tokens"
+              },
+              "firstCallInputTokens": {
+                "state": "available",
+                "value": 34525,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "opening model call input tokens"
+              },
+              "firstCallCacheReadInputTokens": {
+                "state": "available",
+                "value": 142336,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "opening model call cache-read tokens"
+              },
+              "firstCallCacheHitRatio": {
+                "state": "available",
+                "value": 0.8047902024753902,
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "opening model call cache read divided by effective input"
+              },
+              "stablePromptCacheHit": {
+                "state": "available",
+                "value": false,
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "local stable-prompt hash matched the prior run"
+              },
+              "stablePromptCacheMissReason": {
+                "state": "available",
+                "value": "new-session",
+                "evidence": "computed",
+                "source": "open-design-daemon",
+                "complete": true,
+                "definition": "local stable-prompt cache miss classification"
+              }
+            },
+            "environment": {
+              "agentId": {
+                "state": "available",
+                "value": "amr",
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "requested agent runtime"
+              },
+              "provider": {
+                "state": "available",
+                "value": "amr",
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "provider id reported by the agent runtime"
+              },
+              "requestedModel": {
+                "state": "available",
+                "value": "deepseek-v4.1-flash",
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "requested model configuration"
+              },
+              "resolvedModel": {
+                "state": "available",
+                "value": "deepseek-v4.1-flash",
+                "evidence": "computed",
+                "source": "agent-runtime",
+                "complete": true,
+                "definition": "runtime-resolved model id"
+              },
+              "reasoning": {
+                "state": "not_collected",
+                "source": "agent-runtime",
+                "missingReason": "reasoning_configuration_not_recorded"
+              },
+              "agentCliVersion": {
+                "state": "not_collected",
+                "source": "agent-runtime",
+                "missingReason": "agent_cli_version_not_recorded"
+              }
+            }
+          },
+          "taskTelemetry": {
+            "version": 1,
+            "taskExecutionId": "odnext_c920746ba95a46dd8e906d3f615df66f",
+            "status": "not_expected",
+            "traceId": null,
+            "protocol": null,
+            "transport": null,
+            "attemptCount": 0,
+            "reason": "missing_sink_config",
+            "environment": "development",
+            "sampledAt": 1797030703564,
+            "remoteVerification": "not_checked"
+          }
+        }
+      ],
+      "awaitingInputProjectIds": [],
+      "awaitingInputConversationIds": []
+    }
+  },
+  "files": {
+    "files": [
+      {
+        "name": "index.html",
+        "path": "index.html",
+        "localPath": "<local-path>",
+        "type": "file",
+        "size": 1911,
+        "mtime": 1797030660760.6492,
+        "kind": "html",
+        "mime": "text/html; charset=utf-8",
+        "artifactKind": "html",
+        "artifactManifest": {
+          "version": 1,
+          "kind": "html",
+          "title": "index.html",
+          "entry": "index.html",
+          "renderer": "html",
+          "status": "complete",
+          "exports": [
+            "html",
+            "pdf",
+            "zip"
+          ],
+          "createdAt": "2026-12-11T23:11:00.760Z",
+          "updatedAt": "2026-12-11T23:11:00.760Z",
+          "metadata": {
+            "inferred": true,
+            "reconciled": true
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "capturedAt": "2026-12-11T23:14:13.395991Z",
+  "evidence": "empirically_tested",
+  "daemon": "http://127.0.0.1:7476",
+  "daemonVersion": "0.27.4",
+  "status": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "csp": null,
+    "cacheControl": "no-store",
+    "referrerPolicy": null,
+    "bytes": 86,
+    "body": {
+      "reachable": true,
+      "daemonUrl": "http://127.0.0.1:7476",
+      "version": "0.27.4",
+      "auth": false
+    }
+  },
+  "filePreview": {
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "csp": "sandbox allow-scripts",
+    "cacheControl": "no-store",
+    "referrerPolicy": null,
+    "bytes": 373,
+    "body": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>OPD mobile contract fixture</title>\n  <link rel=\"stylesheet\" href=\"styles.css\">\n</head>\n<body>\n  <main><img src=\"asset.svg\" alt=\"Abstract cover\"><h1>OPD Studio</h1><p>Headless export contract fixture.</p></main>\n</body>\n</html>\n"
+  },
+  "previewScope": {
+    "status": 200,
+    "body": {
+      "scope": "<redacted>",
+      "url": "/api/open-design/preview/<redacted>/index.html",
+      "expiresAt": 1797032563691
+    }
+  },
+  "previewScopeEntry": {
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "csp": "sandbox allow-scripts",
+    "cacheControl": "no-store",
+    "referrerPolicy": "no-referrer",
+    "bytes": 373,
+    "body": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>OPD mobile contract fixture</title>\n  <link rel=\"stylesheet\" href=\"styles.css\">\n</head>\n<body>\n  <main><img src=\"asset.svg\" alt=\"Abstract cover\"><h1>OPD Studio</h1><p>Headless export contract fixture.</p></main>\n</body>\n</html>\n"
+  },
+  "previewScopeSibling": {
+    "status": 200,
+    "contentType": "image/svg+xml",
+    "csp": "sandbox allow-scripts",
+    "cacheControl": "no-store",
+    "referrerPolicy": "no-referrer",
+    "bytes": 259,
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"180\" viewBox=\"0 0 320 180\"><rect width=\"320\" height=\"180\" rx=\"24\" fill=\"#6558f5\"/><circle cx=\"240\" cy=\"60\" r=\"42\" fill=\"#ffcc66\"/><path d=\"M0 150 100 60l70 65 45-40 105 95H0z\" fill=\"#1c2140\"/></svg>\n"
+  },
+  "clip": {
+    "status": 200,
+    "contentType": "application/json",
+    "csp": null,
+    "cacheControl": "no-store",
+    "referrerPolicy": null,
+    "bytes": 193,
+    "body": {
+      "project": {
+        "id": "d875dcc8-ce51-42d6-8573-583fefd106a8",
+        "name": "OPD Recon Clip",
+        "skillId": null,
+        "designSystemId": null,
+        "createdAt": 1797030763699,
+        "updatedAt": 1797030763699,
+        "lastUserQueryAt": null
+      }
+    }
+  }
+}

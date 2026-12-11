@@ -1,0 +1,71 @@
+{
+  "capturedAt": "2026-12-11T23:14:13.395991Z",
+  "evidence": "empirically_tested",
+  "daemon": "http://127.0.0.1:7476",
+  "daemonVersion": "0.27.4",
+  "html": {
+    "httpStatus": 200,
+    "contentType": "text/html; charset=utf-8",
+    "bytes": 1010,
+    "fileIdentification": "HTML document",
+    "bodyPrefix": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>OPD mobile contract fixture</title>\n  <style data-od-inline-asset=\"styles.css\">html { color-sch"
+  },
+  "pdf": {
+    "httpStatus": 501,
+    "contentType": "application/json; charset=utf-8",
+    "bytes": 112,
+    "response": {
+      "error": {
+        "code": "UPSTREAM_UNAVAILABLE",
+        "message": "screenshot export is only available in the desktop runtime"
+      }
+    }
+  },
+  "pptx": {
+    "httpStatus": 501,
+    "contentType": "application/json; charset=utf-8",
+    "bytes": 112,
+    "response": {
+      "error": {
+        "code": "UPSTREAM_UNAVAILABLE",
+        "message": "screenshot export is only available in the desktop runtime"
+      }
+    }
+  },
+  "image": {
+    "httpStatus": 501,
+    "contentType": "application/json; charset=utf-8",
+    "bytes": 112,
+    "response": {
+      "error": {
+        "code": "UPSTREAM_UNAVAILABLE",
+        "message": "screenshot export is only available in the desktop runtime"
+      }
+    }
+  },
+  "zip": {
+    "httpStatus": 200,
+    "contentType": "application/zip",
+    "bytes": 6324,
+    "fileIdentification": "Zip archive",
+    "entries": [
+      "asset.svg",
+      "fixture.mp4",
+      "index.html",
+      "styles.css",
+      "DESIGN-HANDOFF.md",
+      "DESIGN-MANIFEST.json"
+    ]
+  },
+  "mp4": {
+    "httpStatus": 200,
+    "contentType": "video/mp4",
+    "bytes": 960,
+    "fileIdentification": "ISO Media MP4"
+  },
+  "requests": {
+    "htmlPdfPptxImage": "POST /api/projects/:id/export with {format,fileName,title,width,height}; mp4 and zip are proxy adapters, not generic daemon formats.",
+    "zip": "GET /api/projects/:id/archive",
+    "mp4": "GET /api/projects/:id/raw/fixture.mp4 (pre-existing locally rendered file; no video generation)"
+  }
+}
