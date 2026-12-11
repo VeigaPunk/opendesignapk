@@ -1,0 +1,413 @@
+{
+  "capturedAt": "2026-12-11T23:14:13.395991Z",
+  "evidence": "empirically_tested",
+  "daemon": "http://127.0.0.1:7476",
+  "daemonVersion": "0.27.4",
+  "fixtureNote": "IDs refer only to disposable test projects; local filesystem values are redacted.",
+  "routes": {
+    "project-create": {
+      "httpStatus": 200,
+      "response": {
+        "project": {
+          "id": "opd-recon-empty",
+          "name": "OPD Recon Empty",
+          "skillId": null,
+          "designSystemId": null,
+          "metadata": {
+            "kind": "prototype",
+            "scenarioBinding": {
+              "schemaVersion": 1,
+              "provenance": "automatic_default",
+              "pluginId": "example-web-prototype",
+              "snapshotId": "9e6ccd6e-44dc-4c71-99f9-af3bad293bd3",
+              "taskProfile": "prototype",
+              "boundAt": 1797030527026
+            }
+          },
+          "appliedPluginSnapshotId": "9e6ccd6e-44dc-4c71-99f9-af3bad293bd3",
+          "createdAt": 1797030526955,
+          "updatedAt": 1797030526955,
+          "lastUserQueryAt": null
+        },
+        "conversationId": "7eb23181-20c8-45df-8414-f4eea707561d",
+        "appliedPluginSnapshotId": "9e6ccd6e-44dc-4c71-99f9-af3bad293bd3"
+      }
+    },
+    "import-folder": {
+      "httpStatus": 200,
+      "response": {
+        "project": {
+          "id": "afae0df7-2aa3-41d7-968c-477df92002eb",
+          "name": "OPD Recon Imported",
+          "skillId": null,
+          "designSystemId": null,
+          "metadata": {
+            "kind": "prototype",
+            "baseDir": "<local-path>",
+            "importedFrom": "folder",
+            "entryFile": "index.html"
+          },
+          "createdAt": 1797030527050,
+          "updatedAt": 1797030527050,
+          "lastUserQueryAt": null
+        },
+        "conversationId": "1bb841f7-cd9f-4830-b80b-d3b5964ac7ba",
+        "entryFile": "index.html"
+      }
+    },
+    "project": {
+      "httpStatus": 200,
+      "response": {
+        "project": {
+          "id": "afae0df7-2aa3-41d7-968c-477df92002eb",
+          "name": "OPD Recon Imported",
+          "skillId": null,
+          "designSystemId": null,
+          "metadata": {
+            "kind": "prototype",
+            "baseDir": "<local-path>",
+            "importedFrom": "folder",
+            "entryFile": "index.html"
+          },
+          "createdAt": 1797030527050,
+          "updatedAt": 1797030527050,
+          "lastUserQueryAt": null,
+          "workspaceId": null
+        },
+        "resolvedDir": "<local-path>"
+      }
+    },
+    "project-files": {
+      "httpStatus": 200,
+      "response": {
+        "files": [
+          {
+            "name": "asset.svg",
+            "path": "asset.svg",
+            "localPath": "<local-path>",
+            "type": "file",
+            "size": 259,
+            "mtime": 1797030519467.8853,
+            "kind": "sketch",
+            "mime": "image/svg+xml",
+            "artifactKind": "svg",
+            "artifactManifest": {
+              "version": 1,
+              "kind": "svg",
+              "title": "asset.svg",
+              "entry": "asset.svg",
+              "renderer": "svg",
+              "status": "complete",
+              "exports": [
+                "svg",
+                "zip"
+              ],
+              "metadata": {
+                "inferred": true
+              }
+            }
+          },
+          {
+            "name": "index.html",
+            "path": "index.html",
+            "localPath": "<local-path>",
+            "type": "file",
+            "size": 373,
+            "mtime": 1797030519467.0845,
+            "kind": "html",
+            "mime": "text/html; charset=utf-8",
+            "artifactKind": "html",
+            "artifactManifest": {
+              "version": 1,
+              "kind": "html",
+              "title": "index.html",
+              "entry": "index.html",
+              "renderer": "html",
+              "status": "complete",
+              "exports": [
+                "html",
+                "pdf",
+                "zip"
+              ],
+              "metadata": {
+                "inferred": true
+              }
+            }
+          },
+          {
+            "name": "styles.css",
+            "path": "styles.css",
+            "localPath": "<local-path>",
+            "type": "file",
+            "size": 264,
+            "mtime": 1797030519467.0845,
+            "kind": "code",
+            "mime": "text/css; charset=utf-8",
+            "artifactManifest": null
+          }
+        ]
+      }
+    },
+    "project-conversations": {
+      "httpStatus": 200,
+      "response": {
+        "conversations": [
+          {
+            "id": "1bb841f7-cd9f-4830-b80b-d3b5964ac7ba",
+            "projectId": "afae0df7-2aa3-41d7-968c-477df92002eb",
+            "title": "Imported from OPD Recon Imported",
+            "sessionMode": "design",
+            "messageCount": 0,
+            "createdAt": 1797030527050,
+            "updatedAt": 1797030527050
+          }
+        ]
+      }
+    },
+    "project-preview-url": {
+      "httpStatus": 200,
+      "response": {
+        "url": "/api/projects/afae0df7-2aa3-41d7-968c-477df92002eb/preview/97479374-59b0-44e1-8c7c-a09ca6a7ea3f/index.html",
+        "file": "index.html",
+        "csp": "sandbox allow-scripts allow-forms; default-src 'self' data: blob:; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'",
+        "iframeSandbox": "allow-scripts allow-forms",
+        "opaqueOrigin": true,
+        "expiresAt": 1797034143871
+      }
+    },
+    "project-export-manifest": {
+      "httpStatus": 200,
+      "response": {
+        "schema": "open-design.project-export-manifest.v1",
+        "projectId": "afae0df7-2aa3-41d7-968c-477df92002eb",
+        "projectName": "OPD Recon Imported",
+        "generatedAt": "2026-12-11T23:09:03.892Z",
+        "entryFile": "index.html",
+        "files": [
+          {
+            "name": "asset.svg",
+            "path": "asset.svg",
+            "localPath": "<local-path>",
+            "type": "file",
+            "size": 259,
+            "mtime": 1797030519467.8853,
+            "kind": "sketch",
+            "mime": "image/svg+xml",
+            "artifactKind": "svg",
+            "artifactManifest": {
+              "version": 1,
+              "kind": "svg",
+              "title": "asset.svg",
+              "entry": "asset.svg",
+              "renderer": "svg",
+              "status": "complete",
+              "exports": [
+                "svg",
+                "zip"
+              ],
+              "metadata": {
+                "inferred": true
+              }
+            },
+            "included": true,
+            "role": "other",
+            "reasons": [
+              "visible-project-file"
+            ]
+          },
+          {
+            "name": "index.html",
+            "path": "index.html",
+            "localPath": "<local-path>",
+            "type": "file",
+            "size": 373,
+            "mtime": 1797030519467.0845,
+            "kind": "html",
+            "mime": "text/html; charset=utf-8",
+            "artifactKind": "html",
+            "artifactManifest": {
+              "version": 1,
+              "kind": "html",
+              "title": "index.html",
+              "entry": "index.html",
+              "renderer": "html",
+              "status": "complete",
+              "exports": [
+                "html",
+                "pdf",
+                "zip"
+              ],
+              "metadata": {
+                "inferred": true
+              }
+            },
+            "included": true,
+            "role": "entry",
+            "reasons": [
+              "project-entry-file"
+            ]
+          },
+          {
+            "name": "styles.css",
+            "path": "styles.css",
+            "localPath": "<local-path>",
+            "type": "file",
+            "size": 264,
+            "mtime": 1797030519467.0845,
+            "kind": "code",
+            "mime": "text/css; charset=utf-8",
+            "artifactManifest": null,
+            "included": true,
+            "role": "source",
+            "reasons": [
+              "visible-project-file"
+            ]
+          }
+        ],
+        "artifacts": []
+      }
+    },
+    "project-deployments": {
+      "httpStatus": 200,
+      "response": {
+        "deployments": []
+      }
+    },
+    "project-media-tasks": {
+      "httpStatus": 200,
+      "response": {
+        "tasks": []
+      }
+    },
+    "duplicate-project": {
+      "httpStatus": 200,
+      "response": {
+        "project": {
+          "id": "67ceab54-699b-4951-9e01-73104fdfaeff",
+          "name": "OPD Recon Duplicate",
+          "skillId": null,
+          "designSystemId": null,
+          "metadata": {
+            "kind": "prototype",
+            "importedFrom": "folder",
+            "entryFile": "index.html",
+            "sourceProjectId": "afae0df7-2aa3-41d7-968c-477df92002eb",
+            "sourceProjectName": "OPD Recon Imported"
+          },
+          "createdAt": 1797030728484,
+          "updatedAt": 1797030728484,
+          "lastUserQueryAt": null
+        },
+        "conversationId": "765515f8-7c7a-4ec2-9868-a55b6b4a682d",
+        "copiedFiles": [
+          "fixture.mp4",
+          "asset.svg",
+          "index.html",
+          "styles.css"
+        ]
+      }
+    },
+    "project-delete": {
+      "httpStatus": 200,
+      "response": {
+        "ok": true
+      }
+    },
+    "import-claude": {
+      "httpStatus": 200,
+      "response": {
+        "project": {
+          "id": "595b4878-40d5-4ee3-bad8-ed002edb7cb9",
+          "name": "claude-fixture",
+          "skillId": null,
+          "designSystemId": null,
+          "pendingPrompt": "Imported from Claude Design ZIP: claude-fixture.zip. Continue editing index.html.",
+          "metadata": {
+            "kind": "prototype",
+            "importedFrom": "claude-design",
+            "entryFile": "index.html",
+            "sourceFileName": "claude-fixture.zip"
+          },
+          "createdAt": 1797030728522,
+          "updatedAt": 1797030728522,
+          "lastUserQueryAt": null
+        },
+        "conversationId": "31c7657f-a72f-48b9-a039-85db2ec9a9af",
+        "entryFile": "index.html",
+        "files": [
+          "index.html",
+          "styles.css",
+          "asset.svg"
+        ]
+      }
+    },
+    "deploy-preflight": {
+      "httpStatus": 200,
+      "response": {
+        "providerId": "vercel-self",
+        "entry": "index.html",
+        "files": [
+          {
+            "path": "index.html",
+            "size": 373,
+            "mime": "text/html; charset=utf-8",
+            "sourcePath": "index.html"
+          },
+          {
+            "path": "styles.css",
+            "size": 264,
+            "mime": "text/css; charset=utf-8",
+            "sourcePath": "styles.css"
+          },
+          {
+            "path": "asset.svg",
+            "size": 259,
+            "mime": "image/svg+xml",
+            "sourcePath": "asset.svg"
+          }
+        ],
+        "totalFiles": 3,
+        "totalBytes": 896,
+        "warnings": []
+      }
+    },
+    "filePreview": {
+      "proxyRoute": "GET /projects/:id/files/:name/preview",
+      "directHtmlPreview": {
+        "httpStatus": 415,
+        "response": {
+          "error": {
+            "code": "BAD_REQUEST",
+            "message": "unsupported preview type"
+          }
+        }
+      },
+      "proxyRawAdapter": {
+        "httpStatus": 200,
+        "contentType": "text/html; charset=utf-8",
+        "body": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>OPD mobile contract fixture</title>\n  <link rel=\"stylesheet\" href=\"styles.css\">\n</head>\n<body>\n  <main><img src=\"asset.svg\" alt=\"Abstract cover\"><h1>OPD Studio</h1><p>Headless export contract fixture.</p></main>\n</body>\n</html>\n"
+      },
+      "siblingSvg": {
+        "httpStatus": 200,
+        "contentType": "image/svg+xml"
+      }
+    },
+    "liveArtifacts": {
+      "missingProjectId": {
+        "httpStatus": 400,
+        "response": {
+          "error": {
+            "code": "BAD_REQUEST",
+            "message": "projectId query parameter is required"
+          }
+        }
+      },
+      "withProjectId": {
+        "httpStatus": 200,
+        "response": {
+          "artifacts": []
+        }
+      }
+    }
+  }
+}

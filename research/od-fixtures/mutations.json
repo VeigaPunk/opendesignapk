@@ -1,0 +1,244 @@
+{
+  "capturedAt": "2026-12-11T23:14:13.395991Z",
+  "evidence": "empirically_tested",
+  "daemon": "http://127.0.0.1:7476",
+  "daemonVersion": "0.27.4",
+  "note": "Mutating external services and paid/background work were not attempted. Missing/invalid resource probes capture daemon error envelopes without changing global catalogs.",
+  "routes": {
+    "design-system-import-missing": {
+      "httpStatus": 400,
+      "contentType": "application/json; charset=utf-8",
+      "response": {
+        "error": {
+          "code": "BAD_REQUEST",
+          "message": "local project path was not found"
+        }
+      }
+    },
+    "plugin-install-empty": {
+      "httpStatus": 400,
+      "contentType": "application/json; charset=utf-8",
+      "response": {
+        "error": "source is required"
+      }
+    },
+    "plugin-apply-empty": {
+      "httpStatus": 200,
+      "contentType": "application/json; charset=utf-8",
+      "response": {
+        "ok": true,
+        "query": "Scene: A boy in a room seriously assembling Lego blocks. The visual style is 3D animation with vibrant colors, smooth lines, full of childlike fun and vitality. A time-lapse effect is added to show the assembly process.\nScene: Wide shot of the room, sunlight spilling onto the desk through the window. The boy sits at the desk focused on assembling Lego, with a serious expression. The camera slowly zooms in.\nScene: Time-lapse effect showing the boy quickly snapping Lego pieces together, the blocks gradually taking shape in his hands. The camera switches to different angles.\nScene: Close-up of hands, showing details of the boy skillfully assembling Lego, fingers moving nimbly. The camera follows the hand movements.\nScene: Time-lapse effect continues showing the assembly process. The Lego creation becomes complete, and the boy's expression changes from focused to satisfied.\nScene: The boy looks up with a satisfied smile. The camera pulls back to reveal the finished Lego masterpiece.\n\nDuration: 00:20",
+        "contextItems": [
+          {
+            "kind": "asset",
+            "path": "./template.json",
+            "label": "template.json"
+          }
+        ],
+        "inputs": [
+          {
+            "name": "model",
+            "label": "Model",
+            "type": "select",
+            "options": [
+              "seedance-2.0"
+            ],
+            "default": "seedance-2.0"
+          },
+          {
+            "name": "aspect",
+            "label": "Aspect ratio",
+            "type": "select",
+            "options": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:5"
+            ],
+            "default": "16:9"
+          }
+        ],
+        "assets": [
+          {
+            "path": "./template.json",
+            "src": "./template.json",
+            "stageAt": "run-start"
+          }
+        ],
+        "mcpServers": [],
+        "pipeline": {
+          "stages": [
+            {
+              "id": "generate",
+              "atoms": [
+                "video-generate"
+              ]
+            }
+          ]
+        },
+        "genuiSurfaces": [],
+        "projectMetadata": {
+          "name": "3D Animated Boy Building Lego",
+          "taskKind": "new-generation"
+        },
+        "trust": "trusted",
+        "capabilitiesGranted": [
+          "prompt:inject"
+        ],
+        "capabilitiesRequired": [
+          "media:video-generate",
+          "pipeline:*",
+          "prompt:inject"
+        ],
+        "appliedPlugin": {
+          "snapshotId": "",
+          "pluginId": "video-template-3d-animated-boy-building-lego",
+          "pluginSpecVersion": "1.0.0",
+          "pluginVersion": "0.1.0",
+          "manifestSourceDigest": "99375e3312763455af44205b827c17f4450ee988bc4fca6b33b6eccf425a7878",
+          "sourceMarketplaceId": "official",
+          "sourceMarketplaceEntryName": "open-design/video-template-3d-animated-boy-building-lego",
+          "sourceMarketplaceEntryVersion": "0.1.0",
+          "marketplaceTrust": "official",
+          "resolvedSource": "<local-path>",
+          "inputs": {
+            "model": "seedance-2.0",
+            "aspect": "16:9"
+          },
+          "resolvedContext": {
+            "items": [
+              {
+                "kind": "asset",
+                "path": "./template.json",
+                "label": "template.json"
+              }
+            ]
+          },
+          "craftRequires": [],
+          "capabilitiesGranted": [
+            "prompt:inject"
+          ],
+          "capabilitiesRequired": [
+            "media:video-generate",
+            "pipeline:*",
+            "prompt:inject"
+          ],
+          "assetsStaged": [
+            {
+              "path": "./template.json",
+              "src": "./template.json",
+              "stageAt": "run-start"
+            }
+          ],
+          "taskKind": "new-generation",
+          "appliedAt": 1797030728713,
+          "connectorsRequired": [],
+          "connectorsResolved": [],
+          "mcpServers": [],
+          "pipeline": {
+            "stages": [
+              {
+                "id": "generate",
+                "atoms": [
+                  "video-generate"
+                ]
+              }
+            ]
+          },
+          "genuiSurfaces": [],
+          "pluginTitle": "3D Animated Boy Building Lego",
+          "pluginDescription": "A multi-shot video prompt in 3D animation style describing a boy carefully assembling Lego pieces in a room, featuring time-lapse effects.",
+          "query": "Scene: A boy in a room seriously assembling Lego blocks. The visual style is 3D animation with vibrant colors, smooth lines, full of childlike fun and vitality. A time-lapse effect is added to show the assembly process.\nScene: Wide shot of the room, sunlight spilling onto the desk through the window. The boy sits at the desk focused on assembling Lego, with a serious expression. The camera slowly zooms in.\nScene: Time-lapse effect showing the boy quickly snapping Lego pieces together, the blocks gradually taking shape in his hands. The camera switches to different angles.\nScene: Close-up of hands, showing details of the boy skillfully assembling Lego, fingers moving nimbly. The camera follows the hand movements.\nScene: Time-lapse effect continues showing the assembly process. The Lego creation becomes complete, and the boy's expression changes from focused to satisfied.\nScene: The boy looks up with a satisfied smile. The camera pulls back to reveal the finished Lego masterpiece.\n\nDuration: 00:20",
+          "status": "fresh"
+        },
+        "warnings": [],
+        "manifestSourceDigest": "99375e3312763455af44205b827c17f4450ee988bc4fca6b33b6eccf425a7878"
+      }
+    },
+    "plugin-uninstall-missing": {
+      "httpStatus": 404,
+      "contentType": "application/json; charset=utf-8",
+      "response": {
+        "error": "plugin not found"
+      }
+    },
+    "deploy-production-guard": {
+      "httpStatus": 400,
+      "contentType": "application/json; charset=utf-8",
+      "response": {
+        "error": {
+          "code": "BAD_REQUEST",
+          "message": "Vercel does not support target=production yet; use target=preview or omit target"
+        }
+      }
+    },
+    "live-artifact-preview-missing-get": {
+      "httpStatus": 404,
+      "contentType": "application/json; charset=utf-8",
+      "response": {
+        "error": {
+          "code": "LIVE_ARTIFACT_NOT_FOUND",
+          "message": "live artifact not found"
+        }
+      }
+    },
+    "live-artifact-refresh-missing-query": {
+      "httpStatus": 404,
+      "contentType": "application/json; charset=utf-8",
+      "response": {
+        "error": {
+          "code": "LIVE_ARTIFACT_NOT_FOUND",
+          "message": "live artifact not found"
+        }
+      }
+    },
+    "routine-run-missing": {
+      "httpStatus": 404,
+      "contentType": "application/json; charset=utf-8",
+      "response": {
+        "error": "routine not found"
+      }
+    },
+    "brand-start-empty": {
+      "httpStatus": 400,
+      "contentType": "application/json; charset=utf-8",
+      "response": {
+        "error": "url or designMd is required"
+      }
+    },
+    "brand-html-missing": {
+      "httpStatus": 404,
+      "contentType": "application/json; charset=utf-8",
+      "response": {
+        "error": "brand not found"
+      }
+    },
+    "brand-missing": {
+      "httpStatus": 404,
+      "contentType": "application/json; charset=utf-8",
+      "response": {
+        "error": "brand not found"
+      }
+    },
+    "critique-direct-404": {
+      "httpStatus": 404,
+      "contentType": "text/html; charset=utf-8",
+      "response": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot POST /api/projects/afae0df7-2aa3-41d7-968c-477df92002eb/critique</pre>\n</body>\n</html>\n"
+    },
+    "clip-direct-404": {
+      "httpStatus": 404,
+      "contentType": "text/html; charset=utf-8",
+      "response": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot POST /api/clip</pre>\n</body>\n</html>\n"
+    },
+    "brand-extract-direct-404": {
+      "httpStatus": 404,
+      "contentType": "text/html; charset=utf-8",
+      "response": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot POST /api/brands/extract</pre>\n</body>\n</html>\n"
+    },
+    "preview-scope-direct-404": {
+      "httpStatus": 404,
+      "contentType": "text/html; charset=utf-8",
+      "response": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot POST /api/projects/afae0df7-2aa3-41d7-968c-477df92002eb/preview-scope</pre>\n</body>\n</html>\n"
+    }
+  }
+}

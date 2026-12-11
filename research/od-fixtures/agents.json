@@ -1,0 +1,811 @@
+{
+  "capturedAt": "2026-12-11T23:14:13.395991Z",
+  "evidence": "empirically_tested",
+  "daemon": "http://127.0.0.1:7476",
+  "daemonVersion": "0.27.4",
+  "source": {
+    "method": "GET",
+    "path": "/api/agents",
+    "httpStatus": 200
+  },
+  "availableAgents": [
+    {
+      "id": "amr",
+      "modelsSource": "live",
+      "name": "AMR",
+      "available": true,
+      "version": "0.1.8",
+      "bin": "vela",
+      "streamFormat": "acp-json-rpc",
+      "resumesSessionViaAcpLoad": true,
+      "supportsCustomModel": false,
+      "supportsImagePaths": true,
+      "defaultModelEnvVar": "VELA_DEFAULT_MODEL",
+      "models": [
+        {
+          "id": "deepseek-v4.1-flash",
+          "label": "deepseek-v4.1-flash",
+          "enabled": true,
+          "default": true,
+          "metadata": {
+            "cost": "low",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.12,
+          "outputPriceUsdPerMillion": 0.48
+        },
+        {
+          "id": "deepseek-v4-flash",
+          "label": "deepseek-v4-flash",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "medium",
+            "capability": "standard"
+          },
+          "inputPriceUsdPerMillion": 0.14,
+          "outputPriceUsdPerMillion": 0.28
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "label": "deepseek-v4-pro",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 1.74,
+          "outputPriceUsdPerMillion": 3.48
+        },
+        {
+          "id": "claude-fable-5",
+          "label": "claude-fable-5",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "very_high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 10,
+          "outputPriceUsdPerMillion": 50
+        },
+        {
+          "id": "claude-fable-5.1",
+          "label": "claude-fable-5.1",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "very_high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 10,
+          "outputPriceUsdPerMillion": 50
+        },
+        {
+          "id": "claude-fable-5.2",
+          "label": "claude-fable-5.2",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "very_high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 8,
+          "outputPriceUsdPerMillion": 40
+        },
+        {
+          "id": "claude-haiku-5.5",
+          "label": "claude-haiku-5.5",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "low",
+            "capability": "standard"
+          },
+          "inputPriceUsdPerMillion": 0.1,
+          "outputPriceUsdPerMillion": 0.5
+        },
+        {
+          "id": "claude-opus-4.8",
+          "label": "claude-opus-4.8",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "very_high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 5,
+          "outputPriceUsdPerMillion": 25
+        },
+        {
+          "id": "claude-opus-5",
+          "label": "claude-opus-5",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "very_high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 5,
+          "outputPriceUsdPerMillion": 25
+        },
+        {
+          "id": "claude-opus-5.5",
+          "label": "claude-opus-5.5",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 4,
+          "outputPriceUsdPerMillion": 20
+        },
+        {
+          "id": "claude-sonnet-5",
+          "label": "claude-sonnet-5",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 2,
+          "outputPriceUsdPerMillion": 10
+        },
+        {
+          "id": "claude-sonnet-5.5",
+          "label": "claude-sonnet-5.5",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 2,
+          "outputPriceUsdPerMillion": 10
+        },
+        {
+          "id": "deepseek-v4-flash-vision-exp",
+          "label": "deepseek-v4-flash-vision-exp",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "medium",
+            "capability": "standard"
+          },
+          "inputPriceUsdPerMillion": 0.14,
+          "outputPriceUsdPerMillion": 0.28
+        },
+        {
+          "id": "deepseek-v4.1-flash-eco",
+          "label": "deepseek-v4.1-flash-eco",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "low",
+            "capability": "advanced"
+          }
+        },
+        {
+          "id": "gemini-3.7-flash",
+          "label": "gemini-3.7-flash",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.75,
+          "outputPriceUsdPerMillion": 3.75
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "label": "gemini-3.8-flash",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.75,
+          "outputPriceUsdPerMillion": 3.75
+        },
+        {
+          "id": "gemini-4-argon",
+          "label": "gemini-4-argon",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 4,
+          "outputPriceUsdPerMillion": 20
+        },
+        {
+          "id": "gemini-4-carbon",
+          "label": "gemini-4-carbon",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 4,
+          "outputPriceUsdPerMillion": 20
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "label": "gemini-4-hydrogen",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 1.5,
+          "outputPriceUsdPerMillion": 7.5
+        },
+        {
+          "id": "gemini-4-neon",
+          "label": "gemini-4-neon",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 3,
+          "outputPriceUsdPerMillion": 15
+        },
+        {
+          "id": "glm-5.2",
+          "label": "glm-5.2",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 1.4,
+          "outputPriceUsdPerMillion": 4.4
+        },
+        {
+          "id": "glm-5.3-flash",
+          "label": "glm-5.3-flash",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "low",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.15,
+          "outputPriceUsdPerMillion": 0.5
+        },
+        {
+          "id": "glm-5.3-flashx",
+          "label": "glm-5.3-flashx",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "medium",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.37,
+          "outputPriceUsdPerMillion": 1.25
+        },
+        {
+          "id": "glm-5.4",
+          "label": "glm-5.4",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 1.4,
+          "outputPriceUsdPerMillion": 4.4
+        },
+        {
+          "id": "gpt-5.6-luna",
+          "label": "gpt-5.6-luna",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "low",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 0.2,
+          "outputPriceUsdPerMillion": 1.2
+        },
+        {
+          "id": "gpt-5.6-sol",
+          "label": "gpt-5.6-sol",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "very_high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 4,
+          "outputPriceUsdPerMillion": 20
+        },
+        {
+          "id": "gpt-5.6-terra",
+          "label": "gpt-5.6-terra",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 2,
+          "outputPriceUsdPerMillion": 12
+        },
+        {
+          "id": "gpt-6-astra",
+          "label": "gpt-6-astra",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "very_high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 10,
+          "outputPriceUsdPerMillion": 50
+        },
+        {
+          "id": "gpt-6-luna",
+          "label": "gpt-6-luna",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "low",
+            "capability": "standard"
+          },
+          "inputPriceUsdPerMillion": 0.1,
+          "outputPriceUsdPerMillion": 0.5
+        },
+        {
+          "id": "gpt-6-sol",
+          "label": "gpt-6-sol",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 2,
+          "outputPriceUsdPerMillion": 10
+        },
+        {
+          "id": "gpt-6.1-sol",
+          "label": "gpt-6.1-sol",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 2,
+          "outputPriceUsdPerMillion": 10
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "label": "gpt-6.1-terra",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 1,
+          "outputPriceUsdPerMillion": 5
+        },
+        {
+          "id": "gpt-6.2-astra",
+          "label": "gpt-6.2-astra",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "very_high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 8,
+          "outputPriceUsdPerMillion": 40
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "label": "gpt-6.2-sol",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 2,
+          "outputPriceUsdPerMillion": 10
+        },
+        {
+          "id": "grok-4.5",
+          "label": "grok-4.5",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 2,
+          "outputPriceUsdPerMillion": 6
+        },
+        {
+          "id": "grok-4.6",
+          "label": "grok-4.6",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 2,
+          "outputPriceUsdPerMillion": 6
+        },
+        {
+          "id": "grok-4.7",
+          "label": "grok-4.7",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 2,
+          "outputPriceUsdPerMillion": 6
+        },
+        {
+          "id": "happywan",
+          "label": "happywan",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "capability": "advanced"
+          }
+        },
+        {
+          "id": "happywan-lite",
+          "label": "happywan-lite",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "capability": "standard"
+          }
+        },
+        {
+          "id": "hy4",
+          "label": "hy4",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "medium",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.834,
+          "outputPriceUsdPerMillion": 2.501
+        },
+        {
+          "id": "hy4-flash",
+          "label": "hy4-flash",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "low",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.07,
+          "outputPriceUsdPerMillion": 0.281
+        },
+        {
+          "id": "hy4-preview",
+          "label": "hy4-preview",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "medium",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.834,
+          "outputPriceUsdPerMillion": 2.501
+        },
+        {
+          "id": "kimi-k2.7-code",
+          "label": "kimi-k2.7-code",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "medium",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.63,
+          "outputPriceUsdPerMillion": 3.5
+        },
+        {
+          "id": "kimi-k3",
+          "label": "kimi-k3",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 3,
+          "outputPriceUsdPerMillion": 15
+        },
+        {
+          "id": "kimi-k3.1-pro",
+          "label": "kimi-k3.1-pro",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "best_quality"
+          },
+          "inputPriceUsdPerMillion": 2,
+          "outputPriceUsdPerMillion": 10
+        },
+        {
+          "id": "magi-2",
+          "label": "magi-2",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "capability": "advanced"
+          }
+        },
+        {
+          "id": "mimo-v2.6-flash",
+          "label": "mimo-v2.6-flash",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "low",
+            "capability": "standard"
+          },
+          "inputPriceUsdPerMillion": 0.14,
+          "outputPriceUsdPerMillion": 0.28
+        },
+        {
+          "id": "mimo-v2.6-pro",
+          "label": "mimo-v2.6-pro",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "medium",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.435,
+          "outputPriceUsdPerMillion": 0.87
+        },
+        {
+          "id": "minimax-m3.1-flash",
+          "label": "minimax-m3.1-flash",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "low",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.15,
+          "outputPriceUsdPerMillion": 0.6
+        },
+        {
+          "id": "minimax-m4",
+          "label": "minimax-m4",
+          "enabled": true,
+          "default": false,
+          "metadata": {
+            "cost": "medium",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.8,
+          "outputPriceUsdPerMillion": 3.1
+        },
+        {
+          "id": "muse-ember-1.0",
+          "label": "muse-ember-1.0",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "low",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 0.1,
+          "outputPriceUsdPerMillion": 0.5
+        },
+        {
+          "id": "qwen3.7-max",
+          "label": "qwen3.7-max",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "standard"
+          },
+          "inputPriceUsdPerMillion": 1.475,
+          "outputPriceUsdPerMillion": 4.425
+        },
+        {
+          "id": "qwen4-max",
+          "label": "qwen4-max",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "cost": "high",
+            "capability": "advanced"
+          },
+          "inputPriceUsdPerMillion": 1.5,
+          "outputPriceUsdPerMillion": 4.5
+        },
+        {
+          "id": "wan-2.7",
+          "label": "wan-2.7",
+          "enabled": false,
+          "default": false,
+          "metadata": {
+            "capability": "advanced"
+          }
+        }
+      ],
+      "diagnostics": null
+    },
+    {
+      "id": "vibe",
+      "modelsSource": "fallback",
+      "name": "Mistral Vibe CLI",
+      "available": true,
+      "version": "vibe-acp 3.2.1",
+      "bin": "vibe-acp",
+      "streamFormat": "acp-json-rpc",
+      "resumesSessionViaAcpLoad": null,
+      "supportsCustomModel": null,
+      "supportsImagePaths": null,
+      "defaultModelEnvVar": null,
+      "models": [
+        {
+          "id": "default",
+          "label": "Default (CLI config)"
+        }
+      ],
+      "diagnostics": null
+    }
+  ],
+  "otherAgents": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "available": false
+    },
+    {
+      "id": "codex",
+      "name": "Codex CLI",
+      "available": false
+    },
+    {
+      "id": "devin",
+      "name": "Devin for Terminal",
+      "available": false
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "available": false
+    },
+    {
+      "id": "byok-opencode",
+      "name": "BYOK OpenCode",
+      "available": false
+    },
+    {
+      "id": "hermes",
+      "name": "Hermes",
+      "available": false
+    },
+    {
+      "id": "trae-cli",
+      "name": "Trae CLI",
+      "available": false
+    },
+    {
+      "id": "grok-build",
+      "name": "Grok Build",
+      "available": false
+    },
+    {
+      "id": "kimi",
+      "name": "Kimi CLI",
+      "available": false
+    },
+    {
+      "id": "cursor-agent",
+      "name": "Cursor Agent",
+      "available": false
+    },
+    {
+      "id": "qwen",
+      "name": "Qwen Code",
+      "available": false
+    },
+    {
+      "id": "qoder",
+      "name": "Qoder CLI",
+      "available": false
+    },
+    {
+      "id": "copilot",
+      "name": "GitHub Copilot CLI",
+      "available": false
+    },
+    {
+      "id": "amp",
+      "name": "Amp",
+      "available": false
+    },
+    {
+      "id": "pi",
+      "name": "Pi",
+      "available": false
+    },
+    {
+      "id": "kiro",
+      "name": "Kiro CLI",
+      "available": false
+    },
+    {
+      "id": "kilo",
+      "name": "Kilo",
+      "available": false
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek TUI",
+      "available": false
+    },
+    {
+      "id": "deepseek-harness",
+      "name": "DeepSeek Harness",
+      "available": false
+    },
+    {
+      "id": "aider",
+      "name": "Aider",
+      "available": false
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "available": false
+    },
+    {
+      "id": "reasonix",
+      "name": "DeepSeek Reasonix",
+      "available": false
+    },
+    {
+      "id": "codebuddy",
+      "name": "Codebuddy Code",
+      "available": false
+    },
+    {
+      "id": "mimo",
+      "name": "MiMo Code",
+      "available": false
+    },
+    {
+      "id": "atomcode",
+      "name": "AtomCode CLI",
+      "available": false
+    }
+  ],
+  "testedRunAgent": "amr"
+}

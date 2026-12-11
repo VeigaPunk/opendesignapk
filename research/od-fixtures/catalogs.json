@@ -1,0 +1,1750 @@
+{
+  "capturedAt": "2026-12-11T23:14:13.395991Z",
+  "evidence": "empirically_tested",
+  "daemon": "http://127.0.0.1:7476",
+  "daemonVersion": "0.27.4",
+  "designSystems": {
+    "httpStatus": 200,
+    "count": 152,
+    "responseKeys": [
+      "designSystems"
+    ],
+    "first": {
+      "id": "agentic",
+      "title": "Agentic",
+      "category": "Themed & Unique",
+      "summary": "Bundled OpenDesign package for Agentic, derived from curated DESIGN.md, tokens.css, and components.html fixtures.",
+      "swatches": [
+        "#ffffff",
+        "#f6f6f1",
+        "#111827",
+        "#ff5701"
+      ],
+      "surface": "web",
+      "source": "built-in",
+      "status": "published",
+      "isEditable": false
+    },
+    "detail": {
+      "httpStatus": 200,
+      "responseKeys": [
+        "id",
+        "title",
+        "category",
+        "summary",
+        "swatches",
+        "surface",
+        "body",
+        "source",
+        "status",
+        "isEditable",
+        "canMutate",
+        "packageInfo",
+        "designSystem"
+      ],
+      "example": {
+        "id": "agentic",
+        "title": "Agentic",
+        "category": "Themed & Unique",
+        "summary": "Bundled OpenDesign package for Agentic, derived from curated DESIGN.md, tokens.css, and components.html fixtures.",
+        "swatches": [
+          "#ffffff",
+          "#f6f6f1",
+          "#111827",
+          "#ff5701"
+        ],
+        "surface": "web",
+        "source": "built-in",
+        "status": "published",
+        "isEditable": false,
+        "canMutate": true,
+        "packageInfo": {
+          "manifest": {
+            "schemaVersion": "od-design-system-project/v1",
+            "id": "agentic",
+            "name": "Agentic",
+            "category": "Themed & Unique",
+            "description": "Bundled OpenDesign package for Agentic, derived from curated DESIGN.md, tokens.css, and components.html fixtures.",
+            "source": {
+              "type": "bundled",
+              "origin": "OpenDesign curated bundled fixture"
+            },
+            "files": {
+              "design": "DESIGN.md",
+              "tokens": "tokens.css",
+              "designTokens": "design-tokens.json",
+              "tailwind": "tailwind-v4.css",
+              "components": "components.html"
+            },
+            "usage": "USAGE.md",
+            "componentsManifest": "components.manifest.json",
+            "importMode": "normalized",
+            "craft": {
+              "applies": [],
+              "suggested": [
+                "color",
+                "accessibility-baseline"
+              ],
+              "exemptions": []
+            },
+            "preview": {
+              "dir": "preview",
+              "pages": [
+                {
+                  "path": "preview/colors.html",
+                  "role": "colors",
+                  "title": "Colors"
+                },
+                {
+                  "path": "preview/typography.html",
+                  "role": "typography",
+                  "title": "Typography"
+                },
+                {
+                  "path": "preview/spacing.html",
+                  "role": "spacing",
+                  "title": "Spacing"
+                }
+              ]
+            },
+            "sourceFiles": {
+              "evidence": "source/evidence.md",
+              "tokens": "source/tokens.source.json",
+              "report": "source/token-contract.report.json"
+            }
+          },
+          "availableFiles": [
+            "DESIGN.md",
+            "USAGE.md",
+            "components.html",
+            "components.manifest.json",
+            "design-tokens.json",
+            "preview/colors.html",
+            "preview/spacing.html",
+            "preview/typography.html",
+            "system/artifacts/deck.html",
+            "system/artifacts/email.html",
+            "system/artifacts/form.html",
+            "system/artifacts/landing.html",
+            "system/artifacts/newsletter.html",
+            "system/artifacts/poster.html",
+            "system/index.html",
+            "system/kit.dark.html",
+            "system/kit.html",
+            "system/tokens.default.json",
+            "tailwind-v4.css",
+            "tokens.css"
+          ],
+          "sourceEvidence": {
+            "tokenContract": {
+              "contract": "TOKEN_SCHEMA",
+              "grade": "excellent",
+              "score": 100,
+              "recommendRebuild": false,
+              "sourceBackedA1": 26,
+              "fallbackTokens": 26
+            },
+            "evidenceExcerpt": "# Agentic Source Evidence\n## Source Scope\nThis Design System 2.0 backfill is derived from the curated OpenDesign bundled fixture.\nIt does not claim a fresh crawl of the original upstream brand repository or website.\n## Included Fixture Files"
+          }
+        }
+      },
+      "bodyChars": 3034
+    },
+    "preview": {
+      "httpStatus": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 12061
+    },
+    "showcase": {
+      "httpStatus": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 6381
+    }
+  },
+  "skills": {
+    "httpStatus": 200,
+    "count": 169,
+    "responseKeys": [
+      "skills"
+    ],
+    "first": {
+      "id": "motion-design",
+      "name": "motion-design",
+      "description": "Apply motion craft to an active task: refine a brief, beat map, visual continuity, typography, pacing, and timeline implementation. Use when planning or improving motion graphics; the host task owns artifact creation, output format, and export.",
+      "triggers": [
+        "motion design",
+        "motion graphics",
+        "视频动效",
+        "动态设计",
+        "MG动画",
+        "kinetic typography",
+        "animated explainer"
+      ],
+      "mode": "utility",
+      "surface": "web",
+      "source": "built-in",
+      "craftRequires": [],
+      "platform": null,
+      "scenario": "finance",
+      "category": "animation-motion",
+      "previewType": "html",
+      "designSystemRequired": true,
+      "defaultFor": [],
+      "upstream": null,
+      "featured": -100,
+      "fidelity": null,
+      "speakerNotes": null,
+      "animations": null,
+      "examplePrompt": "Create a 15-second motion film for a focus timer. Show scattered thoughts converging into one clear task, with expressive typography, a continuous visual motif, and a confident closing frame.",
+      "aggregatesExamples": false,
+      "critiquePolicy": null,
+      "hasBody": true
+    },
+    "detail": {
+      "httpStatus": 200,
+      "responseKeys": [
+        "id",
+        "name",
+        "description",
+        "triggers",
+        "mode",
+        "surface",
+        "source",
+        "craftRequires",
+        "platform",
+        "scenario",
+        "category",
+        "previewType",
+        "designSystemRequired",
+        "defaultFor",
+        "upstream",
+        "featured",
+        "fidelity",
+        "speakerNotes",
+        "animations",
+        "examplePrompt",
+        "aggregatesExamples",
+        "critiquePolicy",
+        "body"
+      ],
+      "example": {
+        "id": "motion-design",
+        "name": "motion-design",
+        "description": "Apply motion craft to an active task: refine a brief, beat map, visual continuity, typography, pacing, and timeline implementation. Use when planning or improving motion graphics; the host task owns artifact creation, output format, and export.",
+        "triggers": [
+          "motion design",
+          "motion graphics",
+          "视频动效",
+          "动态设计",
+          "MG动画",
+          "kinetic typography",
+          "animated explainer"
+        ],
+        "mode": "utility",
+        "surface": "web",
+        "source": "built-in",
+        "craftRequires": [],
+        "platform": null,
+        "scenario": "finance",
+        "category": "animation-motion",
+        "previewType": "html",
+        "designSystemRequired": true,
+        "defaultFor": [],
+        "upstream": null,
+        "featured": -100,
+        "fidelity": null,
+        "speakerNotes": null,
+        "animations": null,
+        "examplePrompt": "Create a 15-second motion film for a focus timer. Show scattered thoughts converging into one clear task, with expressive typography, a continuous visual motif, and a confident closing frame.",
+        "aggregatesExamples": false,
+        "critiquePolicy": null
+      },
+      "bodyChars": 27355
+    },
+    "examples": [
+      {
+        "id": "motion-design",
+        "httpStatus": 404,
+        "contentType": "text/plain; charset=utf-8",
+        "body": "no example.html, assets/template.html, assets/index.html, or examples/*.html for this skill"
+      },
+      {
+        "id": "magazine-poster",
+        "httpStatus": 200,
+        "contentType": "text/html; charset=utf-8",
+        "bytes": 8538
+      }
+    ]
+  },
+  "plugins": {
+    "httpStatus": 200,
+    "count": 478,
+    "responseBytes": 3518820,
+    "responseKeys": [
+      "plugins"
+    ],
+    "first": {
+      "id": "video-template-3d-animated-boy-building-lego",
+      "title": "3D Animated Boy Building Lego",
+      "version": "0.1.0",
+      "sourceKind": "bundled",
+      "source": "<local-path>",
+      "sourceMarketplaceId": "official",
+      "sourceMarketplaceEntryName": "open-design/video-template-3d-animated-boy-building-lego",
+      "sourceMarketplaceEntryVersion": "0.1.0",
+      "marketplaceTrust": "official",
+      "resolvedSource": "<local-path>",
+      "trust": "bundled",
+      "capabilitiesGranted": [
+        "prompt:inject"
+      ],
+      "manifest": {
+        "specVersion": "1.0.0",
+        "$schema": "https://open-design.ai/schemas/plugin.v1.json",
+        "name": "video-template-3d-animated-boy-building-lego",
+        "title": "3D Animated Boy Building Lego",
+        "title_i18n": {
+          "zh-CN": "3D动画男孩搭建Lego",
+          "zh-TW": "3D動畫男孩搭建Lego",
+          "ja": "3DアニメーションLegoを組み立てる男の子",
+          "ko": "3D 애니메이션 소년 Lego 조립",
+          "de": "3D-animierter Junge baut Lego",
+          "fr": "Garçon en animation 3D construisant des Lego",
+          "ru": "3D-анимация: мальчик собирает Lego",
+          "es": "Niño animado en 3D construyendo Lego",
+          "pt-BR": "Menino em animação 3D montando Lego",
+          "it": "Ragazzo in animazione 3D che costruisce Lego",
+          "vi": "Cậu bé hoạt hình 3D lắp ráp Lego",
+          "pl": "Animowany chłopiec w 3D budujący Lego",
+          "id": "Animasi 3D Anak Laki-laki Merakit Lego",
+          "nl": "3D-geanimeerde jongen bouwt Lego",
+          "ar": "صبي متحرك ثلاثي الأبعاد يبني Lego",
+          "tr": "3D Animasyonlu Çocuk Lego Yapıyor",
+          "uk": "3D-анімація: хлопчик збирає Lego",
+          "en": "3D Animated Boy Building Lego"
+        },
+        "version": "0.1.0",
+        "description": "A multi-shot video prompt in 3D animation style describing a boy carefully assembling Lego pieces in a room, featuring time-lapse effects.",
+        "description_i18n": {
+          "zh-CN": "3D动画风格的多镜头视频提示，描绘男孩在房间中仔细组装Lego积木，带有延时摄影效果。",
+          "zh-TW": "3D動畫風格的多鏡頭影片提示，描繪男孩在房間中仔細組裝Lego積木，帶有縮時攝影效果。",
+          "ja": "部屋でLegoブロックを丁寧に組み立てる男の子を描いた3Dアニメーションスタイルのマルチショット動画プロンプト。タイムラプス効果を含みます。",
+          "ko": "방에서 Lego 조각을 신중하게 조립하는 소년을 묘사한 3D 애니메이션 스타일의 멀티샷 영상 프롬프트로, 타임랩스 효과가 포함되어 있습니다.",
+          "de": "Ein mehrteiliges Video-Prompt im 3D-Animationsstil, das einen Jungen zeigt, der sorgfältig Lego-Steine in einem Raum zusammensetzt, mit Zeitraffer-Effekten.",
+          "fr": "Un prompt vidéo multi-plans en style animation 3D décrivant un garçon assemblant soigneusement des pièces Lego dans une pièce, avec des effets de time-lapse.",
+          "ru": "Многокадровый видео-промпт в стиле 3D-анимации, описывающий мальчика, аккуратно собирающего детали Lego в комнате, с эффектами ускоренной съёмки.",
+          "es": "Un prompt de video multiperspectiva en estilo de animación 3D que describe a un niño ensamblando cuidadosamente piezas de Lego en una habitación, con efectos de time-lapse.",
+          "pt-BR": "Um prompt de vídeo com múltiplas cenas em estilo de animação 3D descrevendo um menino montando cuidadosamente peças de Lego em um quarto, com efeitos de time-lapse.",
+          "it": "Un prompt video multi-inquadratura in stile animazione 3D che descrive un ragazzo che assembla con cura pezzi Lego in una stanza, con effetti time-lapse.",
+          "vi": "Prompt video đa cảnh theo phong cách hoạt hình 3D mô tả cậu bé cẩn thận lắp ráp các mảnh Lego trong phòng, có hiệu ứng time-lapse.",
+          "pl": "Wieloujęciowy prompt wideo w stylu animacji 3D przedstawiający chłopca starannie składającego klocki Lego w pokoju, z efektami poklatkowej animacji czasowej.",
+          "id": "Prompt video multi-shot bergaya animasi 3D yang menggambarkan seorang anak laki-laki merakit potongan Lego dengan hati-hati di dalam ruangan, dengan efek time-lapse.",
+          "nl": "Een multi-shot videoprompt in 3D-animatiestijl die een jongen beschrijft die zorgvuldig Lego-stukjes in een kamer in elkaar zet, met time-lapse effecten.",
+          "ar": "مطالبة فيديو متعددة اللقطات بأسلوب الرسوم المتحركة ثلاثية الأبعاد تصف صبيًا يجمع قطع Lego بعناية في غرفة، مع تأثيرات التصوير الفاصل الزمني.",
+          "tr": "Bir odada Lego parçalarını özenle birleştiren bir çocuğu betimleyen, zaman atlamalı efektler içeren 3D animasyon tarzında çok çekimli video istem metni.",
+          "uk": "Багатокадровий відео-промпт у стилі 3D-анімації, що описує хлопчика, який ретельно збирає деталі Lego в кімнаті, з ефектами прискореної зйомки.",
+          "en": "A multi-shot video prompt in 3D animation style describing a boy carefully assembling Lego pieces in a room, featuring time-lapse effects."
+        },
+        "author": {
+          "name": "Alex Zhang",
+          "url": "https://x.com/jojogh_007/status/2049123558102810714"
+        },
+        "license": "CC-BY-4.0",
+        "homepage": "https://github.com/YouMind-OpenLab/awesome-seedance-2-prompts",
+        "publishedAt": "2026-05-12T07:18:16Z",
+        "tags": [
+          "video-template",
+          "first-party",
+          "video",
+          "general"
+        ],
+        "od": {
+          "kind": "scenario",
+          "taskKind": "new-generation",
+          "mode": "video",
+          "scenario": "video",
+          "preview": {
+            "type": "video",
+            "poster": "https://customer-qs6wnyfuv0gcybzj.cloudflarestream.com/2dba80d5da706c3ea078ed69096c67d3/thumbnails/thumbnail.jpg",
+            "video": "https://customer-qs6wnyfuv0gcybzj.cloudflarestream.com/2dba80d5da706c3ea078ed69096c67d3/downloads/default.mp4"
+          },
+          "useCase": {
+            "query": {
+              "en": "Scene: A boy in a room seriously assembling Lego blocks. The visual style is 3D animation with vibrant colors, smooth lines, full of childlike fun and vitality. A time-lapse effect is added to show the assembly process.\nScene: Wide shot of the room, sunlight spilling onto the desk through the window. The boy sits at the desk focused on assembling Lego, with a serious expression. The camera slowly zooms in.\nScene: Time-lapse effect showing the boy quickly snapping Lego pieces together, the blocks gradually taking shape in his hands. The camera switches to different angles.\nScene: Close-up of hands, showing details of the boy skillfully assembling Lego, fingers moving nimbly. The camera follows the hand movements.\nScene: Time-lapse effect continues showing the assembly process. The Lego creation becomes complete, and the boy's expression changes from focused to satisfied.\nScene: The boy looks up with a satisfied smile. The camera pulls back to reveal the finished Lego masterpiece.\n\nDuration: 00:20",
+              "zh-CN": "使用这个插件完成以下任务：Scene: A boy in a room seriously assembling Lego blocks. The visual style is 3D animation with vibrant colors, smooth lines, full of childlike fun and vitality. A time-lapse effect is added to show the assembly process.\nScene: Wide shot of the room, sunlight spilling onto the desk through the window. The boy sits at the desk focused on assembling Lego, with a serious expression. The camera slowly zooms in.\nScene: Time-lapse effect showing the boy quickly snapping Lego pieces together, the blocks gradually taking shape in his hands. The camera switches to different angles.\nScene: Close-up of hands, showing details of the boy skillfully assembling Lego, fingers moving nimbly. The camera follows the hand movements.\nScene: Time-lapse effect continues showing the assembly process. The Lego creation becomes complete, and the boy's expression changes from focused to satisfied.\nScene: The boy looks up with a satisfied smile. The camera pulls back to reveal the finished Lego masterpiece.\n\nDuration: 00:20"
+            }
+          },
+          "context": {
+            "assets": [
+              "./template.json"
+            ]
+          },
+          "pipeline": {
+            "stages": [
+              {
+                "id": "generate",
+                "atoms": [
+                  "video-generate"
+                ]
+              }
+            ]
+          },
+          "inputs": [
+            {
+              "name": "model",
+              "label": "Model",
+              "type": "select",
+              "options": [
+                "seedance-2.0"
+              ],
+              "default": "seedance-2.0"
+            },
+            {
+              "name": "aspect",
+              "label": "Aspect ratio",
+              "type": "select",
+              "options": [
+                "16:9",
+                "9:16",
+                "1:1",
+                "4:5"
+              ],
+              "default": "16:9"
+            }
+          ],
+          "capabilities": [
+            "prompt:inject",
+            "media:video-generate"
+          ],
+          "surface": "video"
+        }
+      },
+      "fsPath": "<local-path>",
+      "installedAt": 1797030299973,
+      "updatedAt": 1797030299973
+    },
+    "detailHttpStatus": 200
+  },
+  "templates": {
+    "httpStatus": 200,
+    "count": 0,
+    "response": {
+      "templates": []
+    }
+  },
+  "designTemplates": {
+    "httpStatus": 200,
+    "count": 126,
+    "responseKeys": [
+      "designTemplates"
+    ],
+    "first": {
+      "id": "magazine-poster",
+      "name": "magazine-poster",
+      "description": "An editorial-style poster — newsprint paper, dateline, oversized serif\nheadline with a struck-through word and italic accent, a 2-column body\nblock, and 6 numbered sections with annotated pull-quote captions.\nReads like a Sunday-paper full-page essay or a thoughtful launch poster.\nUse when the brief asks for \"magazine poster\", \"editorial poster\",\n\"newsprint\", \"essay layout\", or \"manifesto\".",
+      "triggers": [
+        "magazine poster",
+        "editorial poster",
+        "newsprint",
+        "newspaper layout",
+        "essay",
+        "manifesto",
+        "long-form poster",
+        "杂志海报",
+        "报纸版式"
+      ],
+      "mode": "prototype",
+      "surface": "web",
+      "source": "built-in",
+      "craftRequires": [],
+      "platform": "desktop",
+      "scenario": "marketing",
+      "category": null,
+      "previewType": "html",
+      "designSystemRequired": true,
+      "defaultFor": [],
+      "upstream": null,
+      "featured": 0.02,
+      "fidelity": null,
+      "speakerNotes": null,
+      "animations": null,
+      "examplePrompt": "Design an editorial magazine-style poster — ‘You don't need a designer to ship your first draft anymore.’ Newsprint paper, six numbered sections.",
+      "aggregatesExamples": false,
+      "critiquePolicy": null,
+      "hasBody": true
+    }
+  },
+  "promptTemplates": {
+    "httpStatus": 200,
+    "count": 106,
+    "responseKeys": [
+      "promptTemplates"
+    ],
+    "first": {
+      "id": "3d-stone-staircase-evolution-infographic",
+      "surface": "image",
+      "title": "3D Stone Staircase Evolution Infographic",
+      "summary": "Transforms a flat evolutionary timeline into a realistic 3D stone staircase infographic with detailed organism renders and structured side panels.",
+      "category": "Infographic",
+      "tags": [
+        "3d-render"
+      ],
+      "source": {
+        "repo": "YouMind-OpenLab/awesome-gpt-image-2",
+        "license": "CC-BY-4.0",
+        "author": "知识猫图解",
+        "url": "https://x.com/GeekCatX/status/2045792240044511277#reversed-1"
+      },
+      "model": "gpt-image-2",
+      "aspect": "1:1",
+      "previewImageUrl": "https://cms-assets.youmind.com/media/1776661968404_8a5flm_HGQc_KOaMAA2vt0.jpg"
+    }
+  },
+  "mediaModels": {
+    "httpStatus": 200,
+    "response": {
+      "providers": [
+        {
+          "id": "openai",
+          "label": "OpenAI",
+          "hint": "gpt-image-2 / dall-e-3",
+          "integrated": true,
+          "defaultBaseUrl": "https://api.openai.com/v1"
+        },
+        {
+          "id": "vela",
+          "label": "OpenDesign Cloud",
+          "hint": "Managed image and video generation through Vela",
+          "integrated": true,
+          "credentialsRequired": false,
+          "settingsVisible": false
+        },
+        {
+          "id": "volcengine",
+          "label": "Volcengine Ark (Doubao)",
+          "hint": "Seedance 2.0 / Seedream",
+          "integrated": true,
+          "defaultBaseUrl": "https://ark.cn-beijing.volces.com/api/v3"
+        },
+        {
+          "id": "grok",
+          "label": "xAI Grok Imagine",
+          "hint": "grok-imagine — image + video with native audio",
+          "integrated": true,
+          "defaultBaseUrl": "https://api.x.ai/v1"
+        },
+        {
+          "id": "hyperframes",
+          "label": "HyperFrames",
+          "hint": "Local HTML -> MP4 renderer",
+          "integrated": true,
+          "credentialsRequired": false,
+          "settingsVisible": false
+        },
+        {
+          "id": "nanobanana",
+          "label": "Nano Banana",
+          "hint": "Uses Google’s official API by default. You can also configure a custom gateway.",
+          "integrated": true,
+          "defaultBaseUrl": "https://generativelanguage.googleapis.com",
+          "supportsCustomModel": true
+        },
+        {
+          "id": "imagerouter",
+          "label": "ImageRouter",
+          "hint": "OpenAI-compatible image + video routing",
+          "integrated": true,
+          "defaultBaseUrl": "https://api.imagerouter.io/v1/openai",
+          "docsUrl": "https://docs.imagerouter.io/api-reference/image-generation/",
+          "supportsCustomModel": true,
+          "customModelPlaceholder": "openai/gpt-image-2 or xAI/grok-imagine-video"
+        },
+        {
+          "id": "openrouter",
+          "label": "OpenRouter",
+          "hint": "Unified gateway for image + video models",
+          "integrated": true,
+          "credentialsRequired": true,
+          "settingsVisible": true,
+          "defaultBaseUrl": "https://openrouter.ai/api/v1",
+          "docsUrl": "https://openrouter.ai/settings/keys"
+        },
+        {
+          "id": "custom-image",
+          "label": "Custom Image API",
+          "hint": "OpenAI-compatible images/generations + images/edits (local or cloud)",
+          "integrated": true,
+          "docsUrl": "https://platform.openai.com/docs/api-reference/images",
+          "supportsCustomModel": true,
+          "customModelPlaceholder": "my-image-model"
+        },
+        {
+          "id": "comfyui",
+          "label": "ComfyUI",
+          "hint": "Local JSON workflow server (planned adapter)",
+          "integrated": false,
+          "defaultBaseUrl": "http://127.0.0.1:8188",
+          "docsUrl": "https://docs.comfy.org/development/core-concepts/workflow"
+        },
+        {
+          "id": "bfl",
+          "label": "Black Forest Labs",
+          "hint": "FLUX 1.1 Pro / FLUX Pro / Dev",
+          "integrated": false,
+          "defaultBaseUrl": "https://api.bfl.ai"
+        },
+        {
+          "id": "fal",
+          "label": "Fal.ai",
+          "hint": "FLUX / Sora / Veo / Wan / Ideogram / Recraft and any fal-ai/* model",
+          "integrated": true,
+          "defaultBaseUrl": "https://fal.run",
+          "supportsCustomModel": true
+        },
+        {
+          "id": "leonardo",
+          "label": "Leonardo.ai",
+          "hint": "Phoenix / Kino XL / FLUX",
+          "integrated": true,
+          "credentialsRequired": true,
+          "settingsVisible": true,
+          "defaultBaseUrl": "https://cloud.leonardo.ai/api/rest/v1"
+        },
+        {
+          "id": "replicate",
+          "label": "Replicate",
+          "hint": "FLUX / SDXL / Ideogram",
+          "integrated": false,
+          "defaultBaseUrl": "https://api.replicate.com"
+        },
+        {
+          "id": "google",
+          "label": "Google AI / Vertex",
+          "hint": "Imagen 4 / Veo 3 / Lyria",
+          "integrated": false
+        },
+        {
+          "id": "kling",
+          "label": "Kuaishou Kling",
+          "hint": "Kling 1.6 / 2.0 video",
+          "integrated": false
+        },
+        {
+          "id": "midjourney",
+          "label": "Midjourney (proxy)",
+          "hint": "midjourney-v7",
+          "integrated": false
+        },
+        {
+          "id": "minimax",
+          "label": "MiniMax",
+          "hint": "TTS / image-01 / video-01",
+          "integrated": true,
+          "defaultBaseUrl": "https://api.minimaxi.chat/v1"
+        },
+        {
+          "id": "suno",
+          "label": "Suno",
+          "hint": "Music generation",
+          "integrated": false
+        },
+        {
+          "id": "udio",
+          "label": "Udio",
+          "hint": "Music generation",
+          "integrated": false
+        },
+        {
+          "id": "elevenlabs",
+          "label": "ElevenLabs",
+          "hint": "Voice / SFX",
+          "integrated": true,
+          "defaultBaseUrl": "https://api.elevenlabs.io",
+          "docsUrl": "https://elevenlabs.io/app/settings/api-keys"
+        },
+        {
+          "id": "fishaudio",
+          "label": "FishAudio",
+          "hint": "Speech / voice clone",
+          "integrated": true,
+          "defaultBaseUrl": "https://api.fish.audio"
+        },
+        {
+          "id": "senseaudio",
+          "label": "SenseAudio",
+          "hint": "",
+          "integrated": true,
+          "defaultBaseUrl": "https://api.senseaudio.cn",
+          "docsUrl": "https://docs.senseaudio.cn"
+        },
+        {
+          "id": "aihubmix",
+          "label": "AIHubMix",
+          "hint": "OpenAI-compatible aggregator · image + speech",
+          "integrated": true,
+          "credentialsRequired": true,
+          "settingsVisible": true,
+          "defaultBaseUrl": "https://aihubmix.com/v1",
+          "docsUrl": "https://docs.aihubmix.com",
+          "supportsCustomModel": true,
+          "customModelPlaceholder": "gpt-image-2 or dall-e-3"
+        },
+        {
+          "id": "tavily",
+          "label": "Tavily Search",
+          "hint": "Agent-callable web research",
+          "integrated": true,
+          "defaultBaseUrl": "https://api.tavily.com"
+        },
+        {
+          "id": "stub",
+          "label": "Stub (placeholder)",
+          "hint": "Deterministic local placeholder bytes",
+          "integrated": true
+        }
+      ],
+      "image": [
+        {
+          "id": "vela/gpt-image-2",
+          "label": "gpt-image-2 (Cloud)",
+          "hint": "OpenDesign Cloud · managed image generation and editing",
+          "provider": "vela",
+          "caps": [
+            "t2i",
+            "i2i"
+          ],
+          "default": true
+        },
+        {
+          "id": "vela/nano-banana-2",
+          "label": "nano-banana-2 (Cloud)",
+          "hint": "OpenDesign Cloud · managed image generation and editing",
+          "provider": "vela",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "vela/nano-banana-2-lite",
+          "label": "nano-banana-2-lite (Cloud)",
+          "hint": "OpenDesign Cloud · fast managed image generation and editing",
+          "provider": "vela",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "vela/seedream-5.0",
+          "label": "seedream-5.0 (Cloud)",
+          "hint": "OpenDesign Cloud · managed image generation and editing",
+          "provider": "vela",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "vela/seedream-5.0-pro",
+          "label": "seedream-5.0-pro (Cloud)",
+          "hint": "OpenDesign Cloud · high-quality managed image generation and editing",
+          "provider": "vela",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "vela/seedream-5.5",
+          "label": "seedream-5.5 (Cloud)",
+          "hint": "OpenDesign Cloud · high-quality managed image generation and editing",
+          "provider": "vela",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "vela/gpt-image-2.6-flare",
+          "label": "gpt-image-2.6-flare (Cloud)",
+          "hint": "OpenDesign Cloud · managed image generation",
+          "provider": "vela",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "vela/gpt-image-2.6-sunburst",
+          "label": "gpt-image-2.6-sunburst (Cloud)",
+          "hint": "OpenDesign Cloud · managed image generation",
+          "provider": "vela",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "vela/seedream-5.0-flash",
+          "label": "seedream-5.0-flash (Cloud)",
+          "hint": "OpenDesign Cloud · fast managed image generation",
+          "provider": "vela",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "gpt-image-2",
+          "label": "gpt-image-2",
+          "hint": "OpenAI · 4K, native multimodal",
+          "provider": "openai",
+          "caps": [
+            "t2i",
+            "i2i",
+            "inpaint"
+          ]
+        },
+        {
+          "id": "gpt-image-1.5",
+          "label": "gpt-image-1.5",
+          "hint": "OpenAI · 4× faster than gpt-image-1",
+          "provider": "openai",
+          "caps": [
+            "t2i",
+            "i2i",
+            "inpaint"
+          ]
+        },
+        {
+          "id": "gpt-image-1",
+          "label": "gpt-image-1",
+          "hint": "OpenAI · ChatGPT native",
+          "provider": "openai",
+          "caps": [
+            "t2i",
+            "i2i",
+            "inpaint"
+          ]
+        },
+        {
+          "id": "gpt-image-1-mini",
+          "label": "gpt-image-1-mini",
+          "hint": "OpenAI · low-cost variant",
+          "provider": "openai",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "dall-e-3",
+          "label": "dall-e-3",
+          "hint": "OpenAI · classic",
+          "provider": "openai",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "dall-e-2",
+          "label": "dall-e-2",
+          "hint": "OpenAI · legacy",
+          "provider": "openai",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "doubao-seedream-3-0-t2i-250415",
+          "label": "seedream-3.0",
+          "hint": "ByteDance · Doubao image",
+          "provider": "volcengine",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "doubao-seededit-3-0-i2i-250628",
+          "label": "seededit-3.0",
+          "hint": "ByteDance · image edit",
+          "provider": "volcengine",
+          "caps": [
+            "i2i"
+          ]
+        },
+        {
+          "id": "senseaudio-image-2.0-260319",
+          "label": "senseaudio-image-2.0",
+          "hint": "SenseAudio · multi-aspect, latest",
+          "provider": "senseaudio",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "senseaudio-image-1.0-260319",
+          "label": "senseaudio-image-1.0",
+          "hint": "SenseAudio · standard",
+          "provider": "senseaudio",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "doubao-seedream-5-0-260128",
+          "label": "seedream-5.0",
+          "hint": "SenseAudio · ByteDance Seedream 5.0 hi-res",
+          "provider": "senseaudio",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "aihubmix-gpt-image-1",
+          "label": "gpt-image-1 (AIHubMix)",
+          "hint": "AIHubMix · OpenAI gpt-image-1",
+          "provider": "aihubmix",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "aihubmix-dall-e-3",
+          "label": "dall-e-3 (AIHubMix)",
+          "hint": "AIHubMix · OpenAI DALL·E 3",
+          "provider": "aihubmix",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "minimax-image-01",
+          "label": "image-01",
+          "hint": "MiniMax · text + image-to-image",
+          "provider": "minimax",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "grok-imagine-image",
+          "label": "grok-imagine-image",
+          "hint": "xAI · 2K text-to-image",
+          "provider": "grok",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "gemini-3.1-flash-image-preview",
+          "label": "nano-banana-2",
+          "hint": "Nano Banana · text-to-image",
+          "provider": "nanobanana",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "openai/gpt-image-2",
+          "label": "openai/gpt-image-2",
+          "hint": "ImageRouter · routed GPT Image",
+          "provider": "imagerouter",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "openai/gpt-image-1.5",
+          "label": "openai/gpt-image-1.5",
+          "hint": "ImageRouter · routed GPT Image",
+          "provider": "imagerouter",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "black-forest-labs/FLUX-1.1-pro",
+          "label": "FLUX-1.1-pro",
+          "hint": "ImageRouter · Black Forest Labs",
+          "provider": "imagerouter",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "openrouter/google/gemini-2.5-flash-image",
+          "label": "gemini-flash-image (OR)",
+          "hint": "OpenRouter · Gemini",
+          "provider": "openrouter",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "openrouter/black-forest-labs/flux-1.1-pro",
+          "label": "flux-1.1-pro (OR)",
+          "hint": "OpenRouter · BFL",
+          "provider": "openrouter",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "openrouter/recraft/recraft-v3",
+          "label": "recraft-v3 (OR)",
+          "hint": "OpenRouter · Recraft",
+          "provider": "openrouter",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "custom-image",
+          "label": "custom-image",
+          "hint": "Custom · OpenAI-compatible endpoint",
+          "provider": "custom-image",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "flux-1.1-pro",
+          "label": "flux-1.1-pro",
+          "hint": "BFL · flagship",
+          "provider": "bfl",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "flux-pro",
+          "label": "flux-pro",
+          "hint": "BFL",
+          "provider": "bfl",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "flux-dev",
+          "label": "flux-dev",
+          "hint": "BFL · open weights",
+          "provider": "bfl",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "flux-schnell",
+          "label": "flux-schnell",
+          "hint": "BFL · fast",
+          "provider": "bfl",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "flux-kontext-pro",
+          "label": "flux-kontext-pro",
+          "hint": "BFL · in-context edits",
+          "provider": "bfl",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "imagen-4",
+          "label": "imagen-4",
+          "hint": "Google · latest",
+          "provider": "google",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "imagen-3",
+          "label": "imagen-3",
+          "hint": "Google",
+          "provider": "google",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "gemini-3-pro-image-preview",
+          "label": "gemini-3-pro-image",
+          "hint": "Google · Nano Banana Pro",
+          "provider": "google",
+          "caps": [
+            "t2i",
+            "i2i"
+          ]
+        },
+        {
+          "id": "ideogram-v2",
+          "label": "ideogram-v2",
+          "hint": "Replicate · typography",
+          "provider": "replicate",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "sdxl",
+          "label": "stable-diffusion-xl",
+          "hint": "Replicate · SDXL",
+          "provider": "replicate",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "flux-pro-ultra",
+          "label": "flux-pro-ultra",
+          "hint": "Fal · FLUX 1.1 Pro Ultra · highest quality (~60–180s)",
+          "provider": "fal",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "flux-dev-fal",
+          "label": "flux-dev (fal)",
+          "hint": "Fal · FLUX Dev · balanced quality/speed (~15–40s)",
+          "provider": "fal",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "flux-schnell-fal",
+          "label": "flux-schnell (fal)",
+          "hint": "Fal · FLUX Schnell · fastest (~3–8s)",
+          "provider": "fal",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "ideogram-v3-fal",
+          "label": "ideogram-v3",
+          "hint": "Fal · Ideogram v3 · typography + design (~15–30s)",
+          "provider": "fal",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "recraft-v3-fal",
+          "label": "recraft-v3",
+          "hint": "Fal · Recraft v3 · vector + illustration (~15–30s)",
+          "provider": "fal",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "sd-3.5",
+          "label": "stable-diffusion-3.5",
+          "hint": "Fal · SD 3.5 (~20–40s)",
+          "provider": "fal",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "leonardo-phoenix",
+          "label": "Phoenix",
+          "hint": "Leonardo · versatile",
+          "provider": "leonardo",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "leonardo-kino-xl",
+          "label": "Kino XL",
+          "hint": "Leonardo · cinematic",
+          "provider": "leonardo",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "leonardo-flux-dev",
+          "label": "FLUX Dev",
+          "hint": "Leonardo · FLUX",
+          "provider": "leonardo",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "leonardo-flux-schnell",
+          "label": "FLUX Schnell",
+          "hint": "Leonardo · fast",
+          "provider": "leonardo",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "leonardo-anime-pastel",
+          "label": "Anime Pastel Dream",
+          "hint": "Leonardo · anime",
+          "provider": "leonardo",
+          "caps": [
+            "t2i"
+          ]
+        },
+        {
+          "id": "midjourney-v7",
+          "label": "midjourney-v7",
+          "hint": "Midjourney · via proxy",
+          "provider": "midjourney",
+          "caps": [
+            "t2i"
+          ]
+        }
+      ],
+      "video": [
+        {
+          "id": "vela/doubao-seedance-2-0-260128",
+          "label": "seedance-2.0 (Cloud)",
+          "hint": "OpenDesign Cloud · managed text/image-to-video · 720p default",
+          "provider": "vela",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "vela/doubao-seedance-2-5-260628",
+          "label": "seedance-2.5 (Cloud)",
+          "hint": "OpenDesign Cloud · managed text/image-to-video · 720p default",
+          "provider": "vela",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "vela/doubao-seedance-2-5-flash-261115",
+          "label": "seedance-2.5-flash (Cloud)",
+          "hint": "OpenDesign Cloud · managed text/image-to-video · 720p default",
+          "provider": "vela",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "vela/wan-2.7",
+          "label": "wan-2.7 (Cloud)",
+          "hint": "OpenDesign Cloud · managed text/image-to-video · 720p default",
+          "provider": "vela",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "doubao-seedance-2-0-260128",
+          "label": "seedance-2.0",
+          "hint": "ByteDance · t2v + i2v + audio",
+          "provider": "volcengine",
+          "caps": [
+            "t2v",
+            "i2v",
+            "audio"
+          ],
+          "default": true
+        },
+        {
+          "id": "doubao-seedance-2-0-fast-260128",
+          "label": "seedance-2.0-fast",
+          "hint": "ByteDance · faster, cheaper",
+          "provider": "volcengine",
+          "caps": [
+            "t2v",
+            "i2v",
+            "audio"
+          ]
+        },
+        {
+          "id": "doubao-seedance-1-0-pro-250528",
+          "label": "seedance-1.0-pro",
+          "hint": "ByteDance · 1.0",
+          "provider": "volcengine",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "doubao-seedance-1-0-lite-i2v-250428",
+          "label": "seedance-1.0-lite-i2v",
+          "hint": "ByteDance · image-to-video",
+          "provider": "volcengine",
+          "caps": [
+            "i2v"
+          ]
+        },
+        {
+          "id": "doubao-seedance-1-0-lite-t2v-250428",
+          "label": "seedance-1.0-lite-t2v",
+          "hint": "ByteDance · text-to-video",
+          "provider": "volcengine",
+          "caps": [
+            "t2v"
+          ]
+        },
+        {
+          "id": "grok-imagine-video",
+          "label": "grok-imagine-video",
+          "hint": "xAI · 720p t2v + i2v + native audio",
+          "provider": "grok",
+          "caps": [
+            "t2v",
+            "i2v",
+            "audio"
+          ]
+        },
+        {
+          "id": "openrouter/bytedance/seedance-2.0:1080p",
+          "label": "seedance-2.0 1080p (OR)",
+          "hint": "OpenRouter · ByteDance · 1080p",
+          "provider": "openrouter",
+          "caps": [
+            "t2v",
+            "i2v"
+          ],
+          "default": true
+        },
+        {
+          "id": "openrouter/bytedance/seedance-2.0",
+          "label": "seedance-2.0 720p (OR)",
+          "hint": "OpenRouter · ByteDance · 720p",
+          "provider": "openrouter",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "openrouter/bytedance/seedance-2.0:480p",
+          "label": "seedance-2.0 480p (OR)",
+          "hint": "OpenRouter · ByteDance · 480p",
+          "provider": "openrouter",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "openrouter/google/veo-3.1",
+          "label": "veo-3.1 (OR)",
+          "hint": "OpenRouter · Google",
+          "provider": "openrouter",
+          "caps": [
+            "t2v",
+            "i2v",
+            "audio"
+          ]
+        },
+        {
+          "id": "openrouter/alibaba/wan-2.7",
+          "label": "wan-2.7 (OR)",
+          "hint": "OpenRouter · Alibaba",
+          "provider": "openrouter",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "openrouter/kwaivgi/kling-v3.0-pro",
+          "label": "kling-v3.0-pro (OR)",
+          "hint": "OpenRouter · Kuaishou",
+          "provider": "openrouter",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "xAI/grok-imagine-video",
+          "label": "xAI/grok-imagine-video",
+          "hint": "ImageRouter · routed video",
+          "provider": "imagerouter",
+          "caps": [
+            "t2v",
+            "audio"
+          ]
+        },
+        {
+          "id": "bytedance/seedance-1.5-pro",
+          "label": "seedance-1.5-pro",
+          "hint": "ImageRouter · Bytedance",
+          "provider": "imagerouter",
+          "caps": [
+            "t2v"
+          ]
+        },
+        {
+          "id": "google/veo-3.1-lite",
+          "label": "veo-3.1-lite",
+          "hint": "ImageRouter · Google",
+          "provider": "imagerouter",
+          "caps": [
+            "t2v"
+          ]
+        },
+        {
+          "id": "kling-2.0",
+          "label": "kling-2.0",
+          "hint": "Kuaishou · latest",
+          "provider": "kling",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "kling-1.6",
+          "label": "kling-1.6",
+          "hint": "Kuaishou",
+          "provider": "kling",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "kling-1.5",
+          "label": "kling-1.5",
+          "hint": "Kuaishou",
+          "provider": "kling",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "veo-3",
+          "label": "veo-3",
+          "hint": "Google · sound-on",
+          "provider": "google",
+          "caps": [
+            "t2v",
+            "audio"
+          ]
+        },
+        {
+          "id": "veo-2",
+          "label": "veo-2",
+          "hint": "Google",
+          "provider": "google",
+          "caps": [
+            "t2v"
+          ]
+        },
+        {
+          "id": "veo-3-fal",
+          "label": "veo-3 (fal)",
+          "hint": "Fal · Google Veo 3 · sound-on",
+          "provider": "fal",
+          "caps": [
+            "t2v",
+            "audio"
+          ]
+        },
+        {
+          "id": "veo-2-fal",
+          "label": "veo-2 (fal)",
+          "hint": "Fal · Google Veo 2",
+          "provider": "fal",
+          "caps": [
+            "t2v"
+          ]
+        },
+        {
+          "id": "wan-2.1-t2v",
+          "label": "wan-2.1-t2v",
+          "hint": "Fal · Wan 2.1 text-to-video",
+          "provider": "fal",
+          "caps": [
+            "t2v"
+          ]
+        },
+        {
+          "id": "wan-2.1-i2v",
+          "label": "wan-2.1-i2v",
+          "hint": "Fal · Wan 2.1 image-to-video",
+          "provider": "fal",
+          "caps": [
+            "i2v"
+          ]
+        },
+        {
+          "id": "seedance-1-pro-fal",
+          "label": "seedance-1-pro (fal)",
+          "hint": "Fal · Seedance 1 Pro",
+          "provider": "fal",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "kling-2.1-t2v-fal",
+          "label": "kling-2.1 (fal)",
+          "hint": "Fal · Kling 2.1 Pro text-to-video",
+          "provider": "fal",
+          "caps": [
+            "t2v"
+          ]
+        },
+        {
+          "id": "sora-2",
+          "label": "sora-2",
+          "hint": "Fal · OpenAI Sora 2",
+          "provider": "fal",
+          "caps": [
+            "t2v"
+          ]
+        },
+        {
+          "id": "sora-2-pro",
+          "label": "sora-2-pro",
+          "hint": "Fal · OpenAI Sora 2 Pro",
+          "provider": "fal",
+          "caps": [
+            "t2v"
+          ]
+        },
+        {
+          "id": "minimax-video-01",
+          "label": "video-01",
+          "hint": "MiniMax · Hailuo",
+          "provider": "minimax",
+          "caps": [
+            "t2v",
+            "i2v"
+          ]
+        },
+        {
+          "id": "hyperframes-html",
+          "label": "hyperframes-html",
+          "hint": "HyperFrames · local HTML renderer",
+          "provider": "hyperframes",
+          "caps": [
+            "t2v"
+          ]
+        }
+      ],
+      "audio": {
+        "music": [
+          {
+            "id": "suno-v5",
+            "label": "suno-v5",
+            "hint": "Suno · default",
+            "provider": "suno",
+            "caps": [
+              "music"
+            ],
+            "default": true
+          },
+          {
+            "id": "suno-v4-5",
+            "label": "suno-v4.5",
+            "hint": "Suno",
+            "provider": "suno",
+            "caps": [
+              "music"
+            ]
+          },
+          {
+            "id": "udio-v2",
+            "label": "udio-v2",
+            "hint": "Udio",
+            "provider": "udio",
+            "caps": [
+              "music"
+            ]
+          },
+          {
+            "id": "lyria-2",
+            "label": "lyria-2",
+            "hint": "Google",
+            "provider": "google",
+            "caps": [
+              "music"
+            ]
+          }
+        ],
+        "speech": [
+          {
+            "id": "minimax-tts",
+            "label": "minimax-tts",
+            "hint": "MiniMax",
+            "provider": "minimax",
+            "caps": [
+              "tts"
+            ],
+            "default": true
+          },
+          {
+            "id": "fish-speech-2",
+            "label": "fish-speech-2",
+            "hint": "FishAudio",
+            "provider": "fishaudio",
+            "caps": [
+              "tts",
+              "voice-clone"
+            ]
+          },
+          {
+            "id": "elevenlabs-v3",
+            "label": "elevenlabs-v3",
+            "hint": "ElevenLabs",
+            "provider": "elevenlabs",
+            "caps": [
+              "tts",
+              "voice-clone"
+            ]
+          },
+          {
+            "id": "senseaudio-tts",
+            "label": "senseaudio-tts",
+            "hint": "SenseAudio",
+            "provider": "senseaudio",
+            "caps": [
+              "tts",
+              "voice-clone"
+            ]
+          },
+          {
+            "id": "doubao-tts",
+            "label": "doubao-tts",
+            "hint": "Volcengine",
+            "provider": "volcengine",
+            "caps": [
+              "tts"
+            ]
+          },
+          {
+            "id": "gpt-4o-mini-tts",
+            "label": "gpt-4o-mini-tts",
+            "hint": "OpenAI",
+            "provider": "openai",
+            "caps": [
+              "tts"
+            ]
+          },
+          {
+            "id": "aihubmix-tts-1",
+            "label": "tts-1 (AIHubMix)",
+            "hint": "AIHubMix · OpenAI tts-1",
+            "provider": "aihubmix",
+            "caps": [
+              "tts"
+            ]
+          },
+          {
+            "id": "grok-tts",
+            "label": "grok-tts",
+            "hint": "xAI · multilingual · uses Grok subscription",
+            "provider": "grok",
+            "caps": [
+              "tts"
+            ]
+          }
+        ],
+        "sfx": [
+          {
+            "id": "elevenlabs-sfx",
+            "label": "elevenlabs-sfx",
+            "hint": "ElevenLabs SFX",
+            "provider": "elevenlabs",
+            "caps": [
+              "sfx"
+            ],
+            "default": true
+          },
+          {
+            "id": "audiocraft",
+            "label": "audiocraft",
+            "hint": "Meta · open",
+            "provider": "replicate",
+            "caps": [
+              "sfx",
+              "music"
+            ]
+          }
+        ]
+      },
+      "aspects": [
+        "1:1",
+        "16:9",
+        "9:16",
+        "4:3",
+        "3:4"
+      ],
+      "videoLengthsSec": [
+        3,
+        5,
+        8,
+        10,
+        15,
+        30
+      ],
+      "audioDurationsSec": [
+        5,
+        10,
+        15,
+        30,
+        60,
+        120
+      ]
+    }
+  },
+  "brands": {
+    "httpStatus": 200,
+    "response": {
+      "brands": []
+    }
+  },
+  "routines": {
+    "httpStatus": 200,
+    "response": {
+      "routines": []
+    }
+  },
+  "conformance": {
+    "httpStatus": 200,
+    "response": {
+      "window": {
+        "days": 14,
+        "history": []
+      },
+      "decision": {
+        "kind": "hold",
+        "current": "M0",
+        "reason": "insufficient data: 0 / 14 days observed",
+        "passingDays": 0,
+        "observedDays": 0
+      }
+    }
+  }
+}

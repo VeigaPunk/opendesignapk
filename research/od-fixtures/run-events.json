@@ -1,0 +1,6632 @@
+{
+  "capturedAt": "2026-12-11T23:14:13.395991Z",
+  "evidence": "empirically_tested",
+  "daemon": "http://127.0.0.1:7476",
+  "daemonVersion": "0.27.4",
+  "wire": {
+    "contentType": "text/event-stream",
+    "framing": "id/event/data blocks separated by a blank line; data is JSON; keepalive is a comment line",
+    "keepaliveComment": ": keepalive",
+    "recordCount": 1242,
+    "firstId": 1,
+    "lastId": 1242,
+    "terminalEvent": "end",
+    "observedDurationMs": 42133
+  },
+  "sequence": [
+    {
+      "id": 1,
+      "event": "pipeline_stage_started",
+      "agentType": null
+    },
+    {
+      "id": 2,
+      "event": "pipeline_stage_completed",
+      "agentType": null
+    },
+    {
+      "id": 3,
+      "event": "pipeline_stage_started",
+      "agentType": null
+    },
+    {
+      "id": 4,
+      "event": "pipeline_stage_completed",
+      "agentType": null
+    },
+    {
+      "id": 5,
+      "event": "pipeline_stage_started",
+      "agentType": null
+    },
+    {
+      "id": 6,
+      "event": "pipeline_stage_completed",
+      "agentType": null
+    },
+    {
+      "id": 7,
+      "event": "diagnostic",
+      "agentType": null
+    },
+    {
+      "id": 8,
+      "event": "start",
+      "agentType": null
+    },
+    {
+      "id": 9,
+      "event": "diagnostic",
+      "agentType": null
+    },
+    {
+      "id": 10,
+      "event": "agent",
+      "agentType": "done_key"
+    },
+    {
+      "id": 11,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 12,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 13,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 14,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 15,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 16,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 17,
+      "event": "agent",
+      "agentType": "thinking_start"
+    },
+    {
+      "id": 18,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 19,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 20,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 21,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 22,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 23,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 24,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 25,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 26,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 27,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 28,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 29,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 30,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 31,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 32,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 33,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 34,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 35,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 36,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 37,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 38,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 39,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 40,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 41,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 42,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 43,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 44,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 45,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 46,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 47,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 48,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 49,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 50,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 51,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 52,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 53,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 54,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 55,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 56,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 57,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 58,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 59,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 60,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 61,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 62,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 63,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 64,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 65,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 66,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 67,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 68,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 69,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 70,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 71,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 72,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 73,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 74,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 75,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 76,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 77,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 78,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 79,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 80,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 81,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 82,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 83,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 84,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 85,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 86,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 87,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 88,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 89,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 90,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 91,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 92,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 93,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 94,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 95,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 96,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 97,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 98,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 99,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 100,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 101,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 102,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 103,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 104,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 105,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 106,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 107,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 108,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 109,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 110,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 111,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 112,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 113,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 114,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 115,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 116,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 117,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 118,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 119,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 120,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 121,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 122,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 123,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 124,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 125,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 126,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 127,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 128,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 129,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 130,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 131,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 132,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 133,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 134,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 135,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 136,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 137,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 138,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 139,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 140,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 141,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 142,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 143,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 144,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 145,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 146,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 147,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 148,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 149,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 150,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 151,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 152,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 153,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 154,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 155,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 156,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 157,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 158,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 159,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 160,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 161,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 162,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 163,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 164,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 165,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 166,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 167,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 168,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 169,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 170,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 171,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 172,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 173,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 174,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 175,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 176,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 177,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 178,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 179,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 180,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 181,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 182,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 183,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 184,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 185,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 186,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 187,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 188,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 189,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 190,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 191,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 192,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 193,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 194,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 195,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 196,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 197,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 198,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 199,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 200,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 201,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 202,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 203,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 204,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 205,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 206,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 207,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 208,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 209,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 210,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 211,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 212,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 213,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 214,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 215,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 216,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 217,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 218,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 219,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 220,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 221,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 222,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 223,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 224,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 225,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 226,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 227,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 228,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 229,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 230,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 231,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 232,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 233,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 234,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 235,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 236,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 237,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 238,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 239,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 240,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 241,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 242,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 243,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 244,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 245,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 246,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 247,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 248,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 249,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 250,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 251,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 252,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 253,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 254,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 255,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 256,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 257,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 258,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 259,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 260,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 261,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 262,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 263,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 264,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 265,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 266,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 267,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 268,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 269,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 270,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 271,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 272,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 273,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 274,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 275,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 276,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 277,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 278,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 279,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 280,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 281,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 282,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 283,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 284,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 285,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 286,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 287,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 288,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 289,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 290,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 291,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 292,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 293,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 294,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 295,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 296,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 297,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 298,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 299,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 300,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 301,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 302,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 303,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 304,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 305,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 306,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 307,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 308,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 309,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 310,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 311,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 312,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 313,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 314,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 315,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 316,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 317,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 318,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 319,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 320,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 321,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 322,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 323,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 324,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 325,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 326,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 327,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 328,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 329,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 330,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 331,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 332,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 333,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 334,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 335,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 336,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 337,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 338,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 339,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 340,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 341,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 342,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 343,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 344,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 345,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 346,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 347,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 348,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 349,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 350,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 351,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 352,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 353,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 354,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 355,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 356,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 357,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 358,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 359,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 360,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 361,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 362,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 363,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 364,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 365,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 366,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 367,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 368,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 369,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 370,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 371,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 372,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 373,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 374,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 375,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 376,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 377,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 378,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 379,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 380,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 381,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 382,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 383,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 384,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 385,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 386,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 387,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 388,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 389,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 390,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 391,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 392,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 393,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 394,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 395,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 396,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 397,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 398,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 399,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 400,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 401,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 402,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 403,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 404,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 405,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 406,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 407,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 408,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 409,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 410,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 411,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 412,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 413,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 414,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 415,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 416,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 417,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 418,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 419,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 420,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 421,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 422,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 423,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 424,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 425,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 426,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 427,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 428,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 429,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 430,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 431,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 432,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 433,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 434,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 435,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 436,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 437,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 438,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 439,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 440,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 441,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 442,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 443,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 444,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 445,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 446,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 447,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 448,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 449,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 450,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 451,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 452,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 453,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 454,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 455,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 456,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 457,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 458,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 459,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 460,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 461,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 462,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 463,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 464,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 465,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 466,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 467,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 468,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 469,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 470,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 471,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 472,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 473,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 474,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 475,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 476,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 477,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 478,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 479,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 480,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 481,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 482,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 483,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 484,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 485,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 486,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 487,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 488,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 489,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 490,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 491,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 492,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 493,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 494,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 495,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 496,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 497,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 498,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 499,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 500,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 501,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 502,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 503,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 504,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 505,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 506,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 507,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 508,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 509,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 510,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 511,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 512,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 513,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 514,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 515,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 516,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 517,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 518,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 519,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 520,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 521,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 522,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 523,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 524,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 525,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 526,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 527,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 528,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 529,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 530,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 531,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 532,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 533,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 534,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 535,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 536,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 537,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 538,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 539,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 540,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 541,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 542,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 543,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 544,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 545,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 546,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 547,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 548,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 549,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 550,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 551,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 552,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 553,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 554,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 555,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 556,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 557,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 558,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 559,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 560,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 561,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 562,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 563,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 564,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 565,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 566,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 567,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 568,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 569,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 570,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 571,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 572,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 573,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 574,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 575,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 576,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 577,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 578,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 579,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 580,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 581,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 582,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 583,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 584,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 585,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 586,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 587,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 588,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 589,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 590,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 591,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 592,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 593,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 594,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 595,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 596,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 597,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 598,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 599,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 600,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 601,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 602,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 603,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 604,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 605,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 606,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 607,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 608,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 609,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 610,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 611,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 612,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 613,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 614,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 615,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 616,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 617,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 618,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 619,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 620,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 621,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 622,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 623,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 624,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 625,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 626,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 627,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 628,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 629,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 630,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 631,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 632,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 633,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 634,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 635,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 636,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 637,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 638,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 639,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 640,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 641,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 642,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 643,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 644,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 645,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 646,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 647,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 648,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 649,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 650,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 651,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 652,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 653,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 654,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 655,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 656,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 657,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 658,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 659,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 660,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 661,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 662,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 663,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 664,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 665,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 666,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 667,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 668,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 669,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 670,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 671,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 672,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 673,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 674,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 675,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 676,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 677,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 678,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 679,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 680,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 681,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 682,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 683,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 684,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 685,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 686,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 687,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 688,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 689,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 690,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 691,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 692,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 693,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 694,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 695,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 696,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 697,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 698,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 699,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 700,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 701,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 702,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 703,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 704,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 705,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 706,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 707,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 708,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 709,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 710,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 711,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 712,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 713,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 714,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 715,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 716,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 717,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 718,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 719,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 720,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 721,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 722,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 723,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 724,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 725,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 726,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 727,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 728,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 729,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 730,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 731,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 732,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 733,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 734,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 735,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 736,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 737,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 738,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 739,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 740,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 741,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 742,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 743,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 744,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 745,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 746,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 747,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 748,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 749,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 750,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 751,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 752,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 753,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 754,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 755,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 756,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 757,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 758,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 759,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 760,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 761,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 762,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 763,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 764,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 765,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 766,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 767,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 768,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 769,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 770,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 771,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 772,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 773,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 774,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 775,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 776,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 777,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 778,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 779,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 780,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 781,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 782,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 783,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 784,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 785,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 786,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 787,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 788,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 789,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 790,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 791,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 792,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 793,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 794,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 795,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 796,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 797,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 798,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 799,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 800,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 801,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 802,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 803,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 804,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 805,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 806,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 807,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 808,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 809,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 810,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 811,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 812,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 813,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 814,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 815,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 816,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 817,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 818,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 819,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 820,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 821,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 822,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 823,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 824,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 825,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 826,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 827,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 828,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 829,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 830,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 831,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 832,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 833,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 834,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 835,
+      "event": "agent",
+      "agentType": "tool_in_flight"
+    },
+    {
+      "id": 836,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 837,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 838,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 839,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 840,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 841,
+      "event": "agent",
+      "agentType": "tool_use"
+    },
+    {
+      "id": 842,
+      "event": "agent",
+      "agentType": "tool_result"
+    },
+    {
+      "id": 843,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 844,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 845,
+      "event": "agent",
+      "agentType": "tool_in_flight"
+    },
+    {
+      "id": 846,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 847,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 848,
+      "event": "agent",
+      "agentType": "tool_use"
+    },
+    {
+      "id": 849,
+      "event": "agent",
+      "agentType": "tool_result"
+    },
+    {
+      "id": 850,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 851,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 852,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 853,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 854,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 855,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 856,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 857,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 858,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 859,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 860,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 861,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 862,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 863,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 864,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 865,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 866,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 867,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 868,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 869,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 870,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 871,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 872,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 873,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 874,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 875,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 876,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 877,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 878,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 879,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 880,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 881,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 882,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 883,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 884,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 885,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 886,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 887,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 888,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 889,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 890,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 891,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 892,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 893,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 894,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 895,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 896,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 897,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 898,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 899,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 900,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 901,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 902,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 903,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 904,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 905,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 906,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 907,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 908,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 909,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 910,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 911,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 912,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 913,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 914,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 915,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 916,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 917,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 918,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 919,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 920,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 921,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 922,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 923,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 924,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 925,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 926,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 927,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 928,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 929,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 930,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 931,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 932,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 933,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 934,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 935,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 936,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 937,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 938,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 939,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 940,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 941,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 942,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 943,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 944,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 945,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 946,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 947,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 948,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 949,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 950,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 951,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 952,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 953,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 954,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 955,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 956,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 957,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 958,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 959,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 960,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 961,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 962,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 963,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 964,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 965,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 966,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 967,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 968,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 969,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 970,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 971,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 972,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 973,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 974,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 975,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 976,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 977,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 978,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 979,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 980,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 981,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 982,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 983,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 984,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 985,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 986,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 987,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 988,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 989,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 990,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 991,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 992,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 993,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 994,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 995,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 996,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 997,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 998,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 999,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1000,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1001,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1002,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1003,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1004,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1005,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1006,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1007,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1008,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1009,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1010,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1011,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1012,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1013,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1014,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1015,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1016,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1017,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1018,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1019,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1020,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1021,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1022,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1023,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1024,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1025,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1026,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1027,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1028,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1029,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1030,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1031,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1032,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1033,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1034,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1035,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1036,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1037,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1038,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1039,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1040,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1041,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1042,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1043,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1044,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1045,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1046,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1047,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1048,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1049,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1050,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1051,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1052,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1053,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1054,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1055,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1056,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1057,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1058,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1059,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1060,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1061,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1062,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1063,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1064,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1065,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1066,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1067,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1068,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1069,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1070,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1071,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1072,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1073,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1074,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1075,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1076,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1077,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1078,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1079,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1080,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1081,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1082,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1083,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1084,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1085,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1086,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1087,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1088,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1089,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1090,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1091,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1092,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1093,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1094,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1095,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1096,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1097,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1098,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1099,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1100,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1101,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1102,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1103,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1104,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1105,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1106,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1107,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1108,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1109,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1110,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1111,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1112,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1113,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1114,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1115,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1116,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1117,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1118,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1119,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1120,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1121,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1122,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1123,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1124,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1125,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1126,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1127,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1128,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1129,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1130,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1131,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1132,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1133,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1134,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1135,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1136,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1137,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1138,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1139,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1140,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1141,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1142,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1143,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1144,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1145,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1146,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1147,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1148,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1149,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1150,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1151,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1152,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1153,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1154,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1155,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1156,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 1157,
+      "event": "agent",
+      "agentType": "tool_in_flight"
+    },
+    {
+      "id": 1158,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 1159,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1160,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1161,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1162,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 1163,
+      "event": "agent",
+      "agentType": "tool_use"
+    },
+    {
+      "id": 1164,
+      "event": "agent",
+      "agentType": "tool_result"
+    },
+    {
+      "id": 1165,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1166,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1167,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1168,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1169,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1170,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1171,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1172,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1173,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1174,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1175,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1176,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1177,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1178,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1179,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1180,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1181,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1182,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1183,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1184,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1185,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1186,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1187,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1188,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1189,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1190,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1191,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1192,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 1193,
+      "event": "agent",
+      "agentType": "tool_in_flight"
+    },
+    {
+      "id": 1194,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 1195,
+      "event": "agent",
+      "agentType": "tool_in_flight"
+    },
+    {
+      "id": 1196,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 1197,
+      "event": "agent",
+      "agentType": "tool_use"
+    },
+    {
+      "id": 1198,
+      "event": "agent",
+      "agentType": "tool_result"
+    },
+    {
+      "id": 1199,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1200,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1201,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1202,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1203,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1204,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 1205,
+      "event": "agent",
+      "agentType": "tool_in_flight"
+    },
+    {
+      "id": 1206,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 1207,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1208,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1209,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1210,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 1211,
+      "event": "agent",
+      "agentType": "tool_use"
+    },
+    {
+      "id": 1212,
+      "event": "agent",
+      "agentType": "tool_result"
+    },
+    {
+      "id": 1213,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1214,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1215,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1216,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1217,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1218,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1219,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1220,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1221,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1222,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1223,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1224,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1225,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1226,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1227,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1228,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1229,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1230,
+      "event": "agent",
+      "agentType": "thinking_delta"
+    },
+    {
+      "id": 1231,
+      "event": "agent",
+      "agentType": "status"
+    },
+    {
+      "id": 1232,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1233,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1234,
+      "event": "agent",
+      "agentType": "usage"
+    },
+    {
+      "id": 1235,
+      "event": "stderr",
+      "agentType": null
+    },
+    {
+      "id": 1236,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1237,
+      "event": "diagnostic",
+      "agentType": null
+    },
+    {
+      "id": 1238,
+      "event": "agent",
+      "agentType": "text_delta"
+    },
+    {
+      "id": 1239,
+      "event": "diagnostic",
+      "agentType": null
+    },
+    {
+      "id": 1240,
+      "event": "diagnostic",
+      "agentType": null
+    },
+    {
+      "id": 1241,
+      "event": "agent",
+      "agentType": "diagnostic"
+    },
+    {
+      "id": 1242,
+      "event": "end",
+      "agentType": null
+    }
+  ],
+  "eventSchemas": {
+    "agent/diagnostic": {
+      "count": 45,
+      "fields": [
+        "assistantMessageIndex",
+        "contextWindowSource",
+        "coverage",
+        "droppedEvents",
+        "durationMs",
+        "effectiveTimeoutMs",
+        "elapsedMs",
+        "endedAtMs",
+        "events",
+        "executionVersion",
+        "fileCount",
+        "files",
+        "forceKillAfterMs",
+        "frameBytes",
+        "model",
+        "modelId",
+        "name",
+        "phase",
+        "priorSessionUsageSource",
+        "promptBytes",
+        "promptTokenEstimate",
+        "provider",
+        "reason",
+        "requestedTimeoutMs",
+        "schema",
+        "schemaVersion",
+        "sessionMode",
+        "shape",
+        "source",
+        "startedAtMs",
+        "status",
+        "stepIndex",
+        "terminal",
+        "timingEvidence",
+        "tokenEstimateMethod",
+        "toolCallIdHash",
+        "toolTerminal",
+        "trigger",
+        "type",
+        "usage",
+        "version"
+      ]
+    },
+    "agent/done_key": {
+      "count": 1,
+      "fields": [
+        "key",
+        "type"
+      ]
+    },
+    "agent/status": {
+      "count": 18,
+      "fields": [
+        "elapsedMs",
+        "label",
+        "model",
+        "ttftMs",
+        "type"
+      ]
+    },
+    "agent/text_delta": {
+      "count": 1,
+      "fields": [
+        "delta",
+        "type"
+      ]
+    },
+    "agent/thinking_delta": {
+      "count": 1145,
+      "fields": [
+        "delta",
+        "type"
+      ]
+    },
+    "agent/thinking_start": {
+      "count": 1,
+      "fields": [
+        "type"
+      ]
+    },
+    "agent/tool_in_flight": {
+      "count": 6,
+      "fields": [
+        "id",
+        "input",
+        "name",
+        "startedAt",
+        "type"
+      ]
+    },
+    "agent/tool_result": {
+      "count": 5,
+      "fields": [
+        "completedAt",
+        "content",
+        "isError",
+        "toolUseId",
+        "type"
+      ]
+    },
+    "agent/tool_use": {
+      "count": 5,
+      "fields": [
+        "id",
+        "input",
+        "name",
+        "startedAt",
+        "type"
+      ]
+    },
+    "agent/usage": {
+      "count": 1,
+      "fields": [
+        "durationMs",
+        "type",
+        "usage"
+      ]
+    },
+    "diagnostic": {
+      "count": 5,
+      "fields": [
+        "appliedRepairRules",
+        "candidateHash",
+        "checkCount",
+        "checkedFileCount",
+        "checker",
+        "checkerDurationMs",
+        "exit_code",
+        "finalization",
+        "injected",
+        "nativeSessionRecovery",
+        "repairDurationMs",
+        "repairExecutor",
+        "repairableCheckCount",
+        "rpc_close_reason",
+        "safeFixProposalCount",
+        "safeFixProposalDurationMs",
+        "skillId",
+        "skillRoot",
+        "source",
+        "status",
+        "type"
+      ]
+    },
+    "end": {
+      "count": 1,
+      "fields": [
+        "artifactCount",
+        "artifactPaths",
+        "code",
+        "deliverableSyntaxValidation",
+        "endedWithUnfinishedWork",
+        "failureAction",
+        "failureCategory",
+        "failureDetail",
+        "resumable",
+        "retryable",
+        "signal",
+        "status",
+        "strategyTask",
+        "terminalAt"
+      ]
+    },
+    "pipeline_stage_completed": {
+      "count": 3,
+      "fields": [
+        "completedAt",
+        "converged",
+        "iteration",
+        "kind",
+        "runId",
+        "snapshotId",
+        "stageId"
+      ]
+    },
+    "pipeline_stage_started": {
+      "count": 3,
+      "fields": [
+        "iteration",
+        "kind",
+        "runId",
+        "snapshotId",
+        "stageId",
+        "startedAt"
+      ]
+    },
+    "start": {
+      "count": 1,
+      "fields": [
+        "agentId",
+        "bin",
+        "cwd",
+        "model",
+        "projectId",
+        "reasoning",
+        "runId",
+        "serviceTier",
+        "strategyTask",
+        "streamFormat",
+        "toolTokenExpiresAt"
+      ]
+    },
+    "stderr": {
+      "count": 1,
+      "fields": [
+        "chunk"
+      ]
+    }
+  },
+  "samples": [
+    {
+      "id": 1,
+      "event": "pipeline_stage_started",
+      "data": {
+        "kind": "pipeline_stage_started",
+        "runId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+        "snapshotId": "640a6689-1c84-4452-88a4-1a285c7eb0db",
+        "stageId": "discovery",
+        "iteration": 0,
+        "startedAt": 1797030624351
+      }
+    },
+    {
+      "id": 2,
+      "event": "pipeline_stage_completed",
+      "data": {
+        "kind": "pipeline_stage_completed",
+        "runId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+        "snapshotId": "640a6689-1c84-4452-88a4-1a285c7eb0db",
+        "stageId": "discovery",
+        "iteration": 0,
+        "completedAt": 1797030624360,
+        "converged": true
+      }
+    },
+    {
+      "id": 8,
+      "event": "start",
+      "data": {
+        "runId": "7d89349a-e321-45fe-a02c-c314bda6d3f9",
+        "agentId": "amr",
+        "streamFormat": "acp-json-rpc",
+        "projectId": "opd-recon-run",
+        "model": "deepseek-v4.1-flash"
+      }
+    },
+    {
+      "id": 7,
+      "event": "diagnostic",
+      "data": {
+        "type": "native_session_recovery",
+        "nativeSessionRecovery": {
+          "agentId": "amr",
+          "state": "no_recoverable_session"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "event": "agent",
+      "data": {
+        "type": "thinking_start"
+      }
+    },
+    {
+      "id": 18,
+      "event": "agent",
+      "data": {
+        "type": "thinking_delta",
+        "delta": "<redacted-text>"
+      }
+    },
+    {
+      "id": 11,
+      "event": "agent",
+      "data": {
+        "type": "status",
+        "label": "model",
+        "model": "deepseek-v4.1-flash"
+      }
+    },
+    {
+      "id": 841,
+      "event": "agent",
+      "data": {
+        "type": "tool_use",
+        "id": "<redacted-id>",
+        "name": "Bash",
+        "input": "<redacted-input>",
+        "startedAt": 1797030647627
+      }
+    },
+    {
+      "id": 835,
+      "event": "agent",
+      "data": {
+        "type": "tool_in_flight",
+        "id": "<redacted-id>",
+        "name": "Bash",
+        "input": "<redacted-input>",
+        "startedAt": 1797030647627
+      }
+    },
+    {
+      "id": 842,
+      "event": "agent",
+      "data": {
+        "type": "tool_result",
+        "toolUseId": "<redacted-id>",
+        "content": "<redacted-content>",
+        "isError": false,
+        "completedAt": 1797030647750
+      }
+    },
+    {
+      "id": 1234,
+      "event": "agent",
+      "data": {
+        "type": "usage",
+        "usage": {
+          "input_tokens": 34525,
+          "output_tokens": 948,
+          "cached_read_tokens": 142336,
+          "thought_tokens": 3067,
+          "total_tokens": 180876
+        },
+        "durationMs": 41438
+      }
+    },
+    {
+      "id": 1238,
+      "event": "agent",
+      "data": {
+        "type": "text_delta",
+        "delta": "<redacted-text>"
+      }
+    },
+    {
+      "id": 1235,
+      "event": "stderr",
+      "data": {
+        "chunk": "<redacted-stderr>"
+      }
+    },
+    {
+      "id": 1239,
+      "event": "diagnostic",
+      "data": {
+        "type": "deliverable_syntax_validation",
+        "source": "run_finalizer",
+        "status": "pass",
+        "checker": "web-syntax@1",
+        "checkedFileCount": 1,
+        "checkCount": 1
+      }
+    },
+    {
+      "id": 1240,
+      "event": "diagnostic",
+      "data": {
+        "type": "runtime_close",
+        "status": "succeeded",
+        "exit_code": 0
+      }
+    },
+    {
+      "id": 1242,
+      "event": "end",
+      "data": {
+        "status": "succeeded",
+        "code": 0,
+        "signal": null,
+        "terminalAt": 1797030666467,
+        "artifactCount": 1,
+        "artifactPaths": [
+          "index.html"
+        ],
+        "endedWithUnfinishedWork": false,
+        "resumable": false,
+        "retryable": null,
+        "failureCategory": null,
+        "failureAction": null
+      }
+    }
+  ],
+  "resume": {
+    "requestHeader": "Last-Event-ID: 1240",
+    "httpStatus": 200,
+    "events": [
+      {
+        "id": 1241,
+        "event": "agent"
+      },
+      {
+        "id": 1242,
+        "event": "end"
+      }
+    ]
+  },
+  "mobileWarning": "Pipeline events can precede start; agent is an envelope with many subtypes; end is the terminal SSE event, while GET /runs/:id is authoritative after reconnect."
+}
