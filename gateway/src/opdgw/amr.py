@@ -629,7 +629,7 @@ def _validate_generation_params(params: dict, native: dict, *, kind: str, has_re
     capabilities = native.get("capabilities") or {}
     parameters = capabilities.get("parameters") if isinstance(capabilities.get("parameters"), dict) else {}
     cleaned: dict = {}
-    for key, value in params.items():
+    for key in params:
         if key in _PROTECTED_PARAMS:
             raise GatewayError("invalid_request", f"params.{key} is controlled by the request",
                                detail={"param": key}, status=400)

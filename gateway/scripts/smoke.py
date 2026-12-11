@@ -38,7 +38,7 @@ _SRC = Path(__file__).resolve().parents[1] / "src"
 if _SRC.is_dir() and str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from opdgw.auth import Auth
+from opdgw.auth import Auth  # noqa: E402 - after the src bootstrap
 
 TERMINAL = frozenset({"succeeded", "failed", "canceled"})
 TEST_DAEMON_PORT = 7476

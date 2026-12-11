@@ -16,11 +16,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from opdgw import od
-from opdgw.errors import GatewayError
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.testclient import TestClient
+
+from opdgw import od
+from opdgw.errors import GatewayError
 
 # ── Local daemon fixture ────────────────────────────────────────────────────
 
@@ -293,13 +294,13 @@ class _Assets:
         try:
             return self.files[asset_id]["meta"]
         except KeyError:
-            raise GatewayError("not_found", "Asset not found", status=404)
+            raise GatewayError("not_found", "Asset not found", status=404) from None
 
     def path(self, asset_id: str) -> Path:
         try:
             return self.files[asset_id]["path"]
         except KeyError:
-            raise GatewayError("not_found", "Asset not found", status=404)
+            raise GatewayError("not_found", "Asset not found", status=404) from None
 
     def add(
         self,

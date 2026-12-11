@@ -782,7 +782,7 @@ class OpenDesign:
                     body, ensure_ascii=False, separators=(",", ":")
                 ).encode("utf-8")
             except (TypeError, ValueError, UnicodeError):
-                raise _bad_request("Request body is not JSON-serializable")
+                raise _bad_request("Request body is not JSON-serializable") from None
             headers["content-type"] = "application/json"
 
         client = self._client(timeout if timeout is not None else _STREAM_TIMEOUT)
@@ -797,9 +797,9 @@ class OpenDesign:
             try:
                 response = await client.send(request, stream=True)
             except httpx.TimeoutException:
-                raise _transport_error(True)
+                raise _transport_error(True) from None
             except httpx.HTTPError:
-                raise _transport_error(False)
+                raise _transport_error(False) from None
             if not 200 <= response.status_code < 300:
                 error_body = await _read_capped(response, _MAX_ERROR_BYTES)
                 raise self._upstream_error(response.status_code, error_body)
@@ -905,9 +905,9 @@ class OpenDesign:
                         raise self._upstream_error(status_code, body)
                     return status_code, response_headers, body
             except httpx.TimeoutException:
-                raise _transport_error(True)
+                raise _transport_error(True) from None
             except httpx.HTTPError:
-                raise _transport_error(False)
+                raise _transport_error(False) from None
         finally:
             if handle is not None:
                 handle.close()
@@ -950,7 +950,7 @@ class OpenDesign:
         try:
             return json.loads(data.decode("utf-8"))
         except (ValueError, UnicodeError):
-            raise _upstream_invalid("Open Design daemon returned invalid JSON")
+            raise _upstream_invalid("Open Design daemon returned invalid JSON") from None
 
 
 # ── Route table ─────────────────────────────────────────────────────────────
@@ -1095,7 +1095,7 @@ async def _read_json(stream: UpstreamStream) -> Any:
     try:
         return json.loads(data.decode("utf-8"))
     except (ValueError, UnicodeError):
-        raise _upstream_invalid("Open Design daemon returned invalid JSON")
+        raise _upstream_invalid("Open Design daemon returned invalid JSON") from None
 
 
 async def _raw_response(stream: UpstreamStream, *, sandbox: bool) -> Response:
@@ -1569,7 +1569,7 @@ async def _push_job(
     try:
         size = source.stat().st_size
     except OSError:
-        raise GatewayError("not_found", "Asset content is not available", status=404)
+        raise GatewayError("not_found", "Asset content is not available", status=404) from None
     if job.cancelled():
         raise GatewayError("conflict", "Job was canceled", retryable=False, status=409)
     job.progress("upload", 0.1)
@@ -1685,9 +1685,9 @@ def _optional_http_url(value: Any, field: str) -> str | None:
     try:
         parsed = urllib.parse.urlsplit(trimmed)
     except ValueError:
-        raise _bad_request(f"{field} must be an absolute http(s) URL")
+        raise _bad_request(f"{field} must be an absolute http(s) URL") from None
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise _bad_request(f"{field} must be an absolute http(s) URL")
+        raise _bad_request(f"{field} must be an absolute http(s) URL") from None
     return urllib.parse.urlunsplit(parsed)
 
 
@@ -1735,7 +1735,7 @@ def _optional_png(value: Any) -> bytes | None:
     try:
         data = base64.b64decode(payload, validate=True)
     except (binascii.Error, ValueError):
-        raise _bad_request("screenshotPng is not valid base64")
+        raise _bad_request("screenshotPng is not valid base64") from None
     if not data:
         raise _bad_request("screenshotPng is empty")
     if len(data) > _MAX_CLIP_SCREENSHOT_BYTES:

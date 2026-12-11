@@ -24,8 +24,8 @@ _SRC = Path(__file__).resolve().parents[1] / "src"
 if _SRC.is_dir() and str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from opdgw.app import create_app
-from opdgw.auth import Auth
+from opdgw.app import create_app  # noqa: E402 - after the src bootstrap
+from opdgw.auth import Auth  # noqa: E402 - after the src bootstrap
 
 PNG_1X1 = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="

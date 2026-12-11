@@ -21,10 +21,10 @@ import inspect
 import logging
 import os
 import shutil
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, AsyncIterator
+from typing import Any
 
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -38,11 +38,15 @@ from trndsttr_media.compose import ChromiumNotFound, find_chromium
 
 from . import NAME, VERSION
 from .amr import routes as amr_routes
-from .assets import Assets, routes as assets_routes
-from .auth import Auth, routes as auth_routes
-from .errors import GatewayError, MAX_JSON_BYTES
-from .jobs import Jobs, routes as jobs_routes
-from .od import OpenDesign, routes as od_routes
+from .assets import Assets
+from .assets import routes as assets_routes
+from .auth import Auth
+from .auth import routes as auth_routes
+from .errors import MAX_JSON_BYTES, GatewayError
+from .jobs import Jobs
+from .jobs import routes as jobs_routes
+from .od import OpenDesign
+from .od import routes as od_routes
 from .pipeline import routes as pipeline_routes
 
 logger = logging.getLogger("opdgw")

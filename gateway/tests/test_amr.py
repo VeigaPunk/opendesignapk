@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+
 from opdgw.amr import (
     _duration_seconds,
     _image_suffix,

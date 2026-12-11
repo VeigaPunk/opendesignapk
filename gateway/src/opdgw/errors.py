@@ -12,7 +12,7 @@ messages or logs; route handlers raise :class:`GatewayError` with a safe message
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from starlette.requests import Request
@@ -177,7 +177,7 @@ def require_str(data: dict[str, Any], key: str) -> str:
 def now() -> str:
     """Current UTC time as an ISO-8601 string with millisecond precision."""
     return (
-        datetime.now(timezone.utc)
+        datetime.now(UTC)
         .isoformat(timespec="milliseconds")
         .replace("+00:00", "Z")
     )

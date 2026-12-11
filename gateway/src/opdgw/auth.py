@@ -22,11 +22,12 @@ import socket
 import tempfile
 import threading
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from cryptography import x509
 from cryptography.exceptions import UnsupportedAlgorithm
@@ -585,7 +586,7 @@ def _generate_tls(tls_dir: Path, host: str | None) -> TLSIdentity:
     subject = x509.Name(
         [x509.NameAttribute(NameOID.COMMON_NAME, "OPD Studio gateway")]
     )
-    issued_at = datetime.now(timezone.utc)
+    issued_at = datetime.now(UTC)
     certificate = (
         x509.CertificateBuilder()
         .subject_name(subject)

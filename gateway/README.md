@@ -55,7 +55,7 @@ opdgw serve --host 0.0.0.0        # LAN bind, self-signed TLS generated on first
 | `--host` | `127.0.0.1` | Bind address. Anything that is not loopback turns TLS on. |
 | `--port` | `8790` | Listen port. |
 | `--data-dir` | `~/.local/share/opdgw` | Database, assets, certificates. Created on first start. |
-| `--tls` | `auto` | `auto`, `on` or `off`. `auto` is plain HTTP on a loopback bind and self-signed TLS otherwise. |
+| `--tls` | `auto` | `auto` or `off`. `auto` is plain HTTP on a loopback bind and self-signed TLS otherwise; `off` forces plain HTTP and warns. |
 | `--od-url` | `$OD_DAEMON_URL` or `http://127.0.0.1:7456` | Open Design daemon base URL. |
 | `--paid-per-day` | `20` | Hard cap on paid AMR submissions per UTC day. |
 

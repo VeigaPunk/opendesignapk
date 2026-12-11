@@ -15,13 +15,13 @@ import json
 import math
 import os
 import shutil
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
-
 from trndsttr_media import compose, media, upload
 from trndsttr_media.clients import vimeo as vimeo_client
 from trndsttr_media.clients import webbridge as webbridge_client
