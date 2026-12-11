@@ -15,13 +15,13 @@ import json
 import math
 import os
 import shutil
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
-
 from trndsttr_media import compose, media, upload
 from trndsttr_media.clients import vimeo as vimeo_client
 from trndsttr_media.clients import webbridge as webbridge_client
@@ -52,9 +52,10 @@ TEMPLATE_LABELS = {
 UPLOAD_SURFACES = ("api", "webbridge", "agent-browser")
 UPLOAD_ACTIONS = {
     "api": frozenset({"upload"}),
-    "webbridge": frozenset({"status", "inspect", "attach"}),
-    "agent-browser": frozenset({"status", "inspect", "attach"}),
+    "webbridge": frozenset({"upload", "status", "inspect"}),
+    "agent-browser": frozenset({"upload", "status", "inspect"}),
 }
+LIBRARY_UPLOAD_ACTIONS = {"upload": "attach"}
 UPLOAD_SESSION = "opdgw"
 VIMEO_TOKEN_ENV = "VIMEO_ACCESS_TOKEN"
 VIDEO_MIME = {"mp4": "video/mp4", "mov": "video/quicktime"}
@@ -143,6 +144,18 @@ def _scrub(value: Any, replacements: dict[str, str]) -> Any:
     return value
 
 
+def _scrubbed_failure(exc: GatewayError, replacements: dict[str, str]) -> GatewayError:
+    """Rebuild a job failure with host paths replaced by stable placeholders."""
+    detail = _scrub(exc.detail, replacements) if exc.detail is not None else None
+    return GatewayError(
+        exc.code,
+        _scrub(exc.message, replacements),
+        detail=detail,
+        retryable=exc.retryable,
+        status=exc.status,
+    )
+
+
 def _path_replacements(data_dir: Path, pairs: list[tuple[Path | None, str]]) -> dict[str, str]:
     replacements: dict[str, str] = {}
     for path, name in pairs:
@@ -175,13 +188,13 @@ def _required(data: dict[str, Any], key: str, *, maximum: int | None = None) -> 
     return value
 
 
-def _optional_text(data: dict[str, Any], key: str, maximum: int) -> str | None:
+def _optional_text(data: dict[str, Any], key: str, maximum: int | None) -> str | None:
     value = data.get(key)
     if value is None:
         return None
     if not isinstance(value, str):
         raise _invalid(f"{key} must be a string")
-    if len(value) > maximum:
+    if maximum is not None and len(value) > maximum:
         raise _invalid(f"{key} is too long")
     if "\x00" in value:
         raise _invalid(f"{key} must not contain NUL characters")
@@ -240,25 +253,18 @@ def _clip(data: dict[str, Any]) -> dict[str, float] | None:
     raw = data.get("clip")
     if raw is None:
         return None
-    if isinstance(raw, str):
-        if len(raw) > 64:
-            raise _invalid("clip must be START:DURATION in seconds")
-        try:
-            parsed = media.parse_clip(raw)
-        except media.MediaError as exc:
-            raise _invalid(str(exc)) from None
-        if not (math.isfinite(parsed["start"]) and math.isfinite(parsed["duration"])):
-            raise _invalid("clip must contain finite numbers")
-        return parsed
-    if isinstance(raw, dict):
-        if set(raw) - {"start", "duration"}:
-            raise _invalid("clip must contain only start and duration")
+    if not isinstance(raw, dict):
+        raise _invalid("clip must be an object with start and duration", clip=raw)
+    if set(raw) - {"start", "duration"}:
+        raise _invalid("clip must contain only start and duration", clip=raw)
+    try:
         start = _finite_number(raw.get("start"), "clip.start", minimum=0)
         duration = _finite_number(raw.get("duration"), "clip.duration")
-        if duration <= 0:
-            raise _invalid("clip.duration must be positive")
-        return {"start": start, "duration": duration}
-    raise _invalid("clip must be START:DURATION or an object with start and duration")
+    except GatewayError as exc:
+        raise _invalid(exc.message, clip=raw) from None
+    if duration <= 0:
+        raise _invalid("clip.duration must be positive", clip=raw)
+    return {"start": start, "duration": duration}
 
 
 def _string_list(data: dict[str, Any], key: str, *, maximum: int) -> list[str]:
@@ -277,6 +283,40 @@ def _string_list(data: dict[str, Any], key: str, *, maximum: int) -> list[str]:
             raise _invalid(f"{key} contains an overlong identifier")
         values.append(item)
     return list(dict.fromkeys(values))
+
+
+def _trimmed_text(value: str, field: str, limit: Any,
+                  trimmed: list[dict[str, Any]]) -> str:
+    if isinstance(limit, int) and not isinstance(limit, bool) and len(value) > limit:
+        trimmed.append({"field": field, "limit": limit, "originalChars": len(value)})
+        return value[:limit]
+    return value
+
+
+def _trimmed_tags(tags: Any, limit: Any, trimmed: list[dict[str, Any]]) -> Any:
+    if tags is None or not isinstance(tags, list) or not isinstance(limit, int):
+        return tags
+    if isinstance(limit, bool) or not all(isinstance(tag, str) for tag in tags):
+        return tags
+    joined = ",".join(tags)
+    if len(joined) <= limit:
+        return tags
+    trimmed.append({"field": "tags", "limit": limit, "originalChars": len(joined)})
+    kept: list[str] = []
+    used = 0
+    for tag in tags:
+        separator = 1 if kept else 0
+        room = limit - used - separator
+        if room <= 0:
+            break
+        piece = tag[:room]
+        if not piece.strip():
+            break
+        kept.append(piece)
+        used += separator + len(piece)
+        if len(piece) < len(tag):
+            break
+    return kept
 
 
 def _load_platform(platform_id: str) -> dict[str, Any]:
@@ -376,6 +416,7 @@ def _render_provenance(report: dict[str, Any], asset: dict[str, Any], synthetic:
                        display_name: str) -> dict[str, Any]:
     provenance = copy.deepcopy(report)
     provenance["synthetic"] = synthetic
+    provenance["generatedFrom"] = [asset.get("id")]
     provenance["gateway_source"] = {
         "assetId": asset.get("id"),
         "name": _asset_name(asset),
@@ -427,6 +468,7 @@ def _poster_provenance(report: dict[str, Any], asset: dict[str, Any], synthetic:
             "postprocess": [f"ffmpeg frame at {poster_at:g}s"],
         },
         "synthetic": synthetic,
+        "generatedFrom": [asset.get("id")],
         "started_at": stamp,
         "finished_at": stamp,
         "evidence": "empirically_tested",
@@ -727,15 +769,23 @@ async def compose_cover_route(request: Request) -> JSONResponse:
         "template": template,
         "platform": platform_id,
     }
-    return _submit(request, "compose.cover", job_data, work)
+    return _submit(request, "compose.cover", job_data, work, replacements)
 
 
 # --------------------------------------------------------------------------- media jobs
 
 
 def _submit(request: Request, kind: str, data: dict[str, Any],
-            work: Callable[[Any], dict[str, Any]]) -> JSONResponse:
-    job = request.app.state.jobs.submit(kind, data, work)
+            work: Callable[[Any], dict[str, Any]], replacements: dict[str, str]) -> JSONResponse:
+    def guarded(job: Any) -> dict[str, Any]:
+        work_rep = _work_replacements(replacements, job.directory)
+        try:
+            result = work(job)
+        except GatewayError as exc:
+            raise _scrubbed_failure(exc, work_rep) from None
+        return _scrub(result, work_rep)
+
+    job = request.app.state.jobs.submit(kind, data, guarded)
     return JSONResponse(job, status_code=202)
 
 
@@ -760,7 +810,7 @@ async def media_probe_route(request: Request) -> JSONResponse:
         except media.MediaError as exc:
             raise _media_failure(exc, work_rep) from None
 
-    return _submit(request, "media.probe", {"assetId": asset_id}, work)
+    return _submit(request, "media.probe", {"assetId": asset_id}, work, replacements)
 
 
 def _plan_work(path: Path, asset: dict[str, Any], profile: dict[str, Any], frame: str | None,
@@ -814,7 +864,7 @@ async def media_plan_route(request: Request) -> JSONResponse:
         "clip": clip,
         "posterAt": poster_at,
     }
-    return _submit(request, "media.plan", job_data, work)
+    return _submit(request, "media.plan", job_data, work, replacements)
 
 
 def _render_container(profile: dict[str, Any], platform_id: str) -> str:
@@ -869,8 +919,12 @@ async def media_render_route(request: Request) -> JSONResponse:
             )
         except media.MediaError as exc:
             raise _media_failure(exc, work_rep) from None
-        if code != 0:
-            checks = report.get("checks") if isinstance(report, dict) else []
+        checks = report.get("checks") if isinstance(report, dict) else None
+        checks = checks if isinstance(checks, list) else []
+        failed = code != 0 or not all(
+            isinstance(check, dict) and check.get("ok") is True for check in checks
+        )
+        if failed:
             raise GatewayError(
                 "invalid_request",
                 "the rendered output did not pass platform verification",
@@ -918,7 +972,7 @@ async def media_render_route(request: Request) -> JSONResponse:
         "clip": clip,
         "posterAt": poster_at,
     }
-    return _submit(request, "media.render", job_data, work)
+    return _submit(request, "media.render", job_data, work, replacements)
 
 
 async def media_verify_route(request: Request) -> JSONResponse:
@@ -955,7 +1009,7 @@ async def media_verify_route(request: Request) -> JSONResponse:
             "checks": _scrub(checks, work_rep),
         }
 
-    return _submit(request, "media.verify", {"assetId": asset_id, "platform": platform_id}, work)
+    return _submit(request, "media.verify", {"assetId": asset_id, "platform": platform_id}, work, replacements)
 
 
 async def media_loudness_route(request: Request) -> JSONResponse:
@@ -983,7 +1037,7 @@ async def media_loudness_route(request: Request) -> JSONResponse:
             source["name"] = _asset_name(asset)
         return _scrub(result, work_rep)
 
-    return _submit(request, "media.loudness", {"assetId": asset_id}, work)
+    return _submit(request, "media.loudness", {"assetId": asset_id}, work, replacements)
 
 
 async def media_metadata_route(request: Request) -> JSONResponse:
@@ -991,11 +1045,18 @@ async def media_metadata_route(request: Request) -> JSONResponse:
     asset_id = _required(data, "assetId", maximum=MAX_ARTIFACT_NAME)
     platform_id = _required(data, "platform", maximum=64)
     profile = _load_platform(platform_id)
-    title = _required(data, "title", maximum=MAX_TITLE)
-    description = _optional_text(data, "description", MAX_DESCRIPTION)
+    title = _required(data, "title")
+    description = _optional_text(data, "description", None)
     tags = data.get("tags")
     chapters = data.get("chapters")
     generated_ids = _string_list(data, "generatedAssetIds", maximum=MAX_GENERATED_ASSETS)
+    limits = profile.get("metadata") or {}
+    trimmed: list[dict[str, Any]] = []
+    title_value = _trimmed_text(title, "title", limits.get("title_max_chars"), trimmed)
+    description_value = None if description is None else _trimmed_text(
+        description, "description", limits.get("description_max_chars"), trimmed,
+    )
+    tags_value = _trimmed_tags(tags, limits.get("tags_max_chars"), trimmed)
 
     assets = request.app.state.assets
     asset = assets.get(asset_id)
@@ -1018,10 +1079,10 @@ async def media_metadata_route(request: Request) -> JSONResponse:
                 info,
                 profile,
                 input_name=_asset_name(asset),
-                title=title,
-                description=description,
+                title=title_value,
+                description=description_value,
                 chapters=chapters,
-                tags=tags,
+                tags=tags_value,
                 generated=manifests,
             )
             source = document.get("input")
@@ -1045,7 +1106,7 @@ async def media_metadata_route(request: Request) -> JSONResponse:
             mime="application/json",
         )
         job.attach(saved["id"])
-        return {"asset": saved, "metadata": _scrub(document, work_rep)}
+        return {"asset": saved, "metadata": _scrub(document, work_rep), "trimmed": trimmed}
 
     job_data = {
         "assetId": asset_id,
@@ -1056,7 +1117,7 @@ async def media_metadata_route(request: Request) -> JSONResponse:
         "chapters": chapters,
         "generatedAssetIds": generated_ids,
     }
-    return _submit(request, "media.metadata", job_data, work)
+    return _submit(request, "media.metadata", job_data, work, replacements)
 
 
 # --------------------------------------------------------------------------- upload
@@ -1109,12 +1170,19 @@ async def media_upload_route(request: Request) -> JSONResponse:
     surface = _required(data, "surface", maximum=64)
     if surface not in UPLOAD_SURFACES:
         raise _invalid("surface must be one of: " + ", ".join(UPLOAD_SURFACES))
-    action = _required(data, "action", maximum=64)
     allowed_actions = UPLOAD_ACTIONS[surface]
-    if action not in allowed_actions:
-        raise _invalid(
-            f"action must be one of: {', '.join(sorted(allowed_actions))} for the {surface} surface"
-        )
+    choices = ", ".join(sorted(allowed_actions))
+    if data.get("action") is None:
+        if surface != "api":
+            raise _invalid(f"action is required for the {surface} surface; allowed: {choices}")
+        action = None
+    else:
+        action = _required(data, "action", maximum=64)
+        if action not in allowed_actions:
+            if surface == "api":
+                raise _invalid(f"action must be null or one of: {choices} for the {surface} surface")
+            raise _invalid(f"action must be one of: {choices} for the {surface} surface")
+    library_action = LIBRARY_UPLOAD_ACTIONS.get(action, action) if surface != "api" else action
     platform_id = _required(data, "platform", maximum=64)
     profile = _load_platform(platform_id)
 
@@ -1159,14 +1227,14 @@ async def media_upload_route(request: Request) -> JSONResponse:
             raise _invalid("privacy 'password' needs a password field, which this endpoint does not accept")
         if execute and privacy is None:
             raise _invalid("privacy is required for a live Vimeo API upload")
-    if surface in ("webbridge", "agent-browser") and action in ("status", "inspect") and execute:
-        raise _invalid("execute only applies to the attach action")
+    if surface != "api" and action != "upload" and execute:
+        raise _invalid("execute only applies to the upload action")
 
     synthetic_asset = _asset_synthetic(asset)
     synthetic_metadata = _metadata_declares_synthetic(metadata_document) or (
         metadata_asset is not None and _asset_synthetic(metadata_asset)
     )
-    upload_intent = surface == "api" or action == "attach"
+    upload_intent = surface == "api" or action == "upload"
     if upload_intent and not acknowledged and (synthetic_asset or synthetic_metadata):
         source = "asset" if synthetic_asset else "metadata"
         raise GatewayError(
@@ -1201,10 +1269,10 @@ async def media_upload_route(request: Request) -> JSONResponse:
                 media.write_json_atomic(metadata_snapshot, metadata_document)
             except OSError as exc:
                 raise _storage_failure(exc) from None
-        job.progress(action, 0.05)
+        job.progress(action or "upload", 0.05)
         arguments = argparse.Namespace(
             upload_surface=surface,
-            action=action,
+            action=library_action,
             platform=platform_id,
             file=str(asset_path),
             title=title,
@@ -1252,7 +1320,7 @@ async def media_upload_route(request: Request) -> JSONResponse:
         "title": title,
         "description": description,
     }
-    return _submit(request, "media.upload", job_data, work)
+    return _submit(request, "media.upload", job_data, work, replacements)
 
 
 # --------------------------------------------------------------------------- routes
