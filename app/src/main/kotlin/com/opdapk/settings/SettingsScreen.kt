@@ -37,8 +37,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opdapk.core.data.LocalAppGraph
+import com.opdapk.core.data.settings.Settings
 import com.opdapk.core.data.settings.ThemeMode
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ConnectionState
@@ -48,7 +50,7 @@ import com.opdapk.core.model.ConnectionState
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onOpenLicences: () -> Unit, onPairAgain: () -> Unit) {
     val graph = LocalAppGraph.current
-    val settings by graph.settings.settings.collectAsStateWithLifecycle()
+    val settings by graph.settings.settings.collectAsStateWithLifecycle(Settings())
     val connection by graph.gateway.state.collectAsStateWithLifecycle()
     var confirmUnpair by remember { mutableStateOf(false) }
 

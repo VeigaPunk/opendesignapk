@@ -55,7 +55,7 @@ internal fun StudioScreen(refAssetId: String?) {
             return@LaunchedEffect
         }
         runCatching { api.amrModels() }
-            .onSuccess { models = it.items }
+            .onSuccess { catalogue -> models = catalogue.items.distinctBy(AmrModel::id) }
             .onFailure { error = it.message }
         loading = false
     }

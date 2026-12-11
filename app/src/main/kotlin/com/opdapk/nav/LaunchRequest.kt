@@ -98,12 +98,15 @@ sealed interface LaunchRequest {
         @Suppress("DEPRECATION")
         private fun streamUriList(intent: Intent): List<Uri> {
             val extras: Bundle = intent.extras ?: return emptyList()
-            return extras.getParcelableArrayList(Intent.EXTRA_STREAM)
+            return extras.getParcelableArrayList<Uri>(Intent.EXTRA_STREAM)
                 ?.filterIsInstance<Uri>()
                 .orEmpty()
         }
     }
 }
+
+@Serializable
+data object StartRoute
 
 @Serializable
 data object OnboardingRoute

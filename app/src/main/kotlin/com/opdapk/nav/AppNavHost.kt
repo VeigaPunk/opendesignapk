@@ -47,6 +47,8 @@ import com.opdapk.settings.SettingsScreen
 import com.opdapk.shell.OpdShell
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 
 /**
  * The single navigation graph. The shell frame stays in place while destinations change, so a
@@ -84,7 +86,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                         runCatching {
                             api.odPost("/clip", OpdJson.encodeToJsonElement(ClipRequest(url = request.url, title = request.title)))
                         }.onSuccess { body: JsonElement ->
-                            val projectId = body.obj("project")?.string("id")
+                            val projectId = (body as? JsonObject)?.obj("project")?.string("id")
                             snackbar.showSnackbar("Clipped into Design")
                             nav.navigate(DesignRoute(projectId)) { launchSingleTop = true }
                         }.onFailure { error ->
@@ -149,7 +151,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
         ) {
             composable<StartRoute> {
                 StartGate(
-                    ready = connection.checkedAt != null,
+                    ready = connection.loaded,
                     paired = connection.pairing != null,
                     onUnpaired = {
                         nav.navigate(OnboardingRoute) {

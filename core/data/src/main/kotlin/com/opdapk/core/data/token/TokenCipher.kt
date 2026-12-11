@@ -65,12 +65,12 @@ class KeystoreTokenCipher(
         val bytes = plain.toByteArray(Charsets.UTF_8)
         val key = synchronized(lock) { existingKey() ?: createKey() }
         return try {
-            AesEnvelope.seal(key, bytes)
+            AesEnvelope.sealWithKeystoreKey(key, bytes)
         } catch (e: KeyPermanentlyInvalidatedException) {
             // The key can never be used again; replace it so a fresh pairing can be stored.
             synchronized(lock) {
                 deleteKey()
-                AesEnvelope.seal(createKey(), bytes)
+                AesEnvelope.sealWithKeystoreKey(createKey(), bytes)
             }
         }
     }
@@ -129,12 +129,27 @@ private object AesEnvelope {
         val iv = ByteArray(IV_LENGTH).also(random::nextBytes)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
-        val ciphertext = cipher.doFinal(plain)
-        val envelope = ByteArray(VERSION_BYTES + IV_LENGTH + ciphertext.size)
-        envelope[0] = VERSION
-        iv.copyInto(envelope, VERSION_BYTES)
-        ciphertext.copyInto(envelope, VERSION_BYTES + IV_LENGTH)
-        return Base64.getEncoder().encodeToString(envelope)
+        return envelope(cipher.iv, cipher.doFinal(plain))
+    }
+
+    /**
+     * Android keys refuse a caller-supplied IV on encrypt ("Caller-provided IV not permitted"), so
+     * the provider picks it and [Cipher.getIv] reports it. The stored layout is identical to [seal].
+     */
+    fun sealWithKeystoreKey(key: SecretKey, plain: ByteArray): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val iv = cipher.iv
+        require(iv.size == IV_LENGTH) { "Unexpected IV length ${iv.size}." }
+        return envelope(iv, cipher.doFinal(plain))
+    }
+
+    private fun envelope(iv: ByteArray, ciphertext: ByteArray): String {
+        val out = ByteArray(VERSION_BYTES + IV_LENGTH + ciphertext.size)
+        out[0] = VERSION
+        iv.copyInto(out, VERSION_BYTES)
+        ciphertext.copyInto(out, VERSION_BYTES + IV_LENGTH)
+        return Base64.getEncoder().encodeToString(out)
     }
 
     fun open(key: SecretKey, sealed: String): String? {

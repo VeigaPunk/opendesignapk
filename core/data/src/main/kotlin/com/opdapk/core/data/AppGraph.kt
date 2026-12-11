@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
 
 /**
  * Process-wide composition root for the data layer.
@@ -43,6 +44,13 @@ class AppGraph(
         jobs.start(scope)
         scope.launch { gateway.refresh() }
     }
+
+    /**
+     * The pinned client of the current pairing, for streaming consumers (thumbnails, video) that
+     * must not open a second, unpinned connection. Null until a gateway is paired.
+     */
+    val currentClient: OkHttpClient?
+        get() = gateway.api?.httpClient()
 
     /** Stops the event stream and the startup refresh, then cancels the process scope. */
     fun close() {

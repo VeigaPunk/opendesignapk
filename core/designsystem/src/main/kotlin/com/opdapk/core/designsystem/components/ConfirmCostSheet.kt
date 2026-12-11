@@ -25,18 +25,13 @@ import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.BudgetStatus
 import com.opdapk.core.model.CostConfirmation
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.doubleOrNull
-import java.util.Locale
 
 /**
- * Paid-call confirmation sheet. It states the model and kind, renders the gateway's `estimate` as
- * label/value rows (money keys such as `cost`, `price`, `usd` and `amount` are formatted as
- * `$x.xx`), shows the remaining daily allowance when known, and says plainly that the provider will
- * charge the account. Content scrolls while the two 48 dp actions stay pinned, so it stays usable at
- * font scale 2.0 and in landscape.
+ * Paid-call confirmation sheet. It states the model and kind, renders the gateway's published
+ * estimate (a fixed amount, a bounded range, or an honest "estimate unavailable"), shows the
+ * remaining daily allowance when known, and says plainly that the provider will charge the account.
+ * A missing estimate is never shown as zero. Content scrolls while the two 48 dp actions stay
+ * pinned, so it stays usable at font scale 2.0 and in landscape.
  */
 @Composable
 fun ConfirmCostSheet(
@@ -74,15 +69,26 @@ fun ConfirmCostSheet(
                 }
 
                 val estimate = confirmation.estimate
-                if (estimate != null && estimate.isNotEmpty()) {
-                    Text(
-                        text = "Estimate",
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(top = OpdSpacing.sm),
+                Text(
+                    text = "Cost",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = OpdSpacing.sm),
+                )
+                val published = estimate?.label()
+                when {
+                    published != null -> EstimateRow(label = "Published", value = published)
+                    estimate?.kind == "unknown" || estimate == null -> EstimateRow(
+                        label = "Estimate",
+                        value = "unavailable for this model",
                     )
-                    for ((key, element) in estimate) {
-                        EstimateRow(label = key, value = estimateValue(key, element))
-                    }
+                    else -> EstimateRow(label = "Estimate", value = "unavailable for this model")
+                }
+                estimate?.basis?.takeIf { it.isNotBlank() }?.let { basis ->
+                    Text(
+                        text = basis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
 
                 val allowance = budget?.paidPerDay
@@ -155,19 +161,4 @@ private fun EstimateRow(label: String, value: String) {
             modifier = Modifier.weight(1f),
         )
     }
-}
-
-private val MONEY_HINTS = listOf("cost", "price", "usd", "amount")
-
-private fun estimateValue(key: String, element: JsonElement): String = when {
-    element is JsonNull -> "—"
-    element is JsonPrimitive -> {
-        val number = if (element.isString) null else element.doubleOrNull
-        if (number != null && MONEY_HINTS.any { key.lowercase().contains(it) }) {
-            String.format(Locale.US, "\$%.2f", number)
-        } else {
-            element.content
-        }
-    }
-    else -> element.toString()
 }

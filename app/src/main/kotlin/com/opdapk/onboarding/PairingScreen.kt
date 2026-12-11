@@ -186,7 +186,7 @@ fun PairingScreen(
                             baseUrl = url.trim(),
                             code = code.trim(),
                             deviceName = deviceName.ifBlank { "Android device" },
-                            fingerprint = fingerprint?.takeIf { it.isNotBlank() },
+                            pinSha256 = fingerprint?.takeIf { it.isNotBlank() },
                         )
                         working = false
                         result.fold(

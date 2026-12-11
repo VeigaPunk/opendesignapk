@@ -2,6 +2,7 @@ package com.opdapk.core.data
 
 import com.opdapk.core.data.pairing.Pairing
 import com.opdapk.core.data.pairing.PairingStore
+import com.opdapk.core.model.AmrAudioRequest
 import com.opdapk.core.model.AmrImageRequest
 import com.opdapk.core.model.AmrModelList
 import com.opdapk.core.model.AmrVideoRequest
@@ -107,6 +108,8 @@ abstract class FakeGatewayApi : GatewayApi {
 
     override suspend fun amrVideo(request: AmrVideoRequest): Job = unsupported()
 
+    override suspend fun amrAudio(request: AmrAudioRequest): Job = unsupported()
+
     override suspend fun draft(request: DraftRequest): DraftResponse = unsupported()
 
     override suspend fun composeTemplates(): List<ComposeTemplate> = unsupported()
@@ -147,7 +150,7 @@ abstract class FakeGatewayApi : GatewayApi {
 
     override suspend fun odDeleteProject(id: String): Unit = unsupported()
 
-    override suspend fun odRuns(projectId: String?): OdRuns = unsupported()
+    override suspend fun odRuns(projectId: String?, conversationId: String?, status: String?): OdRuns = unsupported()
 
     override suspend fun odStartRun(body: JsonObject): JsonObject = unsupported()
 

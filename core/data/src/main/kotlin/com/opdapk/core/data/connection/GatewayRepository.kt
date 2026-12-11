@@ -33,6 +33,8 @@ data class ConnectionSnapshot(
     val status: Status?,
     val error: String?,
     val checkedAt: Long?,
+    /** True once the stored pairing has been read at least once, so a gate can wait instead of guessing. */
+    val loaded: Boolean = false,
 )
 
 /**
@@ -140,6 +142,7 @@ class GatewayRepository(
                 status = null,
                 error = null,
                 checkedAt = null,
+                loaded = true,
             )
             refresh()
             Result.success(response)
@@ -188,6 +191,7 @@ class GatewayRepository(
                     status = null,
                     error = "The gateway is not ready yet.",
                     checkedAt = now(),
+                    loaded = true,
                 )
                 return
             }
@@ -200,6 +204,7 @@ class GatewayRepository(
                 status = status,
                 error = null,
                 checkedAt = now(),
+                loaded = true,
             )
         } catch (e: CancellationException) {
             throw e
@@ -212,6 +217,7 @@ class GatewayRepository(
                 status = null,
                 error = e.message,
                 checkedAt = now(),
+                loaded = true,
             )
         } catch (e: Exception) {
             if (epoch.get() != startedAt) return
@@ -222,6 +228,7 @@ class GatewayRepository(
                 status = null,
                 error = e.message ?: "The gateway could not be reached.",
                 checkedAt = now(),
+                loaded = true,
             )
         }
     }
@@ -285,7 +292,7 @@ class GatewayRepository(
             cachedEndpoint = null
         }
         _state.update { snapshot ->
-            if (snapshot.pairing == null && snapshot.state == ConnectionState.UNPAIRED) {
+            if (snapshot.pairing == null && snapshot.state == ConnectionState.UNPAIRED && snapshot.loaded) {
                 snapshot
             } else {
                 ConnectionSnapshot(
@@ -294,7 +301,8 @@ class GatewayRepository(
                     health = null,
                     status = null,
                     error = null,
-                    checkedAt = null,
+                    checkedAt = System.currentTimeMillis(),
+                    loaded = true,
                 )
             }
         }
