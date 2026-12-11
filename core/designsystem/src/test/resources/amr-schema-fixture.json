@@ -1,0 +1,440 @@
+[
+  {
+    "model": "gpt-image-2",
+    "kind": "image",
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/api/v1/media/images/generations",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "const": "gpt-image-2"
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "size": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "1K",
+                "2K",
+                "3K",
+                "4K"
+              ]
+            },
+            "output": {
+              "type": "object",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "aspect_ratio": {
+                      "const": "1:1"
+                    },
+                    "resolution": {
+                      "const": "1K"
+                    }
+                  },
+                  "required": [
+                    "aspect_ratio",
+                    "resolution"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "aspect_ratio": {
+                      "const": "4:3"
+                    },
+                    "resolution": {
+                      "const": "1K"
+                    }
+                  },
+                  "required": [
+                    "aspect_ratio",
+                    "resolution"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "aspect_ratio": {
+                      "const": "3:4"
+                    },
+                    "resolution": {
+                      "const": "1K"
+                    }
+                  },
+                  "required": [
+                    "aspect_ratio",
+                    "resolution"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "quality": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "high",
+                "low",
+                "medium"
+              ],
+              "default": "low"
+            },
+            "output_format": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "jpeg",
+                "png"
+              ],
+              "default": "png"
+            }
+          },
+          "required": [
+            "model",
+            "prompt"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "model": "nano-banana-2",
+    "kind": "image",
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/api/v1/media/images/generations",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "const": "nano-banana-2"
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "size": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "1K",
+                "2K",
+                "4K"
+              ]
+            },
+            "output": {
+              "type": "object",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "aspect_ratio": {
+                      "const": "1:1"
+                    },
+                    "resolution": {
+                      "const": "1K"
+                    }
+                  },
+                  "required": [
+                    "aspect_ratio",
+                    "resolution"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "aspect_ratio": {
+                      "const": "1:1"
+                    },
+                    "resolution": {
+                      "const": "2K"
+                    }
+                  },
+                  "required": [
+                    "aspect_ratio",
+                    "resolution"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "aspect_ratio": {
+                      "const": "1:1"
+                    },
+                    "resolution": {
+                      "const": "4K"
+                    }
+                  },
+                  "required": [
+                    "aspect_ratio",
+                    "resolution"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "aspect_ratio": {
+                      "const": "3:2"
+                    },
+                    "resolution": {
+                      "const": "1K"
+                    }
+                  },
+                  "required": [
+                    "aspect_ratio",
+                    "resolution"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": -1,
+              "maximum": 2147483647
+            },
+            "thinking_level": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "minimal",
+                "high"
+              ],
+              "default": "minimal"
+            },
+            "web_search": {
+              "type": "boolean",
+              "default": false
+            },
+            "image_search": {
+              "type": "boolean",
+              "default": false
+            },
+            "temperature": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "top_p": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "model",
+            "prompt"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "model": "seedream-5.0",
+    "kind": "image",
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/api/v1/media/images/generations",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "const": "seedream-5.0"
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "size": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "2K",
+                "3K"
+              ]
+            },
+            "output": {
+              "type": "object",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "aspect_ratio": {
+                      "const": "1:1"
+                    },
+                    "resolution": {
+                      "const": "2K"
+                    }
+                  },
+                  "required": [
+                    "aspect_ratio",
+                    "resolution"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "aspect_ratio": {
+                      "const": "4:3"
+                    },
+                    "resolution": {
+                      "const": "2K"
+                    }
+                  },
+                  "required": [
+                    "aspect_ratio",
+                    "resolution"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "aspect_ratio": {
+                      "const": "3:4"
+                    },
+                    "resolution": {
+                      "const": "2K"
+                    }
+                  },
+                  "required": [
+                    "aspect_ratio",
+                    "resolution"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "output_format": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "jpeg",
+                "png"
+              ],
+              "default": "jpeg"
+            }
+          },
+          "required": [
+            "model",
+            "prompt"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "model": "wan-2.7",
+    "kind": "video",
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/api/v1/media/videos/tasks",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "const": "wan-2.7"
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "asset_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "first_frame",
+                      "reference"
+                    ]
+                  }
+                },
+                "required": [
+                  "asset_id"
+                ]
+              },
+              "maxItems": 1
+            },
+            "ratio": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "16:9",
+                "9:16",
+                "1:1",
+                "4:3",
+                "3:4",
+                "adaptive"
+              ],
+              "description": "When images includes a first_frame or last_frame, omit ratio or set it to \"adaptive\" (output follows the first-frame image ratio)."
+            },
+            "duration": {
+              "type": "integer",
+              "enum": [
+                5,
+                2,
+                3,
+                4,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15
+              ],
+              "default": 5
+            },
+            "resolution": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "720p",
+                "1080p"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "prompt"
+          ]
+        }
+      }
+    ]
+  }
+]
