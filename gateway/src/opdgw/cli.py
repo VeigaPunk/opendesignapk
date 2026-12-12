@@ -185,6 +185,11 @@ def command_serve(args: argparse.Namespace) -> int:
         server_header=False,
         ssl_certfile=cert_path,
         ssl_keyfile=key_path,
+        # uvicorn closes an idle keep-alive connection after 5 s by default. A client that sends
+        # the next request on such a connection reads an empty reply and fails with
+        # "unexpected end of stream", which is what a reused connection to this gateway hit.
+        # The app's client gives up on a read after 30 s, so hold the connection for 65 s.
+        timeout_keep_alive=65,
     )
     return 0
 
