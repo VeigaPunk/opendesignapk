@@ -39,6 +39,7 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from .errors import GatewayError, json_body, require_str
+from .od_catalog import catalog_summary
 
 __all__ = ["OpenDesign", "PreviewScopes", "routes"]
 
@@ -141,6 +142,12 @@ _PREVIEW_RAW_EXTENSIONS = {
 }
 
 _EXPORT_FORMATS = ("html", "pdf", "pptx", "mp4", "zip", "image")
+
+#: Formats the daemon's screenshot exporter produces; a headless daemon cannot answer them.
+_DESKTOP_EXPORT_FORMATS = frozenset({"pdf", "pptx", "image"})
+
+#: A daemon without the desktop runtime answers desktop-only exports with this phrase.
+_DESKTOP_RUNTIME_HINT = "desktop runtime"
 
 _EXPORT_MIME = {
     "html": "text/html; charset=utf-8",
@@ -387,6 +394,26 @@ def _not_found(message: str = "Unknown Open Design route") -> GatewayError:
 
 def _upstream_invalid(message: str) -> GatewayError:
     return GatewayError("upstream_error", message, retryable=True, status=502)
+
+
+def _desktop_export_unavailable(format_name: str, renderer: str) -> GatewayError:
+    """The requested export needs the daemon's desktop renderer, which is not there."""
+    return GatewayError(
+        "not_configured",
+        f"Open Design {format_name} export is only available with the desktop renderer",
+        detail={"format": format_name, "renderer": renderer},
+        retryable=False,
+    )
+
+
+def _daemon_requires_desktop(exc: GatewayError) -> bool:
+    """The daemon answered a desktop-only export with its desktop-runtime refusal."""
+    return _DESKTOP_RUNTIME_HINT in exc.message.lower()
+
+
+async def _renderer(od: OpenDesign) -> str:
+    renderer = (await od.status()).get("renderer")
+    return renderer if isinstance(renderer, str) and renderer else "none"
 
 
 def _decode_json_body(data: bytes) -> Any:
@@ -1225,6 +1252,8 @@ _CRITIQUE_FIELDS = (
     "skillIds",
 )
 
+_SUMMARY_CATALOGS = frozenset({"plugins", "skills", "designSystems"})
+
 #: Template catalogs whose list responses must never carry a prompt or template body.
 _TEMPLATE_LIST_KEYS = {
     "templates": "templates",
@@ -1262,6 +1291,11 @@ def _filtered_query(request: Request, action: str) -> list[tuple[str, str]]:
                 f"Open Design action {action} requires query parameter {key}"
             )
     if not items:
+        return []
+    if action in _SUMMARY_CATALOGS:
+        # The projection is local. Never pass this flag to the daemon.
+        if len(items) != 1 or items[0] not in (("summary", "0"), ("summary", "1")):
+            raise _bad_request("Catalog lists accept only summary=0 or summary=1")
         return []
     allowed = _QUERY_KEYS.get(action)
     if allowed is None:
@@ -1586,6 +1620,8 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
         list_key = _TEMPLATE_LIST_KEYS.get(action)
         if list_key is not None:
             payload = _template_list(payload, list_key)
+        elif action in _SUMMARY_CATALOGS and request.query_params.get("summary") == "1":
+            payload = catalog_summary(payload, action)
         data = _json_bytes(_scrub(payload, od.daemon_url))
     headers = _response_headers(upstream_headers)
     if "content-type" not in headers and data:
@@ -1598,6 +1634,11 @@ async def _handle_export(request: Request) -> Response:
     project_id = _project_id(request)
     data = await _request_json(request, required=True)
     format_name, file_name = _export_args(data)
+    renderer: str | None = None
+    if format_name in _DESKTOP_EXPORT_FORMATS:
+        renderer = await _renderer(od)
+        if renderer != "desktop":
+            raise _desktop_export_unavailable(format_name, renderer)
     jobs = request.app.state.jobs
     assets = request.app.state.assets
     input_dto: dict[str, Any] = {"projectId": project_id, "format": format_name}
@@ -1606,7 +1647,9 @@ async def _handle_export(request: Request) -> Response:
 
     def work(job: Any) -> dict[str, Any]:
         return asyncio.run(
-            _export_job(od, assets, job, project_id, format_name, file_name)
+            _export_job(
+                od, assets, job, project_id, format_name, file_name, renderer
+            )
         )
 
     job = jobs.submit("od.export", input_dto, work)
@@ -1698,17 +1741,23 @@ async def _export_job(
     project_id: str,
     format_name: str,
     file_name: str | None,
+    renderer: str | None = None,
 ) -> dict[str, Any]:
     job.progress("prepare", 0.0)
     method, path, body = await _export_target(od, project_id, format_name, file_name)
     job.progress("download", 0.05)
-    stream = await od.open(
-        method,
-        path,
-        body=body,
-        accept="*/*",
-        timeout=_EXPORT_TIMEOUT,
-    )
+    try:
+        stream = await od.open(
+            method,
+            path,
+            body=body,
+            accept="*/*",
+            timeout=_EXPORT_TIMEOUT,
+        )
+    except GatewayError as exc:
+        if format_name in _DESKTOP_EXPORT_FORMATS and _daemon_requires_desktop(exc):
+            raise _desktop_export_unavailable(format_name, renderer or "none") from None
+        raise
     try:
         declared = _content_length(stream.headers)
         if declared is not None and declared > _MAX_EXPORT_BYTES:
@@ -1901,6 +1950,34 @@ def _require_project(value: Any, what: str) -> dict[str, Any]:
     ):
         raise _upstream_invalid(f"Open Design {what} response is missing the project")
     return value
+
+
+def _clip_project(value: Any, what: str) -> dict[str, Any]:
+    """The exact project DTO a clip answers: ids, name and the daemon's timestamps.
+
+    Clip is a daemon write, so the wrapper carries the created/existing project's
+    real metadata; host paths, workspace details and plugin metadata never leave the
+    daemon boundary. ``skillId``/``designSystemId`` are nullable in the daemon.
+    """
+    project = _require_project(value, what)
+    for key in ("skillId", "designSystemId"):
+        optional = project.get(key)
+        if optional is not None and not isinstance(optional, str):
+            raise _upstream_invalid(
+                f"Open Design {what} project has a non-string {key}"
+            )
+    for key in ("createdAt", "updatedAt"):
+        stamp = project.get(key)
+        if isinstance(stamp, bool) or not isinstance(stamp, (int, float)):
+            raise _upstream_invalid(f"Open Design {what} project is missing {key}")
+    return {
+        "id": project["id"],
+        "name": project["name"],
+        "skillId": project.get("skillId"),
+        "designSystemId": project.get("designSystemId"),
+        "createdAt": project["createdAt"],
+        "updatedAt": project["updatedAt"],
+    }
 
 
 def _require_brand(value: Any) -> dict[str, Any]:
@@ -2179,7 +2256,7 @@ async def _clip_to_project(od: OpenDesign, clip: _Clip) -> Response:
                 "/api/projects",
                 {"id": project_id, "name": _clip_project_name(clip)},
             )
-            project = _require_project(response.get("project"), "created project")
+            project = _clip_project(response.get("project"), "created project")
         else:
             project_response, files_response = await asyncio.gather(
                 _json_call(od, "GET", f"/api/projects/{_quote_segment(project_id)}"),
@@ -2187,7 +2264,7 @@ async def _clip_to_project(od: OpenDesign, clip: _Clip) -> Response:
                     od, "GET", f"/api/projects/{_quote_segment(project_id)}/files"
                 ),
             )
-            project = _require_project(project_response.get("project"), "project")
+            project = _clip_project(project_response.get("project"), "project")
             files = files_response.get("files")
             if not isinstance(files, list):
                 raise _upstream_invalid(

@@ -161,10 +161,12 @@ def _path_replacements(data_dir: Path, pairs: list[tuple[Path | None, str]]) -> 
     for path, name in pairs:
         if path is None:
             continue
-        replacements[str(path)] = name
-        if path.name and len(path.name) > 3:
-            replacements[path.name] = name
-    replacements[str(data_dir)] = "<data>"
+        # Absolute paths only. A bare file name ("content", "index.html") is not a host path and
+        # rewriting it corrupts unrelated words in results and platform text.
+        absolute = str(path)
+        if absolute.startswith("/") and len(absolute) > 3:
+            replacements[absolute] = name
+        replacements[str(data_dir)] = "<data>"
     return replacements
 
 

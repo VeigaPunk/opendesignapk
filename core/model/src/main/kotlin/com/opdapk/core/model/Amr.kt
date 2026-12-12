@@ -152,8 +152,8 @@ data class DraftFields(
     val title: String? = null,
     val description: String? = null,
     val tags: List<String> = emptyList(),
-    /** Fields the gateway trimmed to the platform limit. */
-    val trimmed: List<String> = emptyList(),
+    /** Fields the gateway trimmed to the platform limit: `{field, limit, originalChars}`. */
+    val trimmed: List<JsonObject> = emptyList(),
     val warnings: List<String> = emptyList(),
 )
 
