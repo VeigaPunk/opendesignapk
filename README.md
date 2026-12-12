@@ -1,4 +1,190 @@
-# opdapk
+# OPD Studio
 
-OPD Studio: an Android app for AMR media generation, Open Design projects and the trndsttr-media
-publishing pipeline, served by a small host-side gateway (`gateway/`). See `CONTRACT.md`.
+OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and Pornhub — plus the small host-side gateway, `opdgw`, that does the work.
+
+The app never holds a provider secret. AMR keys, Open Design tokens and platform tokens stay on the host; the phone holds one per-device token for the gateway.
+
+```mermaid
+flowchart LR
+    apk["OPD Studio (com.opdapk)<br/>Kotlin · Jetpack Compose"] -->|"HTTPS pinned, or loopback HTTP<br/>/v1 JSON + SSE, one bearer token"| gw["opdgw (gateway/, Python)<br/>Starlette · uvicorn · SQLite"]
+    gw --> amr["AMR native media API<br/>image · video · audio · text"]
+    gw --> od["Open Design daemon<br/>allowlisted proxy"]
+    gw --> media["trndsttr-media + FFmpeg/Chromium<br/>probe → plan → render → verify"]
+```
+
+## What it does
+
+| Area | In the app | Behind it |
+| --- | --- | --- |
+| **Studio** | Generate images, video and audio from AMR models with a form built from each model's published schema; confirm cost before every paid call; compose a text cover on a generated background | AMR native `/api/v1/media/*`, local HTML templates rendered by headless Chromium |
+| **Design** | Open Design projects, live design runs with a streaming transcript, sandboxed previews, exports, design systems, templates, skills, plugins, brands, clips | `opdgw` proxy to the Open Design daemon (52 allowlisted routes, header stripping, preview capabilities) |
+| **Pipeline** | Probe → plan → render → verify → loudness → metadata → upload or Android share, per platform profile, with the AI-disclosure gate | `trndsttr_media` library, FFmpeg/ffprobe, platform upload transports |
+| **Library** | Assets and jobs: thumbnails, playback, provenance, uploads, history | Gateway asset store with Range reads and provenance sidecars |
+| **Host gateway** | Pairing, devices, status, settings | `opdgw serve` / `opdgw pair` |
+
+## Repository layout
+
+```
+app/                 :app — activity, adaptive shell, onboarding, pairing, settings, licences
+core/model/          DTOs for every gateway route, cross-feature route objects
+core/network/        GatewayApi/GatewayClient: pinned OkHttp, SSE, uploads with progress
+core/data/           Keystore-wrapped token, connection state, SSE-fed job and asset cache
+core/designsystem/   Theme, tokens, shared components (schema form, cost and disclosure sheets)
+feature/studio/      :feature:studio
+feature/design/      :feature:design
+feature/pipeline/    :feature:pipeline
+feature/library/     :feature:library
+gateway/             opdgw: the host service (Python, uv project) — see gateway/README.md
+research/            Reconnaissance that the design is based on, with sanitized fixtures
+docs/                ARCHITECTURE.md and the Open Design daemon route inventory
+CONTRACT.md          The gateway API, DTOs and rules both sides implement
+```
+
+Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` explains the module boundaries and conventions.
+
+## Requirements
+
+**App build**
+- JDK 21
+- Android SDK with platform 36 and build-tools (`compileSdk`/`targetSdk` 36, `minSdk` 29)
+- Gradle 9.6.1 through the wrapper; AGP 9.5.2, Kotlin 2.4.21, Compose BOM 2026.06.01
+
+**Gateway host**
+- Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
+- FFmpeg and ffprobe on `PATH`
+- Chromium (for cover composition)
+- The `trndsttr-media` checkout the gateway links (`/home/vgpnk/Projects/ytchan` by default — change `[tool.uv.sources]` in `gateway/pyproject.toml` to point elsewhere)
+- Optional: a local Open Design daemon
+- Optional: `AMR_API_KEY` for generation and drafting
+
+## Quick start
+
+### 1. Start the gateway
+
+```sh
+cd gateway
+uv tool install --with-editable /home/vgpnk/Projects/ytchan .
+export AMR_API_KEY=…                       # only for generation and drafting; never on a command line in the repo
+opdgw serve --od-url http://127.0.0.1:7456 # 127.0.0.1:8790, plain HTTP on loopback
+```
+
+`gateway/README.md` covers every flag, the environment variables, the security model and the data directory.
+
+### 2. Build and install the app
+
+```sh
+printf 'sdk.dir=%s/Android/Sdk\n' "$HOME" > local.properties   # gitignored
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+### 3. Pair
+
+Over USB (no TLS, nothing exposed to the network):
+
+```sh
+adb reverse tcp:8790 tcp:8790
+opdgw pair --url http://127.0.0.1:8790     # prints an 8-digit code and a QR
+```
+
+Scan the QR, open the `opdapk://pair?…` link, or type the address and code. Codes last 10 minutes and work once.
+
+Over the LAN the gateway serves self-signed TLS and the app pins the certificate fingerprint carried in the QR:
+
+```sh
+opdgw serve --host 0.0.0.0
+opdgw pair --url https://192.0.2.10:8790
+```
+
+## Building and testing
+
+```sh
+./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug
+```
+
+`assembleRelease` runs R8 code shrinking and produces `app-release-unsigned.apk` unless a `keystore.properties` exists at the repository root:
+
+```properties
+storeFile=/absolute/path/to/release.jks
+storePassword=…
+keyAlias=…
+keyPassword=…
+```
+
+`keystore.properties`, `*.jks` and `*.apk` are gitignored. A debug-signed and a release-signed build cannot be installed over each other — uninstall first.
+
+Gateway:
+
+```sh
+cd gateway
+uv sync
+uv run pytest -q            # offline suite
+uv run ruff check src tests scripts
+uv run opdgw serve --port 18791 --data-dir "$HOME/.local/state/opdgw-smoke" &
+uv run python scripts/smoke.py --base-url http://127.0.0.1:18791 --data-dir "$HOME/.local/state/opdgw-smoke"
+```
+
+## How it is put together
+
+### Gateway contract
+
+`CONTRACT.md` is the authority for every route, DTO and rule. In short: base path `/v1`, JSON with camelCase fields, UTC timestamps, a bearer token on everything except `GET /v1/health` and `POST /v1/pair`. Long work answers `202` with a job; progress, results and new assets arrive over `GET /v1/events` (SSE). Errors are `{"error": {"code", "message", "retryable", "detail"?}}`.
+
+### Generation
+
+`GET /v1/amr/models?kind=image|video|audio|text` merges both AMR catalogues, the published request schema and the local role list, so the app renders a form per model instead of a fixed set of fields. Fields the gateway cannot forward are refused with `detail.unsupported` rather than dropped.
+
+Every paid submission needs `confirm: true` (otherwise `409 confirmation_required` with the estimate and nothing is sent) and counts against a daily cap (`429 budget_exceeded`). Estimates are `{kind: fixed|range|unknown, currency, min?, max?, unit?, basis}`; an unknown price is shown as unknown, never as zero.
+
+Each generated asset is stored with a provenance sidecar: model, request, provider task id, output SHA-256, dimensions or duration, and `synthetic: true`.
+
+### Open Design
+
+The daemon answers `403` to foreign origins, so the app never calls it directly. The gateway proxies an allowlist of routes, strips `Authorization`, `Cookie` and `Origin`, adds `Content-Security-Policy: sandbox allow-scripts`, `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`, scrubs host paths and session secrets from JSON and event streams, and refuses unknown paths with `404`.
+
+Previews use short-lived capabilities (32 random bytes, project-bound, 30 minutes, 256 live at most) so a sandboxed WebView can load a project without sending a bearer.
+
+A headless daemon exports `html`, `zip` and an existing `mp4`; `pdf`, `pptx` and `image` need the desktop renderer and answer `not_configured` with the detected renderer.
+
+### Disclosure
+
+An asset is synthetic when it came from a generative model, was composed from one, or was rendered from one. Uploading or sharing a synthetic asset requires an explicit acknowledgement of the platform's AI-generated step, in the app and again at the gateway. The gateway records the acknowledgement; it never sets a platform field on your behalf and never reports an upload as published.
+
+### Security
+
+- Loopback bind by default; a LAN bind is an explicit choice and comes with TLS.
+- One token per device: 32 random bytes, stored only as a SHA-256 hash, compared in constant time.
+- The app pins the gateway's leaf certificate from the pairing QR, never follows redirects, and allows cleartext only to loopback.
+- The device token is AES-GCM sealed by an Android Keystore key.
+- Bodies, uploads and streams are size-capped; asset and preview paths are traversal-proofed.
+
+## Verified on the reference host
+
+Checked against the live gateway and a local Open Design daemon 0.27.4:
+
+| What | Result |
+| --- | --- |
+| Gateway test suite | 145 tests pass; `ruff check` clean |
+| Image generation (`gpt-image-2.6-flare`) | 1024×1024 PNG, provenance and thumbnail verified |
+| Video generation (`doubao-seedance-2-5-flash-261115`, 4 s, 480p) | 854×480 H.264, 4.04 s; ffprobe and full decode clean |
+| Speech (`byteplus-tts-2`) and music (`elevenlabs-music-v2`, 10 s) | MP3 assets with matching provenance |
+| Open Design run | One design run streamed to completion (1,242 events, `end` terminal, resume by `Last-Event-ID`) |
+| Open Design export | `html`, `zip` and an existing `mp4` delivered; `pdf`/`pptx`/`image` refused as desktop-only |
+| App (foundation build, `ee4772b`) | Debug and release builds, 48 unit tests and lint pass; paired against the live gateway on an API 36 emulator |
+
+Not verified here: uploading to any platform (only dry runs were executed), the Android share handlers of YouTube, X and Vimeo on a signed-in device, and Open Design's desktop renderer.
+
+## Known limits
+
+- Video, image and audio generation are paid; the account's tier decides which models answer. The gateway stops at the first refusal instead of falling back to another model.
+- Platform uploads are dry-run by default. Vimeo has a native upload client; the other platforms go through a browser surface or the Android share sheet. Pornhub has no upload API.
+- Open Design's `pdf`, `pptx` and `image` exports need its desktop runtime.
+- A job can be cancelled in the app, which stops waiting for it; AMR has no route to cancel a provider task.
+- Brand, font and template licences for anything taken from the Open Design catalogues are not reviewed by this project.
+- The AMR keys used during development were visible in tool output in the development sessions. They are not in this repository; rotating them is sensible.
+
+## Licences
+
+The app's **Settings → Licences** screen lists every bundled component. The app depends on Apache-2.0 AndroidX, Compose, Media3, Coil, OkHttp, kotlinx and ZXing components.
+
+The gateway is a separate program and depends on Starlette, uvicorn, httpx, cryptography, segno and python-multipart (BSD/MIT/Apache-2.0), and on `trndsttr-media` (MIT). Open Design is Apache-2.0 and runs as a separate daemon; nothing from it is bundled in the APK. Generated media and third-party design assets carry their own terms.
