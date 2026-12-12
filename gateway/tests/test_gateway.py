@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
+import secrets
 import sys
 import time
 import uuid
@@ -120,6 +122,27 @@ def seed_asset(client: TestClient, directory: Path, *, name: str = "seed.png", *
     return client.app.state.assets.add(source, name=name, **kwargs)
 
 
+def write_auth_state(data_dir: Path, devices: list[dict[str, Any]]) -> None:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / "auth.json").write_text(
+        json.dumps({"version": 1, "devices": devices, "pairCode": None}),
+        encoding="utf-8",
+    )
+
+
+def persisted_devices(data_dir: Path) -> list[dict[str, Any]]:
+    state = json.loads((data_dir / "auth.json").read_text(encoding="utf-8"))
+    return state["devices"]
+
+
+def persisted_last_seen(data_dir: Path, device_id: str) -> str:
+    return next(
+        device["lastSeenAt"]
+        for device in persisted_devices(data_dir)
+        if device["id"] == device_id
+    )
+
+
 # --------------------------------------------------------------------------- auth and pairing
 
 
@@ -197,6 +220,198 @@ def test_five_wrong_pairing_codes_then_rate_limited(client: TestClient):
     error = error_envelope(responses[5])
     assert error["code"] == "rate_limited"
     assert error["detail"]["retryAfterSec"] >= 0
+
+
+def test_pairing_pin_is_optional_and_echoed_unchanged(client: TestClient, data_dir: Path):
+    pin = hashlib.sha256(b"gateway leaf certificate").hexdigest().upper()
+    pinned = client.post(
+        "/v1/pair",
+        json={"code": issue_code(data_dir), "deviceName": "pinned phone", "pinSha256": pin},
+    )
+    assert pinned.status_code == 200, pinned.text
+    assert pinned.json()["pinSha256"] == pin
+
+    plain = client.post(
+        "/v1/pair", json={"code": issue_code(data_dir), "deviceName": "plain phone"}
+    )
+    assert plain.status_code == 200, plain.text
+    assert "pinSha256" not in plain.json()
+
+
+def test_invalid_pin_is_rejected_without_consuming_the_pairing_code(
+    client: TestClient, data_dir: Path
+):
+    code = issue_code(data_dir)
+    for pin in ("", "abc", "g" * 64, "a" * 63, 123):
+        response = client.post(
+            "/v1/pair",
+            json={"code": code, "deviceName": "bad pin", "pinSha256": pin},
+        )
+        assert response.status_code == 400, (pin, response.text)
+        assert error_envelope(response)["code"] == "invalid_request"
+
+    accepted = client.post(
+        "/v1/pair",
+        json={"code": code, "deviceName": "valid pin", "pinSha256": "b" * 64},
+    )
+    assert accepted.status_code == 200, accepted.text
+
+
+def test_devices_mark_only_the_calling_device_current(client: TestClient, data_dir: Path):
+    first = pair_device(client, data_dir, "phone one")
+    second = pair_device(client, data_dir, "phone two")
+    first_headers = {"Authorization": f"Bearer {first['token']}"}
+    second_headers = {"Authorization": f"Bearer {second['token']}"}
+
+    first_listing = client.get("/v1/devices", headers=first_headers)
+    assert first_listing.status_code == 200, first_listing.text
+    first_items = {item["id"]: item for item in list_items(first_listing)}
+    assert first_items[first["deviceId"]]["current"] is True
+    assert first_items[second["deviceId"]]["current"] is False
+    assert first_items[first["deviceId"]]["lastSeenAt"] == first_items[first["deviceId"]]["createdAt"]
+    assert first_items[first["deviceId"]]["lastSeenAt"].endswith("Z")
+    assert datetime.fromisoformat(
+        first_items[first["deviceId"]]["lastSeenAt"].replace("Z", "+00:00")
+    ).tzinfo is not None
+
+    second_listing = client.get("/v1/devices", headers=second_headers)
+    assert second_listing.status_code == 200, second_listing.text
+    second_items = {item["id"]: item for item in list_items(second_listing)}
+    assert second_items[second["deviceId"]]["current"] is True
+    assert second_items[first["deviceId"]]["current"] is False
+
+    assert client.get("/v1/devices").status_code == 401
+    assert (
+        client.get(
+            "/v1/devices", headers={"Authorization": "Bearer not-a-token"}
+        ).status_code
+        == 401
+    )
+
+
+def test_legacy_device_falls_back_then_first_request_advances(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    data_dir = tmp_path / "legacy-data"
+    token = secrets.token_urlsafe(32)
+    created_at = "2025-02-03T04:05:06.000Z"
+    write_auth_state(
+        data_dir,
+        [
+            {
+                "id": "dev_legacy",
+                "name": "legacy phone",
+                "tokenHash": hashlib.sha256(token.encode("utf-8")).hexdigest(),
+                "createdAt": created_at,
+            }
+        ],
+    )
+    stamp = "2026-12-11T12:00:00.000Z"
+    monkeypatch.setattr("opdgw.auth.now", lambda: stamp)
+    app = create_app(data_dir, od_url=OFFLINE_URL, tls=False)
+
+    # Before any request, the legacy row presents createdAt as lastSeenAt.
+    assert app.state.auth.list_devices("dev_legacy") == [
+        {
+            "id": "dev_legacy",
+            "name": "legacy phone",
+            "createdAt": created_at,
+            "lastSeenAt": created_at,
+            "current": True,
+        }
+    ]
+
+    with TestClient(app) as client:
+        response = client.get(
+            "/v1/devices", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert response.status_code == 200, response.text
+        item = list_items(response)[0]
+        assert item["lastSeenAt"] == stamp
+        assert item["createdAt"] == created_at
+    assert persisted_last_seen(data_dir, "dev_legacy") == stamp
+
+
+def test_restarted_gateway_advances_a_stale_device(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    data_dir = tmp_path / "restarted-data"
+    token = secrets.token_urlsafe(32)
+    stale = "2026-12-11T00:00:00.000Z"
+    stamp = "2026-12-11T00:01:01.000Z"
+    write_auth_state(
+        data_dir,
+        [
+            {
+                "id": "dev_restarted",
+                "name": "restarted phone",
+                "tokenHash": hashlib.sha256(token.encode("utf-8")).hexdigest(),
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "lastSeenAt": stale,
+            }
+        ],
+    )
+    monkeypatch.setattr("opdgw.auth.now", lambda: stamp)
+    app = create_app(data_dir, od_url=OFFLINE_URL, tls=False)
+    assert app.state.auth.list_devices("dev_restarted")[0]["lastSeenAt"] == stale
+
+    with TestClient(app) as client:
+        response = client.get(
+            "/v1/devices", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert response.status_code == 200, response.text
+        assert list_items(response)[0]["lastSeenAt"] == stamp
+    assert persisted_last_seen(data_dir, "dev_restarted") == stamp
+
+
+def test_last_seen_updates_are_throttled_per_device(
+    client: TestClient, data_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    stamps = ["2027-01-01T00:00:00.000Z"]
+    monkeypatch.setattr("opdgw.auth.now", lambda: stamps[0])
+
+    first = pair_device(client, data_dir, "watched phone")
+    second = pair_device(client, data_dir, "other phone")
+    first_headers = {"Authorization": f"Bearer {first['token']}"}
+    second_headers = {"Authorization": f"Bearer {second['token']}"}
+
+    assert persisted_last_seen(data_dir, first["deviceId"]) == stamps[0]
+    assert persisted_last_seen(data_dir, second["deviceId"]) == stamps[0]
+
+    stamps[0] = "2027-01-01T00:00:30.000Z"
+    assert client.get("/v1/devices", headers=first_headers).status_code == 200
+    assert persisted_last_seen(data_dir, first["deviceId"]) == "2027-01-01T00:00:00.000Z"
+
+    stamps[0] = "2027-01-01T00:01:00.000Z"
+    listing = client.get("/v1/devices", headers=first_headers)
+    assert listing.status_code == 200, listing.text
+    first_row = {item["id"]: item for item in list_items(listing)}[first["deviceId"]]
+    assert first_row["lastSeenAt"] == stamps[0]
+    assert persisted_last_seen(data_dir, first["deviceId"]) == stamps[0]
+    assert persisted_last_seen(data_dir, second["deviceId"]) == "2027-01-01T00:00:00.000Z"
+
+    stamps[0] = "2027-01-01T00:01:01.000Z"
+    assert client.get("/v1/devices").status_code == 401
+    assert (
+        client.get(
+            "/v1/devices", headers={"Authorization": "Bearer not-a-token"}
+        ).status_code
+        == 401
+    )
+    assert persisted_last_seen(data_dir, first["deviceId"]) == "2027-01-01T00:01:00.000Z"
+
+    stamps[0] = "2027-01-01T00:01:59.000Z"
+    assert client.get("/v1/jobs", headers=first_headers).status_code == 200
+    assert persisted_last_seen(data_dir, first["deviceId"]) == "2027-01-01T00:01:00.000Z"
+
+    stamps[0] = "2027-01-01T00:02:00.000Z"
+    assert client.get("/v1/jobs", headers=first_headers).status_code == 200
+    assert persisted_last_seen(data_dir, first["deviceId"]) == stamps[0]
+
+    stamps[0] = "2027-01-01T00:02:01.000Z"
+    assert client.get("/v1/devices", headers=second_headers).status_code == 200
+    assert persisted_last_seen(data_dir, second["deviceId"]) == stamps[0]
+    assert persisted_last_seen(data_dir, first["deviceId"]) == "2027-01-01T00:02:00.000Z"
 
 
 # --------------------------------------------------------------------------- errors
