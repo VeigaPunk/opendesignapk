@@ -62,7 +62,10 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
     val notice by vm.notice.collectAsStateWithLifecycle()
 
     val snackbar = remember { SnackbarHostState() }
-    var actionsAsset by remember { mutableStateOf<Asset?>(null) }
+    val assetDetail by vm.assetDetail.collectAsStateWithLifecycle()
+    // The sheet's target is an id, so an open sheet survives rotation with the rest of the state.
+    var actionsAssetId by rememberSaveable { mutableStateOf<String?>(null) }
+    val actionsAsset = actionsAssetId?.let { id -> assetDetail.asset?.takeIf { it.id == id } }
     var showUploads by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(assetId) {
@@ -123,7 +126,7 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
                     vm = vm,
                     assetId = currentAssetId,
                     onBack = { vm.closeAsset() },
-                    onOpenActions = { asset -> actionsAsset = asset },
+                    onOpenActions = { asset -> actionsAssetId = asset.id },
                 )
             }
         }
@@ -158,13 +161,13 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
         AssetActionsSheet(
             vm = vm,
             asset = target,
-            onDismiss = { actionsAsset = null },
+            onDismiss = { actionsAssetId = null },
             onUseAsReference = { id ->
-                actionsAsset = null
+                actionsAssetId = null
                 nav.navigate(StudioRoute(refAssetId = id)) { launchSingleTop = true }
             },
             onSendToPipeline = { id ->
-                actionsAsset = null
+                actionsAssetId = null
                 nav.navigate(PipelineRoute(assetId = id)) { launchSingleTop = true }
             },
         )
