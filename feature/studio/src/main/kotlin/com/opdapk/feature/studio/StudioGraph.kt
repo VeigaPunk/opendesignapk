@@ -1,114 +1,171 @@
 package com.opdapk.feature.studio
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.opdapk.core.data.LocalAppGraph
-import com.opdapk.core.designsystem.components.EmptyState
+import com.opdapk.core.designsystem.components.ConfirmCostSheet
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
-import com.opdapk.core.model.AmrModel
+import com.opdapk.core.model.LibraryRoute
+import com.opdapk.core.model.PipelineRoute
 import com.opdapk.core.model.StudioRoute
-import androidx.navigation.compose.composable
-import kotlinx.serialization.json.JsonObject
+import com.opdapk.core.network.GatewayApi
+import com.opdapk.feature.studio.state.StudioTab
+import com.opdapk.feature.studio.state.StudioUiState
+import com.opdapk.feature.studio.state.StudioViewModel
+import com.opdapk.feature.studio.ui.AssetPickerSheet
+import com.opdapk.feature.studio.ui.CoverTab
+import com.opdapk.feature.studio.ui.GenerateTab
+import com.opdapk.feature.studio.ui.HistoryTab
+import com.opdapk.feature.studio.ui.JobsTab
 
-/** Studio entry point: generation and cover composition start here. */
+/** Studio entry point: generation, live jobs, cover composition and this module's history. */
 fun NavGraphBuilder.studioGraph(nav: NavHostController) {
     composable<StudioRoute> { entry ->
-        StudioScreen(refAssetId = entry.toRoute<StudioRoute>().refAssetId)
+        val route = entry.toRoute<StudioRoute>()
+        StudioScreen(
+            refAssetId = route.refAssetId,
+            onSendToPipeline = { assetId ->
+                nav.navigate(PipelineRoute(assetId = assetId)) { launchSingleTop = true }
+            },
+            onOpenLibrary = { nav.navigate(LibraryRoute()) { launchSingleTop = true } },
+        )
     }
 }
 
 @Composable
-internal fun StudioScreen(refAssetId: String?) {
+internal fun StudioScreen(
+    refAssetId: String?,
+    onSendToPipeline: (String) -> Unit,
+    onOpenLibrary: () -> Unit,
+) {
     val graph = LocalAppGraph.current
-    var models by remember { mutableStateOf<List<AmrModel>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var reload by remember { mutableStateOf(0) }
+    val viewModel: StudioViewModel = viewModel { StudioViewModel(graph, createSavedStateHandle()) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val api = graph.gateway.api
 
-    LaunchedEffect(reload) {
-        loading = true
-        val api = graph.gateway.api
-        if (api == null) {
-            loading = false
-            return@LaunchedEffect
-        }
-        runCatching { api.amrModels() }
-            .onSuccess { catalogue -> models = catalogue.items.distinctBy(AmrModel::id) }
-            .onFailure { error = it.message }
-        loading = false
+    // A Library pick arrives as a route argument; the form takes it once and then ignores it.
+    LaunchedEffect(refAssetId) {
+        if (!refAssetId.isNullOrBlank()) viewModel.useAsReference(refAssetId)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
-    ) {
+    // Back closes an open result before it leaves Studio, and a second tap during the exit
+    // animation must not pop the whole area.
+    BackHandler(enabled = state.selectedJobId != null) {
+        viewModel.openJob(null)
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        StudioTabs(selected = state.tab, onSelect = viewModel::selectTab)
         when {
-            loading -> SkeletonCardList(count = 3)
-            error != null -> ErrorState(
-                title = "The model catalogue did not answer",
-                message = error,
-                onRetry = { error = null; reload++ },
+            state.loading && state.models.isEmpty() -> SkeletonCardList(
+                count = 4,
+                modifier = Modifier.padding(OpdSpacing.lg),
             )
-            models.isNullOrEmpty() -> EmptyState(
-                title = "No models yet",
-                message = "Pair this phone with a gateway to see the image and video models it can run.",
+
+            state.catalogueError != null && state.models.isEmpty() -> ErrorState(
+                title = state.catalogueError.title,
+                message = state.catalogueError.body,
+                onRetry = viewModel::refresh,
             )
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-                items(models.orEmpty(), key = { it.id }) { model -> ModelCard(model) }
+
+            else -> when (state.tab) {
+                StudioTab.GENERATE -> GenerateTab(state = state, viewModel = viewModel)
+                StudioTab.JOBS -> JobsTab(
+                    state = state,
+                    viewModel = viewModel,
+                    api = api,
+                    onSendToPipeline = onSendToPipeline,
+                )
+
+                StudioTab.COVER -> CoverTab(state = state, viewModel = viewModel, api = api)
+                StudioTab.HISTORY -> HistoryTab(state = state, viewModel = viewModel)
             }
         }
+    }
+
+    if (state.referencePickerOpen) {
+        AssetPickerSheet(
+            title = "Reference images",
+            assets = state.imageAssets,
+            selectedIds = state.form.referenceIds.toSet(),
+            multiSelect = true,
+            thumbnailUrl = { id -> api?.thumbnailUrl(id) },
+            headers = api?.authHeaders().orEmpty(),
+            onToggle = viewModel::toggleReference,
+            onClear = viewModel::clearReferences,
+            onDismiss = { viewModel.setReferencePicker(false) },
+        )
+    }
+
+    if (state.backgroundPickerOpen) {
+        AssetPickerSheet(
+            title = "Cover background",
+            assets = state.imageAssets,
+            selectedIds = setOfNotNull(state.cover.backgroundAssetId),
+            multiSelect = false,
+            thumbnailUrl = { id -> api?.thumbnailUrl(id) },
+            headers = api?.authHeaders().orEmpty(),
+            onToggle = viewModel::setCoverBackground,
+            onClear = { viewModel.setCoverBackground(null) },
+            onDismiss = { viewModel.setBackgroundPicker(false) },
+        )
+    }
+
+    state.confirm?.let { confirmation ->
+        ConfirmCostSheet(
+            confirmation = confirmation,
+            budget = state.budget,
+            onConfirm = viewModel::confirmSubmit,
+            onDismiss = viewModel::dismissConfirm,
+        )
     }
 }
 
 @Composable
-private fun ModelCard(model: AmrModel) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(OpdSpacing.lg), verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-            Text(model.name, style = MaterialTheme.typography.titleMedium)
-            model.summary?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val parameters = (model.generationSchema?.get("properties") as? JsonObject)?.size
-            Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-                val tags = buildList {
-                    add(model.kind.replace('_', ' '))
-                    if (parameters != null && parameters > 0) add("$parameters parameters")
-                    addAll(model.recommendedCapabilities.take(2))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-                    tags.forEach { FilterChip(selected = false, onClick = {}, label = { Text(it) }) }
-                }
-            }
+private fun StudioTabs(selected: StudioTab, onSelect: (StudioTab) -> Unit) {
+    val tabs = remember { StudioTab.entries }
+    ScrollableTabRow(
+        selectedTabIndex = tabs.indexOf(selected),
+        edgePadding = OpdSpacing.lg,
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        tabs.forEach { tab ->
+            Tab(
+                selected = tab == selected,
+                onClick = { onSelect(tab) },
+                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                text = {
+                    Text(
+                        text = tab.label,
+                        modifier = if (tab == selected) Modifier.semantics { heading() } else Modifier,
+                    )
+                },
+            )
         }
     }
 }
