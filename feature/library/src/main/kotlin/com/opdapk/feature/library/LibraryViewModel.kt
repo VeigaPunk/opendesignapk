@@ -55,7 +55,8 @@ internal class LibraryViewModel(
     private val saved: SavedStateHandle,
 ) : ViewModel() {
 
-    private val api: GatewayApi? get() = graph.gateway.api
+    /** The paired gateway client, or null while no gateway is paired. Read after [connection] changes. */
+    val api: GatewayApi? get() = graph.gateway.api
 
     private val _query = MutableStateFlow(
         AssetQuery(
@@ -356,9 +357,12 @@ internal class LibraryViewModel(
     }
 
     /** Re-reads the open asset; used by pull-to-refresh and after an action changed it. */
+    /** Re-reads the open asset. A 404 marks it missing, which is how a deleted asset shows. */
     fun refreshOpenAsset() {
         val id = openedAssetId ?: return
+        if (_assetDetail.value.loading) return
         openedAssetId = null
+        _assetDetail.update { it.copy(loading = true, error = null) }
         openAsset(id)
     }
 
@@ -382,8 +386,9 @@ internal class LibraryViewModel(
         }
     }
 
-    fun setDownloading(fraction: Float?, message: String?) {
-        _assetDetail.update { it.copy(downloading = fraction != null, downloadFraction = fraction, downloadMessage = message) }
+    /** Reports a download's progress to the detail screen; [downloading] false ends it. */
+    fun setDownloading(downloading: Boolean, fraction: Float? = null, message: String? = null) {
+        _assetDetail.update { it.copy(downloading = downloading, downloadFraction = fraction, downloadMessage = message) }
     }
 
     // --- job detail ---------------------------------------------------------------------------------
