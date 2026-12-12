@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import secrets
 import sys
 import time
 import uuid
@@ -121,22 +122,12 @@ def seed_asset(client: TestClient, directory: Path, *, name: str = "seed.png", *
     return client.app.state.assets.add(source, name=name, **kwargs)
 
 
-class FrozenClock:
-    """A stand-in for ``opdgw.auth.time`` with deterministic wall and monotonic time."""
-
-    def __init__(self, wall: float, monotonic: float = 0.0) -> None:
-        self.wall = wall
-        self.monotonic_value = monotonic
-
-    def time(self) -> float:
-        return self.wall
-
-    def monotonic(self) -> float:
-        return self.monotonic_value
-
-    def advance(self, seconds: float) -> None:
-        self.wall += seconds
-        self.monotonic_value += seconds
+def write_auth_state(data_dir: Path, devices: list[dict[str, Any]]) -> None:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / "auth.json").write_text(
+        json.dumps({"version": 1, "devices": devices, "pairCode": None}),
+        encoding="utf-8",
+    )
 
 
 def persisted_devices(data_dir: Path) -> list[dict[str, Any]]:
@@ -298,43 +289,85 @@ def test_devices_mark_only_the_calling_device_current(client: TestClient, data_d
     )
 
 
-def test_legacy_device_uses_created_at_for_last_seen(tmp_path: Path):
+def test_legacy_device_falls_back_then_first_request_advances(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     data_dir = tmp_path / "legacy-data"
-    data_dir.mkdir(parents=True)
-    token = "legacy-device-token"
-    legacy = {
-        "id": "dev_legacy",
-        "name": "legacy phone",
-        "tokenHash": hashlib.sha256(token.encode("utf-8")).hexdigest(),
-        "createdAt": "2025-02-03T04:05:06.000Z",
-    }
-    (data_dir / "auth.json").write_text(
-        json.dumps({"version": 1, "devices": [legacy], "pairCode": None}),
-        encoding="utf-8",
+    token = secrets.token_urlsafe(32)
+    created_at = "2025-02-03T04:05:06.000Z"
+    write_auth_state(
+        data_dir,
+        [
+            {
+                "id": "dev_legacy",
+                "name": "legacy phone",
+                "tokenHash": hashlib.sha256(token.encode("utf-8")).hexdigest(),
+                "createdAt": created_at,
+            }
+        ],
     )
+    stamp = "2026-12-11T12:00:00.000Z"
+    monkeypatch.setattr("opdgw.auth.now", lambda: stamp)
     app = create_app(data_dir, od_url=OFFLINE_URL, tls=False)
+
+    # Before any request, the legacy row presents createdAt as lastSeenAt.
+    assert app.state.auth.list_devices("dev_legacy") == [
+        {
+            "id": "dev_legacy",
+            "name": "legacy phone",
+            "createdAt": created_at,
+            "lastSeenAt": created_at,
+            "current": True,
+        }
+    ]
+
     with TestClient(app) as client:
         response = client.get(
             "/v1/devices", headers={"Authorization": f"Bearer {token}"}
         )
         assert response.status_code == 200, response.text
-        assert list_items(response) == [
+        item = list_items(response)[0]
+        assert item["lastSeenAt"] == stamp
+        assert item["createdAt"] == created_at
+    assert persisted_last_seen(data_dir, "dev_legacy") == stamp
+
+
+def test_restarted_gateway_advances_a_stale_device(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    data_dir = tmp_path / "restarted-data"
+    token = secrets.token_urlsafe(32)
+    stale = "2026-12-11T00:00:00.000Z"
+    stamp = "2026-12-11T00:01:01.000Z"
+    write_auth_state(
+        data_dir,
+        [
             {
-                "id": "dev_legacy",
-                "name": "legacy phone",
-                "createdAt": "2025-02-03T04:05:06.000Z",
-                "lastSeenAt": "2025-02-03T04:05:06.000Z",
-                "current": True,
+                "id": "dev_restarted",
+                "name": "restarted phone",
+                "tokenHash": hashlib.sha256(token.encode("utf-8")).hexdigest(),
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "lastSeenAt": stale,
             }
-        ]
+        ],
+    )
+    monkeypatch.setattr("opdgw.auth.now", lambda: stamp)
+    app = create_app(data_dir, od_url=OFFLINE_URL, tls=False)
+    assert app.state.auth.list_devices("dev_restarted")[0]["lastSeenAt"] == stale
+
+    with TestClient(app) as client:
+        response = client.get(
+            "/v1/devices", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert response.status_code == 200, response.text
+        assert list_items(response)[0]["lastSeenAt"] == stamp
+    assert persisted_last_seen(data_dir, "dev_restarted") == stamp
 
 
 def test_last_seen_updates_are_throttled_per_device(
     client: TestClient, data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    clock = FrozenClock(wall=1_800_000_000.0, monotonic=1000.0)
     stamps = ["2027-01-01T00:00:00.000Z"]
-    monkeypatch.setattr("opdgw.auth.time", clock)
     monkeypatch.setattr("opdgw.auth.now", lambda: stamps[0])
 
     first = pair_device(client, data_dir, "watched phone")
@@ -345,12 +378,10 @@ def test_last_seen_updates_are_throttled_per_device(
     assert persisted_last_seen(data_dir, first["deviceId"]) == stamps[0]
     assert persisted_last_seen(data_dir, second["deviceId"]) == stamps[0]
 
-    clock.advance(30)
     stamps[0] = "2027-01-01T00:00:30.000Z"
     assert client.get("/v1/devices", headers=first_headers).status_code == 200
     assert persisted_last_seen(data_dir, first["deviceId"]) == "2027-01-01T00:00:00.000Z"
 
-    clock.advance(30)
     stamps[0] = "2027-01-01T00:01:00.000Z"
     listing = client.get("/v1/devices", headers=first_headers)
     assert listing.status_code == 200, listing.text
@@ -359,7 +390,6 @@ def test_last_seen_updates_are_throttled_per_device(
     assert persisted_last_seen(data_dir, first["deviceId"]) == stamps[0]
     assert persisted_last_seen(data_dir, second["deviceId"]) == "2027-01-01T00:00:00.000Z"
 
-    clock.advance(1)
     stamps[0] = "2027-01-01T00:01:01.000Z"
     assert client.get("/v1/devices").status_code == 401
     assert (
@@ -370,20 +400,18 @@ def test_last_seen_updates_are_throttled_per_device(
     )
     assert persisted_last_seen(data_dir, first["deviceId"]) == "2027-01-01T00:01:00.000Z"
 
-    clock.advance(58)
     stamps[0] = "2027-01-01T00:01:59.000Z"
     assert client.get("/v1/jobs", headers=first_headers).status_code == 200
     assert persisted_last_seen(data_dir, first["deviceId"]) == "2027-01-01T00:01:00.000Z"
 
-    clock.advance(1)
     stamps[0] = "2027-01-01T00:02:00.000Z"
     assert client.get("/v1/jobs", headers=first_headers).status_code == 200
     assert persisted_last_seen(data_dir, first["deviceId"]) == stamps[0]
 
-    clock.advance(1)
     stamps[0] = "2027-01-01T00:02:01.000Z"
     assert client.get("/v1/devices", headers=second_headers).status_code == 200
     assert persisted_last_seen(data_dir, second["deviceId"]) == stamps[0]
+    assert persisted_last_seen(data_dir, first["deviceId"]) == "2027-01-01T00:02:00.000Z"
 
 
 # --------------------------------------------------------------------------- errors

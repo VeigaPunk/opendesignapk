@@ -174,12 +174,20 @@ def _valid_digest(value: Any) -> bool:
     )
 
 
-def _valid_pin(value: Any) -> bool:
-    return (
-        isinstance(value, str)
-        and len(value) == 64
-        and all(character in "0123456789abcdefABCDEF" for character in value)
-    )
+def _parse_timestamp(value: str) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
+def _last_seen_due(last_seen_at: str) -> bool:
+    previous = _parse_timestamp(last_seen_at)
+    current = _parse_timestamp(now())
+    if previous is None or current is None:
+        return True
+    return (current - previous).total_seconds() >= LAST_SEEN_INTERVAL_SECONDS
 
 
 def _clean_device_name(value: Any) -> str:
@@ -271,7 +279,6 @@ class Auth:
         self._lock_path = self.data_dir / _LOCK_FILE
         self._lock = threading.RLock()
         self._failures: dict[str, list[float]] = {}
-        self._last_seen_writes: dict[str, float] = {}
         with self._lock:
             self._load_locked()
 
@@ -291,12 +298,6 @@ class Auth:
         if pair_code is not None and time.time() >= pair_code["expiresAt"]:
             pair_code = None
         self._pair_code = pair_code
-        current = time.monotonic()
-        live = {device["id"] for device in self._devices}
-        self._last_seen_writes = {
-            device_id: self._last_seen_writes.get(device_id, current)
-            for device_id in live
-        }
 
     def _write_state_locked(
         self,
@@ -354,30 +355,34 @@ class Auth:
         self._failures.setdefault(key, []).append(time.monotonic())
         self._prune_failures_locked()
 
-    def _touch_locked(self, device_id: str) -> None:
-        """Persist ``lastSeenAt``, at most once per device per minute.
+    def _device_locked(self, device_id: str) -> dict[str, str]:
+        for device in self._devices:
+            if device["id"] == device_id:
+                return device
+        raise _unauthorized()
 
-        The caller holds the process lock; the state is reloaded under the file
-        lock so a concurrent revocation cannot be undone by a stale snapshot.
+    def _touch_locked(self, device_id: str) -> None:
+        """Persist ``lastSeenAt`` once the stored date is a minute old.
+
+        The caller holds the process lock; the file lock protects the reload and
+        write so a concurrent revocation cannot be overwritten by a stale
+        snapshot. The age comes from the persisted date, so a restarted gateway
+        advances a stale device on its first authenticated request.
         """
-        current = time.monotonic()
-        previous = self._last_seen_writes.get(device_id)
-        if previous is not None and current - previous < LAST_SEEN_INTERVAL_SECONDS:
+        if not _last_seen_due(self._device_locked(device_id)["lastSeenAt"]):
             return
         with self._file_lock():
             self._load_locked()
-            devices: list[dict[str, str]] = []
-            found = False
-            for device in self._devices:
-                if device["id"] == device_id:
-                    device = {**device, "lastSeenAt": now()}
-                    found = True
-                devices.append(device)
-            if not found:
-                raise _unauthorized()
+            if not _last_seen_due(self._device_locked(device_id)["lastSeenAt"]):
+                return
+            devices = [
+                {**device, "lastSeenAt": now()}
+                if device["id"] == device_id
+                else device
+                for device in self._devices
+            ]
             self._write_state_locked(devices, self._pair_code)
             self._devices = devices
-        self._last_seen_writes[device_id] = current
 
     # -- public API --------------------------------------------------------
 
@@ -451,7 +456,6 @@ class Auth:
                 self._write_state_locked(devices, None)
                 self._devices = devices
                 self._pair_code = None
-                self._last_seen_writes[device_id] = time.monotonic()
             self._failures.pop(key, None)
         return {"token": token, "deviceId": device_id}
 
@@ -497,7 +501,6 @@ class Auth:
                 return False
             self._write_state_locked(remaining, self._pair_code)
             self._devices = remaining
-            self._last_seen_writes.pop(device_id, None)
             return True
 
 
@@ -714,7 +717,10 @@ async def pair_device(request: Request) -> JSONResponse:
     code = require_str(payload, "code")
     device_name = require_str(payload, "deviceName")
     pin_sha256 = payload.get("pinSha256")
-    if pin_sha256 is not None and not _valid_pin(pin_sha256):
+    if pin_sha256 is not None and (
+        not isinstance(pin_sha256, str)
+        or not _valid_digest(pin_sha256.lower())
+    ):
         raise GatewayError(
             "invalid_request",
             "pinSha256 must be a 64-character hex string.",

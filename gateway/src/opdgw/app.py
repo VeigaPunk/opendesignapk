@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, Response
@@ -209,9 +210,9 @@ class AuthMiddleware:
                 raise GatewayError(
                     "unauthorized", "A bearer token is required.", status=401
                 )
-            device_id = scope["app"].state.auth.authorize(token)
-            if inspect.isawaitable(device_id):
-                device_id = await device_id
+            device_id = await run_in_threadpool(
+                scope["app"].state.auth.authorize, token
+            )
             if not isinstance(device_id, str) or not device_id:
                 raise GatewayError("unauthorized", "The bearer token is invalid.", status=401)
             scope.setdefault("state", {})["device_id"] = device_id
