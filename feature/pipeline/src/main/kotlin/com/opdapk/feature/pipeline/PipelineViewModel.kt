@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -280,11 +281,9 @@ class PipelineViewModel(
     fun dismissBanner() = _state.update { it.copy(banner = null, shareMessage = null) }
 
     private fun updateSelection(block: (PipelineSelection) -> PipelineSelection) {
-        _state.update { current ->
-            val selection = block(current.selection)
-            handle.saveSelection(selection)
-            current.copy(selection = selection)
-        }
+        val selection = block(_state.value.selection)
+        _state.update { it.copy(selection = selection) }
+        handle.saveSelection(selection)
     }
 
     // --- steps -----------------------------------------------------------------------------------
@@ -293,12 +292,28 @@ class PipelineViewModel(
         gateway.mediaProbe(ProbeRequest(assetId))
     }
 
-    fun runPlan() = submit(PipelineStep.PLAN) { gateway, assetId ->
-        gateway.mediaPlan(planRequest(assetId))
+    /** Plan and render turn a video into a platform deliverable, so they refuse anything else up front. */
+    private fun refuseNonVideo(step: PipelineStep): Boolean {
+        val asset = _state.value.asset
+        if (asset == null || asset.kind == AssetKind.VIDEO) return false
+        val message = when (asset.kind) {
+            AssetKind.IMAGE -> "A still image is not a video source; generate or upload a video clip first."
+            AssetKind.AUDIO -> "An audio file is not a video source; generate or upload a video clip first."
+            AssetKind.DOCUMENT -> "A document is not a video source; generate or upload a video clip first."
+            else -> "This asset is not a video source; generate or upload a video clip first."
+        }
+        setStep(step, StepState(message = message))
+        return true
     }
 
-    fun runRender() = submit(PipelineStep.RENDER) { gateway, assetId ->
-        gateway.mediaRender(planRequest(assetId))
+    fun runPlan() {
+        if (refuseNonVideo(PipelineStep.PLAN)) return
+        submit(PipelineStep.PLAN) { gateway, assetId -> gateway.mediaPlan(planRequest(assetId)) }
+    }
+
+    fun runRender() {
+        if (refuseNonVideo(PipelineStep.RENDER)) return
+        submit(PipelineStep.RENDER) { gateway, assetId -> gateway.mediaRender(planRequest(assetId)) }
     }
 
     /** Verifies what a publish would use: the rendered output once there is one, else the source. */
@@ -349,6 +364,21 @@ class PipelineViewModel(
         }
         val surface = selection.surface
         val action = if (surface == UploadSurface.API.wire) null else "upload"
+        val typedTitle = selection.title.trim().takeIf { it.isNotEmpty() }
+        // The API surface refuses a dry run without a title, so say what is missing rather than
+        // sending a request the gateway is known to reject.
+        if (!execute && surface == UploadSurface.API.wire && typedTitle == null) {
+            setStep(
+                PipelineStep.PUBLISH,
+                StepState(
+                    message = "A title is required before a dry run can be checked. " +
+                        "Type one in the Metadata step, or attach the metadata document from that step.",
+                ),
+            )
+            return
+        }
+        // A dry run checks what would be sent, so it trims the title to the platform's limit first.
+        val title = if (execute) typedTitle else typedTitle?.let(::titleWithinLimit)
         submit(PipelineStep.PUBLISH, assetIdOverride = assetId) { gateway, id ->
             gateway.mediaUpload(
                 UploadRequest(
@@ -360,11 +390,18 @@ class PipelineViewModel(
                     execute = execute,
                     ackDisclosure = _state.value.acknowledged,
                     privacy = selection.privacy.takeIf { surface == UploadSurface.API.wire },
-                    title = selection.title.trim().takeIf { it.isNotEmpty() },
+                    title = title,
                     description = selection.description.takeIf { it.isNotBlank() },
                 ),
             )
         }
+    }
+
+    /** Cuts [title] to the platform's limit as the gateway counts it (Unicode code points). */
+    private fun titleWithinLimit(title: String): String {
+        val limit = _state.value.platform?.limits?.titleMaxChars?.takeIf { it > 0 } ?: return title
+        if (title.codePointCount(0, title.length) <= limit) return title
+        return title.substring(0, title.offsetByCodePoints(0, limit))
     }
 
     /** The user acknowledged the platform's disclosure step for this asset. */
@@ -376,25 +413,37 @@ class PipelineViewModel(
 
     /** Draft title, description and tags with the text model; the user edits what comes back. */
     fun draftMetadata() {
-        val gateway = api ?: return
+        val gateway = api
+        if (gateway == null) {
+            _state.update {
+                it.copy(draft = DraftState(error = "This device is not paired with a gateway, so nothing could be drafted."))
+            }
+            return
+        }
         val selection = _state.value.selection
         val platformId = selection.platformId
         val assetId = effectiveAssetId(selection, _state.value.renderedAsset)
         viewModelScope.launch {
             _state.update { it.copy(draft = DraftState(running = true)) }
             try {
-                val response = gateway.draft(
-                    DraftRequest(
-                        task = DraftTask.METADATA,
-                        platform = platformId,
-                        context = DraftContext(
-                            title = selection.title.takeIf { it.isNotBlank() },
-                            notes = selection.draftNotes.takeIf { it.isNotBlank() },
-                            assetId = assetId,
-                        ),
+                val request = DraftRequest(
+                    task = DraftTask.METADATA,
+                    platform = platformId,
+                    context = DraftContext(
+                        title = selection.title.takeIf { it.isNotBlank() },
+                        notes = selection.draftNotes.takeIf { it.isNotBlank() },
+                        assetId = assetId,
                     ),
                 )
+                // A hung call must not leave the button saying "Drafting…" forever.
+                val response = withTimeoutOrNull(DRAFT_TIMEOUT_MS) { gateway.draft(request) }
+                    ?: throw IllegalStateException("The draft did not come back in time. Try again.")
                 val fields = response.fields
+                val bareFields = fields == null || (
+                    fields.title.isNullOrBlank() &&
+                        fields.description.isNullOrBlank() &&
+                        fields.tags.isEmpty()
+                    )
                 updateSelection { current ->
                     current.copy(
                         title = fields?.title?.takeIf { it.isNotBlank() } ?: current.title,
@@ -402,7 +451,19 @@ class PipelineViewModel(
                         tags = fields?.tags?.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: current.tags,
                     )
                 }
-                _state.update { it.copy(draft = DraftState(response = response)) }
+                _state.update {
+                    it.copy(
+                        draft = if (bareFields) {
+                            DraftState(
+                                response = response,
+                                error = "The draft came back without a title, description or tags. " +
+                                    "Edit the fields yourself or try again.",
+                            )
+                        } else {
+                            DraftState(response = response)
+                        },
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -414,6 +475,14 @@ class PipelineViewModel(
     fun setShareMessage(message: String?) = _state.update { it.copy(shareMessage = message) }
 
     // --- job plumbing ----------------------------------------------------------------------------
+
+    /** The sentence a person reads when a step is refused because the asset is not a video. */
+    private fun notAVideoMessage(e: GatewayException): String? =
+        if (e.code == "invalid_request" && e.detail?.string("assetKind") != null) {
+            e.message.ifBlank { "This asset is not a video source; generate or upload a video clip first." }
+        } else {
+            null
+        }
 
     private fun submit(
         step: PipelineStep,
@@ -441,6 +510,11 @@ class PipelineViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GatewayException) {
+                val refusal = notAVideoMessage(e)
+                if (refusal != null) {
+                    setStep(step, StepState(message = refusal))
+                    return@launch
+                }
                 if (e.isDisclosureUnacknowledged) {
                     _state.update { it.copy(disclosureRequired = e, upload = StepState(message = e.message)) }
                 } else {
@@ -629,6 +703,7 @@ class PipelineViewModel(
 
     companion object {
         private const val POLL_DELAY_MS = 900L
+        private const val DRAFT_TIMEOUT_MS = 90_000L
         private const val PLATFORM_RETRY_MS = 1_500L
         private const val MAX_POLLS = 600
         private val CHAPTER_TIME = Regex("^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}$")

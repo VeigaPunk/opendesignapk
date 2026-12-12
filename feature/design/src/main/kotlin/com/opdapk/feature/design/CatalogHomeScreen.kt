@@ -68,9 +68,15 @@ internal fun CatalogHomeScreen(nav: NavHostController) {
         title = "Catalogs",
         onBack = { nav.popBackStack() },
     ) { modifier ->
+        val bottomBar = rememberBottomBarPadding()
         LazyColumn(
             modifier = modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+            contentPadding = PaddingValues(
+                start = OpdSpacing.lg,
+                end = OpdSpacing.lg,
+                top = OpdSpacing.sm,
+                bottom = OpdSpacing.sm + bottomBar,
+            ),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
         ) {
             item {

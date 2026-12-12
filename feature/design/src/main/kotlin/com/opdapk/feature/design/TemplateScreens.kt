@@ -167,9 +167,13 @@ private fun TemplateList(
         )
         return
     }
+    val bottomBar = rememberBottomBarPadding()
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(vertical = OpdSpacing.sm),
+        contentPadding = PaddingValues(
+            top = OpdSpacing.sm,
+            bottom = OpdSpacing.sm + bottomBar,
+        ),
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
     ) {
         itemsIndexed(
@@ -298,10 +302,12 @@ private fun TemplateDetailContent(
     nav: NavHostController,
     modifier: Modifier = Modifier,
 ) {
+    val bottomBar = rememberBottomBarPadding()
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+            .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)
+            .padding(bottom = bottomBar),
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
     ) {
         SectionCard(title = "About") {

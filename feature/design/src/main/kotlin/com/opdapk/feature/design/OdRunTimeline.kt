@@ -197,11 +197,16 @@ private fun OdRunTimeline.appendAnswer(delta: String): OdRunTimeline {
     if (delta.isEmpty()) return this
     val room = OdRunTimeline.MAX_TEXT - answer.length
     if (room <= 0) return copy(answerTruncated = true)
+    val appended = answer + delta.take(room)
     return copy(
-        answer = answer + delta.take(room),
+        // The agent's own completion tag rides in the answer text; it is bookkeeping, never the
+        // answer, so the reader never sees it.
+        answer = DONE_MARKER.replace(appended, ""),
         answerTruncated = answerTruncated || delta.length > room,
     )
 }
+
+private val DONE_MARKER = Regex("""[ \t]*<od-done\b[^>]*?/?>""", RegexOption.IGNORE_CASE)
 
 private fun OdRunTimeline.toolStarted(payload: JsonObject, inFlight: Boolean): OdRunTimeline {
     val id = payload.string("id") ?: return this

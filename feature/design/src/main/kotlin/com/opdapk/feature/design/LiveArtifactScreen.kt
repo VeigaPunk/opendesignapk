@@ -84,13 +84,14 @@ internal fun LiveArtifactsScreen(projectId: String, nav: NavHostController) {
             isEmpty = { answer -> answer.liveArtifacts().isEmpty() },
         ) { answer ->
             val artifacts = answer.liveArtifacts()
+            val bottomBar = rememberBottomBarPadding()
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = OpdSpacing.lg,
                     end = OpdSpacing.lg,
                     top = OpdSpacing.sm,
-                    bottom = OpdSpacing.lg,
+                    bottom = OpdSpacing.lg + bottomBar,
                 ),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
             ) {

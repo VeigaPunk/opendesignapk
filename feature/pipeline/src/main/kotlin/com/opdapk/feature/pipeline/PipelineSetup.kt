@@ -74,7 +74,7 @@ internal fun SetupStep(
             )
         } else {
             AssetRow(
-                assets = state.assets.filter { it.kind == AssetKind.VIDEO || it.kind == AssetKind.IMAGE },
+                assets = state.assets.filter { it.kind == AssetKind.VIDEO },
                 selectedId = state.selection.assetId,
                 headers = headers,
                 thumbnailUrl = thumbnailUrl,
@@ -134,7 +134,7 @@ private fun AssetRow(
 ) {
     if (assets.isEmpty()) {
         Text(
-            text = "The library holds no video or image yet.",
+            text = "The library holds no video yet. Generate a clip in Studio or upload one in Library.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -208,6 +208,13 @@ private fun SelectedAssetCard(asset: Asset) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (asset.kind != AssetKind.VIDEO) {
+                Text(
+                    text = "Only a video can be planned, rendered and published. Generate a video clip or upload one, then pick it here.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             if (asset.requiresDisclosure) {
                 Text(
                     text = "AI-generated: the platform's disclosure step must be acknowledged before upload or share.",

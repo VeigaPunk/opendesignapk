@@ -199,6 +199,27 @@ class OdRunTimelineTest {
     }
 
     @Test
+    fun theAgentsDoneTagNeverReachesTheAnswer() {
+        val timeline = OdRunTimeline()
+            .fold("agent", payload("type" to JsonPrimitive("text_delta"), "delta" to JsonPrimitive("Page delivered. ")))
+            .fold(
+                "agent",
+                payload(
+                    "type" to JsonPrimitive("text_delta"),
+                    "delta" to JsonPrimitive("""<od-done key="b72d72a6916d9dd8"/>"""),
+                ),
+            )
+
+        assertEquals("Page delivered.", timeline.answer)
+
+        // A tag split across two frames is removed once its closing bracket arrives.
+        val split = OdRunTimeline()
+            .fold("agent", payload("type" to JsonPrimitive("text_delta"), "delta" to JsonPrimitive("done <od-done ")))
+            .fold("agent", payload("type" to JsonPrimitive("text_delta"), "delta" to JsonPrimitive("key=\"abc\"/> now")))
+        assertEquals("done now", split.answer)
+    }
+
+    @Test
     fun malformedPayloadsDoNotThrow() {
         val baseline = OdRunTimeline(started = true, answer = "safe")
 

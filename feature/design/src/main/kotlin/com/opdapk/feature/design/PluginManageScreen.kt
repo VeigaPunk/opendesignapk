@@ -61,6 +61,7 @@ internal fun PluginManageScreen(nav: NavHostController) {
     }
     val selected = installed.firstOrNull { it.id == selectedId }
     val pending = installed.firstOrNull { it.id == pendingId }
+    val bottomBar = rememberBottomBarPadding()
 
     DesignScaffold(
         title = "Manage plugins",
@@ -88,7 +89,8 @@ internal fun PluginManageScreen(nav: NavHostController) {
             modifier = modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)
+                .padding(bottom = bottomBar),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
         ) {
             SectionCard(title = "Plugins change the design service") {

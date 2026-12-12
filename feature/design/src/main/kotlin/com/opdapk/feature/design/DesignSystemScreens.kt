@@ -75,11 +75,14 @@ internal fun DesignSystemsScreen(pick: Boolean, nav: NavHostController) {
                         modifier = Modifier.padding(horizontal = OpdSpacing.lg),
                     )
                 } else {
+                    val bottomBar = rememberBottomBarPadding()
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            horizontal = OpdSpacing.lg,
-                            vertical = OpdSpacing.sm,
+                            start = OpdSpacing.lg,
+                            end = OpdSpacing.lg,
+                            top = OpdSpacing.sm,
+                            bottom = OpdSpacing.sm + bottomBar,
                         ),
                         verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
                     ) {
@@ -164,11 +167,13 @@ internal fun DesignSystemDetailScreen(id: String, pick: Boolean, nav: NavHostCon
             return@DesignScaffold
         }
         OdLoadBox(load = load, modifier = modifier.fillMaxSize()) { system ->
+            val bottomBar = rememberBottomBarPadding()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+                    .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)
+                    .padding(bottom = bottomBar),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
                 Text(

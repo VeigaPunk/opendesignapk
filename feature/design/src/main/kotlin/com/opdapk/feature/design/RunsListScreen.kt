@@ -81,6 +81,7 @@ internal fun RunsScreen(
         projectId != null -> "Runs started for this project appear here, newest first."
         else -> "Runs started in any project appear here, newest first."
     }
+    val bottomBar = rememberBottomBarPadding()
 
     DesignScaffold(
         title = title,
@@ -131,7 +132,7 @@ internal fun RunsScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-                    contentPadding = PaddingValues(bottom = OpdSpacing.lg),
+                    contentPadding = PaddingValues(bottom = OpdSpacing.lg + bottomBar),
                 ) {
                     items(runs, key = { it.id }) { run ->
                         RunRow(run = run) {

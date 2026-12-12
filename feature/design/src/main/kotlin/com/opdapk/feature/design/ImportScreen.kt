@@ -251,6 +251,7 @@ internal fun ImportFolderScreen(nav: NavHostController) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var imported by remember { mutableStateOf<FolderImport?>(null) }
+    val bottomBar = rememberBottomBarPadding()
 
     fun submit() {
         val client = api ?: return
@@ -316,7 +317,8 @@ internal fun ImportFolderScreen(nav: NavHostController) {
                 .then(content)
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md),
+                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md)
+                .padding(bottom = bottomBar),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg),
         ) {
             SectionCard(

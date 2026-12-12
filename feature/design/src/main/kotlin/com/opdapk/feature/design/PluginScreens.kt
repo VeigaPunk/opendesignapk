@@ -112,9 +112,13 @@ internal fun PluginsScreen(nav: NavHostController) {
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
+                    val bottomBar = rememberBottomBarPadding()
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = OpdSpacing.sm),
+                        contentPadding = PaddingValues(
+                            top = OpdSpacing.sm,
+                            bottom = OpdSpacing.sm + bottomBar,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
                     ) {
                         itemsIndexed(
@@ -256,10 +260,12 @@ private fun PluginDetailContent(
     }
     val homepage = info.homepage?.trim().orEmpty()
 
+    val bottomBar = rememberBottomBarPadding()
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+            .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)
+            .padding(bottom = bottomBar),
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
     ) {
         SectionCard(title = "About") {
