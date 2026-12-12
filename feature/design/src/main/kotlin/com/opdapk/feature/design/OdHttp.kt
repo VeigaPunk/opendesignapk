@@ -41,6 +41,36 @@ internal object OdHttp {
             }
         }
 
+    /**
+     * `POST /v1/od/{path}?{query}` with no body, for the few writes whose project scope travels
+     * in the query string (a live-artifact refresh). [api.odPost] takes no query, and the client
+     * builds a path from `/` segments, so the query has to be attached to the URL here.
+     */
+    suspend fun postQuery(api: GatewayApi, path: String, query: Map<String, String>): JsonElement =
+        withContext(Dispatchers.IO) {
+            val url = api.odUrl(path) + query.entries.joinToString("&", prefix = "?") { (name, value) ->
+                java.net.URLEncoder.encode(name, "UTF-8") + "=" + java.net.URLEncoder.encode(value, "UTF-8")
+            }
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .apply { api.authHeaders().forEach { (name, value) -> header(name, value) } }
+                .post(ByteArray(0).toRequestBody(null))
+                .build()
+            api.httpClient().newCall(request).execute().use { response ->
+                val text = readCapped(response.body.byteStream(), MAX_HTML_BYTES).decodeToString()
+                if (!response.isSuccessful) throw failure(response.code, response, text)
+                if (text.isBlank()) kotlinx.serialization.json.JsonNull
+                else runCatching { OpdJson.parseToJsonElement(text) }.getOrElse {
+                    throw GatewayException.transport(
+                        GatewayException.BAD_RESPONSE,
+                        "The gateway returned an answer this app could not read.",
+                        retryable = false,
+                    )
+                }
+            }
+        }
+
     /** `POST /v1/od/{path}` with raw bytes and an explicit content type. */
     suspend fun postBytes(
         api: GatewayApi,
