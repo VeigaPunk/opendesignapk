@@ -163,7 +163,7 @@ private fun BrandRow(brand: OdBrand, onOpen: () -> Unit) {
 @Composable
 internal fun BrandDetailScreen(id: String, nav: NavHostController) {
     val api = rememberGatewayApi()
-    val load = rememberOdLoad(id) { client -> client.odGet(OdPaths.brand(id)) }
+    val load = rememberOdCachedLoad("brand:$id", id) { client -> client.odGet(OdPaths.brand(id)) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = rememberOdContext()

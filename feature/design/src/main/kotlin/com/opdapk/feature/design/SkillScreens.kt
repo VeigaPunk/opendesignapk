@@ -39,7 +39,7 @@ import kotlinx.serialization.json.JsonObject
 @Composable
 internal fun SkillsScreen(pick: Boolean, nav: NavHostController) {
     val api = rememberGatewayApi()
-    val load = rememberOdLoad("skills") { client ->
+    val load = rememberOdCachedLoad("skills") { client ->
         client.odCatalog("skills", "skills").items
             .map { OdSkillInfo(it.raw) }
             .filter { it.id.isNotBlank() }
@@ -149,7 +149,7 @@ private fun SkillRow(skill: OdSkillInfo, onClick: () -> Unit) {
 @Composable
 internal fun SkillDetailScreen(id: String, pick: Boolean, nav: NavHostController) {
     val api = rememberGatewayApi()
-    val load = rememberOdLoad(id) { client ->
+    val load = rememberOdCachedLoad("skill:$id", id) { client ->
         val raw = client.odGet(OdPaths.skill(id))
         OdSkillInfo(raw as? JsonObject ?: JsonObject(emptyMap()))
     }

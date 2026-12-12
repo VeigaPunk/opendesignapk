@@ -119,7 +119,7 @@ private fun RoutineRow(routine: OdRoutine, onOpen: () -> Unit) {
 @Composable
 internal fun RoutineDetailScreen(id: String, nav: NavHostController) {
     val api = rememberGatewayApi()
-    val load = rememberOdLoad(id) { client -> client.odGet(OdPaths.routine(id)) }
+    val load = rememberOdCachedLoad("routine:$id", id) { client -> client.odGet(OdPaths.routine(id)) }
     val scope = rememberCoroutineScope()
     var confirming by remember { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }

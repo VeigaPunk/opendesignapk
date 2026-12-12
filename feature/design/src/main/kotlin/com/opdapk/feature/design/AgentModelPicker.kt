@@ -43,7 +43,7 @@ internal fun AgentModelPicker(
     onReady: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val load = rememberOdLoad(OdPaths.AGENTS) { api -> api.odGet(OdPaths.AGENTS).agents() }
+    val load = rememberOdCachedLoad("agents", OdPaths.AGENTS) { api -> api.odGet(OdPaths.AGENTS).agents() }
     val available = remember(load.value) {
         load.value.orEmpty().filter { it.available && it.id.isNotBlank() }
     }

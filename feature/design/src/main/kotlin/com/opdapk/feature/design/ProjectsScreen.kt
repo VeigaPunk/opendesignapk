@@ -56,7 +56,7 @@ import kotlinx.serialization.json.JsonPrimitive
 @Composable
 internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
     val api = rememberGatewayApi()
-    val load = rememberOdLoad { client -> client.odProjects() }
+    val load = rememberOdCachedLoad("projects") { client -> client.odProjects() }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
@@ -430,6 +430,13 @@ private fun ProjectRow(
     }
 }
 
+/** A project status in plain words: `not_started` reads as "Not started". */
+internal fun statusLabel(status: String?): String {
+    val raw = status?.trim().orEmpty()
+    if (raw.isEmpty()) return ""
+    return raw.replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
+
 @Composable
 private fun StatusChip(status: String) {
     Surface(
@@ -438,7 +445,7 @@ private fun StatusChip(status: String) {
         shape = CircleShape,
     ) {
         Text(
-            text = status.replaceFirstChar { it.uppercase() },
+            text = statusLabel(status),
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = OpdSpacing.sm, vertical = OpdSpacing.xs),

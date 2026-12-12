@@ -76,7 +76,7 @@ internal fun RunComposerScreen(
     var starting by remember { mutableStateOf(false) }
     var startError by remember { mutableStateOf<String?>(null) }
 
-    val projectLoad = rememberOdLoad(projectId) { client -> client.odProject(projectId).project }
+    val projectLoad = rememberOdCachedLoad("project:$projectId", projectId) { client -> client.odProject(projectId).project }
     val project = projectLoad.value
 
     LaunchedEffect(project) {

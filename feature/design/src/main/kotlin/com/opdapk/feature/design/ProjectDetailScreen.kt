@@ -44,14 +44,14 @@ import kotlinx.serialization.json.JsonObject
 @Composable
 internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
     val api = rememberGatewayApi()
-    val projectLoad = rememberOdLoad(projectId) { client -> client.odProject(projectId).project }
-    val manifestLoad = rememberOdLoad(projectId) { client ->
+    val projectLoad = rememberOdCachedLoad("project:$projectId", projectId) { client -> client.odProject(projectId).project }
+    val manifestLoad = rememberOdCachedLoad("manifest:$projectId", projectId) { client ->
         client.odGet(OdPaths.projectExportManifest(projectId)) as? JsonObject
     }
-    val filesLoad = rememberOdLoad(projectId) { client ->
+    val filesLoad = rememberOdCachedLoad("files:$projectId", projectId) { client ->
         client.odGet(OdPaths.projectFiles(projectId))
     }
-    val conversationsLoad = rememberOdLoad(projectId) { client ->
+    val conversationsLoad = rememberOdCachedLoad("conversations:$projectId", projectId) { client ->
         client.odGet(OdPaths.projectConversations(projectId))
     }
 
@@ -463,5 +463,6 @@ private fun projectStatusLabel(status: String?): String = when {
     status == "failed" -> "The last run failed"
     status == "canceled" || status == "cancelled" -> "The last run was canceled"
     status == "starting" -> "A run is starting"
-    else -> status.replaceFirstChar(Char::uppercase)
+    status == "not_started" -> "No runs yet"
+    else -> status.replace('_', ' ').replaceFirstChar(Char::uppercase)
 }

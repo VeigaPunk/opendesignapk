@@ -41,7 +41,7 @@ import kotlinx.serialization.json.JsonPrimitive
 @Composable
 internal fun DeploySection(projectId: String, entry: String?, projectName: String) {
     val api = rememberGatewayApi()
-    val deploymentsLoad = rememberOdLoad(projectId) { client ->
+    val deploymentsLoad = rememberOdCachedLoad("deployments:$projectId", projectId) { client ->
         client.odGet(OdPaths.projectDeployments(projectId))
     }
     val scope = rememberCoroutineScope()

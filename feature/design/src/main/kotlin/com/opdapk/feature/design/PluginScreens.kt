@@ -191,7 +191,7 @@ internal fun PluginDetailScreen(id: String, nav: NavHostController) {
     val context = rememberOdContext()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val load = rememberOdLoad(id) { client ->
+    val load = rememberOdCachedLoad("plugin:$id", id) { client ->
         client.odGet(OdPaths.plugin(id)).pluginRecord()
     }
     val info = load.value

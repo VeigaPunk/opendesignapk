@@ -38,7 +38,7 @@ import kotlinx.serialization.json.JsonObject
 @Composable
 internal fun DesignSystemsScreen(pick: Boolean, nav: NavHostController) {
     val api = rememberGatewayApi()
-    val load = rememberOdLoad("design-systems") { client ->
+    val load = rememberOdCachedLoad("design-systems") { client ->
         client.odCatalog("design-systems", "designSystems").items
             .map { OdDesignSystemInfo(it.raw) }
             .filter { it.id.isNotBlank() }
@@ -151,7 +151,7 @@ private fun DesignSystemRow(system: OdDesignSystemInfo, onClick: () -> Unit) {
 @Composable
 internal fun DesignSystemDetailScreen(id: String, pick: Boolean, nav: NavHostController) {
     val api = rememberGatewayApi()
-    val load = rememberOdLoad(id) { client ->
+    val load = rememberOdCachedLoad("design-system:$id", id) { client ->
         val raw = client.odGet(OdPaths.designSystem(id))
         OdDesignSystemInfo(raw as? JsonObject ?: JsonObject(emptyMap()))
     }

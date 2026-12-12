@@ -179,7 +179,7 @@ internal fun HtmlPreviewScreen(title: String, path: String, nav: NavHostControll
     // path segment, so the query has to be split off and attached to the URL instead.
     val route = remember(path) { path.substringBefore('?') }
     val query = remember(path) { path.substringAfter('?', missingDelimiterValue = "") }
-    val load = rememberOdLoad(path) { api ->
+    val load = rememberOdCachedLoad("html:$path", path) { api ->
         if (query.isBlank()) {
             OdHttp.getText(api, route)
         } else {

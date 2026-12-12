@@ -58,7 +58,7 @@ internal fun TemplatesScreen(pick: Boolean, nav: NavHostController) {
     val api = rememberGatewayApi()
     var tab by rememberSaveable { mutableIntStateOf(TAB_DESIGN) }
     var query by rememberSaveable { mutableStateOf("") }
-    val load = rememberOdLoad(tab) { client ->
+    val load = rememberOdCachedLoad("templates:$tab", tab) { client ->
         val page = when (tab) {
             TAB_PROMPT -> client.odGet(OdPaths.PROMPT_TEMPLATES).catalogPage("promptTemplates")
             else -> client.odGet(OdPaths.DESIGN_TEMPLATES).catalogPage("designTemplates")
@@ -231,7 +231,7 @@ private fun TemplateCard(info: OdSkillInfo, kind: String, onClick: () -> Unit) {
 internal fun TemplateDetailScreen(kind: String, id: String, pick: Boolean, nav: NavHostController) {
     val api = rememberGatewayApi()
     val isPrompt = kind == "prompt"
-    val load = rememberOdLoad(kind, id) { client ->
+    val load = rememberOdCachedLoad("template:$kind:$id", kind, id) { client ->
         if (isPrompt) {
             client.odGet(OdPaths.promptTemplate(id)).promptTemplate()
         } else {

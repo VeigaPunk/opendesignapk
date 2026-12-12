@@ -67,10 +67,10 @@ internal fun RunsScreen(
         return
     }
     var status by rememberSaveable { mutableStateOf(normalizeRunStatus(initialStatus)) }
-    val runsLoad = rememberOdLoad(projectId, status) { client ->
+    val runsLoad = rememberOdCachedLoad("runs:$projectId:$status", projectId, status) { client ->
         client.odRuns(projectId = projectId, conversationId = null, status = status).runs
     }
-    val projectLoad = rememberOdLoad(projectId) { client ->
+    val projectLoad = rememberOdCachedLoad("project:$projectId", projectId) { client ->
         projectId?.let { client.odProject(it).project }
     }
     val projectName = projectLoad.value?.name?.takeIf { it.isNotBlank() }

@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun LiveArtifactsScreen(projectId: String, nav: NavHostController) {
     val api = rememberGatewayApi()
-    val load = rememberOdLoad(projectId) { client ->
+    val load = rememberOdCachedLoad("live-artifacts:$projectId", projectId) { client ->
         client.odGet(OdPaths.LIVE_ARTIFACTS, mapOf("projectId" to projectId))
     }
     val snackbar = remember { SnackbarHostState() }
