@@ -10,8 +10,9 @@ step happens on the host.
 ```
 
 Features never depend on each other. Everything they share travels through `:core:model` (DTOs and
-route objects) and `:core:data` (state). All four core modules depend on `:core:model`;
-`:core:data` is the only one that depends on another core module (`:core:network`).
+route objects) and `:core:data` (state). `:core:designsystem`, `:core:network` and `:core:data`
+depend on `:core:model`; `:core:data` is the only one that depends on another core module
+(`:core:network`).
 
 ## Modules
 
