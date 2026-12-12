@@ -11,6 +11,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.opdapk.core.data.AppGraph
 import com.opdapk.core.data.connection.ConnectionSnapshot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.AssetOrigin
@@ -51,12 +55,12 @@ private const val MAX_UPLOAD_BYTES = 4L * 1024 * 1024 * 1024
  * survives rotation and process death; a filter change re-reads the first page.
  */
 internal class LibraryViewModel(
-    private val graph: AppGraph,
+    private val env: LibraryEnvironment,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
 
     /** The paired gateway client, or null while no gateway is paired. Read after [connection] changes. */
-    val api: GatewayApi? get() = graph.gateway.api
+    val api: GatewayApi? get() = env.api
 
     private val _query = MutableStateFlow(
         AssetQuery(
@@ -138,17 +142,15 @@ internal class LibraryViewModel(
     private var openedAssetId: String? = null
     private var openedJobId: String? = null
 
-    val connection: StateFlow<ConnectionSnapshot> = graph.gateway.state
+    val connection: StateFlow<ConnectionSnapshot> = env.connection
 
     /** True while the gateway link is down or the token was rejected. */
-    private val _offline = MutableStateFlow(graph.gateway.state.value.state.isOffline())
-    val offline: StateFlow<Boolean> = _offline.asStateFlow()
+    val offline: StateFlow<Boolean> = env.connection
+        .map { it.state.isOffline() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, env.connection.value.state.isOffline())
 
-    private val _liveAssets = MutableStateFlow(graph.jobs.state.value.assets)
-    private val liveAssets: StateFlow<List<Asset>> = _liveAssets.asStateFlow()
-
-    private val _liveJobs = MutableStateFlow(graph.jobs.state.value.jobs)
-    private val liveJobs: StateFlow<List<Job>> = _liveJobs.asStateFlow()
+    private val liveAssets: StateFlow<List<Asset>> = env.liveAssets
+    private val liveJobs: StateFlow<List<Job>> = env.liveJobs
 
     /**
      * The assets on screen: the loaded pages with the live cache merged in (a row the stream pushed
@@ -176,15 +178,6 @@ internal class LibraryViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
-        viewModelScope.launch {
-            graph.gateway.state.collect { _offline.value = it.state.isOffline() }
-        }
-        viewModelScope.launch {
-            graph.jobs.state.collect { _liveAssets.value = it.assets }
-        }
-        viewModelScope.launch {
-            graph.jobs.state.collect { _liveJobs.value = it.jobs }
-        }
         reloadAssets()
         reloadJobs()
     }
@@ -715,9 +708,39 @@ internal class LibraryViewModel(
         private const val KEY_OPEN_JOB = "library.openJob"
 
         fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory {
-            initializer { LibraryViewModel(graph, createSavedStateHandle()) }
+            initializer { LibraryViewModel(GraphEnvironment(graph), createSavedStateHandle()) }
         }
     }
+}
+
+/**
+ * What the view model needs from the app: the paired client, the link state and the live rows the
+ * event stream pushes. An interface so the screen's logic can be tested without a device.
+ */
+internal interface LibraryEnvironment {
+    /** Null while no gateway is paired. */
+    val api: GatewayApi?
+    val connection: StateFlow<ConnectionSnapshot>
+    val liveAssets: StateFlow<List<Asset>>
+    val liveJobs: StateFlow<List<Job>>
+}
+
+/** The app graph as a [LibraryEnvironment]: the client, the connection snapshot and the live cache. */
+internal class GraphEnvironment(private val graph: AppGraph) : LibraryEnvironment {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override val api: GatewayApi? get() = graph.gateway.api
+
+    override val connection: StateFlow<ConnectionSnapshot> = graph.gateway.state
+
+    private val cache = graph.jobs.state
+
+    override val liveAssets: StateFlow<List<Asset>> =
+        cache.map { it.assets }.stateIn(scope, SharingStarted.Eagerly, cache.value.assets)
+
+    override val liveJobs: StateFlow<List<Job>> =
+        cache.map { it.jobs }.stateIn(scope, SharingStarted.Eagerly, cache.value.jobs)
 }
 
 private fun ConnectionState.isOffline(): Boolean =

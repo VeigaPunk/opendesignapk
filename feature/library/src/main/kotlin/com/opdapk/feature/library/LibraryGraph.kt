@@ -1,111 +1,175 @@
 package com.opdapk.feature.library
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.runtime.getValue
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.opdapk.core.data.LocalAppGraph
-import com.opdapk.core.designsystem.components.AssetThumbnail
-import com.opdapk.core.designsystem.components.EmptyState
-import com.opdapk.core.designsystem.components.ErrorState
-import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.LibraryRoute
+import com.opdapk.core.model.PipelineRoute
+import com.opdapk.core.model.StudioRoute
 
 /** Everything the gateway holds, and where any of it can go next. */
 fun NavGraphBuilder.libraryGraph(nav: NavHostController) {
     composable<LibraryRoute> { entry ->
-        LibraryScreen(assetId = entry.toRoute<LibraryRoute>().assetId)
+        LibraryScreen(assetId = entry.toRoute<LibraryRoute>().assetId, nav = nav)
     }
 }
 
+/**
+ * The Library: the asset list and the job list under one tab row, with the asset and job viewers
+ * drawn over them while one is open.
+ *
+ * The open viewer is state, not a destination: it is kept in the view model's saved state, so it
+ * survives rotation and process death, and the system Back button closes it without leaving the
+ * Library.
+ */
 @Composable
-internal fun LibraryScreen(assetId: String?) {
+internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
     val graph = LocalAppGraph.current
-    val state by graph.jobs.state.collectAsStateWithLifecycle()
-    val api = graph.gateway.api
+    val vm: LibraryViewModel = viewModel(factory = LibraryViewModel.factory(graph))
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
-    ) {
+    val tab by vm.tab.collectAsStateWithLifecycle()
+    val openAssetId by vm.openAssetId.collectAsStateWithLifecycle()
+    val openJobId by vm.openJobId.collectAsStateWithLifecycle()
+    val notice by vm.notice.collectAsStateWithLifecycle()
+
+    val snackbar = remember { SnackbarHostState() }
+    var actionsAsset by remember { mutableStateOf<Asset?>(null) }
+    var showUploads by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(assetId) {
+        if (!assetId.isNullOrBlank()) vm.openAsset(assetId)
+    }
+
+    LaunchedEffect(notice?.id) {
+        val current = notice ?: return@LaunchedEffect
+        snackbar.showSnackbar(current.text)
+        vm.dismissNotice()
+    }
+
+    val closeViewer = dropUnlessResumed {
         when {
-            !state.loaded -> com.opdapk.core.designsystem.components.SkeletonCardList(count = 4)
-            state.error != null && state.assets.isEmpty() -> ErrorState(
-                title = "The library did not load",
-                message = state.error,
-                onRetry = { },
-            )
-            state.assets.isEmpty() -> EmptyState(
-                title = if (api == null) "Not paired yet" else "Nothing here yet",
-                message = if (api == null) {
-                    "Pair this phone with a gateway to see generated and uploaded media."
-                } else {
-                    "Generated images, renders and uploads appear here as the gateway stores them."
-                },
-            )
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 148.dp),
-                horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-            ) {
-                items(state.assets, key = { it.id }) { asset ->
-                    AssetCard(
-                        asset = asset,
-                        thumbnailUrl = api?.thumbnailUrl(asset.id),
-                        headers = api?.authHeaders().orEmpty(),
-                        isSelected = asset.id == assetId,
+            openAssetId != null -> vm.closeAsset()
+            openJobId != null -> vm.closeJob()
+        }
+    }
+    BackHandler(enabled = openAssetId != null || openJobId != null) { closeViewer() }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TabRow(selectedTabIndex = tab.ordinal) {
+                LibraryTab.entries.forEach { candidate ->
+                    Tab(
+                        selected = candidate == tab,
+                        onClick = { vm.selectTab(candidate) },
+                        text = { Text(candidate.label) },
+                    )
+                }
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (tab) {
+                    LibraryTab.ASSETS -> LibraryAssetsScreen(
+                        vm = vm,
+                        onOpenAsset = { id ->
+                            vm.closeJob()
+                            vm.openAsset(id)
+                        },
+                        uploadFab = { UploadFab(vm = vm, onShowStatus = { showUploads = true }) },
+                    )
+
+                    LibraryTab.JOBS -> LibraryJobsScreen(
+                        vm = vm,
+                        onOpenJob = { id ->
+                            vm.closeAsset()
+                            vm.openJob(id)
+                        },
                     )
                 }
             }
         }
+
+        val currentAssetId = openAssetId
+        if (currentAssetId != null) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                AssetDetailScreen(
+                    vm = vm,
+                    assetId = currentAssetId,
+                    onBack = { vm.closeAsset() },
+                    onOpenActions = { asset -> actionsAsset = asset },
+                )
+            }
+        }
+
+        val currentJobId = openJobId
+        if (currentJobId != null) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                JobDetailScreen(
+                    vm = vm,
+                    jobId = currentJobId,
+                    onBack = { vm.closeJob() },
+                    onOpenAsset = { id ->
+                        vm.closeJob()
+                        vm.openAsset(id)
+                    },
+                )
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    if (showUploads) {
+        UploadStatusSheet(vm = vm, onDismiss = { showUploads = false })
+    }
+
+    val target = actionsAsset
+    if (target != null) {
+        AssetActionsSheet(
+            vm = vm,
+            asset = target,
+            onDismiss = { actionsAsset = null },
+            onUseAsReference = { id ->
+                actionsAsset = null
+                nav.navigate(StudioRoute(refAssetId = id)) { launchSingleTop = true }
+            },
+            onSendToPipeline = { id ->
+                actionsAsset = null
+                nav.navigate(PipelineRoute(assetId = id)) { launchSingleTop = true }
+            },
+        )
     }
 }
 
-@Composable
-private fun AssetCard(
-    asset: Asset,
-    thumbnailUrl: String?,
-    headers: Map<String, String>,
-    isSelected: Boolean,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs), modifier = Modifier.fillMaxWidth()) {
-        AssetThumbnail(
-            model = thumbnailUrl,
-            kind = asset.kind,
-            headers = headers,
-            contentDescription = asset.name,
-            durationLabel = asset.durationLabel,
-        )
-        Text(
-            text = asset.name.ifBlank { asset.kind.name.lowercase() },
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-            Text(asset.sizeLabel, style = MaterialTheme.typography.labelSmall)
-            if (asset.requiresDisclosure) {
-                Text("AI", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
-            }
-        }
-    }
-}
+/** A screen-reader heading that is not a visual title. */
+internal fun Modifier.screenHeading(): Modifier = semantics { heading() }
