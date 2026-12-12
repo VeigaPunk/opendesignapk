@@ -80,15 +80,16 @@ internal fun StudioScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         StudioTabs(selected = state.tab, onSelect = viewModel::selectTab)
+        val catalogueError = state.catalogueError
         when {
             state.loading && state.models.isEmpty() -> SkeletonCardList(
                 count = 4,
                 modifier = Modifier.padding(OpdSpacing.lg),
             )
 
-            state.catalogueError != null && state.models.isEmpty() -> ErrorState(
-                title = state.catalogueError.title,
-                message = state.catalogueError.body,
+            catalogueError != null && state.models.isEmpty() -> ErrorState(
+                title = catalogueError.title,
+                message = catalogueError.body,
                 onRetry = viewModel::refresh,
             )
 
