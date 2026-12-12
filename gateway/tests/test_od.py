@@ -28,11 +28,16 @@ from opdgw.errors import GatewayError
 
 # ── Local daemon fixture ────────────────────────────────────────────────────
 
+_PROJECT_CREATED_AT = 1_797_030_763_699
+_P1_CREATED_AT = 1_797_030_524_955
+
 
 class _Daemon:
     def __init__(self) -> None:
         self.requests: list[dict[str, Any]] = []
         self.packaged: bool | None = None
+        self.screenshot_export = True
+        self.empty_export = False
         self.url = ""
 
     def respond(
@@ -72,7 +77,14 @@ class _Daemon:
                     "project": {
                         "id": request["id"],
                         "name": request.get("name", "Untitled"),
-                    }
+                        "skillId": None,
+                        "designSystemId": None,
+                        "metadata": {"kind": "prototype"},
+                        "createdAt": _PROJECT_CREATED_AT,
+                        "updatedAt": _PROJECT_CREATED_AT,
+                        "lastUserQueryAt": None,
+                    },
+                    "conversationId": "conversation-created",
                 },
                 status=201,
             )
@@ -84,11 +96,23 @@ class _Daemon:
                     "project": {
                         "id": "p1",
                         "name": "Deck",
+                        "skillId": None,
+                        "designSystemId": None,
                         "localPath": "/home/user/projects/p1",
                         "metadata": {"baseDir": "/home/user/projects/p1"},
+                        "createdAt": _P1_CREATED_AT,
+                        "updatedAt": _P1_CREATED_AT,
+                        "lastUserQueryAt": None,
+                        "workspaceId": None,
                     }
                 }
             )
+        if path == "/api/projects/no-meta":
+            return json_response(
+                {"project": {"id": "no-meta", "name": "No metadata"}}
+            )
+        if path == "/api/projects/no-meta/files":
+            return json_response({"files": []})
         if path == "/api/projects/p1/files":
             if method == "GET":
                 return json_response(
@@ -124,6 +148,45 @@ class _Daemon:
                 }
             )
         if path == "/api/projects/p1/export" and method == "POST":
+            export = json.loads(body or b"{}")
+            format_name = export.get("format")
+            if self.empty_export:
+                return 200, {"content-type": "application/octet-stream"}, b""
+            if format_name in {"pdf", "pptx", "image"} and not self.screenshot_export:
+                return (
+                    501,
+                    {"content-type": "application/json"},
+                    b'{"error":{"code":"UPSTREAM_UNAVAILABLE",'
+                    b'"message":"screenshot export is only available in the desktop runtime"}}',
+                )
+            if format_name == "html":
+                return (
+                    200,
+                    {
+                        "content-type": "text/html; charset=utf-8",
+                        "content-disposition": 'attachment; filename="index.html"',
+                    },
+                    b"<!doctype html><html><body>exported</body></html>",
+                )
+            if format_name == "pptx":
+                return (
+                    200,
+                    {
+                        "content-type": "application/vnd.openxmlformats-officedocument."
+                        "presentationml.presentation",
+                        "content-disposition": 'attachment; filename="deck.pptx"',
+                    },
+                    b"PK\x03\x04fakepptx",
+                )
+            if format_name == "image":
+                return (
+                    200,
+                    {
+                        "content-type": "image/png",
+                        "content-disposition": 'attachment; filename="export.png"',
+                    },
+                    b"\x89PNG\r\n\x1a\nfake",
+                )
             return (
                 200,
                 {
@@ -730,6 +793,7 @@ def test_export_job_stores_the_download_as_an_asset(
     daemon: Any, tmp_path: Path
 ) -> None:
     state, url = daemon
+    state.packaged = True
     app, _client, assets, _jobs = _build_app(url, tmp_path)
     with TestClient(app) as http:
         pdf = http.post(
@@ -741,6 +805,21 @@ def test_export_job_stores_the_download_as_an_asset(
         assert pdf.json()["result"]["format"] == "pdf"
         assert pdf.json()["result"]["fileName"] == "deck.pdf"
         assert pdf.json()["assetIds"]
+
+        pptx = http.post("/v1/od/projects/p1/export", json={"format": "pptx"})
+        assert pptx.status_code == 202
+        assert pptx.json()["status"] == "succeeded"
+        assert pptx.json()["result"]["fileName"] == "deck.pptx"
+        assert (
+            pptx.json()["result"]["contentType"]
+            == "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        )
+
+        image = http.post("/v1/od/projects/p1/export", json={"format": "image"})
+        assert image.status_code == 202
+        assert image.json()["status"] == "succeeded"
+        assert image.json()["result"]["fileName"] == "export.png"
+        assert image.json()["result"]["contentType"] == "image/png"
 
         mp4 = http.post("/v1/od/projects/p1/export", json={"format": "mp4"})
         assert mp4.status_code == 202
@@ -758,6 +837,8 @@ def test_export_job_stores_the_download_as_an_asset(
     assert added["deck.pdf"]["origin"] == "od-export"
     assert added["deck.pdf"]["mime"] == "application/pdf"
     assert added["deck.pdf"]["provenance"]["projectId"] == "p1"
+    assert added["deck.pptx"]["mime"].endswith("presentationml.presentation")
+    assert added["export.png"]["mime"] == "image/png"
     assert added["demo.mp4"]["mime"] == "video/mp4"
     export_request = next(
         request
@@ -769,6 +850,111 @@ def test_export_job_stores_the_download_as_an_asset(
     assert any(
         request["path"] == "/api/projects/p1/raw/demo.mp4" for request in state.requests
     )
+
+
+def test_desktop_only_exports_fail_synchronously_on_headless_daemons(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    app, _client, assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        for format_name in ("pdf", "pptx", "image"):
+            response = http.post(
+                "/v1/od/projects/p1/export", json={"format": format_name}
+            )
+            assert response.status_code == 503, format_name
+            error = response.json()["error"]
+            assert error["code"] == "not_configured"
+            assert error["retryable"] is False
+            assert error["detail"] == {
+                "format": format_name,
+                "renderer": "headless",
+            }
+    assert assets.added == []
+    assert not any(
+        request["method"] == "POST" and request["path"] == "/api/projects/p1/export"
+        for request in state.requests
+    )
+
+
+def test_desktop_only_export_reports_none_when_no_daemon_answers(
+    tmp_path: Path,
+) -> None:
+    app, _client, assets, _jobs = _build_app("http://127.0.0.1:9", tmp_path)
+    with TestClient(app) as http:
+        response = http.post("/v1/od/projects/p1/export", json={"format": "image"})
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "not_configured"
+    assert response.json()["error"]["detail"] == {"format": "image", "renderer": "none"}
+    assert assets.added == []
+
+
+def test_desktop_export_reports_not_configured_when_the_daemon_requires_desktop(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    state.packaged = True
+    state.screenshot_export = False
+    app, _client, assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        for format_name in ("pdf", "pptx", "image"):
+            response = http.post(
+                "/v1/od/projects/p1/export", json={"format": format_name}
+            )
+            assert response.status_code == 202, format_name
+            job = response.json()
+            assert job["status"] == "failed"
+            assert job["assetIds"] == []
+            error = job["error"]
+            assert error["code"] == "not_configured"
+            assert error["retryable"] is False
+            assert error["detail"] == {"format": format_name, "renderer": "desktop"}
+    assert assets.added == []
+
+
+def test_headless_export_delivers_html_zip_and_mp4(
+    daemon: Any, tmp_path: Path
+) -> None:
+    _state, url = daemon
+    app, _client, assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        for format_name, expected_name, expected_mime in (
+            ("html", "index.html", "text/html"),
+            ("zip", "deck.zip", "application/zip"),
+            ("mp4", "demo.mp4", "video/mp4"),
+        ):
+            response = http.post(
+                "/v1/od/projects/p1/export", json={"format": format_name}
+            )
+            assert response.status_code == 202, format_name
+            job = response.json()
+            assert job["status"] == "succeeded", format_name
+            assert job["result"]["fileName"] == expected_name
+            assert job["result"]["contentType"] == expected_mime
+            assert job["assetIds"]
+    assert [entry["name"] for entry in assets.added] == [
+        "index.html",
+        "deck.zip",
+        "demo.mp4",
+    ]
+
+
+def test_empty_export_never_registers_an_asset(daemon: Any, tmp_path: Path) -> None:
+    state, url = daemon
+    state.packaged = True
+    state.empty_export = True
+    app, _client, assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        for format_name in ("html", "pdf"):
+            response = http.post(
+                "/v1/od/projects/p1/export", json={"format": format_name}
+            )
+            assert response.status_code == 202, format_name
+            job = response.json()
+            assert job["status"] == "failed", format_name
+            assert job["error"]["code"] == "upstream_error"
+            assert job["assetIds"] == []
+    assert assets.added == []
 
 
 def test_push_job_uploads_the_asset_multipart(daemon: Any, tmp_path: Path) -> None:
@@ -876,7 +1062,20 @@ def test_clip_validates_input_and_writes_a_safe_reference_page(
         )
         assert created.status_code == 200
         project = created.json()["project"]
+        assert set(project) == {
+            "id",
+            "name",
+            "skillId",
+            "designSystemId",
+            "createdAt",
+            "updatedAt",
+        }
         assert project["id"]
+        assert project["name"].startswith('X"><script>')
+        assert project["skillId"] is None
+        assert project["designSystemId"] is None
+        assert project["createdAt"] == _PROJECT_CREATED_AT
+        assert project["updatedAt"] == _PROJECT_CREATED_AT
 
         brand = http.post(
             "/v1/od/clip",
@@ -890,6 +1089,14 @@ def test_clip_validates_input_and_writes_a_safe_reference_page(
             json={"url": "https://example.com", "target": {"projectId": "p1"}},
         )
         assert targeted.status_code == 200
+        assert targeted.json()["project"] == {
+            "id": "p1",
+            "name": "Deck",
+            "skillId": None,
+            "designSystemId": None,
+            "createdAt": _P1_CREATED_AT,
+            "updatedAt": _P1_CREATED_AT,
+        }
         assert "baseDir" not in json.dumps(targeted.json())
         assert "localPath" not in json.dumps(targeted.json())
 
@@ -910,6 +1117,24 @@ def test_clip_validates_input_and_writes_a_safe_reference_page(
     page = upload["body"]
     assert b"&lt;script&gt;" in page
     assert b"<script>alert(1)</script>" not in page
+
+
+def test_clip_rejects_a_project_without_real_daemon_timestamps(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.post(
+            "/v1/od/clip",
+            json={"url": "https://example.com", "target": {"projectId": "no-meta"}},
+        )
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "upstream_error"
+    assert not any(
+        request["method"] == "POST" and request["path"].endswith("/files")
+        for request in state.requests
+    )
 
 
 def test_critique_starts_a_run_without_forwarding_unknown_fields(
