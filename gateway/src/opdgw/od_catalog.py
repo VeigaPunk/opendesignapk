@@ -1,39 +1,19 @@
-"""Compact list projection for the large Open Design catalogs.
+"""Compact projection for the large Open Design catalogs.
 
-The daemon's plugin, skill and design-system lists carry full records: nested
-manifests, prompt bodies, host-local paths and install metadata. A mobile list
-screen only needs a small flat record, so ``?summary=1`` answers
-``{items:[…], total}`` while the raw daemon array stays the default.
-
-This module never talks to the daemon and never mutates its payload; the route
-handler fetches the full catalog, projects it here and then applies the normal
-proxy scrub to the result.
+``?summary=1`` answers ``{items, total}``; the route handler applies the normal
+proxy scrub afterwards. This module only projects fields and never calls the
+daemon.
 """
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from .errors import GatewayError
 
 __all__ = ["catalog_summary"]
 
-#: One description becomes one bounded line so a catalog summary stays compact.
 _SUMMARY_LIMIT = 280
-
-#: Provenance labels such as ``built-in``, ``bundled`` or ``marketplace``.
-#: A label never carries a path separator, drive letter or URL scheme.
-_SOURCE_LABEL = re.compile(r"[A-Za-z][A-Za-z0-9._ +-]{0,63}")
-
-#: Absolute host paths and file URLs must never survive a projection.
-_FILE_URL = re.compile(r"\bfile://\S+", re.IGNORECASE)
-_HOST_PATH = re.compile(
-    r"(?<![\w./-])/(?:home|root|tmp|var|mnt|srv|opt|usr|etc|fast|Users)(?:/[\w.@%+-]+)+"
-)
-_WINDOWS_PATH = re.compile(r"\b[A-Za-z]:\\[^\s\"']+")
-_HOME_PATH = re.compile(r"(?<![\w./-])~/[^\s\"']*")
-_REDACTED = "[redacted]"
 
 
 def _invalid(key: str) -> GatewayError:
@@ -45,100 +25,73 @@ def _invalid(key: str) -> GatewayError:
     )
 
 
-def _text(value: Any) -> str | None:
-    """Return one flat, display-safe string, or ``None`` for another JSON type."""
-    if not isinstance(value, str):
+def _compact(value: Any) -> str | None:
+    if not isinstance(value, str) or not (text := " ".join(value.split())):
         return None
-    rendered = " ".join(value.split())
-    if not rendered:
-        return None
-    rendered = _FILE_URL.sub(_REDACTED, rendered)
-    rendered = _WINDOWS_PATH.sub(_REDACTED, rendered)
-    rendered = _HOME_PATH.sub(_REDACTED, rendered)
-    return _HOST_PATH.sub(_REDACTED, rendered)
-
-
-def _compact(text: str) -> str:
-    if len(text) <= _SUMMARY_LIMIT:
-        return text
-    return text[: _SUMMARY_LIMIT - 1].rstrip() + "…"
+    if len(text) > _SUMMARY_LIMIT:
+        text = text[: _SUMMARY_LIMIT - 1].rstrip() + "…"
+    return text
 
 
 def _summary(item: dict[str, Any]) -> str | None:
-    for candidate in (item.get("summary"), item.get("description")):
-        text = _text(candidate)
-        if text is not None:
-            return _compact(text)
     manifest = item.get("manifest")
-    if isinstance(manifest, dict):
-        text = _text(manifest.get("description"))
-        if text is not None:
-            return _compact(text)
+    fallbacks = (
+        item.get("summary"),
+        item.get("description"),
+        manifest.get("description") if isinstance(manifest, dict) else None,
+    )
+    return next((text for value in fallbacks if (text := _compact(value))), None)
+
+
+def _label(value: Any) -> str | None:
+    """A provenance label is a short string, never a filesystem path."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if value and len(value) <= 64 and "/" not in value and "\\" not in value:
+        return value
     return None
 
 
-def _source(item: dict[str, Any]) -> str | None:
-    """Return a safe provenance label.
-
-    Plugin records put a host filesystem path in ``source`` and the useful
-    label (``bundled``, ``marketplace``, …) in ``sourceKind``. Skills and
-    design systems already carry a label in ``source``.
-    """
-    for candidate in (item.get("source"), item.get("sourceKind")):
-        if not isinstance(candidate, str):
-            continue
-        label = candidate.strip()
-        if _SOURCE_LABEL.fullmatch(label) is not None:
-            return label
-    return None
-
-
-def _item(raw: Any, key: str) -> dict[str, Any]:
+def _project(raw: Any, key: str) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise _invalid(key)
-    identifier = _text(raw.get("id"))
-    if identifier is None:
+    identifier = raw.get("id")
+    if not isinstance(identifier, str) or not identifier.strip():
         raise _invalid(key)
-    projected: dict[str, Any] = {"id": identifier}
-    for field in ("name", "title"):
-        value = _text(raw.get(field))
-        if value is not None:
-            projected[field] = value
-    summary = _summary(raw)
-    if summary is not None:
-        projected["summary"] = summary
-    category = _text(raw.get("category"))
-    if category is not None:
-        projected["category"] = category
-    source = _source(raw)
-    if source is not None:
-        projected["source"] = source
+    item: dict[str, Any] = {"id": identifier}
+    for field in ("name", "title", "category"):
+        value = raw.get(field)
+        if isinstance(value, str) and value.strip():
+            item[field] = value
+    if (summary := _summary(raw)) is not None:
+        item["summary"] = summary
+    kinds = (raw.get("sourceKind"), raw.get("source")) if key == "plugins" else (
+        raw.get("source"),
+        raw.get("sourceKind"),
+    )
+    if (source := next((label for value in kinds if (label := _label(value))), None)):
+        item["source"] = source
     installed = raw.get("installed")
+    installed_at = raw.get("installedAt")
     if isinstance(installed, bool):
-        projected["installed"] = installed
-    return projected
+        item["installed"] = installed
+    elif (
+        key == "plugins"
+        and isinstance(installed_at, (int, float))
+        and not isinstance(installed_at, bool)
+    ):
+        item["installed"] = True
+    return item
 
 
 def catalog_summary(payload: Any, key: str) -> dict[str, Any]:
-    """Project one decoded daemon catalog payload to ``{items, total}``.
+    """Project ``{key: [...]}`` (or a list) to ``{items, total}``.
 
-    ``payload`` is the decoded JSON object (``{key: [...]}``) or an already
-    unwrapped list. ``key`` names the daemon wrapper field: ``plugins``,
-    ``skills`` or ``designSystems``. Items keep only the flat contract fields
-    ``id, name?, title?, summary?, category?, source?, installed?``; nested
-    records, bodies and host paths are dropped rather than copied.
-
-    Any payload that is not an object with a list under ``key`` (or a list of
-    objects with string ids) is an invalid upstream shape and raises
-    ``upstream_error``.
+    Malformed catalogs raise ``upstream_error``.
     """
-    if isinstance(payload, dict):
-        items = payload.get(key)
-    elif isinstance(payload, list):
-        items = payload
-    else:
-        items = None
+    items = payload.get(key) if isinstance(payload, dict) else payload
     if not isinstance(items, list):
         raise _invalid(key)
-    projected = [_item(item, key) for item in items]
+    projected = [_project(item, key) for item in items]
     return {"items": projected, "total": len(projected)}
