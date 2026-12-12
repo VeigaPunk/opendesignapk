@@ -104,7 +104,11 @@ data class LimitState(
     val label: String
         get() = when {
             limit == null -> "$used characters"
-            over -> "$used of $limit characters — $used−$limit over the limit"
+            over -> {
+                val excess = used - limit
+                val noun = if (excess == 1) "character" else "characters"
+                "$used of $limit characters — $excess $noun over the limit"
+            }
             else -> "$used of $limit characters"
         }
 }

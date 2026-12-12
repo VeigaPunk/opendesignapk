@@ -406,7 +406,16 @@ class PipelineViewModel(
 
     /** The user acknowledged the platform's disclosure step for this asset. */
     fun acknowledgeDisclosure() {
-        _state.update { it.copy(acknowledged = true, disclosureRequired = null, banner = null) }
+        _state.update {
+            it.copy(
+                acknowledged = true,
+                disclosureRequired = null,
+                banner = null,
+                // The refusal is superseded by "Disclosure step acknowledged"; leaving the
+                // gateway's old error under the buttons makes the screen contradict itself.
+                upload = StepState(),
+            )
+        }
     }
 
     fun dismissDisclosure() = _state.update { it.copy(disclosureRequired = null) }

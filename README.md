@@ -166,14 +166,16 @@ Checked against the live gateway and a local Open Design daemon 0.27.4:
 
 | What | Result |
 | --- | --- |
-| Gateway test suite | 147 tests pass; `ruff check` clean |
+| Gateway test suite | 149 tests pass; `ruff check` clean |
 | Image generation (`gpt-image-2.6-flare`) | 1024×1024 PNG, provenance and thumbnail verified |
 | Video generation (`doubao-seedance-2-5-flash-261115`, 4 s, 480p) | 854×480 H.264, 4.04 s; ffprobe and full decode clean |
 | Speech (`byteplus-tts-2`) and music (`elevenlabs-music-v2`, 10 s) | MP3 assets with matching provenance |
 | Open Design run | One design run streamed to completion (1,242 events, `end` terminal, resume by `Last-Event-ID`) |
 | Open Design export | `html`, `zip` and an existing `mp4` delivered; `pdf`/`pptx`/`image` refused as desktop-only |
-| App build | Debug and release builds, 223 unit tests and lint pass across all modules |
-| App on an API 36 emulator | Paired by deep link; Library thumbnails and the Studio result viewer load from the live gateway (Coil logs `Successful (NETWORK)`) |
+| App build | Debug and release builds, 225 unit tests and lint pass across all modules |
+| App on an API 36 emulator | Pairing, generation, cover compose, Design run/preview/export, Library playback/upload, and the full Pipeline through an acknowledged dry run |
+| Pipeline safeguards | A still image is refused as a video source; over-limit metadata is trimmed and reported; an unacknowledged synthetic upload opens the disclosure dialog and sends nothing |
+| Display modes | Library and Settings checked in light, dark and font scale 2.0; Studio, Design, Pipeline, Library and Settings checked in landscape |
 
 Not verified here: uploading to any platform (only dry runs were executed), the Android share handlers of YouTube, X and Vimeo on a signed-in device, and Open Design's desktop renderer.
 

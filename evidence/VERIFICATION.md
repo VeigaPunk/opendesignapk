@@ -1,12 +1,12 @@
 # OPD Studio — integrated device verification
 
-Branch `tower/apk/verify`, cut from `main` at `460e19a`. No source change; this file is the only addition.
+Initial pass based on `main` at `460e19a`. No source change; this file was the only addition.
 
 ## What was run
 
 | Item | Value |
 | --- | --- |
-| Build | `./gradlew :app:assembleDebug` in this worktree, `BUILD SUCCESSFUL in 18s` |
+| Build | `./gradlew :app:assembleDebug`, `BUILD SUCCESSFUL in 18s` |
 | APK | `app/build/outputs/apk/debug/app-debug.apk`, installed on the device with `adb install -r` (`Success`) |
 | Device | `emulator-5594`, AVD `opdapk36-verify` (a copy of `opdapk36` taken for this pass), 1080×2400, density 420 |
 | Gateway | live `opdgw` on the host, reached from the device as `http://10.0.2.2:8790` |
@@ -81,30 +81,34 @@ device and never stopped 5592.
 | --- | --- | --- |
 | Activity sheet with a running job | `10-appshell-activity-sheet-running.png` | badge "1", sheet titled "Activity" with the cancel note; the running image job first with a progress bar and **Cancel…** |
 
-## Not verified
+## Follow-up pass
 
-- **AI draft in Metadata.** **Draft with AI** was tapped three times (through its clickable node and by coordinate); after 14–32 s no "Drafted with …" message, no error and no change to Description or Tags was on screen (`79-pipeline-metadata-drafted.png`). It is not known whether the tap reached the button or the call failed without a message.
-- **Dry run after acknowledging the disclosure.** The only dry run reached the gateway with no title and answered "title is required for a Vimeo API upload" (`82-pipeline-dry-run-no-ack.png`). The acknowledgement box was never ticked, so no acknowledged dry run was observed.
-- **The gateway's `disclosure_unacknowledged` dialog.** Never triggered, for the reason above.
-- **The Android share sheet itself.** Only the gate in front of it was observed.
-- **A render or verification failure with `error.detail.checks`.** The 31-byte `sample-video-with-a-really-long-name-that-keeps-going.mp4` in the library was not selected before the pass ended.
-- **Metadata over the platform limits.** Not run.
-- **Dark, font scale 2.0 and landscape for the four areas.** Not run; the device stayed in light, 1.0, portrait.
-- **Revoking the current device and returning to pairing.** Not run.
-- **Loudness step.** Not run.
+The defects found in the initial pass were fixed and checked again. The follow-up also covered paths the first pass did not reach:
 
-## Defects found (not fixed; file and line)
+- **Studio:** a 16:9 result fills the viewer at its natural aspect; a finished job has no stale progress or phase. History uses local times and omits the model label for model-less jobs.
+- **Library:** overflowing chip rows fade at the scrolling edge in light and dark; file names keep their extension with middle ellipsis at font scale 2.0; the last row can scroll clear of the upload action.
+- **Design:** list bottom insets, the run-derived project overview, terminal run state and inline Markdown answers were checked in the follow-up device pass.
+- **Settings:** values wrap as balanced paragraphs; Reconnect and Unpair are visually distinct; the buttons stack at font scale 2.0 instead of breaking a label mid-word. Checked in light, dark and font scale 2.0.
+- **Landscape:** Studio, Design, Pipeline, Library and Settings rendered at 2400×1080 with no UI node outside the display bounds.
+- **Draft with AI:** returned title, description and tags and displayed "Drafted with deepseek-v4.1-flash. Edit anything before writing."
+- **Metadata over the limit:** a 129-character title against Vimeo's 128-character limit showed "1 character over the limit"; writing it succeeded and reported "1 field trimmed to the platform limit".
+- **Unacknowledged disclosure:** Dry run opened "Disclosure not acknowledged" with Vimeo's exact field and operator step; nothing was sent.
+- **Acknowledged dry run:** after "I will set it", the old refusal disappeared and the job finished with "Dry run: nothing was sent · no token is configured for VIMEO_ACCESS_TOKEN".
+- **Still-image source:** the gateway refuses an image, audio or document for plan/render with `400 invalid_request`; a video plan still returns `202`. The Pipeline picker offers video assets only.
 
-1. `feature/studio/src/main/kotlin/com/opdapk/feature/studio/ui/MediaViewer.kt:133` — the image box is `.aspectRatio(1f)`, so a 16:9 result is letterboxed to about half the box's height (`11-studio-progress-b.png`, `12-studio-result-provenance.png`). Zooming fills the box (`14-studio-result-zoomed.png`).
-2. `feature/studio/src/main/kotlin/com/opdapk/feature/studio/ui/AssetPickerSheet.kt:136-141` — file names are drawn over the thumbnails with no scrim and clipped to one line, so the start of long names is lost and dark names are unreadable (`16-cover-background-picker.png`). One tile showed a broken-image placeholder; the logcat window captured for that moment held seven successful thumbnail fetches and no failure line.
-3. `feature/design/src/main/kotlin/com/opdapk/feature/design/ProjectDetailScreen.kt:459,466` — Overview reads "No runs yet" after a succeeded run, while Entry page and Files show its `index.html` (`29-design-project-after-run.png`).
-4. `feature/design/src/main/kotlin/com/opdapk/feature/design/RunDetailScreen.kt:264,407` — a terminal run still shows Step "Streaming" (`28-design-run-final.png`).
-5. `feature/design/src/main/kotlin/com/opdapk/feature/design/RunDetailScreen.kt:565` — the answer appeared to show literal `**` markers around "Plan", "Deliverable:" and "Direction:" (`28-design-run-final.png`). Worth a closer look before it is called a bug.
-6. Pipeline step chips run past the right edge with no hint that the row scrolls (`76-pipeline-render.png`, `78-pipeline-metadata-editor.png`).
-7. Library filter chips "Document" and "Composed" are cut at the right edge (`34-library-after-export.png`); the Upload button sits over the last visible card.
+Follow-up screenshots are in `/fast/scratch/opdapk/final/shots/`; the Design and Pipeline fix screenshots are in `/fast/scratch/opdapk/polish2/shots/`.
+
+## Still not verified
+
+- A real platform upload. Only dry runs were executed; no content was published.
+- The Android share sheet itself and the signed-in YouTube, X and Vimeo share handlers.
+- A render or verification failure with `error.detail.checks`.
+- Revoking the current device and returning to pairing.
+- The loudness step and camera QR pairing.
+- An exhaustive dark, font scale 2.0 and landscape pass over every detail screen.
 
 ## Notes
 
-- A render from a still image produces a clip the app reports as `Duration 0:00 · 0.0 s` (151 kB, 1920 × 1080). Verify passes it because the platform limit is an upper bound.
-- The first driver script of this pass had the wrong device serial and sent one force-stop with a plain launch, two pairing links and one Settings tap to the other lane's emulator before it was corrected; nothing was typed or confirmed there. The pass then ran only on its own device.
+- The first pass rendered a still PNG into a 0-second MP4 that passed the upper-bound checks. That path is now refused before a job starts.
+- The first driver script had the wrong device serial and sent one force-stop with a plain launch, two pairing links and one Settings tap to another emulator before it was corrected; nothing was typed or confirmed there. The pass then ran only on its own device.
 - Sending a pairing link through `adb shell am start -d` needs the whole URI quoted inside the remote shell, otherwise the shell drops everything after the first `&`.
