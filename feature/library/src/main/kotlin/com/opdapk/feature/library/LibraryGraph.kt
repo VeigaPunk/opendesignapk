@@ -21,8 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -67,15 +65,22 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
     var actionsAssetId by rememberSaveable { mutableStateOf<String?>(null) }
     val actionsAsset = actionsAssetId?.let { id -> assetDetail.asset?.takeIf { it.id == id } }
     var showUploads by rememberSaveable { mutableStateOf(false) }
+    // The route's asset id is an arrival, not a state: it is consumed once, so closing the viewer
+    // stays closed after a rotation or a process death.
+    var arrivedWith by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(assetId) {
-        if (!assetId.isNullOrBlank()) vm.openAsset(assetId)
+        if (!assetId.isNullOrBlank() && arrivedWith != assetId) {
+            arrivedWith = assetId
+            vm.openAsset(assetId)
+        }
     }
 
     LaunchedEffect(notice?.id) {
         val current = notice ?: return@LaunchedEffect
-        snackbar.showSnackbar(current.text)
+        // Cleared first, so a notice is never shown again when the Library is reopened later.
         vm.dismissNotice()
+        snackbar.showSnackbar(current.text)
     }
 
     val closeViewer = dropUnlessResumed {
@@ -173,6 +178,3 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
         )
     }
 }
-
-/** A screen-reader heading that is not a visual title. */
-internal fun Modifier.screenHeading(): Modifier = semantics { heading() }
