@@ -641,3 +641,24 @@ def test_budget_gate_blocks_a_confirmed_paid_submission(data_dir: Path, monkeypa
         error = error_envelope(response)
         assert error["code"] == "budget_exceeded"
         assert client.get("/v1/jobs", headers=headers).json()["items"] == []
+
+
+def test_scrub_replaces_absolute_paths_but_not_bare_file_names():
+    from opdgw import pipeline
+
+    data_dir = Path("/srv/opdgw-data")
+    metadata = data_dir / "assets" / "as_1" / "content"
+    replacements = pipeline._path_replacements(data_dir, [(metadata, "vimeo-metadata.json")])
+    scrubbed = pipeline._scrub(
+        {
+            "field": "Includes AI-generated content that appears real",
+            "operatorStep": "Open Content and tick it",
+            "input": str(metadata),
+            "dir": str(data_dir),
+        },
+        replacements,
+    )
+    assert scrubbed["input"] == "vimeo-metadata.json"
+    assert scrubbed["dir"] == "<data>"
+    assert scrubbed["field"] == "Includes AI-generated content that appears real"
+    assert scrubbed["operatorStep"] == "Open Content and tick it"

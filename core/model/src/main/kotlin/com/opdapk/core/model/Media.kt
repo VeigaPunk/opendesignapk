@@ -14,7 +14,8 @@ data class ProbeRequest(val assetId: String)
 data class PlanRequest(
     val assetId: String,
     val platform: String,
-    val frame: JsonObject? = null,
+    /** One of `landscape`, `portrait`, `square`; the gateway rejects anything else. */
+    val frame: String? = null,
     val fit: String? = null,
     /** `clip:{start,duration}` — always an object, never a string. */
     val clip: ClipRange? = null,
@@ -46,9 +47,10 @@ data class MetadataRequest(
     val platform: String,
     val title: String,
     val description: String? = null,
-    val tags: List<String> = emptyList(),
-    val chapters: List<JsonObject> = emptyList(),
-    val generatedAssetIds: List<String> = emptyList(),
+    /** Null means "not set"; an empty list is sent and refused by the gateway. */
+    val tags: List<String>? = null,
+    val chapters: List<JsonObject>? = null,
+    val generatedAssetIds: List<String>? = null,
 )
 
 @Serializable
