@@ -10,6 +10,18 @@
         android:name="android.hardware.camera.any"
         android:required="false" />
 
+    <!-- Package visibility: without these, a share lookup sees no other app on Android 11 and later. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="video/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="image/*" />
+        </intent>
+    </queries>
+
     <application
         android:name=".OpdApplication"
         android:allowBackup="false"
