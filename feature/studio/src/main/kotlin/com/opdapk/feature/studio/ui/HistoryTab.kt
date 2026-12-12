@@ -37,6 +37,11 @@ import com.opdapk.feature.studio.state.StudioTab
 import com.opdapk.feature.studio.state.StudioUiState
 import com.opdapk.feature.studio.state.StudioViewModel
 import com.opdapk.feature.studio.state.jobInputOf
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 /** Everything Studio has made, with filters and a way back into a job. */
 @Composable
@@ -49,7 +54,7 @@ fun HistoryTab(state: StudioUiState, viewModel: StudioViewModel) {
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
         ) {
             Text(
-                text = "${state.historyJobs.size} job(s) in Studio history",
+                text = state.historyJobs.size.let { if (it == 1) "1 job in Studio history" else "$it jobs in Studio history" },
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.semantics { heading() },
@@ -190,13 +195,18 @@ private fun StatusChip(status: JobStatus) {
 
 private fun rowSummary(job: Job): String {
     val input = jobInputOf(job.input)
-    val prompt = input.prompt?.let { if (it.length > 80) it.take(80) + "…" else it }
-    return buildString {
-        append(input.model ?: "Unknown model")
-        if (prompt != null) append(" · ").append(prompt)
-        job.createdAt?.let { append(" · ").append(it) }
-    }
+    val prompt = input.prompt?.let { if (it.length > 80) it.take(80).trimEnd() + "…" else it }
+    // Cover compose and other model-less jobs simply have no model part.
+    return listOfNotNull(input.model, prompt, job.createdAt?.let(::localTime)).joinToString(" · ")
 }
+
+/** The gateway's UTC ISO-8601 stamp in the phone's zone and locale; the raw text if unparsable. */
+internal fun localTime(iso: String): String = runCatching {
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+        .withLocale(Locale.getDefault())
+        .withZone(ZoneId.systemDefault())
+        .format(Instant.parse(iso))
+}.getOrDefault(iso)
 
 @Composable
 private fun statusColors(status: JobStatus): Pair<Color, Color> {

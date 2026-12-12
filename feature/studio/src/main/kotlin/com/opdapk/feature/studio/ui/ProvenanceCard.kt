@@ -62,7 +62,7 @@ fun ProvenanceCard(summary: ProvenanceSummary, modifier: Modifier = Modifier) {
         summary.backgroundName?.let { InfoRow("Background", it) }
         summary.dimensions?.let { InfoRow("Dimensions", it) }
         summary.duration?.let { InfoRow("Duration", it) }
-        summary.finishedAt?.let { InfoRow("Finished", it) }
+        summary.finishedAt?.let { InfoRow("Finished", localTime(it)) }
         summary.sha256?.let { InfoRow("SHA-256", it.take(16) + "…") }
         summary.prompt?.let { prompt ->
             Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
