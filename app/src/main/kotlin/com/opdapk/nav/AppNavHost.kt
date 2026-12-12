@@ -68,7 +68,8 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
     val jobs by graph.jobs.state.collectAsStateWithLifecycle()
     val area = nav.currentArea()
     // An outside request (deep link, share) decides the first screen; the start gate must not
-    // replace what it opened while the stored pairing is still being read.
+    // replace what it opened while the stored pairing is still being read. The gate reads this
+    // lazily, because its own effect can be launched in the same frame as the request's.
     val openedFromOutside = remember { mutableStateOf(false) }
 
     LaunchedEffect(launch) {
@@ -134,7 +135,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                 StartGate(
                     ready = connection.loaded,
                     paired = connection.pairing != null,
-                    hold = openedFromOutside.value,
+                    hold = { openedFromOutside.value },
                     onUnpaired = { nav.toOnboarding() },
                     onPaired = { nav.toStudio() },
                 )
@@ -284,7 +285,7 @@ private suspend fun shareMedia(
 private fun StartGate(
     ready: Boolean,
     paired: Boolean,
-    hold: Boolean,
+    hold: () -> Boolean,
     onUnpaired: () -> Unit,
     onPaired: () -> Unit,
 ) {
@@ -295,8 +296,8 @@ private fun StartGate(
             }
         }
     }
-    LaunchedEffect(ready, paired, hold) {
-        if (!ready || hold) return@LaunchedEffect
+    LaunchedEffect(ready, paired) {
+        if (!ready || hold()) return@LaunchedEffect
         if (paired) onPaired() else onUnpaired()
     }
 }
