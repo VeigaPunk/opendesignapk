@@ -416,8 +416,8 @@ private fun AssetsHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(sortState)
-                .edgeFade(sortState, horizontal = true, color = MaterialTheme.colorScheme.surface),
+                .edgeFade(sortState, horizontal = true, color = MaterialTheme.colorScheme.surface)
+                .horizontalScroll(sortState),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
         ) {
@@ -501,8 +501,8 @@ private fun FilterRow(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .horizontalScroll(chips)
-                .edgeFade(chips, horizontal = true, color = MaterialTheme.colorScheme.surface),
+                .edgeFade(chips, horizontal = true, color = MaterialTheme.colorScheme.surface)
+                .horizontalScroll(chips),
             horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             content = content,

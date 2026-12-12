@@ -20,7 +20,9 @@ import androidx.compose.ui.unit.dp
  * light and dark without a second colour token, and it is a fixed width rather than a fixed height,
  * so a doubled font scale only makes the row taller.
  *
- * Apply it to the scrolling container itself, so the fade covers that container's bounds.
+ * Put it before `horizontalScroll`/`verticalScroll` in the modifier chain, so it draws over the
+ * visible viewport. Placed after the scroll modifier it draws in the scrolled content's coordinates
+ * and lands at the far end of the content, out of sight.
  *
  * @param state the scroll state of the row; the fades follow it.
  * @param horizontal true for rows that scroll sideways, false for lists that scroll down.
