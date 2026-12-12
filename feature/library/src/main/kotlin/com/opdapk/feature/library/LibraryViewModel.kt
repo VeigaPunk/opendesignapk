@@ -14,10 +14,12 @@ import com.opdapk.core.data.connection.ConnectionSnapshot
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.AssetOrigin
+import com.opdapk.core.model.ComposeTemplate
 import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.JobStatus
 import com.opdapk.core.model.Page
+import com.opdapk.core.model.Platform
 import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.GatewayException
 import com.opdapk.core.network.UriUploadSource
@@ -89,11 +91,29 @@ internal class LibraryViewModel(
     private val _uploads = MutableStateFlow<List<UploadItem>>(emptyList())
     val uploads: StateFlow<List<UploadItem>> = _uploads.asStateFlow()
 
+    private val _openAssetId = MutableStateFlow(saved.get<String>(KEY_OPEN_ASSET)?.takeIf { it.isNotBlank() })
+    val openAssetId: StateFlow<String?> = _openAssetId.asStateFlow()
+
+    private val _openJobId = MutableStateFlow(saved.get<String>(KEY_OPEN_JOB)?.takeIf { it.isNotBlank() })
+    val openJobId: StateFlow<String?> = _openJobId.asStateFlow()
+
     private val _assetDetail = MutableStateFlow(AssetDetailState())
     val assetDetail: StateFlow<AssetDetailState> = _assetDetail.asStateFlow()
 
     private val _jobDetail = MutableStateFlow(JobDetailState())
     val jobDetail: StateFlow<JobDetailState> = _jobDetail.asStateFlow()
+
+    private val _platforms = MutableStateFlow<List<Platform>>(emptyList())
+    val platforms: StateFlow<List<Platform>> = _platforms.asStateFlow()
+
+    private val _templates = MutableStateFlow<List<ComposeTemplate>>(emptyList())
+    val templates: StateFlow<List<ComposeTemplate>> = _templates.asStateFlow()
+
+    private val _catalogError = MutableStateFlow<String?>(null)
+    val catalogError: StateFlow<String?> = _catalogError.asStateFlow()
+
+    private val _catalogLoading = MutableStateFlow(false)
+    val catalogLoading: StateFlow<Boolean> = _catalogLoading.asStateFlow()
 
     private val _projects = MutableStateFlow<List<ProjectChoice>>(emptyList())
     val projects: StateFlow<List<ProjectChoice>> = _projects.asStateFlow()
@@ -111,6 +131,7 @@ internal class LibraryViewModel(
     val actionBusy: StateFlow<Boolean> = _actionBusy.asStateFlow()
 
     private val uploadJobs = HashMap<Long, CoroutineJob>()
+    private val deletedAssetIds = HashSet<String>()
     private var noticeCounter = 0L
     private var uploadCounter = 0L
     private var openedAssetId: String? = null
@@ -138,8 +159,10 @@ internal class LibraryViewModel(
         liveAssets,
         query,
     ) { page, live, current ->
-        page.items.mergedWith(live.filter { it.matchesServerFilters(current) }, Asset::id)
-            .applyQuery(current)
+        page.items.mergedWith(
+            live.filter { it.id !in deletedAssetIds && it.matchesServerFilters(current) },
+            Asset::id,
+        ).applyQuery(current)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The jobs on screen, with the same merge as [assets]. */
@@ -160,21 +183,6 @@ internal class LibraryViewModel(
         }
         viewModelScope.launch {
             graph.jobs.state.collect { _liveJobs.value = it.jobs }
-        }
-        viewModelScope.launch {
-            // Live rows only ever add what the filters accept: a job that no longer matches leaves.
-            liveAssets.collect { live ->
-                live.forEach { asset ->
-                    if (asset.matchesServerFilters(_query.value)) assetPager.upsert(asset)
-                }
-            }
-        }
-        viewModelScope.launch {
-            liveJobs.collect { live ->
-                live.forEach { job ->
-                    if (job.matchesFilters(_jobQuery.value)) jobPager.upsert(job)
-                }
-            }
         }
         reloadAssets()
         reloadJobs()
@@ -308,6 +316,8 @@ internal class LibraryViewModel(
     fun openAsset(id: String) {
         if (openedAssetId == id && _assetDetail.value.asset?.id == id) return
         openedAssetId = id
+        saved[KEY_OPEN_ASSET] = id
+        _openAssetId.value = id
         _assetDetail.value = AssetDetailState(
             asset = assetPage.value.items.firstOrNull { it.id == id },
             loading = true,
@@ -327,6 +337,7 @@ internal class LibraryViewModel(
             } catch (e: GatewayException) {
                 if (e.httpStatus == 404 || e.code == "not_found") {
                     assetPager.remove(id)
+                    deletedAssetIds += id
                     _assetDetail.update { it.copy(loading = false, asset = null, missing = true, error = null) }
                 } else {
                     _assetDetail.update { it.copy(loading = false, error = e.message) }
@@ -339,6 +350,8 @@ internal class LibraryViewModel(
 
     fun closeAsset() {
         openedAssetId = null
+        saved[KEY_OPEN_ASSET] = null
+        _openAssetId.value = null
         _assetDetail.value = AssetDetailState()
     }
 
@@ -357,6 +370,7 @@ internal class LibraryViewModel(
                 val client = api ?: throw unpaired()
                 client.deleteAsset(id)
                 assetPager.remove(id)
+                deletedAssetIds += id
                 _assetDetail.value = AssetDetailState()
                 openedAssetId = null
                 notify("Deleted from the gateway.")
@@ -377,6 +391,8 @@ internal class LibraryViewModel(
     fun openJob(id: String) {
         if (openedJobId == id && _jobDetail.value.job?.id == id) return
         openedJobId = id
+        saved[KEY_OPEN_JOB] = id
+        _openJobId.value = id
         _jobDetail.value = JobDetailState(
             job = jobPage.value.items.firstOrNull { it.id == id },
             loading = true,
@@ -407,6 +423,8 @@ internal class LibraryViewModel(
 
     fun closeJob() {
         openedJobId = null
+        saved[KEY_OPEN_JOB] = null
+        _openJobId.value = null
         _jobDetail.value = JobDetailState()
     }
 
@@ -558,6 +576,27 @@ internal class LibraryViewModel(
 
     // --- actions ------------------------------------------------------------------------------------
 
+    /** Platform profiles for the cover dialog; the gateway owns the list. */
+    fun loadPlatforms() {
+        if (_catalogLoading.value) return
+        _catalogLoading.value = true
+        _catalogError.value = null
+        viewModelScope.launch {
+            try {
+                val client = api ?: throw unpaired()
+                _platforms.value = client.platforms()
+                _templates.value = runCatching { client.composeTemplates() }.getOrDefault(emptyList())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _platforms.value = emptyList()
+                _catalogError.value = e.message
+            } finally {
+                _catalogLoading.value = false
+            }
+        }
+    }
+
     fun loadProjects() {
         if (_projectsLoading.value) return
         _projectsLoading.value = true
@@ -593,7 +632,7 @@ internal class LibraryViewModel(
     }
 
     /** Starts a cover from the open image; the gateway records a `compose.cover` job. */
-    fun composeCover(platformId: String, title: String, subtitle: String?, template: String?) {
+    fun composeCover(platformId: String, title: String, subtitle: String?, templateId: String?) {
         val asset = _assetDetail.value.asset ?: return
         runAction {
             val client = api ?: throw unpaired()
@@ -602,7 +641,7 @@ internal class LibraryViewModel(
                     backgroundAssetId = asset.id,
                     title = title,
                     subtitle = subtitle?.takeIf { it.isNotBlank() },
-                    template = template?.takeIf { it.isNotBlank() },
+                    template = templateId?.takeIf { it.isNotBlank() },
                     platform = platformId,
                 ),
             )
@@ -667,6 +706,8 @@ internal class LibraryViewModel(
         private const val KEY_SORT = "library.sort"
         private const val KEY_JOB_KIND = "library.jobKind"
         private const val KEY_JOB_STATUS = "library.jobStatus"
+        private const val KEY_OPEN_ASSET = "library.openAsset"
+        private const val KEY_OPEN_JOB = "library.openJob"
 
         fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory {
             initializer { LibraryViewModel(graph, createSavedStateHandle()) }
