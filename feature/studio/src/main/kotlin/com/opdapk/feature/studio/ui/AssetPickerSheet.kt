@@ -1,5 +1,6 @@
 package com.opdapk.feature.studio.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,15 +26,17 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.AssetThumbnail
 import com.opdapk.core.designsystem.components.EmptyState
+import com.opdapk.core.designsystem.components.FileNameText
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 
@@ -133,17 +136,26 @@ fun AssetPickerSheet(
                                     .padding(OpdSpacing.xs)
                                     .clearAndSetSemantics { },
                             )
-                            Text(
-                                text = asset.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            // The name sits on a dark band, so it stays readable over any image and
+                            // is never clipped: it is shortened in the middle, extension kept.
+                            Box(
                                 modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(OpdSpacing.xs)
-                                    .clearAndSetSemantics { },
-                            )
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                                        ),
+                                    )
+                                    .padding(horizontal = OpdSpacing.xs, vertical = OpdSpacing.xs),
+                            ) {
+                                FileNameText(
+                                    name = asset.name.ifBlank { "Image" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    modifier = Modifier.clearAndSetSemantics { },
+                                )
+                            }
                         }
                     }
                 }

@@ -125,7 +125,8 @@ private fun JobDetail(
     val asset = state.selectedAsset
     val provenance = state.selectedProvenance
     var projectChooserOpen by remember(job.id) { mutableStateOf(false) }
-    val phase = job.progress?.phase?.takeIf { it.isNotBlank() }
+    // A settled job's last phase ("Saving to the gateway") is over; only a running job says where it is.
+    val phase = job.progress?.takeUnless { job.status.isTerminal }?.phase?.takeIf { it.isNotBlank() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
