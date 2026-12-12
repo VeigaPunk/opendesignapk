@@ -852,6 +852,7 @@ async def media_plan_route(request: Request) -> JSONResponse:
 
     assets = request.app.state.assets
     asset = assets.get(asset_id)
+    _require_video_source(asset)
     path = assets.path(asset_id)
     _require_file(path)
     replacements = _path_replacements(
@@ -867,6 +868,22 @@ async def media_plan_route(request: Request) -> JSONResponse:
         "posterAt": poster_at,
     }
     return _submit(request, "media.plan", job_data, work, replacements)
+
+
+def _require_video_source(asset: dict[str, Any]) -> None:
+    """Plan and render turn a video into a platform deliverable; a still has no duration.
+
+    FFmpeg accepts a PNG as a one-frame input and writes a 0-second MP4 that passes every
+    upper-bound check, so the refusal has to happen here, before any work starts.
+    """
+    kind = asset.get("kind")
+    if kind in ("image", "audio", "document"):
+        raise GatewayError(
+            "invalid_request",
+            f"a {kind} is not a video source; generate or upload a video clip first",
+            detail={"assetKind": kind},
+            status=400,
+        )
 
 
 def _render_container(profile: dict[str, Any], platform_id: str) -> str:
@@ -892,6 +909,7 @@ async def media_render_route(request: Request) -> JSONResponse:
 
     assets = request.app.state.assets
     asset = assets.get(asset_id)
+    _require_video_source(asset)
     path = assets.path(asset_id)
     _require_file(path)
     synthetic = _asset_synthetic(asset)

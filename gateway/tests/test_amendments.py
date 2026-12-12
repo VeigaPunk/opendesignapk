@@ -827,9 +827,10 @@ def test_render_accepts_an_object_clip_and_reaches_a_job(
 def test_failed_render_settles_with_checks(
     app, client: TestClient, headers: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    source = tmp_path / "background.png"
+    # The bytes never reach FFmpeg (render is replaced below); the asset only has to be a video.
+    source = tmp_path / "clip.mp4"
     source.write_bytes(PNG_1X1)
-    asset = app.state.assets.add(source, name="background.png", origin="upload")
+    asset = app.state.assets.add(source, name="clip.mp4", origin="upload", mime="video/mp4")
 
     def failing_render(*args: Any, **kwargs: Any) -> tuple[int, dict[str, Any]]:
         return 1, {"checks": [{"name": "max_bytes", "ok": False, "detail": "too large"}]}
@@ -847,6 +848,22 @@ def test_failed_render_settles_with_checks(
     checks = detail["error"]["detail"]["checks"]
     assert checks[0]["name"] == "max_bytes"
     assert checks[0]["ok"] is False
+
+
+@pytest.mark.parametrize("route", ["/v1/media/plan", "/v1/media/render"])
+def test_plan_and_render_refuse_a_still_image(
+    app, client: TestClient, headers: dict, tmp_path: Path, route: str
+):
+    """A PNG would render to a 0-second MP4 that passes every upper-bound check."""
+    source = tmp_path / "cover.png"
+    source.write_bytes(PNG_1X1)
+    asset = app.state.assets.add(source, name="cover.png", origin="upload", mime="image/png")
+    response = client.post(route, json={"assetId": asset["id"], "platform": "youtube"}, headers=headers)
+    assert response.status_code == 400, response.text
+    error = error_of(response)
+    assert error["code"] == "invalid_request"
+    assert error["detail"]["assetKind"] == "image"
+    assert client.get("/v1/jobs", headers=headers).json()["items"] == []
 
 
 # --------------------------------------------------------------------------- media metadata
