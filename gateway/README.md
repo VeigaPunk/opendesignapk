@@ -9,9 +9,10 @@ credential on the host and gives the phone one bearer-authenticated JSON/SSE API
 - the media pipeline `probe → plan → render → verify → loudness → metadata → upload` for
   YouTube, Vimeo, TikTok, X and Pornhub,
 - an allowlisted proxy to a local Open Design daemon, including preview capabilities, export
-  capture and pushing a gateway asset into a project.
+  capture, project media generation and pushing a gateway asset into a project.
 
-All media, composition and publishing work is executed by the `trndsttr_media` library from the
+Open Design executes its own project media requests. Other media, composition and publishing
+work is executed by the `trndsttr_media` library from the
 local trndsttr-media toolchain; the gateway adds transport, job management, an asset store,
 authorization and the phone-facing contract.
 
@@ -58,7 +59,7 @@ opdgw serve --host 0.0.0.0        # LAN bind, self-signed TLS generated on first
 | `--data-dir` | `~/.local/share/opdgw` | Database, assets, certificates. Created on first start. |
 | `--tls` | `auto` | `auto` or `off`. `auto` is plain HTTP on a loopback bind and self-signed TLS otherwise; `off` forces plain HTTP and warns. |
 | `--od-url` | `$OD_DAEMON_URL` or `http://127.0.0.1:7456` | Open Design daemon base URL. |
-| `--paid-per-day` | `20` | Hard cap on paid AMR submissions per UTC day (image, video and audio). |
+| `--paid-per-day` | `20` | Shared cap on AMR and Open Design media submissions per UTC day. |
 | `--draft-model` | `deepseek-v4.1-flash` | Text model behind `POST /v1/amr/draft`; unavailable models fall back through `gpt-6-luna` and `claude-haiku-5.5`. |
 
 Environment variables are read once at start:
@@ -68,7 +69,7 @@ Environment variables are read once at start:
 | `AMR_API_KEY` | AMR bearer token. Never sent to the device, never logged. |
 | `AMR_BASE_URL` | AMR API origin (default `https://amr-link.open-design.ai/v1`). |
 | `OD_DAEMON_URL` | Open Design daemon base URL, when `--od-url` is absent. |
-| `OD_API_TOKEN` | Bearer for the daemon when it runs with auth enabled. |
+| `OD_API_TOKEN` | Daemon credential: Bearer except for media waits, which use HTTP Basic (`open-design` and the same token). |
 | `VIMEO_ACCESS_TOKEN` | Vimeo upload token, read only by an executed Vimeo upload. |
 
 ## Pair a phone
@@ -134,6 +135,34 @@ skill and design system IDs.
 generation roles, so the app can render a form per model: `roles` lists every pipeline role, `native`
 carries the published schema for image/video/audio models and `estimate` carries the published
 price range when the provider's description states one.
+
+### Generate media in an Open Design project
+
+Use an Open Design daemon with project media support. `GET /v1/od/media/models` lists the static
+catalog. Check `GET /v1/od/media/models?cloud=true&projectId=…` for cloud image and video models
+available to this account and workspace. A listed static model can still be unavailable. The
+daemon uses **its own** provider credentials, not the gateway's `AMR_API_KEY`.
+
+Send `POST /v1/od/projects/{id}/media/generate` with the daemon request, for example
+`{"surface":"image","model":"vela/nano-banana-2-lite","prompt":"Paper boat","output":"assets/boat.png"}`.
+Without literal `confirm:true`, this returns `409 confirmation_required` without contacting the
+daemon. The estimate is unknown because the daemon catalog has no USD prices. After user approval
+add `"confirm":true` to submit once. This consumes a shared daily slot (429 at the cap); a definite
+refusal such as 404 releases it, but an uncertain submission, cancellation or failed task does not.
+
+The `202 {job, taskId}` receipt identifies a new `od.media` Job. Watch `/v1/events` or fetch
+`/v1/jobs/{job.id}`. The gateway waits for the daemon, downloads the completed project file
+(up to 2 GiB) and records a synthetic `od-media` Asset with project, task, model, prompt, file
+metadata and both stub flags in its provenance. The result has `assetIds`, `files` and
+`placeholder` — **true means a placeholder, not genuine generated media**. If generation failed,
+check `error.detail.nextStep`, including when a model is not entitled. Never retry automatically.
+
+Stopping the wait does not cancel the provider or rule out charges. After a restart an unfinished
+Job is marked failed; its `providerTaskId` remains available. Inspect the project with
+`GET /v1/od/projects/{id}/media/tasks?includeDone=true`, or poll a task with
+`POST /v1/od/media/tasks/{taskId}/wait` and `{"since":0,"timeoutMs":25000}`. Use `nextSince`
+for the next wait. The timeout is clamped to 0–25000 ms. Neither form of wait sends the phone's
+credentials to the daemon or retries authentication anonymously.
 
 ### Cost and disclosure gates
 

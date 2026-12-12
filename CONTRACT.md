@@ -69,11 +69,11 @@ Job   { "id", "kind", "status": "queued|running|succeeded|failed|canceled", "cre
         "progress": {"phase": string, "fraction": number|null} | null,
         "input": {…sanitized request…}, "result": {…}|null, "error": ErrorBody|null,
         "assetIds": [string], "providerTaskId": string|null }
-// kind ∈ amr.image | amr.video | compose.cover | media.probe | media.plan | media.render | media.verify
-//        | media.loudness | media.metadata | media.upload | od.export | od.push
+// kind ∈ amr.image | amr.video | amr.audio | compose.cover | media.probe | media.plan | media.render | media.verify
+//        | media.loudness | media.metadata | media.upload | od.export | od.push | od.media
 Asset { "id", "kind": "image|video|audio|document|other", "mime", "bytes", "sha256", "name",
         "width": int|null, "height": int|null, "durationSec": number|null, "createdAt",
-        "origin": "upload|amr|compose|render|metadata|od-export",
+        "origin": "upload|amr|compose|render|metadata|od-export|od-media",
         "synthetic": bool, "provenance": {…the <asset>.generation.json…}|null, "jobId": string|null }
 ```
 
@@ -107,14 +107,17 @@ Asset { "id", "kind": "image|video|audio|document|other", "mime", "bytes", "sha2
 | `/v1/od/**` | Open Design proxy, appendix A table with prefix `/api/open-design` → `/v1/od`; same allowlist, header stripping, CSP and preview-scope rules |
 | `POST /v1/od/projects/{id}/export` | additionally records the export as a Job `od.export` and stores the file as an asset (origin `od-export`) |
 | `POST /v1/od/projects/{id}/push` `{assetId, name?}` | Job `od.push`: uploads a gateway asset into the project's files |
+| `GET /v1/od/media/models?cloud=true&projectId=…` · `GET /v1/od/projects/{id}/media/tasks?includeDone=true` | Open Design model and task catalogs (query parameters optional; `cloud=true` requires `projectId`) |
+| `POST /v1/od/projects/{id}/media/generate` `{surface, model, prompt?, …, confirm}` | `409 confirmation_required` unless `confirm:true`; shared paid cap `429 budget_exceeded`; `202 {job, taskId}` with Job `od.media` and `providerTaskId = taskId`; see Project media below |
+| `POST /v1/od/media/tasks/{id}/wait` `{since?, timeoutMs?}` | One scrubbed daemon `WaitMediaTaskResponse`; no new submission or paid charge |
 
 Preview scopes: `url` returned by `POST /v1/od/projects/{id}/preview-scope` is absolute to the gateway
 (`<base>/v1/od/preview/<scope>/<entry>`) and needs no bearer, so a WebView can load it directly.
 
 ### Disclosure rule (shared by gateway and APK)
 
-An asset is synthetic when `origin ∈ {amr, compose}` with a synthetic background, or its provenance says
-`synthetic:true`, or it was rendered from a synthetic asset. Before any upload or Android share of a
+Assets from `amr` and `od-media` are synthetic, as are covers composed from a synthetic background,
+renders of synthetic assets and assets with `synthetic:true` provenance. Before any upload or Android share of a
 synthetic asset the user must acknowledge the platform's disclosure step (`/v1/platforms` →
 `disclosure`). The gateway enforces it on `/v1/media/upload`; the APK enforces it before ACTION_SEND.
 
@@ -160,7 +163,7 @@ usable, insets applied before scroll, SavedStateHandle for user selections, load
 Every lane works only in its own worktree under `/fast/scratch/opdapk/wt/<lane>` on branch
 `tower/apk/<lane>`. Scratch goes to `/fast/scratch/opdapk/`, never `/tmp`. Node, if ever needed, comes from fnm.
 
-## Appendix A — Open Design proxy table (verbatim from the omp integration contract)
+## Appendix A — Open Design proxy table (adapted from the omp integration contract)
 
 Source: `/fast/scratch/opendesign/wt/base/packages/open-design/CONTRACT.md` (omp branch `feat/open-design`),
 OD daemon pinned at `nexu-io/open-design@5898d2fe` (v0.27.4). Prefix `/api/open-design` there is `/v1/od` here;
@@ -186,7 +189,7 @@ auth/CSRF rule. The router refuses any path not in this table (no generic passth
 | brands | `GET /brands`, `GET /brands/:id`, `POST /brands/extract` body `{ url? , html? , name }` | `/api/brands*` |
 | live artifacts | `GET /live-artifacts`, `GET /live-artifacts/:id/preview`, `POST /live-artifacts/:id/refresh` | `/api/live-artifacts*` |
 | media | `GET /media/models` (optional `cloud=true&projectId=…`), `GET /projects/:id/media/tasks` (optional `includeDone=true`) | `/api/media/models`, `/api/projects/:id/media/tasks` |
-| media generation | `POST /projects/:id/media/generate` body `GenerateMediaRequest` with `confirm: true` → 202 `GenerateMediaResponse` | `/api/projects/:id/media/generate` (confirmation consumed by omp) |
+| media generation | `POST /projects/:id/media/generate` body `GenerateMediaRequest` with `confirm: true` → gateway 202 `{job, taskId}` | `/api/projects/:id/media/generate` (confirmation consumed by the gateway) |
 | media wait | `POST /media/tasks/:id/wait` body `{ since?, timeoutMs? }` → `WaitMediaTaskResponse` | `/api/media/tasks/:id/wait` |
 | import | `POST /import/claude-design` (zip body), `POST /import/folder` | `/api/import*` |
 | critique | `POST /projects/:id/critique`, `GET /critique/conformance` | `/api/critique*` |
@@ -200,14 +203,27 @@ surfaces render HTML previews only in `<iframe sandbox="allow-scripts">` without
 
 ### Project media
 
-Both media POSTs require host write authorization before body reads (here: the gateway's write rule).
-Generation additionally requires the literal JSON boolean `confirm: true` acknowledging provider use and
-possible charges for this submission. Missing or false confirmation returns `400 BAD_REQUEST` without
-daemon dispatch. Generation is never automatically retried. The daemon owns provider selection,
-credentials and execution. `image` and `images` name project-relative PNG/JPEG/WebP/GIF files, at most 16
-references combined; individual models may impose lower limits.
+These routes follow the Open Design project media API at `b71d8cfad`. Both POSTs require the gateway
+bearer **before** body reads and accept at most 1 MiB of JSON. `surface` (`image`, `video`, `audio`)
+and `model` are required. Optional fields are `prompt`, `output`, `aspect`, `quality`, `resolution`,
+`length` (video seconds), `duration` (audio seconds), `voice`, `audioKind` (`music`, `speech`, `sfx`),
+`language`, `loop`, `promptInfluence`, `compositionDir`, `image` and `images`. Paths are project-relative.
+`image` and `images` name PNG/JPEG/WebP/GIF files, at most 16 references combined; models may allow fewer.
+The static model list is not an entitlement check. For cloud image/video availability use
+`?cloud=true&projectId=…`; an unavailable model may fail with the daemon's `error.nextStep`.
 
-The generation receipt `{ taskId, status, startedAt }` is acceptance, not completion. Wait polls once with
+Unlike the omp proxy, the gateway returns `409 confirmation_required` with `detail:{model, kind, estimate}`
+for missing, false or non-boolean confirmation, with **no** daemon request. Here `kind` is `surface`;
+the catalog does not publish USD prices, so `estimate` is `{kind:"unknown", currency:"USD", basis}`.
+Only literal `confirm:true` authorizes one submission. The gateway removes `confirm`, forwards the other
+fields unchanged and reserves one shared AMR/Open Design daily slot **before** dispatch (429 at the cap).
+A definite refusal such as a missing project (404) releases the slot; an ambiguous submission failure
+does not. The daemon owns credentials and execution. The gateway never automatically resubmits.
+
+The daemon receipt `{taskId, status, startedAt}` is acceptance, not completion. The gateway answers
+`202 {job, taskId}` and waits in the background, reporting progress via `event: job` on `/v1/events`.
+The Job input includes `projectId` and sanitized generation fields without `confirm`. The separate wait
+route returns `{taskId,status,startedAt,endedAt,progress:string[],nextSince,file?,error?}` once with
 a non-negative `since` cursor and `timeoutMs` clamped to 0–25000 ms (default 25000). Its snapshot contains
 new `progress` and `nextSince`, unlike a task-list row's `progressCount`. Pass `nextSince` as the
 following wait's `since`. Stopping a wait does not cancel the provider task. Use the returned project
@@ -215,9 +231,19 @@ following wait's `since`. Stopping a wait does not cancel the provider task. Use
 On failure or interruption preserve `error.nextStep`; never automatically resubmit, even for
 `confirm-paid-resubmission`.
 
+A `done` snapshot has one `file`; its `name` is the actual project-relative path (including any
+extension change). The gateway imports it (2 GiB limit) as a synthetic `od-media` Asset with provenance
+`{source:"open-design",projectId,taskId,model,kind,prompt,file:{name,kind?,mime?,size?,mtime?},intentionalStub,usedStubFallback}`.
+Job result: `{taskId,projectId,files:[{name,path,mime,bytes}],assetIds:[…],placeholder}`. `name` is
+the display basename and `path` the project-relative name. `placeholder` is true if either stub flag is
+true. `failed` and `interrupted` become `failed` Jobs with `upstream_error` and `detail.nextStep` when
+provided. Cancel ends the gateway wait only (`result.providerCanceled:false`); on restart unfinished
+Jobs become failed with their task ID retained and no automatic retry. Check the task before resubmitting.
+
 The daemon reserves `Bearer` on the wait route for run-scoped tool grants, so the omp server client sends
 HTTP Basic with username `open-design` and the same API token there, server-side only, and never retries
-or downgrades to an anonymous call. The gateway mirrors that only if it proxies the wait route.
+or downgrades to an anonymous call. The gateway does the same for **both** background and explicit
+waits. Without a configured daemon token it sends no Authorization header.
 
 ### Preview scopes (multi-file previews)
 

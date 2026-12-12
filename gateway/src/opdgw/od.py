@@ -38,7 +38,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
+from .assets import Assets
 from .errors import GatewayError, json_body, require_str
+from .jobs import Job
 from .od_catalog import catalog_summary
 
 __all__ = ["OpenDesign", "PreviewScopes", "routes"]
@@ -286,7 +288,7 @@ def _sanitize_message(
     text = _CONTROL.sub(" ", message)
     if token:
         text = text.replace(token, "[redacted]")
-    text = re.sub(r"\bBearer\s+\S+", "Bearer [redacted]", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(Bearer|Basic)\s+\S+", r"\1 [redacted]", text, flags=re.IGNORECASE)
     text = re.sub(
         r"\b(token|api[_-]?key|secret|password)\b\s*[:=]\s*[^\s,;]+",
         r"\1=[redacted]",
@@ -543,6 +545,7 @@ def _is_project_relative_path(value: Any) -> bool:
         or not value
         or len(value) > 1024
         or value.startswith("/")
+        or re.match(r"^[a-zA-Z]:", value)
         or "\\" in value
         or _CONTROL.search(value)
     ):
@@ -950,6 +953,11 @@ class OpenDesign:
         _validate_daemon_path(path)
         method = method.upper()
         headers = self._headers(accept=accept, last_event_id=last_event_id)
+        # Only this route reserves Bearer for run-scoped tool grants. Never
+        # forward the phone's credentials or retry a rejected call anonymously.
+        if self._token and re.fullmatch(r"/api/media/tasks/[^/]+/wait", path):
+            credential = base64.b64encode(f"open-design:{self._token}".encode()).decode()
+            headers["authorization"] = f"Basic {credential}"
         content: bytes | None = None
         if body is not _UNSET and body is not None:
             try:
@@ -982,6 +990,26 @@ class OpenDesign:
         except BaseException:
             await client.aclose()
             raise
+
+    async def wait_media(self, task_id: str, since: int, timeout_ms: int) -> dict:
+        snapshot = await _json_call(
+            self, "POST", f"/api/media/tasks/{_quote_segment(task_id)}/wait",
+            {"since": since, "timeoutMs": timeout_ms},
+        )
+        if snapshot.get("taskId") != task_id:
+            raise _upstream_invalid("Open Design returned a different media task")
+        error = snapshot.get("error")
+        if isinstance(error, dict) and isinstance(error.get("message"), str):
+            message = error["message"]
+            # Vela's process errors echo the entire command (including the prompt)
+            # first. Show the actual diagnostic, not a truncated invocation.
+            if message.startswith("Command failed:"):
+                message = next(
+                    (line for line in message.splitlines() if line.startswith("Error: ")),
+                    "Open Design media command failed",
+                )
+            error["message"] = _sanitize_message(message, self._token, self.daemon_url)
+        return _scrub(snapshot, self.daemon_url)
 
     async def call(
         self,
@@ -1758,47 +1786,10 @@ async def _export_job(
         if format_name in _DESKTOP_EXPORT_FORMATS and _daemon_requires_desktop(exc):
             raise _desktop_export_unavailable(format_name, renderer or "none") from None
         raise
-    try:
-        declared = _content_length(stream.headers)
-        if declared is not None and declared > _MAX_EXPORT_BYTES:
-            raise GatewayError(
-                "payload_too_large",
-                "Open Design export is too large to store",
-                retryable=False,
-                status=413,
-            )
-        content_type = stream.headers.get("content-type")
-        mime = _export_mime(format_name, content_type)
-        name = _export_name(stream.headers, project_id, format_name, mime)
-        directory = Path(job.directory)
-        directory.mkdir(parents=True, exist_ok=True)
-        destination = directory / name
-        total = 0
-        last_fraction = 0.05
-        with destination.open("wb") as handle:
-            async for chunk in stream.iter_bytes():
-                if job.cancelled():
-                    raise GatewayError(
-                        "conflict", "Job was canceled", retryable=False, status=409
-                    )
-                total += len(chunk)
-                if total > _MAX_EXPORT_BYTES:
-                    raise GatewayError(
-                        "payload_too_large",
-                        "Open Design export is too large to store",
-                        retryable=False,
-                        status=413,
-                    )
-                handle.write(chunk)
-                if declared:
-                    fraction = min(0.9, total / declared)
-                    if fraction - last_fraction >= 0.05:
-                        job.progress("download", fraction)
-                        last_fraction = fraction
-    finally:
-        await stream.aclose()
-    if total == 0:
-        raise _upstream_invalid("Open Design returned an empty export")
+    mime = _export_mime(format_name, stream.headers.get("content-type"))
+    name = _export_name(stream.headers, project_id, format_name, mime)
+    destination = Path(job.directory) / name
+    total = await _download_output(job, stream, destination, "export")
     job.progress("store", 0.95)
     asset = assets.add(
         destination,
@@ -1813,11 +1804,7 @@ async def _export_job(
         synthetic=False,
         mime=mime,
     )
-    asset_id = asset.get("id") if isinstance(asset, dict) else None
-    if not isinstance(asset_id, str) or not asset_id:
-        raise GatewayError(
-            "internal", "Asset store did not return an asset id", status=500
-        )
+    asset_id = asset["id"]
     job.attach(asset_id)
     job.progress("done", 1.0)
     return {
@@ -1828,6 +1815,45 @@ async def _export_job(
         "bytes": total,
         "assetId": asset_id,
     }
+
+
+async def _download_output(job: Job, stream: UpstreamStream, destination: Path, label: str) -> int:
+    try:
+        declared = _content_length(stream.headers)
+        if declared is not None and declared > _MAX_EXPORT_BYTES:
+            raise GatewayError(
+                "payload_too_large",
+                f"Open Design {label} is too large to store",
+                retryable=False,
+                status=413,
+            )
+        total = 0
+        last_fraction = 0.05
+        with destination.open("wb") as handle:
+            async for chunk in stream.iter_bytes():
+                if job.cancelled():
+                    raise GatewayError(
+                        "conflict", "Job was canceled", retryable=False, status=409
+                    )
+                total += len(chunk)
+                if total > _MAX_EXPORT_BYTES:
+                    raise GatewayError(
+                        "payload_too_large",
+                        f"Open Design {label} is too large to store",
+                        retryable=False,
+                        status=413,
+                    )
+                handle.write(chunk)
+                if declared:
+                    fraction = min(0.9, total / declared)
+                    if fraction - last_fraction >= 0.05:
+                        job.progress("download", fraction)
+                        last_fraction = fraction
+    finally:
+        await stream.aclose()
+    if total == 0:
+        raise _upstream_invalid(f"Open Design returned an empty {label}")
+    return total
 
 
 def _safe_mime(value: Any) -> str:
@@ -1910,6 +1936,168 @@ async def _push_job(
         "assetId": asset_id,
         "file": name,
         "bytes": size,
+    }
+
+
+# ── Project media ───────────────────────────────────────────────────────────
+
+
+_MEDIA_WAIT_MS = 25_000
+_MEDIA_TEXT_FIELDS = {
+    "surface", "model", "prompt", "output", "aspect", "quality", "resolution",
+    "voice", "audioKind", "language", "compositionDir", "image",
+}
+_MEDIA_NUMBER_FIELDS = {"length", "duration", "promptInfluence"}
+
+
+def _validate_media(data: dict) -> None:
+    if data.get("surface") not in ("image", "video", "audio"):
+        raise _bad_request("surface must be image, video, or audio")
+    require_str(data, "model")
+    if data.keys() - _MEDIA_TEXT_FIELDS - _MEDIA_NUMBER_FIELDS - {"loop", "images"}:
+        raise _bad_request("Unsupported Open Design media field")
+    for key in _MEDIA_TEXT_FIELDS & data.keys():
+        if not isinstance(data[key], str):
+            raise _bad_request(f"{key} must be a string")
+    for key in _MEDIA_NUMBER_FIELDS & data.keys():
+        if type(data[key]) not in (int, float):
+            raise _bad_request(f"{key} must be a number")
+    if "loop" in data and not isinstance(data["loop"], bool):
+        raise _bad_request("loop must be a boolean")
+    if "audioKind" in data and data["audioKind"] not in ("music", "speech", "sfx"):
+        raise _bad_request("audioKind must be music, speech, or sfx")
+    for key in ("output", "compositionDir"):
+        if key in data:
+            _project_relative_path(data[key])
+    references = data.get("images", [])
+    if not isinstance(references, list) or len(references) + ("image" in data) > 16:
+        raise _bad_request("images must be an array, with at most 16 references including image")
+    if "image" in data:
+        references = [data["image"], *references]
+    for reference in references:
+        if not _project_relative_path(reference).lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")):
+            raise _bad_request("Reference images must be project PNG, JPEG, WebP or GIF files")
+
+
+async def _handle_media_generate(request: Request) -> Response:
+    od = _od(request)
+    project_id = _project_id(request)
+    _filtered_query(request, "mediaGenerate")
+    data = await _request_json(request, required=True)
+    if data.pop("confirm", None) is not True:
+        raise GatewayError(
+            "confirmation_required",
+            "Confirm provider use and possible charges before generating project media.",
+            detail=_scrub({
+                "model": data.get("model") if isinstance(data.get("model"), str) else None,
+                "kind": data.get("surface") if isinstance(data.get("surface"), str) else None,
+                "estimate": {
+                    "kind": "unknown", "currency": "USD",
+                    "basis": "Open Design does not publish a USD price in its media catalog.",
+                },
+            }, od.daemon_url),
+        )
+    _validate_media(data)
+    assets = request.app.state.assets
+    jobs = request.app.state.jobs
+
+    async def dispatch() -> str:
+        receipt = await _json_call(
+            od, "POST", f"/api/projects/{_quote_segment(project_id)}/media/generate", data
+        )
+        task_id = receipt.get("taskId")
+        if not isinstance(task_id, str) or not _ID_PATTERN.fullmatch(task_id) or not task_id.strip("."):
+            raise GatewayError("upstream_error", "Open Design returned no valid media task id")
+        return task_id
+
+    def work(job: Job, task_id: str) -> dict:
+        return asyncio.run(job.wait_for_provider(lambda: _media_job(od, assets, job, task_id)))
+
+    job = await jobs.submit_remote(
+        "od.media", _scrub({"projectId": project_id, **data}, od.daemon_url), dispatch, work
+    )
+    return _json_response({"job": job, "taskId": job["providerTaskId"]}, status_code=202)
+
+
+async def _handle_media_wait(request: Request) -> Response:
+    od = _od(request)
+    task_id = _safe_id(request.path_params.get("id"))
+    _filtered_query(request, "mediaWait")
+    data = await _request_json(request)
+    since = data.get("since", 0)
+    timeout = data.get("timeoutMs", _MEDIA_WAIT_MS)
+    if data.keys() - {"since", "timeoutMs"}:
+        raise _bad_request("Only since and timeoutMs are supported")
+    if type(since) is not int or since < 0 or type(timeout) is not int:
+        raise _bad_request("since must be a non-negative integer and timeoutMs an integer")
+    return _json_response(await od.wait_media(task_id, since, max(0, min(timeout, _MEDIA_WAIT_MS))))
+
+
+async def _media_job(od: OpenDesign, assets: Assets, job: Job, task_id: str) -> dict:
+    job.progress("waiting")
+    since = 0
+    try:
+        while not job.cancelled():
+            snapshot = await od.wait_media(task_id, since, _MEDIA_WAIT_MS)
+            if job.cancelled():
+                return {}
+            status = snapshot.get("status")
+            if status in ("failed", "interrupted"):
+                error = snapshot.get("error")
+                error = error if isinstance(error, dict) else {}
+                message = error.get("message") or f"Open Design media task {status}"
+                detail = {key: error[key] for key in ("code", "subject", "nextStep") if key in error}
+                raise GatewayError("upstream_error", message, detail=detail)
+            if status == "done":
+                return await _import_media(od, assets, job, task_id, snapshot.get("file"))
+            cursor = snapshot.get("nextSince")
+            if status not in ("queued", "running") or type(cursor) is not int or cursor < since:
+                raise _upstream_invalid("Open Design returned invalid media task progress")
+            if cursor > since:
+                # Keep provider diagnostics out of the job index and event stream.
+                job.progress(f"generating · {cursor}")
+            since = cursor
+    except GatewayError as exc:
+        raise GatewayError("upstream_error", exc.message, detail=exc.detail) from None
+    except httpx.HTTPError:
+        raise GatewayError("upstream_error", "Open Design media transfer was interrupted") from None
+    return {}
+
+
+async def _import_media(od: OpenDesign, assets: Assets, job: Job, task_id: str, file: Any) -> dict:
+    # The daemon's WaitMediaTaskResponse has one file per task. Its name is
+    # project-relative and can differ from output after a provider extension swap.
+    if not isinstance(file, dict) or not _is_project_relative_path(file.get("name")):
+        raise _upstream_invalid("Open Design returned no valid media file")
+    relative = file["name"]
+    project_id = job.input["projectId"]
+    job.progress("download", 0.05)
+    path = f"/api/projects/{_quote_segment(project_id)}/raw/{_quote_path(relative)}"
+    stream = await od.open("GET", path, accept="*/*", timeout=_EXPORT_TIMEOUT)
+    destination = job.directory / "output"
+    total = await _download_output(job, stream, destination, "media file")
+    if "size" in file and file["size"] != total:
+        raise _upstream_invalid("Open Design media file size changed before import")
+    if job.cancelled():
+        return {}
+    job.progress("store", 0.95)
+    intentional = file.get("intentionalStub") is True
+    fallback = file.get("usedStubFallback") is True
+    provenance = {
+        "source": "open-design", "projectId": project_id, "taskId": task_id,
+        "model": job.input["model"], "kind": job.input["surface"], "prompt": job.input.get("prompt", ""),
+        "file": {key: file[key] for key in ("name", "kind", "mime", "size", "mtime") if key in file},
+        "intentionalStub": intentional, "usedStubFallback": fallback,
+    }
+    asset = assets.add(
+        destination, name=relative.rsplit("/", 1)[-1], origin="od-media", synthetic=True,
+        job_id=job.id, provenance=provenance, mime=_safe_mime(file.get("mime")),
+    )
+    job.attach(asset["id"])
+    return {
+        "taskId": task_id, "projectId": project_id, "assetIds": [asset["id"]],
+        "files": [{"name": asset["name"], "path": relative, "mime": asset["mime"], "bytes": total}],
+        "placeholder": intentional or fallback,
     }
 
 
@@ -2623,6 +2811,8 @@ routes: list[Route] = [
     Route("/v1/od/projects/{id}/preview-url", _handle_preview_url, methods=["GET"]),
     Route("/v1/od/projects/{id}/export", _handle_export, methods=["POST"]),
     Route("/v1/od/projects/{id}/push", _handle_push, methods=["POST"]),
+    Route("/v1/od/projects/{id}/media/generate", _handle_media_generate, methods=["POST"]),
+    Route("/v1/od/media/tasks/{id}/wait", _handle_media_wait, methods=["POST"]),
     Route("/v1/od/projects/{id}/critique", _handle_critique, methods=["POST"]),
     Route(
         "/v1/od/design-systems/import", _handle_design_system_import, methods=["POST"]

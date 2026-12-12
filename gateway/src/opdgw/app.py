@@ -424,6 +424,7 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
         yield
     finally:
         app.state.jobs.close()
+        app.state.assets.close()
 
 
 def create_app(

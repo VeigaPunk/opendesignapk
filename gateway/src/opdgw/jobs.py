@@ -19,7 +19,7 @@ import shutil
 import sqlite3
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 STATUSES = frozenset({"queued", "running", "succeeded", "failed", "canceled"})
 TERMINAL_STATUSES = frozenset({"succeeded", "failed", "canceled"})
-PAID_KINDS = frozenset({"amr.image", "amr.video", "amr.audio"})
+PAID_KINDS = frozenset({"amr.image", "amr.video", "amr.audio", "od.media"})
 
 PING_SECONDS = 15.0
 SSE_QUEUE_SIZE = 128
@@ -265,6 +265,14 @@ def _decode_cursor(cursor: str) -> tuple[str, str]:
     return created_at, job_id
 
 
+def _interruption(kind: str, reason: str) -> dict:
+    paid = kind in PAID_KINDS
+    message = f"gateway {reason} before the job finished"
+    if paid:
+        message += "; the provider task may still finish and incur charges"
+    return {"code": "internal", "message": message, "retryable": not paid}
+
+
 def _row_to_dto(row: sqlite3.Row) -> dict:
     return {
         "id": row["id"],
@@ -292,6 +300,7 @@ class Job:
         created_at: str,
         input_data: dict,
         directory: Path,
+        provider_task_id: str | None = None,
     ) -> None:
         self._jobs = jobs
         self.id = job_id
@@ -305,7 +314,8 @@ class Job:
         self._result: dict | None = None
         self._error: dict | None = None
         self._asset_ids: list[str] = []
-        self._provider_task_id: str | None = None
+        self._provider_task_id = provider_task_id
+        self._waiting: asyncio.Task | None = None
         self._cancel = threading.Event()
         self._lock = threading.Lock()
 
@@ -321,6 +331,27 @@ class Job:
     def cancelled(self) -> bool:
         with self._lock:
             return self._status == "canceled" or self._cancel.is_set()
+
+    async def wait_for_provider(self, wait: Callable[[], Awaitable[dict]]) -> dict:
+        """Interrupt an in-flight long poll on cancel, without canceling the provider."""
+        with self._lock:
+            if self._cancel.is_set():
+                return {}
+            self._waiting = asyncio.current_task()
+        try:
+            return await wait()
+        except asyncio.CancelledError:
+            if not self._cancel.is_set():
+                raise
+            return {}
+        finally:
+            with self._lock:
+                self._waiting = None
+
+    def _stop_locked(self) -> None:
+        self._cancel.set()
+        if self._waiting:
+            self._waiting.get_loop().call_soon_threadsafe(self._waiting.cancel)
 
     def progress(self, phase: str, fraction: float | None = None) -> None:
         if not isinstance(phase, str) or not phase.strip():
@@ -426,15 +457,9 @@ class Job:
         with self._lock:
             if self._status in TERMINAL_STATUSES:
                 return
-            self._cancel.set()
+            self._stop_locked()
             self._status = "failed"
-            self._error = _clean_error(
-                {
-                    "code": "internal",
-                    "message": "gateway stopped before the job finished",
-                    "retryable": True,
-                }
-            )
+            self._error = _interruption(self.kind, "stopped")
             self._progress = None
             self._updated_at = now()
             self._publish_locked(self._dto_locked())
@@ -443,8 +468,13 @@ class Job:
         with self._lock:
             if self._status in TERMINAL_STATUSES:
                 return self._dto_locked()
-            self._cancel.set()
+            self._stop_locked()
             self._status = "canceled"
+            if self.kind in PAID_KINDS:
+                self._result = {
+                    "message": "Gateway stopped waiting; any provider task was not canceled and may incur charges.",
+                    "providerCanceled": False,
+                }
             self._progress = None
             self._updated_at = now()
             dto = self._dto_locked()
@@ -507,6 +537,34 @@ class Jobs:
 
     def submit(self, kind: str, data: dict, work: Callable[[Job], dict]) -> dict:
         """Index a job and run ``work`` on the pool; returns the current Job DTO at once."""
+        return self._submit(kind, data, work, provider_task_id=None)
+
+    async def submit_remote(
+        self,
+        kind: str,
+        data: dict,
+        dispatch: Callable[[], Awaitable[str]],
+        work: Callable[[Job, str], dict],
+    ) -> dict:
+        """Reserve before the paid call; persist its receipt before starting the waiter."""
+        day = _utc_day()
+        with self._lock:
+            self._ensure_open()
+            self._charge(day)
+        try:
+            task_id = await dispatch()
+        except GatewayError as exc:
+            # Refund definitive refusals only. A timeout or malformed receipt can
+            # conceal a successful submission; never spend that slot twice.
+            if 400 <= exc.status < 500 or exc.code in ("auth_failed", "not_configured"):
+                with self._lock:
+                    self._conn.execute("UPDATE paid_ledger SET used = used - 1 WHERE day = ?", (day,))
+            raise
+        return self._submit(kind, data, lambda job: work(job, task_id), provider_task_id=task_id)
+
+    def _submit(
+        self, kind: str, data: dict, work: Callable[[Job], dict], *, provider_task_id: str | None
+    ) -> dict:
         self._ensure_open()
         if not isinstance(kind, str) or len(kind) > 64 or _JOB_KIND_RE.fullmatch(kind) is None:
             raise GatewayError("invalid_request", "invalid job kind")
@@ -519,7 +577,7 @@ class Jobs:
         created_at = now()
         job_input = sanitize_input(data)
         directory = self._jobs_root / job_id
-        paid = kind in PAID_KINDS
+        paid = kind in PAID_KINDS and provider_task_id is None
         day = _utc_day()
 
         with self._lock:
@@ -531,7 +589,7 @@ class Jobs:
                 raise GatewayError(
                     "internal", "could not create the job workspace", retryable=True
                 ) from None
-            job = Job(self, job_id, kind, created_at, job_input, directory)
+            job = Job(self, job_id, kind, created_at, job_input, directory, provider_task_id)
             dto = job.dto()
             try:
                 self._insert_submission(dto, paid=paid, day=day)
@@ -653,20 +711,7 @@ class Jobs:
                 return
             self._closed = True
             try:
-                self._conn.execute(
-                    "UPDATE jobs SET status = 'failed', updated_at = ?, error_json = ? "
-                    "WHERE status NOT IN ('succeeded', 'failed', 'canceled')",
-                    (
-                        now(),
-                        _json_text(
-                            {
-                                "code": "internal",
-                                "message": "gateway stopped before the job finished",
-                                "retryable": True,
-                            }
-                        ),
-                    ),
-                )
+                self._fail_unfinished("stopped")
             except sqlite3.Error:
                 pass
             try:
@@ -757,21 +802,24 @@ class Jobs:
         if self._closing or self._closed:
             raise GatewayError("internal", "gateway is shutting down", retryable=True)
 
+    def _charge(self, day: str) -> None:
+        # One atomic statement, shared by up-front reservations and local submissions.
+        if self._paid_per_day > 0 and self._conn.execute(
+            "INSERT INTO paid_ledger (day, used) VALUES (?, 1) "
+            "ON CONFLICT(day) DO UPDATE SET used = used + 1 WHERE used < ?",
+            (day, self._paid_per_day),
+        ).rowcount:
+            return
+        raise GatewayError(
+            "budget_exceeded", "the daily paid generation limit is reached", detail=self.budget()
+        )
+
     def _insert_submission(self, dto: dict, *, paid: bool, day: str) -> None:
         cursor = self._conn.cursor()
         try:
             cursor.execute("BEGIN IMMEDIATE")
             if paid:
-                row = cursor.execute(
-                    "SELECT used FROM paid_ledger WHERE day = ?", (day,)
-                ).fetchone()
-                used = int(row["used"]) if row is not None else 0
-                if used >= self._paid_per_day:
-                    raise GatewayError(
-                        "budget_exceeded",
-                        "the daily paid generation limit is reached",
-                        detail={"paidPerDay": self._paid_per_day, "usedToday": used},
-                    )
+                self._charge(day)
             cursor.execute(
                 "INSERT INTO jobs ("
                 "id, kind, status, created_at, updated_at, progress_json, input_json, "
@@ -791,12 +839,6 @@ class Jobs:
                     dto["providerTaskId"],
                 ),
             )
-            if paid:
-                cursor.execute(
-                    "INSERT INTO paid_ledger (day, used) VALUES (?, 1) "
-                    "ON CONFLICT(day) DO UPDATE SET used = used + 1",
-                    (day,),
-                )
             cursor.execute("COMMIT")
         except BaseException:
             try:
@@ -870,20 +912,21 @@ class Jobs:
             with self._lock:
                 self._active.pop(job.id, None)
 
-    def _recover(self) -> None:
-        error = _json_text(
-            {
-                "code": "internal",
-                "message": "gateway restarted before the job finished",
-                "retryable": True,
-            }
-        )
-        with self._lock:
+    def _fail_unfinished(self, reason: str) -> None:
+        unfinished = self._conn.execute(
+            "SELECT DISTINCT kind FROM jobs WHERE status IN ('queued', 'running')"
+        ).fetchall()
+        for row in unfinished:
+            kind = row["kind"]
             self._conn.execute(
-                "UPDATE jobs SET status = 'failed', updated_at = ?, error_json = ? "
-                "WHERE status NOT IN ('succeeded', 'failed', 'canceled')",
-                (now(), error),
+                "UPDATE jobs SET status = 'failed', progress_json = NULL, updated_at = ?, error_json = ? "
+                "WHERE kind = ? AND status IN ('queued', 'running')",
+                (now(), _json_text(_interruption(kind, reason)), kind),
             )
+
+    def _recover(self) -> None:
+        with self._lock:
+            self._fail_unfinished("restarted")
             if self._jobs_root.is_dir():
                 for child in self._jobs_root.iterdir():
                     try:
