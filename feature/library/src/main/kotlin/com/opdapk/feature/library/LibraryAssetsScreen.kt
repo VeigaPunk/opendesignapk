@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Card
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,6 +49,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -496,7 +498,7 @@ private fun SortMenu(sort: AssetSort, onSort: (AssetSort) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
 
     Box {
-        TextButton(
+        OutlinedButton(
             onClick = { expanded = true },
             modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
         ) {
@@ -506,6 +508,11 @@ private fun SortMenu(sort: AssetSort, onSort: (AssetSort) -> Unit) {
             )
             Text(
                 text = "Sort: ${sort.label}",
+                modifier = Modifier.padding(start = OpdSpacing.xs),
+            )
+            Icon(
+                imageVector = Icons.Outlined.ArrowDropDown,
+                contentDescription = null,
                 modifier = Modifier.padding(start = OpdSpacing.xs),
             )
         }
