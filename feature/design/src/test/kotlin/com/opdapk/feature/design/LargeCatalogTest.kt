@@ -20,7 +20,8 @@ import org.junit.Test
 class LargeCatalogTest {
 
     private fun fullCatalog(records: Int): String {
-        val filler = "A multi-shot video prompt in 3D animation style describing a scene. ".repeat(60)
+        // About 7 KB per record, so 478 records reach the daemon's real 3.4 MB answer.
+        val filler = "A multi-shot video prompt in 3D animation style describing a scene. ".repeat(105)
         return buildJsonObject {
             put(
                 "plugins",
