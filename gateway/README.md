@@ -103,8 +103,11 @@ to `serve` when you moved it.
 
 ### Devices
 
-`GET /v1/devices` lists paired devices, `DELETE /v1/devices/{id}` revokes one. A revoked token
-stops working immediately.
+`POST /v1/pair` accepts an optional `pinSha256` (the 64 hex digits from the QR) and echoes it back.
+This is not a substitute for checking the certificate when connecting. `GET /v1/devices` lists
+each device's name, ID, pairing time, most recent activity (`lastSeenAt`, updated at most once
+per minute) and whether it made the request (`current`). `DELETE /v1/devices/{id}` revokes one.
+A revoked token stops working immediately.
 
 ## API
 
@@ -120,7 +123,12 @@ Route groups: `health`, `pair`, `devices`, `status`, `events`, `jobs`, `assets`,
 `GET /v1/status` reports what the host can actually do: AMR configuration, the Open Design daemon
 and its renderer (`desktop`, `headless` or `none`), the FFmpeg/ffprobe/Chromium presence and the
 paid budget. A headless daemon exports `html`, `zip` and `mp4`; `pdf`, `pptx` and `image` need the
-desktop renderer and answer `not_configured`.
+desktop renderer and answer `not_configured` with the requested `format` and detected `renderer`.
+
+Add `?summary=1` to `/v1/od/plugins`, `/v1/od/skills` or `/v1/od/design-systems` for a compact
+`{items, total}` list. Omit it to fetch the full catalog. A web clip saved to a project through
+`POST /v1/od/clip` returns `{project}` with the project's ID, name, timestamps and optional
+skill and design system IDs.
 
 `GET /v1/amr/models?kind=image|video|audio|text` merges both AMR catalogues with the local
 generation roles, so the app can render a form per model: `roles` lists every pipeline role, `native`

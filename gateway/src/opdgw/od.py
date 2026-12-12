@@ -39,6 +39,7 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from .errors import GatewayError, json_body, require_str
+from .od_catalog import catalog_summary
 
 __all__ = ["OpenDesign", "PreviewScopes", "routes"]
 
@@ -1225,6 +1226,8 @@ _CRITIQUE_FIELDS = (
     "skillIds",
 )
 
+_SUMMARY_CATALOGS = frozenset({"plugins", "skills", "designSystems"})
+
 #: Template catalogs whose list responses must never carry a prompt or template body.
 _TEMPLATE_LIST_KEYS = {
     "templates": "templates",
@@ -1262,6 +1265,11 @@ def _filtered_query(request: Request, action: str) -> list[tuple[str, str]]:
                 f"Open Design action {action} requires query parameter {key}"
             )
     if not items:
+        return []
+    if action in _SUMMARY_CATALOGS:
+        # The projection is local. Never pass this flag to the daemon.
+        if len(items) != 1 or items[0] not in (("summary", "0"), ("summary", "1")):
+            raise _bad_request("Catalog lists accept only summary=0 or summary=1")
         return []
     allowed = _QUERY_KEYS.get(action)
     if allowed is None:
@@ -1586,6 +1594,8 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
         list_key = _TEMPLATE_LIST_KEYS.get(action)
         if list_key is not None:
             payload = _template_list(payload, list_key)
+        elif action in _SUMMARY_CATALOGS and request.query_params.get("summary") == "1":
+            payload = catalog_summary(payload, action)
         data = _json_bytes(_scrub(payload, od.daemon_url))
     headers = _response_headers(upstream_headers)
     if "content-type" not in headers and data:
