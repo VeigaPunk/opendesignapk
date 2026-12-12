@@ -7,6 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -151,20 +158,42 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-                ) {
-                    OutlinedButton(
+                val unpairEnabled = connection.pairing != null
+                val reconnectButton = @Composable { modifier: Modifier ->
+                    FilledTonalButton(
                         onClick = { scope.launch { graph.gateway.refresh() } },
-                        modifier = Modifier.weight(1f).heightIn(min = OpdSpacing.touchTarget),
+                        modifier = modifier.heightIn(min = OpdSpacing.touchTarget),
                         enabled = connection.pairing != null,
                     ) { Text("Reconnect") }
+                }
+                val unpairButton = @Composable { modifier: Modifier ->
                     OutlinedButton(
                         onClick = { confirmUnpair = true },
-                        modifier = Modifier.weight(1f).heightIn(min = OpdSpacing.touchTarget),
-                        enabled = connection.pairing != null,
+                        modifier = modifier.heightIn(min = OpdSpacing.touchTarget),
+                        enabled = unpairEnabled,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        border = BorderStroke(
+                            1.dp,
+                            if (unpairEnabled) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                            },
+                        ),
                     ) { Text("Unpair") }
+                }
+                // Half a phone's width cannot hold "Reconnect" at a large font scale, so the two
+                // buttons stack there instead of breaking a label mid-word.
+                if (LocalDensity.current.fontScale > 1.3f) {
+                    Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+                        reconnectButton(Modifier.fillMaxWidth())
+                        unpairButton(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+                        reconnectButton(Modifier.weight(1f))
+                        unpairButton(Modifier.weight(1f))
+                    }
                 }
             }
 
@@ -320,7 +349,11 @@ private fun Section(title: String, content: @Composable () -> Unit) {
     }
 }
 
-/** A labelled value that wraps on both sides instead of clipping at a large font scale. */
+/**
+ * A labelled value that wraps on both sides instead of clipping at a large font scale. The label
+ * keeps its natural width (labels are one or two short words) so the value gets the rest of the
+ * row, and values wrap as balanced paragraphs instead of leaving one word on the last line.
+ */
 @Composable
 private fun InfoRow(label: String, value: String, supporting: String? = null) {
     Row(
@@ -331,18 +364,18 @@ private fun InfoRow(label: String, value: String, supporting: String? = null) {
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(0.4f).padding(end = OpdSpacing.sm),
+            modifier = Modifier.widthIn(max = 160.dp).padding(end = OpdSpacing.md),
         )
-        Column(modifier = Modifier.weight(0.6f), horizontalAlignment = Alignment.End) {
+        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Paragraph),
                 textAlign = TextAlign.End,
             )
             if (supporting != null) {
                 Text(
                     text = supporting,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(lineBreak = LineBreak.Paragraph),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.End,
                 )
