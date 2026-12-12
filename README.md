@@ -38,6 +38,9 @@ gateway/             opdgw: the host service (Python, uv project) — see gatewa
 research/            Reconnaissance that the design is based on, with sanitized fixtures
 docs/                ARCHITECTURE.md and the Open Design daemon route inventory
 CONTRACT.md          The gateway API, DTOs and rules both sides implement
+SECURITY.md          How to report a vulnerability, and the threat model
+CONTRIBUTING.md      Build and test commands, module boundaries, change rules
+NOTICE               Third-party components and their licences
 ```
 
 Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` explains the module boundaries and conventions.
@@ -53,7 +56,7 @@ Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` e
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
 - FFmpeg and ffprobe on `PATH`
 - Chromium (for cover composition)
-- The `trndsttr-media` checkout the gateway links (`/home/vgpnk/Projects/ytchan` by default — change `[tool.uv.sources]` in `gateway/pyproject.toml` to point elsewhere)
+- A `trndsttr-media` checkout (`https://github.com/VeigaPunk/trndsttr-media`, not on PyPI yet), cloned next to this repository as `../trndsttr-media`. `gateway/pyproject.toml` sources it from there; an existing checkout elsewhere can be linked with `ln -s /path/to/trndsttr-media ../trndsttr-media`
 - Optional: a local Open Design daemon
 - Optional: `AMR_API_KEY` for generation and drafting
 
@@ -62,13 +65,14 @@ Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` e
 ### 1. Start the gateway
 
 ```sh
+git clone https://github.com/VeigaPunk/trndsttr-media.git ../trndsttr-media   # from the repository root, once
 cd gateway
-uv tool install --with-editable /home/vgpnk/Projects/ytchan .
+uv sync
 export AMR_API_KEY=…                       # only for generation and drafting; never on a command line in the repo
-opdgw serve --od-url http://127.0.0.1:7456 # 127.0.0.1:8790, plain HTTP on loopback
+uv run opdgw serve --od-url http://127.0.0.1:7456 # 127.0.0.1:8790, plain HTTP on loopback
 ```
 
-`gateway/README.md` covers every flag, the environment variables, the security model and the data directory.
+`uv tool install .` additionally puts a global `opdgw` on `PATH`; `uv sync` alone is enough for development. `gateway/README.md` covers every flag, the environment variables, the security model and the data directory.
 
 ### 2. Build and install the app
 
@@ -160,6 +164,8 @@ An asset is synthetic when it came from a generative model, was composed from on
 - The device token is AES-GCM sealed by an Android Keystore key.
 - Bodies, uploads and streams are size-capped; asset and preview paths are traversal-proofed.
 
+Please report a vulnerability privately, not in a public issue: see [`SECURITY.md`](SECURITY.md) for the process and the threat model.
+
 ## Verified on the reference host
 
 Checked against the live gateway and a local Open Design daemon 0.27.4:
@@ -186,7 +192,8 @@ Not verified here: uploading to any platform (only dry runs were executed), the 
 - Open Design's `pdf`, `pptx` and `image` exports need its desktop runtime.
 - A job can be cancelled in the app, which stops waiting for it; AMR has no route to cancel a provider task.
 - Brand, font and template licences for anything taken from the Open Design catalogues are not reviewed by this project.
-- The AMR keys used during development were visible in tool output in the development sessions. They are not in this repository; rotating them is sensible.
+- The gateway builds against a `trndsttr-media` checkout and is not installable from this repository alone; `trndsttr-media` is not on PyPI.
+- This repository ships no provider credentials. The gateway reads `AMR_API_KEY` and the other upstream tokens from its own environment; anyone running a gateway brings their own.
 
 ## Licences
 

@@ -8,10 +8,10 @@ Captured 2026-12-11 against the dedicated daemon at `http://127.0.0.1:7476`, run
 ## Method, source roots, and evidence
 
 - The allowlist is `OMP-OD/src/contract.ts:72-125`; daemon forwarding is
-  `OMP-OD/src/client.ts:51-102`. `OMP-OD` means
-  `/fast/scratch/opendesign/wt/base/packages/open-design`. `documented`
-- Daemon behavior was checked in `OD/apps/daemon/src`, where `OD` means the pinned checkout
-  `/fast/scratch/opendesign/open-design`. The proxy-only adapters were exercised in process through
+  `OMP-OD/src/client.ts:51-102`. `OMP-OD` is the omp Open Design package
+  (`packages/open-design` in the oh-my-pi checkout). `documented`
+- Daemon behavior was checked in `OD/apps/daemon/src`, where `OD` is the pinned Open Design
+  checkout (`nexu-io/open-design@5898d2fe`). The proxy-only adapters were exercised in process through
   the real `OpenDesignClient` and `createOpenDesignRouter`, connected to the same live daemon. This
   covers status composition, HTML file previews, clip, and preview scopes without requiring the
   Android gateway to exist first. `empirically_tested`
