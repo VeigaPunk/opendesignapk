@@ -1,0 +1,666 @@
+package com.opdapk.feature.pipeline
+
+import android.content.Context
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.opdapk.core.data.AppGraph
+import com.opdapk.core.model.Asset
+import com.opdapk.core.model.AssetKind
+import com.opdapk.core.model.ClipRange
+import com.opdapk.core.model.DraftContext
+import com.opdapk.core.model.DraftRequest
+import com.opdapk.core.model.DraftResponse
+import com.opdapk.core.model.DraftTask
+import com.opdapk.core.model.Job
+import com.opdapk.core.model.JobStatus
+import com.opdapk.core.model.LoudnessRequest
+import com.opdapk.core.model.MetadataRequest
+import com.opdapk.core.model.PlanRequest
+import com.opdapk.core.model.Platform
+import com.opdapk.core.model.ProbeRequest
+import com.opdapk.core.model.UploadRequest
+import com.opdapk.core.model.UploadSurface
+import com.opdapk.core.model.VerifyRequest
+import com.opdapk.core.model.array
+import com.opdapk.core.model.bool
+import com.opdapk.core.model.obj
+import com.opdapk.core.model.objects
+import com.opdapk.core.model.string
+import com.opdapk.core.network.GatewayApi
+import com.opdapk.core.network.GatewayException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job as CoroutineJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+
+/**
+ * Everything the pipeline screen shows. One [StepState] per step, plus what the user picked.
+ *
+ * The screen never invents server state: each step's job comes from the gateway, is polled while it
+ * is running, and is then replaced by the live cache the event stream keeps. A step that never
+ * reached the gateway keeps the message it failed with, so an error is never silently replaced by
+ * an empty card.
+ */
+data class PipelineUiState(
+    val loadingPlatforms: Boolean = true,
+    val platforms: List<Platform> = emptyList(),
+    val platformsError: String? = null,
+    val assets: List<Asset> = emptyList(),
+    val selection: PipelineSelection = PipelineSelection(),
+    val step: PipelineStep = PipelineStep.SETUP,
+    val probe: StepState = StepState(),
+    val plan: StepState = StepState(),
+    val render: StepState = StepState(),
+    val verify: StepState = StepState(),
+    val loudness: StepState = StepState(),
+    val metadata: StepState = StepState(),
+    val upload: StepState = StepState(),
+    val draft: DraftState = DraftState(),
+    /** The metadata document the gateway wrote, used as `metadataAssetId` for an upload. */
+    val metadataAssetId: String? = null,
+    /** The rendered asset an upload and a share work on. */
+    val renderedAsset: Asset? = null,
+    /** A disclosure acknowledgement the user gave for this platform and asset. */
+    val acknowledged: Boolean = false,
+    /** Set when the gateway refused an upload for a missing acknowledgement. */
+    val disclosureRequired: GatewayException? = null,
+    val shareMessage: String? = null,
+    val banner: String? = null,
+) {
+    val platform: Platform? get() = platforms.firstOrNull { it.id == selection.platformId }
+    val asset: Asset? get() = assets.firstOrNull { it.id == selection.assetId }
+    val publishAsset: Asset? get() = renderedAsset ?: asset
+    val limits: MetadataLimits get() = MetadataLimits.of(platform)
+
+    /** True when the asset an upload or share would use needs the disclosure acknowledgement. */
+    val needsAcknowledgement: Boolean
+        get() = (publishAsset?.requiresDisclosure == true || renderedAsset?.requiresDisclosure == true) &&
+            platform?.hasDisclosureStep != false
+}
+
+/** The drafting call: what it is doing, what it produced, what it could not do. */
+data class DraftState(
+    val running: Boolean = false,
+    val response: DraftResponse? = null,
+    val error: String? = null,
+)
+
+/**
+ * Owns the publishing flow: platform and asset choices, one job per step, and the disclosure gate.
+ *
+ * Selections live in the [SavedStateHandle] so a rotation, a font-scale change or a process death
+ * keeps the user's work. Jobs are polled because the pipeline steps are asynchronous gateway work;
+ * the live event cache is merged in when it already knows a newer state.
+ */
+class PipelineViewModel(
+    private val graph: AppGraph,
+    private val handle: SavedStateHandle,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(PipelineUiState(selection = handle.selection()))
+    val state: StateFlow<PipelineUiState> = _state.asStateFlow()
+
+    private val pollers = mutableMapOf<String, CoroutineJob>()
+
+    private val api: GatewayApi? get() = graph.gateway.api
+
+    init {
+        loadPlatforms()
+        // The pairing can become readable after this screen was composed (a fresh install, a
+        // re-pair); the picker must not stay empty because it asked once, too early.
+        viewModelScope.launch {
+            graph.gateway.state.collect { snapshot ->
+                if (snapshot.pairing != null && _state.value.platforms.isEmpty() && !_state.value.loadingPlatforms) {
+                    loadPlatforms()
+                }
+            }
+        }
+        viewModelScope.launch {
+            graph.jobs.state.collect { snapshot ->
+                _state.update { current ->
+                    current.copy(
+                        assets = snapshot.assets,
+                        renderedAsset = current.renderedAsset?.let { rendered ->
+                            snapshot.assets.firstOrNull { it.id == rendered.id } ?: rendered
+                        },
+                    )
+                }
+                // The live cache is the freshest word on a job that is already known here.
+                snapshot.jobs.forEach { job -> mergeCachedJob(job) }
+            }
+        }
+    }
+
+    fun reload() {
+        loadPlatforms()
+        viewModelScope.launch { graph.jobs.refresh() }
+    }
+
+    private fun loadPlatforms(attempt: Int = 0) {
+        if (api == null) {
+            _state.update { it.copy(loadingPlatforms = false, platformsError = "Pair this device with a gateway first.") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(loadingPlatforms = true, platformsError = null) }
+            try {
+                // The pairing may have become readable while this screen was already composed.
+                val gateway = api ?: throw GatewayException.transport(
+                    GatewayException.UNREACHABLE,
+                    "The gateway is not connected yet.",
+                )
+                val platforms = gateway.platforms()
+                _state.update { current ->
+                    val platform = platforms.firstOrNull { it.id == current.selection.platformId }
+                    current.copy(
+                        loadingPlatforms = false,
+                        platforms = platforms,
+                        platformsError = null,
+                        selection = current.selection.copy(
+                            platformId = current.selection.platformId ?: platforms.firstOrNull()?.id,
+                            frame = current.selection.frame ?: platform?.profile?.string("default_frame"),
+                        ),
+                    )
+                }
+                handle.saveSelection(_state.value.selection)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A link that is still coming up answers the first call with a transport failure; one
+                // retry after a short pause keeps the picker from showing a dead end.
+                if (e is GatewayException && e.isTransport && attempt < 2) {
+                    delay(PLATFORM_RETRY_MS)
+                    loadPlatforms(attempt + 1)
+                    return@launch
+                }
+                _state.update {
+                    it.copy(loadingPlatforms = false, platformsError = e.message ?: "The platforms did not load.")
+                }
+            }
+        }
+    }
+
+    /** Retries the platform list after the user asked for it. */
+    fun retryPlatforms() = loadPlatforms()
+
+    // --- selections ------------------------------------------------------------------------------
+
+    fun selectAsset(assetId: String?) {
+        if (assetId == _state.value.selection.assetId) return
+        updateSelection { it.copy(assetId = assetId) }
+        // Every derived result belongs to the previous asset; none of it may be read as this one's.
+        _state.update {
+            it.copy(
+                probe = StepState(),
+                plan = StepState(),
+                render = StepState(),
+                verify = StepState(),
+                loudness = StepState(),
+                metadata = StepState(),
+                upload = StepState(),
+                metadataAssetId = null,
+                renderedAsset = null,
+                acknowledged = false,
+                disclosureRequired = null,
+                draft = DraftState(),
+                shareMessage = null,
+                banner = null,
+            )
+        }
+    }
+
+    fun selectPlatform(platformId: String) {
+        val platform = _state.value.platforms.firstOrNull { it.id == platformId }
+        updateSelection { current ->
+            current.copy(
+                platformId = platformId,
+                frame = platform?.profile?.string("default_frame"),
+            )
+        }
+        // A platform change invalidates every derived result.
+        _state.update {
+            it.copy(
+                probe = StepState(),
+                plan = StepState(),
+                render = StepState(),
+                verify = StepState(),
+                loudness = StepState(),
+                metadata = StepState(),
+                upload = StepState(),
+                metadataAssetId = null,
+                renderedAsset = null,
+                acknowledged = false,
+                disclosureRequired = null,
+                draft = DraftState(),
+                shareMessage = null,
+                banner = null,
+            )
+        }
+    }
+
+    fun selectFrame(frame: String) = updateSelection { it.copy(frame = frame) }
+
+    fun selectFit(fit: String) = updateSelection { it.copy(fit = fit) }
+
+    fun setClip(enabled: Boolean, start: String, duration: String) =
+        updateSelection { it.copy(clipEnabled = enabled, clipStart = start, clipDuration = duration) }
+
+    fun setPoster(enabled: Boolean, at: String) =
+        updateSelection { it.copy(posterEnabled = enabled, posterAt = at) }
+
+    fun setTitle(value: String) = updateSelection { it.copy(title = value) }
+
+    fun setDescription(value: String) = updateSelection { it.copy(description = value) }
+
+    fun setTags(value: String) = updateSelection { it.copy(tags = value) }
+
+    fun setChapters(value: String) = updateSelection { it.copy(chapters = value) }
+
+    fun setDraftNotes(value: String) = updateSelection { it.copy(draftNotes = value) }
+
+    fun selectSurface(surface: String) = updateSelection { it.copy(surface = surface) }
+
+    fun selectPrivacy(privacy: String) = updateSelection { it.copy(privacy = privacy) }
+
+    fun goTo(step: PipelineStep) = _state.update { it.copy(step = step, banner = null) }
+
+    fun dismissBanner() = _state.update { it.copy(banner = null, shareMessage = null) }
+
+    private fun updateSelection(block: (PipelineSelection) -> PipelineSelection) {
+        _state.update { current ->
+            val selection = block(current.selection)
+            handle.saveSelection(selection)
+            current.copy(selection = selection)
+        }
+    }
+
+    // --- steps -----------------------------------------------------------------------------------
+
+    fun runProbe() = submit(PipelineStep.PROBE) { gateway, assetId ->
+        gateway.mediaProbe(ProbeRequest(assetId))
+    }
+
+    fun runPlan() = submit(PipelineStep.PLAN) { gateway, assetId ->
+        gateway.mediaPlan(planRequest(assetId))
+    }
+
+    fun runRender() = submit(PipelineStep.RENDER) { gateway, assetId ->
+        gateway.mediaRender(planRequest(assetId))
+    }
+
+    /** Verifies what a publish would use: the rendered output once there is one, else the source. */
+    fun runVerify() = submit(PipelineStep.VERIFY, assetIdOverride = publishAssetId()) { gateway, assetId ->
+        gateway.mediaVerify(VerifyRequest(assetId, requirePlatform()))
+    }
+
+    fun runLoudness() = submit(PipelineStep.LOUDNESS, assetIdOverride = publishAssetId()) { gateway, assetId ->
+        gateway.mediaLoudness(LoudnessRequest(assetId))
+    }
+
+    fun runMetadata() {
+        val selection = _state.value.selection
+        val title = selection.title.trim()
+        if (title.isEmpty()) {
+            _state.update { it.copy(metadata = StepState(message = "A title is required before metadata can be written.")) }
+            return
+        }
+        val chapters = parseChapters(selection.chapterLines())
+        if (chapters == null) {
+            _state.update {
+                it.copy(metadata = StepState(message = "Each chapter line must read 00:00 Title, starting at 00:00 and rising."))
+            }
+            return
+        }
+        submit(PipelineStep.METADATA, assetIdOverride = publishAssetId()) { gateway, assetId ->
+            gateway.mediaMetadata(
+                MetadataRequest(
+                    assetId = assetId,
+                    platform = requirePlatform(),
+                    title = title,
+                    description = selection.description.takeIf { it.isNotBlank() },
+                    tags = selection.tagList().takeIf { it.isNotEmpty() },
+                    chapters = chapters.takeIf { it.isNotEmpty() },
+                    generatedAssetIds = lineageIds().takeIf { it.isNotEmpty() },
+                ),
+            )
+        }
+    }
+
+    /** A dry run by default; a live run only after [confirmExecute]. */
+    fun runUpload(execute: Boolean) {
+        val selection = _state.value.selection
+        val assetId = publishAssetId()
+        if (assetId == null) {
+            _state.update { it.copy(upload = StepState(message = "Pick an asset first.")) }
+            return
+        }
+        val surface = selection.surface
+        val action = if (surface == UploadSurface.API.wire) null else "upload"
+        submit(PipelineStep.PUBLISH, assetIdOverride = assetId) { gateway, id ->
+            gateway.mediaUpload(
+                UploadRequest(
+                    surface = surface,
+                    action = action,
+                    platform = requirePlatform(),
+                    assetId = id,
+                    metadataAssetId = _state.value.metadataAssetId,
+                    execute = execute,
+                    ackDisclosure = _state.value.acknowledged,
+                    privacy = selection.privacy.takeIf { surface == UploadSurface.API.wire },
+                    title = selection.title.trim().takeIf { it.isNotEmpty() },
+                    description = selection.description.takeIf { it.isNotBlank() },
+                ),
+            )
+        }
+    }
+
+    /** The user acknowledged the platform's disclosure step for this asset. */
+    fun acknowledgeDisclosure() {
+        _state.update { it.copy(acknowledged = true, disclosureRequired = null, banner = null) }
+    }
+
+    fun dismissDisclosure() = _state.update { it.copy(disclosureRequired = null) }
+
+    /** Draft title, description and tags with the text model; the user edits what comes back. */
+    fun draftMetadata() {
+        val gateway = api ?: return
+        val selection = _state.value.selection
+        val platformId = selection.platformId
+        val assetId = effectiveAssetId(selection, _state.value.renderedAsset)
+        viewModelScope.launch {
+            _state.update { it.copy(draft = DraftState(running = true)) }
+            try {
+                val response = gateway.draft(
+                    DraftRequest(
+                        task = DraftTask.METADATA,
+                        platform = platformId,
+                        context = DraftContext(
+                            title = selection.title.takeIf { it.isNotBlank() },
+                            notes = selection.draftNotes.takeIf { it.isNotBlank() },
+                            assetId = assetId,
+                        ),
+                    ),
+                )
+                val fields = response.fields
+                updateSelection { current ->
+                    current.copy(
+                        title = fields?.title?.takeIf { it.isNotBlank() } ?: current.title,
+                        description = fields?.description?.takeIf { it.isNotBlank() } ?: current.description,
+                        tags = fields?.tags?.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: current.tags,
+                    )
+                }
+                _state.update { it.copy(draft = DraftState(response = response)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(draft = DraftState(error = e.message ?: "The draft did not come back.")) }
+            }
+        }
+    }
+
+    fun setShareMessage(message: String?) = _state.update { it.copy(shareMessage = message) }
+
+    // --- job plumbing ----------------------------------------------------------------------------
+
+    private fun submit(
+        step: PipelineStep,
+        assetIdOverride: String? = null,
+        start: suspend (GatewayApi, String) -> Job,
+    ) {
+        val gateway = api
+        val assetId = assetIdOverride ?: _state.value.selection.assetId
+        if (gateway == null || assetId == null) {
+            setStep(step, StepState(message = "Pick an asset first."))
+            return
+        }
+        if (step != PipelineStep.PROBE && _state.value.selection.platformId == null) {
+            setStep(step, StepState(message = "Pick a platform first."))
+            return
+        }
+        setStep(step, StepState(submitting = true))
+        viewModelScope.launch {
+            try {
+                val job = start(gateway, assetId)
+                // A step the gateway already finished must settle at once; the stream may have
+                // delivered the terminal job before this call returned.
+                applyJob(step, job)
+                if (!job.status.isTerminal) poll(step, job.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GatewayException) {
+                if (e.isDisclosureUnacknowledged) {
+                    _state.update { it.copy(disclosureRequired = e, upload = StepState(message = e.message)) }
+                } else {
+                    setStep(step, StepState(message = e.message))
+                }
+            } catch (e: Exception) {
+                setStep(step, StepState(message = e.message ?: "The gateway request failed."))
+            }
+        }
+    }
+
+    private fun poll(step: PipelineStep, jobId: String) {
+        pollers.put(jobId, viewModelScope.launch {
+            var attempt = 0
+            while (attempt < MAX_POLLS) {
+                val gateway = api ?: return@launch
+                val job = try {
+                    gateway.job(jobId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // The stream may still deliver the job; do not fail the step on one missed poll.
+                    delay(POLL_DELAY_MS)
+                    attempt++
+                    continue
+                }
+                applyJob(step, job)
+                if (job.status.isTerminal) return@launch
+                delay(POLL_DELAY_MS)
+                attempt++
+            }
+        })
+    }
+
+    private fun onSettled(step: PipelineStep, job: Job) {
+        when (step) {
+            PipelineStep.RENDER -> {
+                val asset = job.result?.obj("asset")
+                val id = asset?.string("id") ?: job.assetIds.firstOrNull()
+                val cached = _state.value.assets.firstOrNull { it.id == id }
+                if (id != null) {
+                    _state.update { it.copy(renderedAsset = cached ?: Asset(id = id, kind = AssetKind.VIDEO)) }
+                    viewModelScope.launch { graph.jobs.refreshAsset(id) }
+                }
+            }
+
+            PipelineStep.METADATA -> {
+                val id = job.result?.obj("asset")?.string("id") ?: job.assetIds.firstOrNull()
+                if (id != null) {
+                    _state.update { it.copy(metadataAssetId = id) }
+                    viewModelScope.launch { graph.jobs.refreshAsset(id) }
+                }
+            }
+
+            else -> Unit
+        }
+    }
+
+    private fun mergeCachedJob(job: Job) {
+        val current = _state.value
+        val match = when (job.id) {
+            current.probe.jobId -> PipelineStep.PROBE
+            current.plan.jobId -> PipelineStep.PLAN
+            current.render.jobId -> PipelineStep.RENDER
+            current.verify.jobId -> PipelineStep.VERIFY
+            current.loudness.jobId -> PipelineStep.LOUDNESS
+            current.metadata.jobId -> PipelineStep.METADATA
+            current.upload.jobId -> PipelineStep.PUBLISH
+            else -> null
+        } ?: return
+        applyJob(match, job)
+    }
+
+    private fun applyJob(step: PipelineStep, job: Job) {
+        val current = _state.value
+        val existing = current.stepState(step)
+        if (existing.jobId != null && existing.jobId != job.id) return
+        // A terminal answer replaces a transient message; an active one never replaces a terminal one.
+        if (existing.job?.status?.isTerminal == true && !job.status.isTerminal) return
+        setStep(step, StepState(jobId = job.id, job = job))
+        if (job.status.isTerminal) onSettled(step, job)
+    }
+
+    private fun setStep(step: PipelineStep, value: StepState) {
+        _state.update { current ->
+            when (step) {
+                PipelineStep.PROBE -> current.copy(probe = value)
+                PipelineStep.PLAN -> current.copy(plan = value)
+                PipelineStep.RENDER -> current.copy(render = value)
+                PipelineStep.VERIFY -> current.copy(verify = value)
+                PipelineStep.LOUDNESS -> current.copy(loudness = value)
+                PipelineStep.METADATA -> current.copy(metadata = value)
+                PipelineStep.PUBLISH -> current.copy(upload = value)
+                PipelineStep.SETUP -> current
+            }
+        }
+    }
+
+    private fun PipelineUiState.stepState(step: PipelineStep): StepState = when (step) {
+        PipelineStep.PROBE -> probe
+        PipelineStep.PLAN -> plan
+        PipelineStep.RENDER -> render
+        PipelineStep.VERIFY -> verify
+        PipelineStep.LOUDNESS -> loudness
+        PipelineStep.METADATA -> metadata
+        PipelineStep.PUBLISH -> upload
+        PipelineStep.SETUP -> StepState()
+    }
+
+    private fun planRequest(assetId: String): PlanRequest {
+        val selection = _state.value.selection
+        val clip = selection.clip()
+        return PlanRequest(
+            assetId = assetId,
+            platform = requirePlatform(),
+            frame = selection.frame,
+            fit = selection.fit,
+            clip = clip?.let { (start, duration) -> ClipRange(start = start, duration = duration) },
+            posterAt = selection.posterAtSeconds(),
+        )
+    }
+
+    private fun requirePlatform(): String =
+        _state.value.selection.platformId ?: error("A platform must be selected before a step runs")
+
+    /** The asset a verify, loudness, metadata, upload or share step works on. */
+    private fun publishAssetId(): String? = effectiveAssetId(_state.value.selection, _state.value.renderedAsset)
+
+    /** Every asset whose provenance the metadata document must declare. */
+    private fun lineageIds(): List<String> {
+        val current = _state.value
+        return listOfNotNull(current.renderedAsset?.id, current.selection.assetId).distinct()
+    }
+
+    private fun parseChapters(lines: List<String>): List<JsonObject>? {
+        if (lines.isEmpty()) return emptyList()
+        val chapters = mutableListOf<JsonObject>()
+        for (line in lines) {
+            val parts = line.split(Regex("\\s+"), limit = 2)
+            if (parts.size < 2 || !CHAPTER_TIME.matches(parts[0]) || parts[1].isBlank()) return null
+            chapters += buildJsonObject {
+                put("time", JsonPrimitive(parts[0]))
+                put("title", JsonPrimitive(parts[1].trim()))
+            }
+        }
+        return chapters
+    }
+
+    private fun SavedStateHandle.selection(): PipelineSelection = PipelineSelection(
+        assetId = get<String>(KEY_ASSET),
+        platformId = get<String>(KEY_PLATFORM),
+        frame = get<String>(KEY_FRAME),
+        fit = get<String>(KEY_FIT) ?: "contain",
+        clipEnabled = get<Boolean>(KEY_CLIP_ON) ?: false,
+        clipStart = get<String>(KEY_CLIP_START) ?: "0",
+        clipDuration = get<String>(KEY_CLIP_DURATION) ?: "",
+        posterEnabled = get<Boolean>(KEY_POSTER_ON) ?: false,
+        posterAt = get<String>(KEY_POSTER_AT) ?: "1",
+        title = get<String>(KEY_TITLE) ?: "",
+        description = get<String>(KEY_DESCRIPTION) ?: "",
+        tags = get<String>(KEY_TAGS) ?: "",
+        chapters = get<String>(KEY_CHAPTERS) ?: "",
+        draftNotes = get<String>(KEY_NOTES) ?: "",
+        surface = get<String>(KEY_SURFACE) ?: UploadSurface.API.wire,
+        privacy = get<String>(KEY_PRIVACY) ?: "nobody",
+    )
+
+    private fun SavedStateHandle.saveSelection(selection: PipelineSelection) {
+        set(KEY_ASSET, selection.assetId)
+        set(KEY_PLATFORM, selection.platformId)
+        set(KEY_FRAME, selection.frame)
+        set(KEY_FIT, selection.fit)
+        set(KEY_CLIP_ON, selection.clipEnabled)
+        set(KEY_CLIP_START, selection.clipStart)
+        set(KEY_CLIP_DURATION, selection.clipDuration)
+        set(KEY_POSTER_ON, selection.posterEnabled)
+        set(KEY_POSTER_AT, selection.posterAt)
+        set(KEY_TITLE, selection.title)
+        set(KEY_DESCRIPTION, selection.description)
+        set(KEY_TAGS, selection.tags)
+        set(KEY_CHAPTERS, selection.chapters)
+        set(KEY_NOTES, selection.draftNotes)
+        set(KEY_SURFACE, selection.surface)
+        set(KEY_PRIVACY, selection.privacy)
+    }
+
+    companion object {
+        private const val POLL_DELAY_MS = 900L
+        private const val PLATFORM_RETRY_MS = 1_500L
+        private const val MAX_POLLS = 600
+        private val CHAPTER_TIME = Regex("^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}$")
+
+        private const val KEY_ASSET = "assetId"
+        private const val KEY_PLATFORM = "platformId"
+        private const val KEY_FRAME = "frame"
+        private const val KEY_FIT = "fit"
+        private const val KEY_CLIP_ON = "clipEnabled"
+        private const val KEY_CLIP_START = "clipStart"
+        private const val KEY_CLIP_DURATION = "clipDuration"
+        private const val KEY_POSTER_ON = "posterEnabled"
+        private const val KEY_POSTER_AT = "posterAt"
+        private const val KEY_TITLE = "title"
+        private const val KEY_DESCRIPTION = "description"
+        private const val KEY_TAGS = "tags"
+        private const val KEY_CHAPTERS = "chapters"
+        private const val KEY_NOTES = "draftNotes"
+        private const val KEY_SURFACE = "surface"
+        private const val KEY_PRIVACY = "privacy"
+
+        fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory {
+            initializer { PipelineViewModel(graph, createSavedStateHandle()) }
+        }
+    }
+}
+
+/** Reads the job's `error.detail` shape the app shows, without pulling JSON into the screen. */
+internal fun Job.detailChecks(): List<JsonObject> = error?.detail?.objects("checks").orEmpty()
+
+internal fun Job.detailUpload(): JsonObject? = error?.detail?.obj("upload")
+
+internal fun Job.resultOk(): Boolean? = result?.bool("ok")
+
+internal fun JsonObject.trimmedFields(): List<JsonObject> = array("trimmed")?.mapNotNull { it as? JsonObject }.orEmpty()
