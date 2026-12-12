@@ -185,7 +185,9 @@ auth/CSRF rule. The router refuses any path not in this table (no generic passth
 | templates | `GET /templates`, `GET /design-templates`, `GET /prompt-templates` | same names |
 | brands | `GET /brands`, `GET /brands/:id`, `POST /brands/extract` body `{ url? , html? , name }` | `/api/brands*` |
 | live artifacts | `GET /live-artifacts`, `GET /live-artifacts/:id/preview`, `POST /live-artifacts/:id/refresh` | `/api/live-artifacts*` |
-| media | `GET /media/models`, `GET /projects/:id/media/tasks` | `/api/media*` |
+| media | `GET /media/models` (optional `cloud=true&projectId=…`), `GET /projects/:id/media/tasks` (optional `includeDone=true`) | `/api/media/models`, `/api/projects/:id/media/tasks` |
+| media generation | `POST /projects/:id/media/generate` body `GenerateMediaRequest` with `confirm: true` → 202 `GenerateMediaResponse` | `/api/projects/:id/media/generate` (confirmation consumed by omp) |
+| media wait | `POST /media/tasks/:id/wait` body `{ since?, timeoutMs? }` → `WaitMediaTaskResponse` | `/api/media/tasks/:id/wait` |
 | import | `POST /import/claude-design` (zip body), `POST /import/folder` | `/api/import*` |
 | critique | `POST /projects/:id/critique`, `GET /critique/conformance` | `/api/critique*` |
 | automations | `GET /routines`, `POST /routines/:id/run` | `/api/routines*` |
@@ -195,6 +197,27 @@ auth/CSRF rule. The router refuses any path not in this table (no generic passth
 
 Preview bodies (`…/preview`, export downloads) stream through unchanged with their content type; the
 surfaces render HTML previews only in `<iframe sandbox="allow-scripts">` without `allow-same-origin`.
+
+### Project media
+
+Both media POSTs require host write authorization before body reads (here: the gateway's write rule).
+Generation additionally requires the literal JSON boolean `confirm: true` acknowledging provider use and
+possible charges for this submission. Missing or false confirmation returns `400 BAD_REQUEST` without
+daemon dispatch. Generation is never automatically retried. The daemon owns provider selection,
+credentials and execution. `image` and `images` name project-relative PNG/JPEG/WebP/GIF files, at most 16
+references combined; individual models may impose lower limits.
+
+The generation receipt `{ taskId, status, startedAt }` is acceptance, not completion. Wait polls once with
+a non-negative `since` cursor and `timeoutMs` clamped to 0–25000 ms (default 25000). Its snapshot contains
+new `progress` and `nextSince`, unlike a task-list row's `progressCount`. Pass `nextSince` as the
+following wait's `since`. Stopping a wait does not cancel the provider task. Use the returned project
+`file` metadata for completed outputs; `intentionalStub` and `usedStubFallback` identify placeholders.
+On failure or interruption preserve `error.nextStep`; never automatically resubmit, even for
+`confirm-paid-resubmission`.
+
+The daemon reserves `Bearer` on the wait route for run-scoped tool grants, so the omp server client sends
+HTTP Basic with username `open-design` and the same API token there, server-side only, and never retries
+or downgrades to an anonymous call. The gateway mirrors that only if it proxies the wait route.
 
 ### Preview scopes (multi-file previews)
 
