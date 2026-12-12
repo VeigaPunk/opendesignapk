@@ -45,7 +45,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Registers the two preview destinations: a project's scoped files and a fetched HTML body. */
-internal fun androidx.navigation.NavGraphBuilder.previewDestinations(nav: NavHostController) {
+fun androidx.navigation.NavGraphBuilder.previewDestinations(nav: NavHostController) {
     composable<PreviewRoute> { entry ->
         val route = entry.toRoute<PreviewRoute>()
         ProjectPreviewScreen(projectId = route.projectId, entry = route.entry, nav = nav)
