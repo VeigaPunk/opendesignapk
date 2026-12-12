@@ -300,13 +300,14 @@ private fun ProjectList(
     onCreate: () -> Unit,
     onClearSearch: () -> Unit,
 ) {
+    val bottomBar = rememberBottomBarPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = OpdSpacing.lg,
             end = OpdSpacing.lg,
             top = OpdSpacing.sm,
-            bottom = OpdSpacing.xl,
+            bottom = OpdSpacing.xl + bottomBar,
         ),
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
     ) {

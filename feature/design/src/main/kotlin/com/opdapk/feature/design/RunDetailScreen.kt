@@ -248,12 +248,17 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
                     ?: currentRun.errorCode?.takeIf { it.isNotBlank() }
                         ?.let { "The gateway reported: ${it.replace('_', ' ')}." }
                 val connectionError = streamError
+                val bottomBar = rememberBottomBarPadding()
+                // A finished run has no current step: the streamed status would only echo "Streaming".
+                val stepText = if (active) timeline.status?.let(::stepLabel) else null
 
                 LazyColumn(
                     modifier = inner,
                     contentPadding = PaddingValues(
-                        horizontal = OpdSpacing.lg,
-                        vertical = OpdSpacing.md,
+                        start = OpdSpacing.lg,
+                        end = OpdSpacing.lg,
+                        top = OpdSpacing.md,
+                        bottom = OpdSpacing.md + bottomBar,
                     ),
                     verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
                 ) {
@@ -261,7 +266,7 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
                         RunStatusCard(
                             status = statusText,
                             active = active,
-                            step = timeline.status?.let(::stepLabel),
+                            step = stepText,
                             agentId = timeline.agentId,
                             model = timeline.model,
                             stopping = stopping,

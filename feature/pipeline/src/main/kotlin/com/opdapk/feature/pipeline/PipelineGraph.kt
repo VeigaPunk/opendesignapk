@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -34,12 +35,12 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.opdapk.core.data.LocalAppGraph
+import com.opdapk.core.designsystem.components.edgeFade
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.LibraryRoute
 import com.opdapk.core.model.PipelineRoute
 import com.opdapk.core.model.string
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonObject
 
 /** Platform picker and the publish steps; the disclosure gate lives here. */
 fun NavGraphBuilder.pipelineGraph(nav: NavHostController) {
@@ -73,7 +74,7 @@ internal fun PipelineScreen(assetId: String?, onBrowseLibrary: () -> Unit) {
             start = OpdSpacing.lg,
             end = OpdSpacing.lg,
             top = OpdSpacing.sm,
-            bottom = navigationBottom + OpdSpacing.xxl,
+            bottom = navigationBottom + OpdSpacing.xl,
         ),
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg),
     ) {
@@ -243,10 +244,12 @@ internal fun PipelineScreen(assetId: String?, onBrowseLibrary: () -> Unit) {
 
 @Composable
 private fun StepTabs(current: PipelineStep, onSelect: (PipelineStep) -> Unit) {
+    val tabsScroll = rememberScrollState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+            .edgeFade(state = tabsScroll, horizontal = true, color = MaterialTheme.colorScheme.surface)
+            .horizontalScroll(tabsScroll),
         horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
     ) {
         PipelineStep.entries.forEach { step ->
@@ -340,12 +343,22 @@ private fun MetadataEditor(state: PipelineUiState, limits: MetadataLimits, model
                         .fillMaxWidth()
                         .heightIn(min = OpdSpacing.touchTarget),
                 )
+                if (state.draft.running) {
+                    MessageRow("Drafting with the text model…", Tone.INFO)
+                }
                 androidx.compose.material3.Button(
                     onClick = model::draftMetadata,
                     enabled = !state.draft.running,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = OpdSpacing.touchTarget),
+                        .heightIn(min = OpdSpacing.touchTarget)
+                        .semantics {
+                            contentDescription = if (state.draft.running) {
+                                "Drafting with the text model"
+                            } else {
+                                "Draft the title, description and tags with the text model"
+                            }
+                        },
                 ) {
                     Text(if (state.draft.running) "Drafting…" else "Draft with AI")
                 }
@@ -353,7 +366,7 @@ private fun MetadataEditor(state: PipelineUiState, limits: MetadataLimits, model
                 state.draft.response?.let { response ->
                     MessageRow("Drafted with ${response.model}. Edit anything before writing.", Tone.OK)
                     response.fields?.trimmed?.takeIf { it.isNotEmpty() }?.let { trimmed ->
-                        val names = trimmed.mapNotNull { (it as? JsonObject)?.string("field") }
+                        val names = trimmed.mapNotNull { it.string("field") }
                             .map(PipelineResults::nameInWords)
                         MessageRow(
                             text = "The gateway trimmed ${plural(trimmed.size, "field")} to the platform limit" +

@@ -75,6 +75,7 @@ internal fun RunComposerScreen(
     var agentReady by remember { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
     var startError by remember { mutableStateOf<String?>(null) }
+    val bottomBar = rememberBottomBarPadding()
 
     val projectLoad = rememberOdCachedLoad("project:$projectId", projectId) { client -> client.odProject(projectId).project }
     val project = projectLoad.value
@@ -101,7 +102,8 @@ internal fun RunComposerScreen(
             modifier = contentModifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)
+                .padding(bottom = bottomBar),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
         ) {
             projectLoad.error?.let { error ->

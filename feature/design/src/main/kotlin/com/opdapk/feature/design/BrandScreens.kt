@@ -100,13 +100,14 @@ internal fun BrandsScreen(nav: NavHostController) {
             isEmpty = { answer -> answer.brands().isEmpty() },
         ) { answer ->
             val brands = answer.brands()
+            val bottomBar = rememberBottomBarPadding()
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = OpdSpacing.lg,
                     end = OpdSpacing.lg,
                     top = OpdSpacing.sm,
-                    bottom = OpdSpacing.lg,
+                    bottom = OpdSpacing.lg + bottomBar,
                 ),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
             ) {
@@ -193,11 +194,13 @@ internal fun BrandDetailScreen(id: String, nav: NavHostController) {
                 return@OdLoadBox
             }
             val sourceUrl = brand.sourceUrl?.takeIf { it.isNotBlank() }
+            val bottomBar = rememberBottomBarPadding()
             Column(
                 modifier = modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+                    .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)
+                    .padding(bottom = bottomBar),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
                 SectionCard(title = brand.name) {
@@ -300,12 +303,14 @@ internal fun BrandExtractScreen(nav: NavHostController) {
             UnpairedState(modifier)
             return@DesignScaffold
         }
+        val bottomBar = rememberBottomBarPadding()
         Column(
             modifier = modifier
                 .fillMaxSize()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)
+                .padding(bottom = bottomBar),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
         ) {
             if (submitted) {

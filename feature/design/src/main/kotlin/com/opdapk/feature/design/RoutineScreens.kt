@@ -56,13 +56,14 @@ internal fun RoutinesScreen(nav: NavHostController) {
             isEmpty = { answer -> answer.routines().isEmpty() },
         ) { answer ->
             val routines = answer.routines()
+            val bottomBar = rememberBottomBarPadding()
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = OpdSpacing.lg,
                     end = OpdSpacing.lg,
                     top = OpdSpacing.sm,
-                    bottom = OpdSpacing.lg,
+                    bottom = OpdSpacing.lg + bottomBar,
                 ),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
             ) {
@@ -181,11 +182,13 @@ internal fun RoutineDetailScreen(id: String, nav: NavHostController) {
                 )
                 return@OdLoadBox
             }
+            val bottomBar = rememberBottomBarPadding()
             Column(
                 modifier = modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+                    .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)
+                    .padding(bottom = bottomBar),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
                 SectionCard(title = routine.name) {

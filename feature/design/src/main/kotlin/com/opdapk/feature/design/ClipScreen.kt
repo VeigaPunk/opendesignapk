@@ -52,6 +52,7 @@ internal fun ClipScreen(
     var newProjectName by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var submitting by remember { mutableStateOf(false) }
+    val bottomBar = rememberBottomBarPadding()
 
     fun submit() {
         val client = api ?: return
@@ -113,7 +114,8 @@ internal fun ClipScreen(
                 .fillMaxSize()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)
+                .padding(bottom = bottomBar),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
         ) {
             SectionCard(title = "What gets saved") {

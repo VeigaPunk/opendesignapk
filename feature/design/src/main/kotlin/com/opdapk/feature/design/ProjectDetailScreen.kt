@@ -30,6 +30,7 @@ import androidx.navigation.NavHostController
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.model.OdRun
 import com.opdapk.core.model.obj
 import com.opdapk.core.model.string
 import kotlinx.coroutines.CancellationException
@@ -54,6 +55,9 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
     val conversationsLoad = rememberOdCachedLoad("conversations:$projectId", projectId) { client ->
         client.odGet(OdPaths.projectConversations(projectId))
     }
+    val runsLoad = rememberOdCachedLoad("runs:$projectId", projectId) { client ->
+        client.odRuns(projectId = projectId, conversationId = null, status = null).runs
+    }
 
     val project = projectLoad.value
     val files = filesLoad.value?.files().orEmpty()
@@ -61,8 +65,10 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
     val entry = manifest?.entryFile?.takeIf { it.isNotBlank() }
         ?: files.firstOrNull { it.isHtml && !it.isDirectory }?.name
     val conversations = conversationsLoad.value?.conversations().orEmpty()
+    val runs = runsLoad.value.orEmpty()
     val latestConversationId = conversations.maxByOrNull { it.updatedAt }?.id
     val scope = rememberCoroutineScope()
+    val bottomBar = rememberBottomBarPadding()
 
     var actionError by rememberSaveable { mutableStateOf<String?>(null) }
     var actionBusy by remember { mutableStateOf<String?>(null) }
@@ -94,11 +100,12 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                 modifier = contentModifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
+                    .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)
+                    .padding(bottom = bottomBar),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
                 SectionCard(title = "Overview") {
-                    KeyValue("Status", projectStatusLabel(project?.status))
+                    KeyValue("Status", runsStatusLabel(runs, project?.status))
                     KeyValue("Design system", project?.designSystemId?.takeIf { it.isNotBlank() })
                     KeyValue("Skill", project?.skillId?.takeIf { it.isNotBlank() })
                     KeyValue(
@@ -449,6 +456,15 @@ private fun ConversationRow(conversation: OdConversation, onOpen: () -> Unit) {
             )
         }
     }
+}
+
+/** What the project's own runs say about it, newest first; the project's own status is the fallback. */
+private fun runsStatusLabel(runs: List<OdRun>, fallback: String?): String? {
+    if (runs.isEmpty()) return projectStatusLabel(fallback)
+    val status = runs.maxByOrNull { if (it.updatedAt > 0L) it.updatedAt else it.createdAt }?.status
+    if (status.isNullOrBlank()) return projectStatusLabel(fallback)
+    val total = if (runs.size == 1) "1 run in total" else "${runs.size} runs in total"
+    return "${projectStatusLabel(status)} · $total"
 }
 
 private fun fileCountLabel(count: Int): String = if (count == 1) "1 file" else "$count files"

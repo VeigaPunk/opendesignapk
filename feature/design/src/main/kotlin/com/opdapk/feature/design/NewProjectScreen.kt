@@ -54,6 +54,7 @@ internal fun NewProjectScreen(nav: NavHostController, initialName: String?) {
     var attempted by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val bottomBar = rememberBottomBarPadding()
 
     PickedIdEffect(nav, PickerKeys.DESIGN_SYSTEM_ID) { designSystemId = it }
     PickedIdEffect(nav, PickerKeys.SKILL_ID) { skillId = it }
@@ -113,7 +114,8 @@ internal fun NewProjectScreen(nav: NavHostController, initialName: String?) {
                 .then(content)
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md),
+                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md)
+                .padding(bottom = bottomBar),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg),
         ) {
             OutlinedTextField(
