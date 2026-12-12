@@ -1291,9 +1291,21 @@ async def media_upload_route(request: Request) -> JSONResponse:
             except OSError as exc:
                 raise _storage_failure(exc) from None
         job.progress(action or "upload", 0.05)
+        # The gateway already knows the asset's kind; "auto" would probe the file a second time.
+        kind = asset.get("kind") if isinstance(asset, dict) else None
+        kind = kind if kind in ("video", "audio") else "auto"
         arguments = argparse.Namespace(
             upload_surface=surface,
             action=library_action,
+            kind=kind,
+            category_id=None,
+            synthetic_media="true" if synthetic_asset else None,
+            json=True,
+            adb="adb",
+            andypip=False,
+            any_app=False,
+            device=None,
+            package="",
             platform=platform_id,
             file=str(asset_path),
             title=title,
