@@ -175,7 +175,17 @@ internal fun ProjectPreviewScreen(projectId: String, entry: String?, nav: NavHos
 @Composable
 internal fun HtmlPreviewScreen(title: String, path: String, nav: NavHostController) {
     val context = rememberOdContext()
-    val load = rememberOdLoad(path) { api -> OdHttp.getText(api, path) }
+    // A route may carry a query (`/live-artifacts/{id}/preview?projectId=…`); the client encodes a
+    // path segment, so the query has to be split off and attached to the URL instead.
+    val route = remember(path) { path.substringBefore('?') }
+    val query = remember(path) { path.substringAfter('?', missingDelimiterValue = "") }
+    val load = rememberOdLoad(path) { api ->
+        if (query.isBlank()) {
+            OdHttp.getText(api, route)
+        } else {
+            OdHttp.getTextQuery(api, route, query)
+        }
+    }
     DesignScaffold(title = title, onBack = { nav.popBackStack() }) { contentModifier ->
         Box(modifier = contentModifier.fillMaxSize()) {
             OdLoadBox(

@@ -5,10 +5,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 
-/**
- * Destinations for the runs area: the run list and the composer. The run detail destination is
- * registered together with its own screen, so this file stays buildable while that screen is added.
- */
+/** Destinations for the runs area: the run list, the composer and the live run screen. */
 internal fun NavGraphBuilder.runDestinations(nav: NavHostController) {
     composable<RunsRoute> { entry ->
         val route = entry.toRoute<RunsRoute>()
@@ -21,5 +18,9 @@ internal fun NavGraphBuilder.runDestinations(nav: NavHostController) {
             conversationId = route.conversationId,
             nav = nav,
         )
+    }
+    composable<RunDetailRoute> { entry ->
+        val route = entry.toRoute<RunDetailRoute>()
+        RunDetailScreen(runId = route.runId, projectId = route.projectId, nav = nav)
     }
 }

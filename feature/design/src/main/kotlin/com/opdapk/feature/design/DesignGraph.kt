@@ -6,7 +6,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.opdapk.core.model.DesignRoute
 
-/** Open Design: the project list, project creation, imports and sandboxed previews. */
+/**
+ * Open Design: the project list, project creation, imports and sandboxed previews, plus every
+ * destination the project, run, catalogue and clip screens push onto the same graph.
+ */
 fun NavGraphBuilder.designGraph(nav: NavHostController) {
     composable<DesignRoute> { entry ->
         ProjectsScreen(nav = nav, projectId = entry.toRoute<DesignRoute>().projectId)
@@ -18,4 +21,9 @@ fun NavGraphBuilder.designGraph(nav: NavHostController) {
         ImportFolderScreen(nav = nav)
     }
     previewDestinations(nav)
+    projectDestinations(nav)
+    runDestinations(nav)
+    catalogDestinations(nav)
+    templatePluginDestinations(nav)
+    brandRoutineClipDestinations(nav)
 }

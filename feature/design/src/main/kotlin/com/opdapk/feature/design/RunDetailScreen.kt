@@ -216,11 +216,7 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
         onBack = { nav.popBackStack() },
     ) { inner ->
         when {
-            api == null -> EmptyState(
-                title = "Not connected",
-                message = "Pair with the gateway to follow a run.",
-                modifier = inner.padding(OpdSpacing.lg),
-            )
+            api == null -> UnpairedState(inner)
 
             loading && currentRun == null -> SkeletonCardList(
                 count = 4,

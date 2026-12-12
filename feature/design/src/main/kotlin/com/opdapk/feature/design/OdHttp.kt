@@ -29,9 +29,26 @@ internal object OdHttp {
 
     /** `GET /v1/od/{path}` as text. Throws [GatewayException] for any non-2xx answer. */
     suspend fun getText(api: GatewayApi, path: String, maxBytes: Long = MAX_HTML_BYTES): String =
+        textAt(api, api.odUrl(path), maxBytes)
+
+    /**
+     * `GET /v1/od/{path}?{query}` as text.
+     *
+     * The client builds a URL from `/` segments, so a `?` inside [path] would be encoded into the
+     * path and never reach the gateway as a query. Callers that need a query pass it here as an
+     * already-encoded `name=value&…` string.
+     */
+    suspend fun getTextQuery(
+        api: GatewayApi,
+        path: String,
+        query: String,
+        maxBytes: Long = MAX_HTML_BYTES,
+    ): String = textAt(api, api.odUrl(path) + "?" + query, maxBytes)
+
+    private suspend fun textAt(api: GatewayApi, url: String, maxBytes: Long): String =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()
-                .url(api.odUrl(path))
+                .url(url)
                 .header("Accept", "text/html,application/xhtml+xml,application/json;q=0.5")
                 .apply { api.authHeaders().forEach { (name, value) -> header(name, value) } }
                 .build()
