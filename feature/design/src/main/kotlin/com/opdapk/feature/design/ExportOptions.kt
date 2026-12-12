@@ -44,7 +44,8 @@ internal fun exportOptions(renderer: String?, mp4Files: List<String>): List<Expo
     return com.opdapk.core.model.OdExportFormats.all.map { format ->
         val label = LABELS[format] ?: format.uppercase()
         val availability = when {
-            renderer == null || renderer == "none" -> ExportAvailability.NO_RENDERER
+            // An unknown renderer string is not a permission: only the two known values enable anything.
+            renderer != "desktop" && renderer != "headless" -> ExportAvailability.NO_RENDERER
             com.opdapk.core.model.OdExportFormats.requiresDesktop(format) && renderer != "desktop" ->
                 ExportAvailability.NEEDS_DESKTOP_RENDERER
 
