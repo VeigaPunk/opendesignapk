@@ -111,7 +111,9 @@ keyAlias=…
 keyPassword=…
 ```
 
-`keystore.properties`, `*.jks` and `*.apk` are gitignored. A debug-signed and a release-signed build cannot be installed over each other — uninstall first.
+`keystore.properties`, `*.jks` and `*.apk` are gitignored.
+
+A debug-signed and a release-signed build cannot replace each other: `adb install -r` fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Run `adb uninstall com.opdapk` first; the device then has to pair again, because the token is sealed by a key that is removed with the app.
 
 Gateway:
 
@@ -164,13 +166,14 @@ Checked against the live gateway and a local Open Design daemon 0.27.4:
 
 | What | Result |
 | --- | --- |
-| Gateway test suite | 145 tests pass; `ruff check` clean |
+| Gateway test suite | 147 tests pass; `ruff check` clean |
 | Image generation (`gpt-image-2.6-flare`) | 1024×1024 PNG, provenance and thumbnail verified |
 | Video generation (`doubao-seedance-2-5-flash-261115`, 4 s, 480p) | 854×480 H.264, 4.04 s; ffprobe and full decode clean |
 | Speech (`byteplus-tts-2`) and music (`elevenlabs-music-v2`, 10 s) | MP3 assets with matching provenance |
 | Open Design run | One design run streamed to completion (1,242 events, `end` terminal, resume by `Last-Event-ID`) |
 | Open Design export | `html`, `zip` and an existing `mp4` delivered; `pdf`/`pptx`/`image` refused as desktop-only |
-| App (foundation build, `ee4772b`) | Debug and release builds, 48 unit tests and lint pass; paired against the live gateway on an API 36 emulator |
+| App build | Debug and release builds, 223 unit tests and lint pass across all modules |
+| App on an API 36 emulator | Paired by deep link; Library thumbnails and the Studio result viewer load from the live gateway (Coil logs `Successful (NETWORK)`) |
 
 Not verified here: uploading to any platform (only dry runs were executed), the Android share handlers of YouTube, X and Vimeo on a signed-in device, and Open Design's desktop renderer.
 
