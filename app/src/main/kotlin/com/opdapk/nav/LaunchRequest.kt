@@ -117,10 +117,15 @@ data class PairingRoute(
     val code: String? = null,
     val fingerprint: String? = null,
     val scan: Boolean = false,
+    /** True when a `opdapk://pair` link opened the screen, so an empty link can be told apart from a scan. */
+    val fromLink: Boolean = false,
 )
 
 @Serializable
 data object SettingsAppRoute
+
+@Serializable
+data object DevicesRoute
 
 @Serializable
 data object LicensesRoute

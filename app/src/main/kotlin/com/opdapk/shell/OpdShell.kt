@@ -5,6 +5,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,12 +13,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CloudOff
@@ -26,35 +32,60 @@ import androidx.compose.material.icons.outlined.KeyOff
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.opdapk.core.designsystem.components.EmptyState
+import com.opdapk.core.designsystem.components.JobProgressCard
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ConnectionState
+import com.opdapk.core.model.Job
 import com.opdapk.core.model.ShellArea
 
 /**
  * The app frame: an adaptive navigation suite for the four areas, one calm top bar, and a
- * connection banner that says plainly what this phone can and cannot reach. Destinations outside
+ * connection line that says plainly what this phone can and cannot reach. Destinations outside
  * the suite (pairing, settings) pass `area = null` and render full-screen.
+ *
+ * The frame also owns the one activity sheet: running and recent jobs from every area, with the
+ * cancel action and the wording that says what cancelling does and does not do.
+ *
+ * The content slot receives the padding that is left after the frame's own top bar, so a
+ * destination never has to know the frame exists.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,8 +97,14 @@ fun OpdShell(
     onAreaSelected: (ShellArea) -> Unit,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
+    onPairAgain: () -> Unit,
+    jobs: List<Job> = emptyList(),
+    onCancelJob: (String) -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    var activityOpen by rememberSaveable { mutableStateOf(false) }
+    var jobToCancel by rememberSaveable { mutableStateOf<String?>(null) }
+
     if (area == null) {
         Box(modifier = Modifier.fillMaxSize()) {
             content(PaddingValues.Zero)
@@ -82,6 +119,7 @@ fun OpdShell(
     }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val direction = LocalLayoutDirection.current
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             ShellArea.entries.forEach { candidate ->
@@ -106,6 +144,25 @@ fun OpdShell(
                         )
                     },
                     actions = {
+                        val active = jobs.count { it.status.isActive }
+                        IconButton(onClick = { activityOpen = true }) {
+                            BadgedBox(
+                                badge = {
+                                    if (active > 0) {
+                                        Badge { Text(active.toString()) }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.WorkOutline,
+                                    contentDescription = if (active > 0) {
+                                        "Activity, $active running"
+                                    } else {
+                                        "Activity"
+                                    },
+                                )
+                            }
+                        }
                         IconButton(onClick = onOpenSettings) {
                             Icon(Icons.Outlined.Settings, contentDescription = "Settings")
                         }
@@ -122,57 +179,125 @@ fun OpdShell(
                 WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
             ),
         ) { padding ->
-            Column(modifier = Modifier.fillMaxSize()) {
-                ConnectionBanner(connection, connectionMessage, onRetry)
-                content(padding)
+            // The frame draws the banner directly under the top bar, so the destination only gets
+            // the side and bottom insets that the frame did not consume.
+            val remaining = PaddingValues(
+                start = padding.calculateStartPadding(direction),
+                end = padding.calculateEndPadding(direction),
+                bottom = padding.calculateBottomPadding(),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = padding.calculateTopPadding()),
+            ) {
+                ConnectionStatus(connection, connectionMessage, onRetry, onPairAgain)
+                Box(modifier = Modifier.weight(1f)) {
+                    content(remaining)
+                }
             }
         }
     }
-}
 
-private val ShellArea.icon: ImageVector
-    get() = when (this) {
-        ShellArea.STUDIO -> Icons.Outlined.AutoAwesome
-        ShellArea.DESIGN -> Icons.Outlined.Dashboard
-        ShellArea.PIPELINE -> Icons.Outlined.RocketLaunch
-        ShellArea.LIBRARY -> Icons.Outlined.PhotoLibrary
+    if (activityOpen) {
+        ActivitySheet(
+            jobs = jobs,
+            onDismiss = { activityOpen = false },
+            onCancel = { id -> jobToCancel = id },
+        )
     }
 
+    val pendingCancel = jobs.firstOrNull { it.id == jobToCancel }
+    LaunchedEffect(jobToCancel, pendingCancel) {
+        // A job that left the list (deleted, or the gateway no longer reports it) has nothing to confirm.
+        if (jobToCancel != null && pendingCancel == null) jobToCancel = null
+    }
+    if (pendingCancel != null) {
+        CancelJobDialog(
+            onDismiss = { jobToCancel = null },
+            onConfirm = {
+                jobToCancel = null
+                onCancelJob(pendingCancel.id)
+            },
+        )
+    }
+}
+
+/**
+ * Everything between the top bar and the content: a thin line while the gateway is being checked,
+ * and a banner with one action when this phone cannot reach it.
+ */
 @Composable
-private fun ConnectionBanner(state: ConnectionState, message: String?, onRetry: () -> Unit) {
+private fun ConnectionStatus(
+    state: ConnectionState,
+    message: String?,
+    onRetry: () -> Unit,
+    onPairAgain: () -> Unit,
+) {
     AnimatedVisibility(
-        visible = state != ConnectionState.ONLINE,
+        visible = state == ConnectionState.CONNECTING,
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
     ) {
-        val headline = when (state) {
-            ConnectionState.CONNECTING -> "Reaching the gateway…"
-            ConnectionState.OFFLINE -> "Offline — showing what was last loaded"
-            ConnectionState.UNAUTHORIZED -> "This device lost access — pair again"
-            ConnectionState.UNPAIRED -> "Not paired with a gateway"
-            ConnectionState.ONLINE, ConnectionState.UNKNOWN -> ""
-        }
-        val action = when (state) {
-            ConnectionState.UNAUTHORIZED, ConnectionState.UNPAIRED -> "Pair"
-            ConnectionState.CONNECTING -> "Wait"
-            else -> "Reconnect"
-        }
-        val icon = when (state) {
-            ConnectionState.UNAUTHORIZED -> Icons.Outlined.KeyOff
-            ConnectionState.OFFLINE, ConnectionState.UNPAIRED -> Icons.Outlined.CloudOff
-            else -> Icons.Outlined.Sync
-        }
+        LinearProgressIndicator(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = "Checking the gateway connection" },
+        )
+    }
+    val visible = state == ConnectionState.OFFLINE ||
+        state == ConnectionState.UNAUTHORIZED ||
+        state == ConnectionState.UNPAIRED
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        ConnectionBanner(state, message, onRetry, onPairAgain)
+    }
+}
+
+@Composable
+private fun ConnectionBanner(
+    state: ConnectionState,
+    message: String?,
+    onRetry: () -> Unit,
+    onPairAgain: () -> Unit,
+) {
+    val headline = when (state) {
+        ConnectionState.OFFLINE -> "Offline — showing what was last loaded"
+        ConnectionState.UNAUTHORIZED -> "This device lost access — pair it again"
+        ConnectionState.UNPAIRED -> "Not paired with a gateway"
+        else -> ""
+    }
+    val lostAccess = state == ConnectionState.UNAUTHORIZED
+    val action = if (lostAccess || state == ConnectionState.UNPAIRED) "Pair" else "Reconnect"
+    val onAction = if (lostAccess || state == ConnectionState.UNPAIRED) onPairAgain else onRetry
+    val icon = if (lostAccess) Icons.Outlined.KeyOff else Icons.Outlined.CloudOff
+    Surface(
+        color = if (lostAccess) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (lostAccess) {
+            MaterialTheme.colorScheme.onErrorContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+    ) {
         Row(
             modifier = Modifier
+                .fillMaxWidth()
                 .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.xs)
-                .heightIn(min = 48.dp),
+                .heightIn(min = OpdSpacing.touchTarget)
+                .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Column(
                 modifier = Modifier
@@ -185,12 +310,111 @@ private fun ConnectionBanner(state: ConnectionState, message: String?, onRetry: 
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        color = if (lostAccess) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
             }
-            TextButton(onClick = onRetry) { Text(action) }
+            TextButton(onClick = onAction) { Text(action) }
         }
     }
 }
+
+/**
+ * Running and recent jobs from every area. Cancelling is offered only while a job is queued or
+ * running, and always through the confirmation that states what cancelling does not do.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ActivitySheet(
+    jobs: List<Job>,
+    onDismiss: () -> Unit,
+    onCancel: (String) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val ordered = jobs.sortedWith(
+        compareByDescending<Job> { it.status.isActive }.thenByDescending { it.createdAt.orEmpty() },
+    )
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = OpdSpacing.lg)
+                .padding(bottom = OpdSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+        ) {
+            Text(
+                text = "Activity",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = "Cancelling stops the gateway's work and its status checks. " +
+                    "The provider may still finish a cancelled job and charge for it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (ordered.isEmpty()) {
+                EmptyState(
+                    title = "Nothing running",
+                    message = "Generations, renders and uploads started from any area appear here.",
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = ACTIVITY_SHEET_MAX_HEIGHT),
+                    verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+                ) {
+                    items(ordered.take(ACTIVITY_LIMIT), key = { it.id }) { job ->
+                        Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
+                            JobProgressCard(job = job)
+                            if (job.status.isActive) {
+                                TextButton(
+                                    onClick = { onCancel(job.id) },
+                                    modifier = Modifier
+                                        .align(Alignment.End)
+                                        .heightIn(min = OpdSpacing.touchTarget),
+                                ) { Text("Cancel…") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CancelJobDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Cancel this job?") },
+        text = {
+            Text(
+                text = "The gateway stops working on this job and stops checking its status. " +
+                    "The provider may still finish it and charge for it.",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Cancel job") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Keep running") }
+        },
+    )
+}
+
+private const val ACTIVITY_LIMIT = 25
+private val ACTIVITY_SHEET_MAX_HEIGHT = 480.dp
+
+private val ShellArea.icon: ImageVector
+    get() = when (this) {
+        ShellArea.STUDIO -> Icons.Outlined.AutoAwesome
+        ShellArea.DESIGN -> Icons.Outlined.Dashboard
+        ShellArea.PIPELINE -> Icons.Outlined.RocketLaunch
+        ShellArea.LIBRARY -> Icons.Outlined.PhotoLibrary
+    }

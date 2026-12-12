@@ -112,6 +112,7 @@ fun PairingScreen(
     startWithScanner: Boolean,
     onPaired: () -> Unit,
     onBack: () -> Unit,
+    arrivedFromLink: Boolean = false,
 ) {
     val graph = LocalAppGraph.current
     val context = LocalContext.current
@@ -122,8 +123,10 @@ fun PairingScreen(
     val hasCamera = remember(context) {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
     }
-    // A deep link always carries at least one field; a plain "pair again" arrives with none.
-    val arrivedWithLinkData = initialUrl != null || initialCode != null || initialFingerprint != null
+    // A deep link always carries at least one field; a plain "pair again" arrives with none. A link
+    // with no fields at all is still a link, and the screen says so instead of opening the camera.
+    val arrivedWithLinkData = arrivedFromLink ||
+        initialUrl != null || initialCode != null || initialFingerprint != null
     val incompleteLink = arrivedWithLinkData && pairingLinkProblem(initialUrl, initialCode) != null
 
     var url by rememberSaveable { mutableStateOf(initialUrl.orEmpty()) }
