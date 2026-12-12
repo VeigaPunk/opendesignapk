@@ -13,7 +13,8 @@ import java.util.Locale
 
 private const val MAX_JSON_CHARS = 24_000
 
-private val timestampFormat: DateTimeFormatter =
+// Built per call: a formatter bound to the locale at class load never follows a locale change.
+private fun timestampFormat(): DateTimeFormatter =
     DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.getDefault())
         .withZone(ZoneId.systemDefault())
 
@@ -23,7 +24,7 @@ private val timestampFormat: DateTimeFormatter =
  */
 internal fun formatTimestamp(iso: String?): String? {
     val text = iso?.takeIf { it.isNotBlank() } ?: return null
-    return runCatching { timestampFormat.format(Instant.parse(text)) }.getOrDefault(text)
+    return runCatching { timestampFormat().format(Instant.parse(text)) }.getOrDefault(text)
 }
 
 /** `1:05`, `1:02:03`, or null when the duration is unknown. */

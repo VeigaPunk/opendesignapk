@@ -1,3 +1,6 @@
+// Media3 marks its data-source and controller APIs as opt-in; this file is the only place that uses them.
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.opdapk.feature.library
 
 import androidx.compose.foundation.layout.Arrangement
@@ -139,6 +142,7 @@ private fun PlaybackErrorBlock(
 }
 
 /** Plays an asset's video through the gateway with HTTP Range requests. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun VideoPlayer(asset: Asset, api: GatewayApi, modifier: Modifier = Modifier) {
     val factory = rememberDataSourceFactory(api)

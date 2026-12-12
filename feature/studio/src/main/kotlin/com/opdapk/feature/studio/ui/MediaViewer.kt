@@ -206,6 +206,8 @@ private fun ZoomableImage(url: String, headers: Map<String, String>, description
     }
 }
 
+// Media3 marks its data-source and controller APIs as opt-in; these two players are the only users.
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun VideoPlayer(
     url: String,
@@ -257,6 +259,7 @@ private fun VideoPlayer(
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun AudioPlayer(
     url: String,

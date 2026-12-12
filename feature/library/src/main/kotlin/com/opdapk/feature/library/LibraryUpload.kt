@@ -31,8 +31,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -87,8 +88,8 @@ internal fun UploadFab(vm: LibraryViewModel, onShowStatus: () -> Unit) {
 internal fun UploadStatusSheet(vm: LibraryViewModel, onDismiss: () -> Unit) {
     val uploads by vm.uploads.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val listMaxHeight = (screenHeight * 0.55f).coerceAtMost(460.dp)
+    val containerHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val listMaxHeight = (containerHeight * 0.55f).coerceAtMost(460.dp)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
