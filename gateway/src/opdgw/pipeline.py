@@ -878,9 +878,10 @@ def _require_video_source(asset: dict[str, Any]) -> None:
     """
     kind = asset.get("kind")
     if kind in ("image", "audio", "document"):
+        noun = {"image": "A still image", "audio": "An audio file", "document": "A document"}[kind]
         raise GatewayError(
             "invalid_request",
-            f"a {kind} is not a video source; generate or upload a video clip first",
+            f"{noun} is not a video source; generate or upload a video clip first.",
             detail={"assetKind": kind},
             status=400,
         )
