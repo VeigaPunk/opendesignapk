@@ -38,10 +38,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opdapk.core.designsystem.components.EmptyState
+import com.opdapk.core.designsystem.components.FileNameText
 import com.opdapk.core.designsystem.theme.OpdSpacing
 
 /**
@@ -166,11 +166,9 @@ private fun UploadRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
         ) {
-            Text(
-                text = item.fileName,
+            FileNameText(
+                name = item.fileName,
                 style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = byteLine(item),

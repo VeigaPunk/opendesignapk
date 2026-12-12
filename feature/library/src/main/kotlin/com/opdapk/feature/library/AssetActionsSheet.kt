@@ -56,10 +56,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opdapk.core.designsystem.components.EmptyState
+import com.opdapk.core.designsystem.components.FileNameText
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
@@ -118,11 +118,9 @@ internal fun AssetActionsSheet(
         ) {
             item {
                 Column {
-                    Text(
-                        text = asset.name.ifBlank { "Untitled asset" },
+                    FileNameText(
+                        name = asset.name.ifBlank { "Untitled asset" },
                         style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() },
                     )
                     Spacer(Modifier.height(OpdSpacing.xs))

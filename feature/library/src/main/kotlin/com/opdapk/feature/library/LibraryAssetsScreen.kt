@@ -64,18 +64,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opdapk.core.designsystem.components.AssetThumbnail
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
+import com.opdapk.core.designsystem.components.FileNameText
 import com.opdapk.core.designsystem.components.SkeletonCardList
+import com.opdapk.core.designsystem.components.edgeFade
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
@@ -83,9 +87,10 @@ import com.opdapk.core.model.AssetOrigin
 import com.opdapk.core.network.GatewayApi
 
 /**
- * Before the paged rows, so the last row clears the upload action button sitting over the list.
+ * The gap the list leaves under its last row. The upload action is as tall as a large font scale
+ * makes it, and the gap is measured from the action's own height, so the last row always clears it.
  */
-private val listBottomPadding = 96.dp
+private val listBottomGap = OpdSpacing.xl
 
 /** How near the end of the loaded rows a scroll has to be before the next page is asked for. */
 private const val LOAD_MORE_THRESHOLD = 4
@@ -104,6 +109,9 @@ internal fun LibraryAssetsScreen(
     onOpenAsset: (String) -> Unit,
     uploadFab: @Composable () -> Unit,
 ) {
+    // The action's height is only known once it has been laid out; the list's bottom gap follows it.
+    var uploadFabHeight by remember { mutableStateOf(0) }
+    val bottomGap = with(LocalDensity.current) { uploadFabHeight.toDp() } + listBottomGap
     val assets by vm.assets.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val layout by vm.layout.collectAsStateWithLifecycle()
@@ -208,6 +216,7 @@ internal fun LibraryAssetsScreen(
                         page = page,
                         query = query,
                         api = api,
+                        bottomGap = bottomGap,
                         onOpenAsset = onOpenAsset,
                     )
 
@@ -218,6 +227,7 @@ internal fun LibraryAssetsScreen(
                         query = query,
                         layout = layout,
                         api = api,
+                        bottomGap = bottomGap,
                         onOpenAsset = onOpenAsset,
                     )
                 }
@@ -227,7 +237,8 @@ internal fun LibraryAssetsScreen(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(OpdSpacing.lg),
+                        .padding(OpdSpacing.lg)
+                        .onSizeChanged { uploadFabHeight = it.height },
                 ) {
                     uploadFab()
                 }
@@ -243,6 +254,7 @@ private fun AssetsGrid(
     page: PageState<Asset>,
     query: AssetQuery,
     api: GatewayApi?,
+    bottomGap: Dp,
     onOpenAsset: (String) -> Unit,
 ) {
     val state = rememberLazyGridState()
@@ -257,7 +269,7 @@ private fun AssetsGrid(
             start = OpdSpacing.lg,
             end = OpdSpacing.lg,
             top = OpdSpacing.sm,
-            bottom = listBottomPadding,
+            bottom = bottomGap,
         ),
         horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
@@ -298,6 +310,7 @@ private fun AssetsRows(
     query: AssetQuery,
     layout: AssetLayout,
     api: GatewayApi?,
+    bottomGap: Dp,
     onOpenAsset: (String) -> Unit,
 ) {
     val state = rememberLazyListState()
@@ -311,7 +324,7 @@ private fun AssetsRows(
             start = OpdSpacing.lg,
             end = OpdSpacing.lg,
             top = OpdSpacing.sm,
-            bottom = listBottomPadding,
+            bottom = bottomGap,
         ),
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
     ) {
@@ -399,10 +412,12 @@ private fun AssetsHeader(
             }
         }
 
+        val sortState = rememberScrollState()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(sortState)
+                .edgeFade(sortState, horizontal = true, color = MaterialTheme.colorScheme.surface),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
         ) {
@@ -482,10 +497,12 @@ private fun FilterRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(end = OpdSpacing.sm),
         )
+        val chips = rememberScrollState()
         Row(
             modifier = Modifier
                 .weight(1f)
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(chips)
+                .edgeFade(chips, horizontal = true, color = MaterialTheme.colorScheme.surface),
             horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
@@ -566,11 +583,9 @@ private fun AssetGridCell(
                 modifier = Modifier.padding(OpdSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
             ) {
-                Text(
-                    text = asset.displayName,
+                FileNameText(
+                    name = asset.displayName,
                     style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = asset.metadataLine,
@@ -619,11 +634,9 @@ private fun AssetListRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
             ) {
-                Text(
-                    text = asset.displayName,
+                FileNameText(
+                    name = asset.displayName,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = asset.metadataLine,
