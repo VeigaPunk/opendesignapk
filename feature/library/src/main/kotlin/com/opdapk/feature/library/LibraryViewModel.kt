@@ -395,27 +395,40 @@ internal class LibraryViewModel(
             job = jobPage.value.items.firstOrNull { it.id == id },
             loading = true,
         )
-        viewModelScope.launch {
-            val client = api
-            if (client == null) {
-                _jobDetail.update { it.copy(loading = false) }
-                return@launch
-            }
-            try {
-                val job = client.job(id)
-                jobPager.upsert(job)
-                _jobDetail.update { it.copy(job = job, loading = false, missing = false, error = null) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: GatewayException) {
-                if (e.httpStatus == 404 || e.code == "not_found") {
-                    _jobDetail.update { it.copy(loading = false, job = null, missing = true, error = null) }
-                } else {
-                    _jobDetail.update { it.copy(loading = false, error = e.message) }
-                }
-            } catch (e: Exception) {
+        viewModelScope.launch { fetchJob(id) }
+    }
+
+    /**
+     * Re-reads the open job. What is on screen stays (a cancelled job's outcome is not thrown away
+     * by a refresh), and a job the gateway no longer has is reported as missing.
+     */
+    fun refreshOpenJob() {
+        val id = openedJobId ?: return
+        if (_jobDetail.value.loading || _jobDetail.value.acting) return
+        _jobDetail.update { it.copy(loading = it.job == null, error = null) }
+        viewModelScope.launch { fetchJob(id) }
+    }
+
+    private suspend fun fetchJob(id: String) {
+        val client = api
+        if (client == null) {
+            _jobDetail.update { it.copy(loading = false) }
+            return
+        }
+        try {
+            val job = client.job(id)
+            jobPager.upsert(job)
+            _jobDetail.update { it.copy(job = job, loading = false, missing = false, error = null) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: GatewayException) {
+            if (e.httpStatus == 404 || e.code == "not_found") {
+                _jobDetail.update { it.copy(loading = false, job = null, missing = true, error = null) }
+            } else {
                 _jobDetail.update { it.copy(loading = false, error = e.message) }
             }
+        } catch (e: Exception) {
+            _jobDetail.update { it.copy(loading = false, error = e.message) }
         }
     }
 
