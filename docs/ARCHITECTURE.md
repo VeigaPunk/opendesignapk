@@ -46,10 +46,11 @@ route objects) and `:core:data` (state). All four core modules depend on `:core:
   licences, devices and pairing in from the right; Back reverses the slide, and no transition is a
   size transform. `StartRoute` keeps a quiet `OPD Studio` gate until the stored pairing has been
   read. A launch request that opens a screen sets a hold, so the gate does not navigate over it.
-- **Launch requests and Back.** `onNewIntent` replaces the pending request instead of queueing it,
-  and the navigation graph clears a request before it acts, so one request opens one screen. Every
-  in-app Back goes through `dropUnlessResumed`, so a tap cannot pop a destination while the
-  screen is paused. Routes are `StartRoute`, `OnboardingRoute`,
+- **Launch requests and Back.** `MainActivity` reads its launch intent once and saves that fact in
+  the instance state, so a configuration change does not replay the attached VIEW/SEND intent;
+  `onNewIntent` replaces the pending request instead of queueing it, and the navigation graph
+  clears a request before it acts. Every in-app Back goes through `dropUnlessResumed`, so a tap
+  cannot pop a destination while the screen is paused. Routes are `StartRoute`, `OnboardingRoute`,
   `PairingRoute(url, code, fingerprint, scan, fromLink)`, `SettingsAppRoute`, `DevicesRoute` and
   `LicensesRoute`.
 - **Pairing.** `PairingScreen` offers the QR camera path and an always-present manual form. The
@@ -115,8 +116,9 @@ route objects) and `:core:data` (state). All four core modules depend on `:core:
 - External links are opened only for plain `http`/`https` URIs with a host and no embedded
   credentials; the intent carries `CATEGORY_BROWSABLE` and pins no browser. `file:`, `tel:`,
   `intent:` and `javascript:` URIs are refused, and the caller can say so.
-- A launch request is cleared before it navigates, and a new intent replaces the pending request,
-  so requests are not queued or replayed by the navigation graph.
+- A launch request is cleared before it navigates, and the activity restores its one-read flag from
+  the saved instance state, so a configuration change does not replay an attached intent; a new
+  intent from `onNewIntent` replaces the pending request.
 - `GET /v1/devices` and device revoke are authenticated gateway calls. Revoking this phone drops
   its pairing locally after the gateway confirms; a token revoked elsewhere surfaces as
   `UNAUTHORIZED` and offers pairing again.
