@@ -119,6 +119,15 @@ class PipelineViewModel(
 
     init {
         loadPlatforms()
+        // The pairing can become readable after this screen was composed (a fresh install, a
+        // re-pair); the picker must not stay empty because it asked once, too early.
+        viewModelScope.launch {
+            graph.gateway.state.collect { snapshot ->
+                if (snapshot.pairing != null && _state.value.platforms.isEmpty() && !_state.value.loadingPlatforms) {
+                    loadPlatforms()
+                }
+            }
+        }
         viewModelScope.launch {
             graph.jobs.state.collect { snapshot ->
                 _state.update { current ->
@@ -140,15 +149,19 @@ class PipelineViewModel(
         viewModelScope.launch { graph.jobs.refresh() }
     }
 
-    private fun loadPlatforms() {
-        val gateway = api
-        if (gateway == null) {
+    private fun loadPlatforms(attempt: Int = 0) {
+        if (api == null) {
             _state.update { it.copy(loadingPlatforms = false, platformsError = "Pair this device with a gateway first.") }
             return
         }
         viewModelScope.launch {
             _state.update { it.copy(loadingPlatforms = true, platformsError = null) }
             try {
+                // The pairing may have become readable while this screen was already composed.
+                val gateway = api ?: throw GatewayException.transport(
+                    GatewayException.UNREACHABLE,
+                    "The gateway is not connected yet.",
+                )
                 val platforms = gateway.platforms()
                 _state.update { current ->
                     val platform = platforms.firstOrNull { it.id == current.selection.platformId }
@@ -166,10 +179,22 @@ class PipelineViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(loadingPlatforms = false, platformsError = e.message ?: "The platforms did not load.") }
+                // A link that is still coming up answers the first call with a transport failure; one
+                // retry after a short pause keeps the picker from showing a dead end.
+                if (e is GatewayException && e.isTransport && attempt < 2) {
+                    delay(PLATFORM_RETRY_MS)
+                    loadPlatforms(attempt + 1)
+                    return@launch
+                }
+                _state.update {
+                    it.copy(loadingPlatforms = false, platformsError = e.message ?: "The platforms did not load.")
+                }
             }
         }
     }
+
+    /** Retries the platform list after the user asked for it. */
+    fun retryPlatforms() = loadPlatforms()
 
     // --- selections ------------------------------------------------------------------------------
 
@@ -604,6 +629,7 @@ class PipelineViewModel(
 
     companion object {
         private const val POLL_DELAY_MS = 900L
+        private const val PLATFORM_RETRY_MS = 1_500L
         private const val MAX_POLLS = 600
         private val CHAPTER_TIME = Regex("^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}$")
 

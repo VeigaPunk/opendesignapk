@@ -60,6 +60,7 @@ internal fun SetupStep(
     onBrowseLibrary: () -> Unit,
     onSelectPlatform: (String) -> Unit,
     onContinue: () -> Unit,
+    onRetryPlatforms: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg)) {
         SectionTitle("What to publish")
@@ -88,11 +89,19 @@ internal fun SetupStep(
         SectionTitle("Where it goes")
         when {
             state.loadingPlatforms -> SkeletonCardList(count = 3)
-            state.platformsError != null -> Text(
-                text = state.platformsError,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
+            state.platformsError != null -> Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+                Text(
+                    text = state.platformsError,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                OutlinedButton(
+                    onClick = onRetryPlatforms,
+                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                ) {
+                    Text("Try again")
+                }
+            }
 
             else -> state.platforms.forEach { platform ->
                 PlatformCard(

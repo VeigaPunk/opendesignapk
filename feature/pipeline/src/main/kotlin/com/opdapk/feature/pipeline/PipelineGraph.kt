@@ -87,6 +87,7 @@ internal fun PipelineScreen(assetId: String?, onBrowseLibrary: () -> Unit) {
                     onBrowseLibrary = onBrowseLibrary,
                     onSelectPlatform = model::selectPlatform,
                     onContinue = { model.goTo(PipelineStep.PROBE) },
+                    onRetryPlatforms = model::retryPlatforms,
                 )
             }
 
