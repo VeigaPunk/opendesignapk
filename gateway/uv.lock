@@ -299,7 +299,7 @@ requires-dist = [
     { name = "python-multipart", specifier = ">=0.0.22" },
     { name = "segno", specifier = ">=1.6" },
     { name = "starlette", specifier = ">=0.52.1" },
-    { name = "trndsttr-media", editable = "/home/vgpnk/Projects/ytchan" },
+    { name = "trndsttr-media", editable = "../../trndsttr-media" },
     { name = "uvicorn", specifier = ">=0.35" },
 ]
 
@@ -420,7 +420,7 @@ wheels = [
 [[package]]
 name = "trndsttr-media"
 version = "0.1.0"
-source = { editable = "/home/vgpnk/Projects/ytchan" }
+source = { editable = "../../trndsttr-media" }
 
 [package.metadata]
 requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = ">=8" }]
