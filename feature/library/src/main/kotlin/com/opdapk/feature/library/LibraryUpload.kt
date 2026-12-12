@@ -197,7 +197,7 @@ private fun UploadRow(
             }
 
             item.status == UploadStatus.DONE && item.assetId != null -> TextButton(
-                onClick = { item.assetId?.let(onOpen) },
+                onClick = { onOpen(item.assetId) },
                 modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
             ) {
                 Text("Open")
