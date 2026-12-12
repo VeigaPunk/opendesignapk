@@ -90,6 +90,7 @@ fun MediaViewer(
                 url = contentUrl,
                 headers = headers,
                 description = asset.name.ifBlank { "Generated image" },
+                aspectRatio = asset.aspectRatio,
             )
 
             asset.kind == AssetKind.VIDEO -> VideoPlayer(
@@ -117,7 +118,12 @@ fun MediaViewer(
 }
 
 @Composable
-private fun ZoomableImage(url: String, headers: Map<String, String>, description: String) {
+private fun ZoomableImage(
+    url: String,
+    headers: Map<String, String>,
+    description: String,
+    aspectRatio: Float?,
+) {
     val context = LocalPlatformContext.current
     val request = remember(url, headers, context) { imageRequest(context, url, headers) }
     var scale by remember(url) { mutableFloatStateOf(1f) }
@@ -130,7 +136,10 @@ private fun ZoomableImage(url: String, headers: Map<String, String>, description
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
+                // The asset's own shape, so a 16:9 result fills the width instead of being
+                // letterboxed into a square. A shape the gateway did not record falls back to a
+                // square, and one taller than 2:1 is capped so the zoom controls stay reachable.
+                .aspectRatio((aspectRatio ?: 1f).coerceIn(MIN_IMAGE_ASPECT, MAX_IMAGE_ASPECT))
                 .heightIn(min = 180.dp)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .pointerInput(url) {
@@ -379,5 +388,7 @@ private fun formatSeconds(millis: Float): String {
 }
 
 private const val MAX_ZOOM = 4f
+private const val MIN_IMAGE_ASPECT = 0.5f
+private const val MAX_IMAGE_ASPECT = 2.4f
 private const val ZOOM_STEP = 0.5f
 private const val POSITION_POLL_MILLIS = 500L

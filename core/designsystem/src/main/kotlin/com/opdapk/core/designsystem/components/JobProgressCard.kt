@@ -37,6 +37,9 @@ import kotlin.math.roundToInt
  *
  * The card grows with its content (`heightIn(min = 96.dp)`), so a long failure message and font
  * scale 2.0 never clip the layout.
+ *
+ * Progress (bar, percentage, phase) is shown only while the job can still move. A settled job
+ * shows none, so a "Done" chip is never followed by a bar at 95% and a phase that is already over.
  */
 @Composable
 fun JobProgressCard(
@@ -74,7 +77,10 @@ fun JobProgressCard(
 
 @Composable
 private fun JobCardContent(job: Job) {
-    val fraction = job.progress?.clamped
+    // The gateway reports no progress for a settled job. A row cached before it settled must not
+    // show a bar and a phase that contradict the status chip.
+    val progress = job.progress.takeUnless { job.status.isTerminal }
+    val fraction = progress?.clamped
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -113,7 +119,7 @@ private fun JobCardContent(job: Job) {
             }
         }
 
-        val phase = job.progress?.phase?.takeIf { it.isNotBlank() }
+        val phase = progress?.phase?.takeIf { it.isNotBlank() }
         if (phase != null) {
             Text(
                 text = phase,
@@ -187,8 +193,10 @@ private fun statusLabel(status: JobStatus): String = when (status) {
 private fun jobStateDescription(job: Job): String = buildList {
     add(JobKinds.label(job.kind))
     add(statusLabel(job.status))
-    job.progress?.clamped?.let { fraction -> add("${(fraction * 100).roundToInt()}% complete") }
-    job.progress?.phase?.takeIf { it.isNotBlank() }?.let(::add)
+    job.progress.takeUnless { job.status.isTerminal }?.let { progress ->
+        progress.clamped?.let { fraction -> add("${(fraction * 100).roundToInt()}% complete") }
+        progress.phase.takeIf { it.isNotBlank() }?.let(::add)
+    }
     if (job.assetIds.isNotEmpty()) add(assetCountLabel(job.assetIds.size))
     if (job.status == JobStatus.FAILED) {
         job.error?.message?.takeIf { it.isNotBlank() }?.let(::add)

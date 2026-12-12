@@ -262,7 +262,8 @@ private fun JobDetailContent(
             FactRow(label = "Status", value = job.status.label())
             FactRow(label = "Created", value = formatTimestamp(job.createdAt) ?: "Not recorded")
             FactRow(label = "Updated", value = formatTimestamp(job.updatedAt) ?: "Not recorded")
-            val progress = job.progress
+            // A settled job has no progress to report; what it last reported is not its state.
+            val progress = job.progress.takeUnless { job.status.isTerminal }
             if (progress != null) {
                 val phase = progress.phase.takeIf { it.isNotBlank() }
                 val percent = progress.clamped?.let { fraction ->

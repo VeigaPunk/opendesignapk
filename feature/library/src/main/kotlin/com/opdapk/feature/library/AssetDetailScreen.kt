@@ -64,13 +64,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opdapk.core.designsystem.components.AssetThumbnail
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
+import com.opdapk.core.designsystem.components.FileNameText
+import com.opdapk.core.designsystem.components.edgeFade
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
@@ -87,6 +88,9 @@ import kotlin.math.roundToInt
 private const val MAX_IMAGE_ZOOM = 5f
 private const val IMAGE_ZOOM_STEP = 1.5f
 private const val DOCUMENT_MAX_HEIGHT = 480
+
+/** How much of a long line the document viewer softens at its right edge. */
+private val documentEdgeFade = 32.dp
 private const val IMAGE_LOAD_CAP_MESSAGE =
     "This image is larger than this app can load; download it to view it in another app."
 
@@ -199,11 +203,9 @@ private fun AssetDetailTopBar(
                 contentDescription = "Back",
             )
         }
-        Text(
-            text = title,
+        FileNameText(
+            name = title,
             style = MaterialTheme.typography.titleLarge,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = OpdSpacing.sm, vertical = OpdSpacing.md)
@@ -682,16 +684,41 @@ private fun JsonDocumentSection(asset: Asset, api: GatewayApi?) {
                 )
             }
 
-            is DocumentLoad.Ready -> Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(verticalState)
-                    .horizontalScroll(horizontalState),
+            is DocumentLoad.Ready -> Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(verticalState)
+                        .horizontalScroll(horizontalState)
+                        .edgeFade(
+                            state = horizontalState,
+                            horizontal = true,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            width = documentEdgeFade,
+                        ),
+                ) {
+                    Text(
+                        text = state.text,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        softWrap = false,
+                    )
+                }
+                val moreToRead = verticalState.canScrollForward || horizontalState.canScrollForward
                 Text(
-                    text = state.text,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    softWrap = false,
+                    text = if (moreToRead) {
+                        "Long lines scroll sideways; the document also scrolls down."
+                    } else {
+                        "The whole document is on screen."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics {
+                        contentDescription = "Document viewer. " +
+                            if (moreToRead) "More to read; scroll sideways and down." else "The whole document is on screen."
+                    },
                 )
             }
         }
