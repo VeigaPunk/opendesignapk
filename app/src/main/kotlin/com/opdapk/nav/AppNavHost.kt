@@ -48,6 +48,7 @@ import com.opdapk.settings.DevicesScreen
 import com.opdapk.settings.SettingsScreen
 import com.opdapk.shell.OpdShell
 import com.opdapk.shell.showMessage
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -87,9 +88,28 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                 ),
             ) { launchSingleTop = true }
 
-            is LaunchRequest.SharedLink -> shareLink(request, nav, snackbar, graph)
+            // A share is work that takes a moment: show where it lands first, then do it.
+            is LaunchRequest.SharedLink -> {
+                val api = graph.gateway.awaitApi()
+                if (api == null) {
+                    snackbar.showMessage("Pair a gateway before sending links.")
+                    nav.toOnboarding()
+                } else {
+                    nav.toDesign()
+                    shareLink(request, nav, snackbar, api)
+                }
+            }
 
-            is LaunchRequest.SharedMedia -> shareMedia(request, nav, snackbar, graph, context)
+            is LaunchRequest.SharedMedia -> {
+                val api = graph.gateway.awaitApi()
+                if (api == null) {
+                    snackbar.showMessage("Pair a gateway before sharing media.")
+                    nav.toOnboarding()
+                } else {
+                    nav.toLibrary()
+                    shareMedia(request, nav, snackbar, graph, context, api)
+                }
+            }
         }
     }
 
@@ -221,19 +241,14 @@ private suspend fun shareLink(
     request: LaunchRequest.SharedLink,
     nav: NavHostController,
     snackbar: SnackbarHostState,
-    graph: com.opdapk.core.data.AppGraph,
+    api: com.opdapk.core.network.GatewayApi,
 ) {
-    val api = graph.gateway.api
-    if (api == null) {
-        snackbar.showMessage("Pair a gateway before sending links.")
-        return
-    }
     runCatching {
         api.odPost("/clip", OpdJson.encodeToJsonElement(ClipRequest(url = request.url, title = request.title)))
     }.onSuccess { body: JsonElement ->
         val projectId = (body as? JsonObject)?.obj("project")?.string("id")
         snackbar.showMessage("Clipped into Design")
-        nav.navigate(DesignRoute(projectId)) { launchSingleTop = true }
+        if (projectId != null) nav.navigate(DesignRoute(projectId)) { launchSingleTop = true }
     }.onFailure { error ->
         snackbar.showMessage(error.message ?: "That link could not be clipped.")
     }
@@ -246,12 +261,8 @@ private suspend fun shareMedia(
     snackbar: SnackbarHostState,
     graph: com.opdapk.core.data.AppGraph,
     context: android.content.Context,
+    api: com.opdapk.core.network.GatewayApi,
 ) {
-    val api = graph.gateway.api
-    if (api == null) {
-        snackbar.showMessage("Pair a gateway before sharing media.")
-        return
-    }
     var uploaded = 0
     var failed = 0
     var lastError: String? = null
@@ -277,7 +288,16 @@ private suspend fun shareMedia(
         else -> "$uploaded added to Library · $failed failed"
     }
     snackbar.showMessage(message)
-    if (uploaded > 0) nav.navigate(LibraryRoute()) { launchSingleTop = true }
+}
+
+/**
+ * The API once the stored pairing has been read, or null when this phone is not paired. A share
+ * that arrives on a cold start runs before the pairing is loaded, so reading `api` directly would
+ * report "not paired" on a paired phone and leave the start gate holding forever.
+ */
+private suspend fun com.opdapk.core.data.connection.GatewayRepository.awaitApi(): com.opdapk.core.network.GatewayApi? {
+    state.first { it.loaded }
+    return api
 }
 
 /** A quiet gate while the stored pairing is read; it never flashes a wrong screen. */
@@ -305,6 +325,20 @@ private fun StartGate(
 /** Onboarding replaces everything: there is no paired content to go back to. */
 private fun NavHostController.toOnboarding() {
     navigate(OnboardingRoute) {
+        popUpTo(graph.findStartDestination().id) { inclusive = true }
+        launchSingleTop = true
+    }
+}
+
+private fun NavHostController.toDesign() {
+    navigate(DesignRoute()) {
+        popUpTo(graph.findStartDestination().id) { inclusive = true }
+        launchSingleTop = true
+    }
+}
+
+private fun NavHostController.toLibrary() {
+    navigate(LibraryRoute()) {
         popUpTo(graph.findStartDestination().id) { inclusive = true }
         launchSingleTop = true
     }
