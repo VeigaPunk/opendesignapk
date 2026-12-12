@@ -1,0 +1,65 @@
+name: gateway
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "gateway/**"
+      - ".github/workflows/gateway.yml"
+  pull_request:
+    paths:
+      - "gateway/**"
+      - ".github/workflows/gateway.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gateway-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The gateway declares requires-python >= 3.11; CI runs one older interpreter so the floor stays
+  # honest. Set TRNDSTTR_MEDIA_REF (repository variable) to test against a trndsttr-media branch
+  # before it lands on main.
+  UV_PYTHON: "3.13"
+  TRNDSTTR_MEDIA_REPO: https://github.com/VeigaPunk/trndsttr-media.git
+  TRNDSTTR_MEDIA_REF: ${{ vars.TRNDSTTR_MEDIA_REF || 'main' }}
+
+jobs:
+  test:
+    name: uv sync · ruff · pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # gateway/pyproject.toml sources trndsttr-media from ../../trndsttr-media (a sibling of this
+      # repository), so a contributor only needs a checkout next to their clone.
+      - name: Check out trndsttr-media beside the repository
+        run: |
+          git clone --depth 1 --branch "$TRNDSTTR_MEDIA_REF" "$TRNDSTTR_MEDIA_REPO" ../trndsttr-media
+          # The gateway imports modules that the first public trndsttr-media main lacked; fail with
+          # an actionable message instead of a bare ImportError.
+          if [ ! -f ../trndsttr-media/src/trndsttr_media/generate.py ]; then
+            echo "::error title=trndsttr-media is too old::../trndsttr-media has no src/trndsttr_media/generate.py. The gateway needs the media-generation modules (generate.py, compose.py, clients/amr.py). Push the current trndsttr-media checkout, or set the TRNDSTTR_MEDIA_REF repository variable to a branch that has them."
+            exit 1
+          fi
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+          cache-dependency-glob: gateway/uv.lock
+
+      - name: Sync
+        working-directory: gateway
+        run: uv sync --locked
+
+      - name: Lint
+        working-directory: gateway
+        run: uv run ruff check src tests scripts
+
+      - name: Test
+        working-directory: gateway
+        run: uv run pytest -q
