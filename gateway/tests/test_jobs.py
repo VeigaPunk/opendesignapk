@@ -71,7 +71,8 @@ def test_submit_runs_work_and_cleans_workspace(store):
     dto = wait_for_status(store, created["id"], {"succeeded"})
     assert observed["exists"] is True
     assert dto["result"] == {"ok": True}
-    assert dto["progress"] == {"phase": "render", "fraction": 0.5}
+    # A settled job reports no progress: the last phase is stale once the work has finished.
+    assert dto["progress"] is None
     assert dto["providerTaskId"] == "provider-task-1"
     assert dto["assetIds"] == ["asset-1"]
     assert dto["input"] == {"assetId": "abc"}

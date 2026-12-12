@@ -839,6 +839,22 @@ def _confirm_gate(body: dict, model: str, kind: str, estimate: dict) -> None:
     )
 
 
+async def _reject_unconfirmed(request: Request, body: dict, model: str, kind: str) -> None:
+    """Refuse an unconfirmed paid submission with the model's published estimate.
+
+    The catalogue read is free and cached, so it costs nothing; when it is unreachable the refusal
+    still stands, with an unknown estimate.
+    """
+    estimate = {"kind": "unknown", "currency": "USD", "basis": "the AMR catalogue is unreachable"}
+    try:
+        catalog = await _catalog(request.app)
+    except GatewayError:
+        pass
+    else:
+        estimate = estimate_for(catalog.native.get(model))
+    _confirm_gate(body, model, kind, estimate)
+
+
 # --------------------------------------------------------------------------- job execution
 
 
@@ -1081,9 +1097,10 @@ async def _generation(request: Request, kind: str) -> JSONResponse:
     _guard_secret(model, "model")
     prompt = _text_value(body.get("prompt"), "prompt")
     platform_id = _optional_str(body.get("platform"), "platform")
-    # Both gates answer before any AMR request, so an unconfirmed or over-budget
-    # submission costs nothing and works while the provider is unreachable.
-    _confirm_gate(body, model, kind, estimate_for(None))
+    # The budget gate answers before any AMR request, so an over-budget submission costs nothing
+    # and works while the provider is unreachable.
+    if body.get("confirm") is not True:
+        await _reject_unconfirmed(request, body, model, kind)
     budget = request.app.state.jobs.budget()
     if inspect.isawaitable(budget):
         budget = await budget

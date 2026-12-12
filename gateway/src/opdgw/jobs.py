@@ -408,6 +408,7 @@ class Job:
                 return
             self._status = "succeeded"
             self._result = result
+            self._progress = None
             self._updated_at = now()
             self._publish_locked(self._dto_locked())
 
@@ -417,6 +418,7 @@ class Job:
                 return
             self._status = "failed"
             self._error = _clean_error(body)
+            self._progress = None
             self._updated_at = now()
             self._publish_locked(self._dto_locked())
 
@@ -433,6 +435,7 @@ class Job:
                     "retryable": True,
                 }
             )
+            self._progress = None
             self._updated_at = now()
             self._publish_locked(self._dto_locked())
 
@@ -442,6 +445,7 @@ class Job:
                 return self._dto_locked()
             self._cancel.set()
             self._status = "canceled"
+            self._progress = None
             self._updated_at = now()
             dto = self._dto_locked()
             self._publish_locked(dto)

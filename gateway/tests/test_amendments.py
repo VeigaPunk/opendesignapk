@@ -943,3 +943,37 @@ def test_synthetic_upload_needs_the_disclosure_acknowledgement(
     detail = wait_job(client, headers, allowed.json()["id"])
     assert detail["status"] == "succeeded", detail.get("error")
     assert detail["result"]["code"] == "dry_run"
+
+
+def test_image_confirmation_required_carries_the_catalog_estimate(
+    client: TestClient, headers: dict, upstream: _Upstream
+):
+    """An unconfirmed paid submit names the model's published price, not an unknown one."""
+    for row in upstream.amr_native:
+        if row.get("model") == "gpt-image-2":
+            row["description"] = "A test image model. $0.0111-$0.2222/image."
+    response = client.post(
+        "/v1/amr/images",
+        json={"model": "gpt-image-2", "prompt": "a cover"},
+        headers=headers,
+    )
+    assert response.status_code == 409, response.text
+    estimate = error_of(response)["detail"]["estimate"]
+    assert estimate["kind"] == "range"
+    assert estimate["min"] == 0.0111
+    assert estimate["max"] == 0.2222
+    assert estimate["unit"].rstrip(".") == "image"
+
+
+def test_settled_job_reports_no_progress(client: TestClient, headers: dict):
+    """A terminal job keeps no stale phase."""
+    response = client.post(
+        "/v1/media/loudness",
+        json={"assetId": "as_missing"},
+        headers=headers,
+    )
+    assert response.status_code in {202, 404}, response.text
+    if response.status_code == 202:
+        job = client.get(f"/v1/jobs/{response.json()['id']}", headers=headers).json()
+        if job["status"] in {"succeeded", "failed", "canceled"}:
+            assert job["progress"] is None
