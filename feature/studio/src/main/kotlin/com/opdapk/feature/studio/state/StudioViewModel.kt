@@ -1,0 +1,746 @@
+package com.opdapk.feature.studio.state
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.opdapk.core.data.AppGraph
+import com.opdapk.core.data.jobs.JobsState
+import com.opdapk.core.model.AmrAudioRequest
+import com.opdapk.core.model.AmrImageRequest
+import com.opdapk.core.model.AmrModel
+import com.opdapk.core.model.AmrVideoRequest
+import com.opdapk.core.model.Asset
+import com.opdapk.core.model.AssetKind
+import com.opdapk.core.model.BudgetStatus
+import com.opdapk.core.model.ComposeTemplate
+import com.opdapk.core.model.CostConfirmation
+import com.opdapk.core.model.CostEstimate
+import com.opdapk.core.model.CoverRequest
+import com.opdapk.core.model.DraftContext
+import com.opdapk.core.model.DraftRequest
+import com.opdapk.core.model.DraftTask
+import com.opdapk.core.model.Job
+import com.opdapk.core.model.JobStatus
+import com.opdapk.core.model.Platform
+import com.opdapk.core.model.Status
+import com.opdapk.core.network.GatewayApi
+import com.opdapk.core.network.GatewayException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job as CoroutineJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** What the Studio screen is showing right now. */
+data class StudioUiState(
+    val tab: StudioTab = StudioTab.GENERATE,
+    val loading: Boolean = true,
+    val catalogueError: StudioMessage? = null,
+    val models: List<AmrModel> = emptyList(),
+    val platforms: List<Platform> = emptyList(),
+    val templates: List<ComposeTemplate> = emptyList(),
+    val status: Status? = null,
+    val form: GenerateForm = GenerateForm(),
+    val cover: CoverForm = CoverForm(),
+    val referencePickerOpen: Boolean = false,
+    val backgroundPickerOpen: Boolean = false,
+    val drafting: Boolean = false,
+    val draftNote: String? = null,
+    val submitting: Boolean = false,
+    val confirm: CostConfirmation? = null,
+    val submitError: StudioMessage? = null,
+    val coverSubmitting: Boolean = false,
+    val coverError: StudioMessage? = null,
+    val selectedJobId: String? = null,
+    val historyKind: String? = null,
+    val historyStatus: JobStatus? = null,
+    val pushing: Boolean = false,
+    val pushNote: String? = null,
+    val designProjects: List<Pair<String, String>> = emptyList(),
+    val designProjectsError: String? = null,
+) {
+    val budget: BudgetStatus? get() = status?.budget
+
+    val model: AmrModel? get() = models.firstOrNull { it.id == form.modelId }
+
+    val platform: Platform? get() = platforms.firstOrNull { it.id == form.platformId }
+
+    val coverPlatform: Platform? get() = platforms.firstOrNull { it.id == cover.platformId }
+
+    val modelOptions: List<ModelOption> get() = StudioModels.options(models, form.kind)
+
+    val issues: FormIssues get() = issuesOf(form, model, platform)
+
+    val coverIssues: CoverIssues
+        get() = coverIssues(
+            cover,
+            templates.map { it.id },
+            coverPlatform,
+            assets.firstOrNull { it.id == cover.backgroundAssetId },
+        )
+
+    val canSubmit: Boolean get() = !submitting && issues.isClean && model != null
+
+    val canSubmitCover: Boolean get() = !coverSubmitting && coverIssues.isClean
+
+    /** Assets that can serve as a reference or a cover background: images only. */
+    val imageAssets: List<Asset> get() = assets.filter { it.kind == AssetKind.IMAGE }
+
+    var assets: List<Asset> = emptyList()
+        internal set
+
+    var jobs: List<Job> = emptyList()
+        internal set
+
+    val studioJobs: List<Job> get() = jobs.filter { StudioJobs.isStudio(it.kind) }
+
+    val activeJobs: List<Job> get() = studioJobs.filter { it.status.isActive }
+
+    val historyJobs: List<Job>
+        get() = studioJobs
+            .filter { historyKind == null || it.kind == historyKind }
+            .filter { historyStatus == null || it.status == historyStatus }
+
+    val selectedJob: Job? get() = studioJobs.firstOrNull { it.id == selectedJobId }
+
+    val selectedAsset: Asset? get() = selectedJob?.let { firstAssetOf(it.assetIds, assets) }
+
+    val selectedProvenance: ProvenanceSummary? get() = provenanceOf(selectedAsset)
+}
+
+/** A paid submission waiting for the person to confirm the cost. */
+private data class PendingSubmit(val submission: GenerateSubmission, val model: AmrModel)
+
+/**
+ * Studio's state holder. Selections live in [SavedStateHandle], so a half-filled form survives
+ * process death; server state comes from the shared job cache and the gateway's own lists.
+ */
+class StudioViewModel(
+    private val graph: AppGraph,
+    private val handle: SavedStateHandle,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(
+        StudioUiState(
+            tab = handle.get<String>(KEY_TAB)?.let { name -> StudioTab.entries.firstOrNull { it.name == name } }
+                ?: StudioTab.GENERATE,
+            form = GenerateForm(
+                kind = handle.get<String>(KEY_KIND)?.let(GenerationKind::of) ?: GenerationKind.IMAGE,
+                modelId = handle.get<String>(KEY_MODEL),
+                platformId = handle.get<String>(KEY_PLATFORM),
+                prompt = handle.get<String>(KEY_PROMPT).orEmpty(),
+                params = handle.get<String>(KEY_PARAMS)?.let(::decodeParams) ?: JsonObject(emptyMap()),
+                referenceIds = handle.get<ArrayList<String>>(KEY_REFS)?.toList().orEmpty(),
+                seedText = handle.get<String>(KEY_SEED).orEmpty(),
+                durationSec = handle.get<Int>(KEY_DURATION),
+                voice = handle.get<String>(KEY_VOICE),
+            ),
+            cover = CoverForm(
+                templateId = handle.get<String>(KEY_COVER_TEMPLATE),
+                platformId = handle.get<String>(KEY_COVER_PLATFORM),
+                backgroundAssetId = handle.get<String>(KEY_COVER_BACKGROUND),
+                title = handle.get<String>(KEY_COVER_TITLE).orEmpty(),
+                subtitle = handle.get<String>(KEY_COVER_SUBTITLE).orEmpty(),
+            ),
+            selectedJobId = handle.get<String>(KEY_JOB),
+            historyKind = handle.get<String>(KEY_HISTORY_KIND),
+            historyStatus = handle.get<String>(KEY_HISTORY_STATUS)
+                ?.let { name -> JobStatus.entries.firstOrNull { it.name == name } },
+        ),
+    )
+
+    val state: StateFlow<StudioUiState> = _state.asStateFlow()
+
+    private var pending: PendingSubmit? = null
+    private var loadedFor: GatewayApi? = null
+    private var loadJob: CoroutineJob? = null
+
+    init {
+        viewModelScope.launch {
+            graph.jobs.state.collect { jobs -> _state.update { it.withJobs(jobs) } }
+        }
+        viewModelScope.launch {
+            graph.gateway.state.collect { connection ->
+                val api = graph.gateway.api
+                if (api !== loadedFor && api != null) load(api)
+            }
+        }
+        graph.gateway.api?.let { load(it) }
+    }
+
+    /** Loads the catalogue, platforms, templates and status in one pass. */
+    fun refresh() {
+        val api = graph.gateway.api ?: return
+        load(api)
+    }
+
+    private fun load(api: GatewayApi) {
+        loadedFor = api
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _state.update { it.copy(loading = true, catalogueError = null) }
+            var failure: Throwable? = null
+            var models: List<AmrModel> = emptyList()
+            var platforms: List<Platform> = emptyList()
+            var templates: List<ComposeTemplate> = emptyList()
+            var status: Status? = null
+            runCatching { api.amrModels() }
+                .onSuccess { models = it.items.distinctBy(AmrModel::id) }
+                .onFailure { failure = it }
+            runCatching { api.platforms() }.onSuccess { platforms = it }.onFailure { failure = failure ?: it }
+            runCatching { api.composeTemplates() }.onSuccess { templates = it }.onFailure { failure = failure ?: it }
+            runCatching { api.status() }.onSuccess { status = it }.onFailure { failure = failure ?: it }
+            if (failure is CancellationException) throw failure
+            _state.update { current ->
+                val form = current.form
+                val options = StudioModels.options(models, form.kind)
+                val keepModel = options.firstOrNull { it.model.id == form.modelId }
+                val nextModel = when {
+                    keepModel?.available == true -> keepModel.model.id
+                    else -> options.firstOrNull { it.available }?.model?.id
+                }
+                val cover = current.cover
+                current.copy(
+                    loading = false,
+                    models = models,
+                    platforms = platforms,
+                    templates = templates,
+                    status = status ?: current.status,
+                    catalogueError = failure?.let { StudioErrors.from(it) },
+                    form = form.copy(modelId = nextModel),
+                    cover = cover.copy(
+                        templateId = cover.templateId ?: templates.firstOrNull()?.id,
+                        platformId = cover.platformId ?: current.form.platformId
+                            ?: platforms.firstOrNull()?.id,
+                    ),
+                )
+            }
+        }
+    }
+
+    // --- tabs and selection ----------------------------------------------------------------------
+
+    fun selectTab(tab: StudioTab) {
+        _state.update { it.copy(tab = tab, selectedJobId = null, pushNote = null) }
+        handle[KEY_TAB] = tab.name
+        handle[KEY_JOB] = null
+    }
+
+    fun openJob(jobId: String?) {
+        _state.update { it.copy(selectedJobId = jobId, pushNote = null) }
+        handle[KEY_JOB] = jobId
+    }
+
+    fun setHistoryKind(kind: String?) {
+        _state.update { it.copy(historyKind = kind) }
+        handle[KEY_HISTORY_KIND] = kind
+    }
+
+    fun setHistoryStatus(status: JobStatus?) {
+        _state.update { it.copy(historyStatus = status) }
+        handle[KEY_HISTORY_STATUS] = status?.name
+    }
+
+    // --- generate form ---------------------------------------------------------------------------
+
+    fun setKind(kind: GenerationKind) {
+        updateForm { form ->
+            val options = StudioModels.options(_state.value.models, kind)
+            val available = options.firstOrNull { it.available }?.model
+            form.copy(
+                kind = kind,
+                modelId = available?.id,
+                params = JsonObject(emptyMap()),
+                durationSec = available?.let(StudioModels::defaultDuration),
+                voice = null,
+                seedText = "",
+                gatewayUnsupported = emptyMap(),
+                promptLimitOverride = null,
+                referenceIds = if (kind == GenerationKind.AUDIO) emptyList() else form.referenceIds,
+            )
+        }
+        handle[KEY_KIND] = kind.wire
+        handle[KEY_MODEL] = _state.value.form.modelId
+        handle[KEY_DURATION] = _state.value.form.durationSec
+        handle[KEY_VOICE] = null
+        handle[KEY_SEED] = ""
+        handle[KEY_PARAMS] = encodeParams(_state.value.form.params)
+    }
+
+    fun setModel(modelId: String) {
+        val model = _state.value.models.firstOrNull { it.id == modelId }
+        updateForm { form ->
+            form.copy(
+                modelId = modelId,
+                params = JsonObject(emptyMap()),
+                durationSec = model?.let(StudioModels::defaultDuration)
+                    ?: form.durationSec.takeIf { form.kind != GenerationKind.VIDEO },
+                voice = null,
+                seedText = "",
+                gatewayUnsupported = emptyMap(),
+                promptLimitOverride = null,
+            )
+        }
+        handle[KEY_MODEL] = modelId
+        handle[KEY_DURATION] = _state.value.form.durationSec
+        handle[KEY_VOICE] = null
+        handle[KEY_SEED] = ""
+        handle[KEY_PARAMS] = encodeParams(_state.value.form.params)
+    }
+
+    fun setPlatform(platformId: String?) {
+        updateForm { it.copy(platformId = platformId) }
+        handle[KEY_PLATFORM] = platformId
+    }
+
+    fun setPrompt(prompt: String) {
+        updateForm { it.copy(prompt = prompt) }
+        _state.update { it.copy(draftNote = null) }
+        handle[KEY_PROMPT] = prompt
+    }
+
+    fun setParams(params: JsonObject) {
+        updateForm { it.copy(params = params) }
+        handle[KEY_PARAMS] = encodeParams(params)
+    }
+
+    fun setSeed(text: String) {
+        updateForm { it.copy(seedText = text) }
+        handle[KEY_SEED] = text
+    }
+
+    fun setDuration(seconds: Int?) {
+        updateForm { it.copy(durationSec = seconds) }
+        handle[KEY_DURATION] = seconds
+    }
+
+    fun setVoice(voice: String?) {
+        updateForm { it.copy(voice = voice) }
+        handle[KEY_VOICE] = voice
+    }
+
+    fun toggleReference(assetId: String) {
+        updateForm { form ->
+            val next = if (assetId in form.referenceIds) {
+                form.referenceIds - assetId
+            } else {
+                form.referenceIds + assetId
+            }
+            form.copy(referenceIds = next)
+        }
+        handle[KEY_REFS] = ArrayList(_state.value.form.referenceIds)
+    }
+
+    fun clearReferences() {
+        updateForm { it.copy(referenceIds = emptyList()) }
+        handle[KEY_REFS] = ArrayList<String>()
+    }
+
+    fun setReferencePicker(open: Boolean) {
+        _state.update { it.copy(referencePickerOpen = open) }
+    }
+
+    /** Uses a Library asset as a reference and switches to the kind that can use it. */
+    fun useAsReference(assetId: String) {
+        val asset = _state.value.assets.firstOrNull { it.id == assetId }
+        val kind = when (asset?.kind) {
+            AssetKind.VIDEO -> GenerationKind.VIDEO
+            AssetKind.AUDIO -> GenerationKind.AUDIO
+            else -> GenerationKind.IMAGE
+        }
+        if (_state.value.form.kind != kind) setKind(kind)
+        updateForm { form ->
+            form.copy(referenceIds = (form.referenceIds + assetId).distinct())
+        }
+        handle[KEY_REFS] = ArrayList(_state.value.form.referenceIds)
+        _state.update { it.copy(tab = StudioTab.GENERATE, referencePickerOpen = false) }
+        handle[KEY_TAB] = StudioTab.GENERATE.name
+    }
+
+    fun dismissDraftNote() = _state.update { it.copy(draftNote = null) }
+
+    fun dismissSubmitError() = _state.update { it.copy(submitError = null) }
+
+    /** Drafts a prompt with a text model; the result replaces the prompt only when it is usable. */
+    fun improvePrompt() {
+        val api = graph.gateway.api ?: return
+        val current = _state.value
+        val notes = current.form.prompt.trim()
+        val assetId = current.form.referenceIds.firstOrNull()
+        _state.update { it.copy(drafting = true, draftNote = null, submitError = null) }
+        viewModelScope.launch {
+            runCatching {
+                api.draft(
+                    DraftRequest(
+                        task = DraftTask.PROMPT,
+                        platform = current.form.platformId,
+                        context = DraftContext(
+                            notes = notes.takeIf { it.isNotEmpty() },
+                            assetId = assetId,
+                        ),
+                    ),
+                )
+            }.onSuccess { response ->
+                val text = response.text.trim()
+                val limit = promptLimitOf(_state.value.form, _state.value.model)
+                _state.update { state ->
+                    state.copy(
+                        drafting = false,
+                        draftNote = if (text.isEmpty()) {
+                            "The text model returned nothing; the prompt is unchanged."
+                        } else if (text.length > limit) {
+                            "The draft is ${text.length} characters, over the $limit limit, so the " +
+                                "prompt was left unchanged."
+                        } else {
+                            "Prompt drafted by ${response.model}."
+                        },
+                    )
+                }
+                if (text.isNotEmpty() && text.length <= limit) {
+                    updateForm { it.copy(prompt = text) }
+                    handle[KEY_PROMPT] = text
+                }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                _state.update {
+                    it.copy(drafting = false, submitError = StudioErrors.from(error))
+                }
+            }
+        }
+    }
+
+    // --- submit ----------------------------------------------------------------------------------
+
+    /** Sends the form without confirmation first, so the gateway states its own estimate. */
+    fun submit() {
+        val current = _state.value
+        val model = current.model ?: return
+        if (!current.issues.isClean) return
+        val submission = buildSubmission(current.form, model)
+        pending = PendingSubmit(submission, model)
+        send(api = graph.gateway.api, confirm = false)
+    }
+
+    fun confirmSubmit() {
+        if (pending == null) return
+        send(api = graph.gateway.api, confirm = true)
+    }
+
+    fun dismissConfirm() {
+        pending = null
+        _state.update { it.copy(confirm = null) }
+    }
+
+    private fun send(api: GatewayApi?, confirm: Boolean) {
+        val waiting = pending ?: return
+        if (api == null) {
+            _state.update {
+                it.copy(
+                    submitError = StudioMessage(
+                        title = "No gateway",
+                        body = "Pair this phone with a gateway before generating.",
+                    ),
+                )
+            }
+            return
+        }
+        _state.update { it.copy(submitting = true, submitError = null, confirm = null) }
+        viewModelScope.launch {
+            val s = waiting.submission
+            try {
+                val job = when (s.kind) {
+                    GenerationKind.IMAGE -> api.amrImage(
+                        AmrImageRequest(
+                            model = s.model,
+                            prompt = s.prompt.orEmpty(),
+                            platform = s.platform,
+                            refAssetIds = s.refAssetIds,
+                            seed = s.seed,
+                            params = s.params.takeIf { it.isNotEmpty() },
+                            confirm = confirm,
+                        ),
+                    )
+
+                    GenerationKind.VIDEO -> api.amrVideo(
+                        AmrVideoRequest(
+                            model = s.model,
+                            prompt = s.prompt.orEmpty(),
+                            platform = s.platform,
+                            durationSec = s.durationSec?.toDouble(),
+                            refAssetIds = s.refAssetIds,
+                            params = s.params.takeIf { it.isNotEmpty() },
+                            confirm = confirm,
+                        ),
+                    )
+
+                    GenerationKind.AUDIO -> api.amrAudio(
+                        AmrAudioRequest(
+                            model = s.model,
+                            params = s.params.takeIf { it.isNotEmpty() },
+                            voice = s.voice,
+                            confirm = confirm,
+                        ),
+                    )
+                }
+                pending = null
+                _state.update {
+                    it.copy(
+                        submitting = false,
+                        tab = StudioTab.JOBS,
+                        selectedJobId = job.id,
+                        form = it.form.copy(gatewayUnsupported = emptyMap()),
+                    )
+                }
+                handle[KEY_TAB] = StudioTab.JOBS.name
+                handle[KEY_JOB] = job.id
+                refreshStatus()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GatewayException) {
+                val confirmation = e.confirmation
+                if (confirmation != null && !confirm) {
+                    val estimate = confirmation.estimate
+                        ?: waiting.model.estimate
+                        ?: CostEstimate()
+                    _state.update {
+                        it.copy(
+                            submitting = false,
+                            confirm = confirmation.copy(
+                                model = confirmation.model ?: waiting.model.id,
+                                kind = confirmation.kind ?: s.kind.wire,
+                                estimate = estimate,
+                            ),
+                        )
+                    }
+                } else {
+                    pending = null
+                    val message = StudioErrors.from(e, s.kind)
+                    _state.update {
+                        it.copy(
+                            submitting = false,
+                            submitError = message,
+                            form = it.form.copy(
+                                gatewayUnsupported = it.form.gatewayUnsupported +
+                                    message.unsupported.associateWith { key ->
+                                        "The gateway has no request path for this field."
+                                    },
+                            ),
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                pending = null
+                _state.update { it.copy(submitting = false, submitError = StudioErrors.from(e, s.kind)) }
+            }
+        }
+    }
+
+    fun cancelJob(jobId: String) {
+        viewModelScope.launch { runCatching { graph.jobs.cancelJob(jobId) } }
+    }
+
+    // --- cover -----------------------------------------------------------------------------------
+
+    fun setCoverTemplate(id: String?) {
+        updateCover { it.copy(templateId = id) }
+        handle[KEY_COVER_TEMPLATE] = id
+    }
+
+    fun setCoverPlatform(id: String?) {
+        updateCover { it.copy(platformId = id) }
+        handle[KEY_COVER_PLATFORM] = id
+    }
+
+    fun setCoverBackground(assetId: String?) {
+        updateCover { it.copy(backgroundAssetId = assetId) }
+        handle[KEY_COVER_BACKGROUND] = assetId
+        _state.update { it.copy(backgroundPickerOpen = false) }
+    }
+
+    fun setCoverTitle(title: String) {
+        updateCover { it.copy(title = title) }
+        handle[KEY_COVER_TITLE] = title
+    }
+
+    fun setCoverSubtitle(subtitle: String) {
+        updateCover { it.copy(subtitle = subtitle) }
+        handle[KEY_COVER_SUBTITLE] = subtitle
+    }
+
+    fun setBackgroundPicker(open: Boolean) {
+        _state.update { it.copy(backgroundPickerOpen = open) }
+    }
+
+    /** Prefills the cover form from a generated image and switches to the Cover tab. */
+    fun useAsCoverBackground(assetId: String) {
+        updateCover { it.copy(backgroundAssetId = assetId) }
+        handle[KEY_COVER_BACKGROUND] = assetId
+        _state.update { it.copy(tab = StudioTab.COVER, selectedJobId = null) }
+        handle[KEY_TAB] = StudioTab.COVER.name
+        handle[KEY_JOB] = null
+    }
+
+    fun dismissCoverError() = _state.update { it.copy(coverError = null) }
+
+    fun submitCover() {
+        val current = _state.value
+        if (!current.coverIssues.isClean) return
+        val api = graph.gateway.api
+        if (api == null) {
+            _state.update {
+                it.copy(
+                    coverError = StudioMessage(
+                        title = "No gateway",
+                        body = "Pair this phone with a gateway before composing a cover.",
+                    ),
+                )
+            }
+            return
+        }
+        val submission = buildCoverSubmission(current.cover)
+        _state.update { it.copy(coverSubmitting = true, coverError = null) }
+        viewModelScope.launch {
+            try {
+                val job = api.composeCover(
+                    CoverRequest(
+                        backgroundAssetId = submission.backgroundAssetId,
+                        title = submission.title,
+                        subtitle = submission.subtitle,
+                        template = submission.template,
+                        platform = submission.platform,
+                    ),
+                )
+                _state.update {
+                    it.copy(
+                        coverSubmitting = false,
+                        tab = StudioTab.JOBS,
+                        selectedJobId = job.id,
+                    )
+                }
+                handle[KEY_TAB] = StudioTab.JOBS.name
+                handle[KEY_JOB] = job.id
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(coverSubmitting = false, coverError = StudioErrors.from(e)) }
+            }
+        }
+    }
+
+    // --- design push -----------------------------------------------------------------------------
+
+    fun loadDesignProjects() {
+        val api = graph.gateway.api ?: return
+        viewModelScope.launch {
+            runCatching { api.odProjects() }
+                .onSuccess { projects ->
+                    _state.update {
+                        it.copy(
+                            designProjects = projects.projects.map { project -> project.id to project.name },
+                            designProjectsError = null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    _state.update { it.copy(designProjectsError = StudioErrors.from(error).body) }
+                }
+        }
+    }
+
+    fun pushToProject(projectId: String, assetId: String) {
+        val api = graph.gateway.api ?: return
+        _state.update { it.copy(pushing = true, pushNote = null) }
+        viewModelScope.launch {
+            runCatching { api.odPush(projectId, assetId) }
+                .onSuccess { job ->
+                    _state.update { it.copy(pushing = false, pushNote = "Sent to the project.") }
+                    // The gateway records the push as a job; wait for its terminal state to report honestly.
+                    awaitJob(job.id)
+                }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    _state.update {
+                        it.copy(pushing = false, pushNote = StudioErrors.from(error).body)
+                    }
+                }
+        }
+    }
+
+    private suspend fun awaitJob(jobId: String) {
+        val api = graph.gateway.api ?: return
+        repeat(PUSH_POLLS) {
+            val job = runCatching { api.job(jobId) }.getOrNull() ?: return
+            if (job.status.isTerminal) {
+                _state.update {
+                    it.copy(
+                        pushing = false,
+                        pushNote = when (job.status) {
+                            JobStatus.SUCCEEDED -> "Sent to the project."
+                            else -> job.error?.message ?: "The project did not accept the file."
+                        },
+                    )
+                }
+                return
+            }
+            kotlinx.coroutines.delay(PUSH_POLL_MILLIS)
+        }
+        _state.update { it.copy(pushing = false, pushNote = "Still uploading; check Jobs for the result.") }
+    }
+
+    fun dismissPushNote() = _state.update { it.copy(pushNote = null) }
+
+    private fun refreshStatus() {
+        val api = graph.gateway.api ?: return
+        viewModelScope.launch {
+            runCatching { api.status() }.onSuccess { status -> _state.update { it.copy(status = status) } }
+        }
+    }
+
+    private fun updateForm(block: (GenerateForm) -> GenerateForm) {
+        _state.update { it.copy(form = block(it.form), submitError = null) }
+    }
+
+    private fun updateCover(block: (CoverForm) -> CoverForm) {
+        _state.update { it.copy(cover = block(it.cover), coverError = null) }
+    }
+
+    private fun StudioUiState.withJobs(jobs: JobsState): StudioUiState = copy().also {
+        it.jobs = jobs.jobs
+        it.assets = jobs.assets
+    }
+
+    private companion object {
+        const val KEY_TAB = "studio.tab"
+        const val KEY_KIND = "studio.kind"
+        const val KEY_MODEL = "studio.model"
+        const val KEY_PLATFORM = "studio.platform"
+        const val KEY_PROMPT = "studio.prompt"
+        const val KEY_PARAMS = "studio.params"
+        const val KEY_REFS = "studio.refs"
+        const val KEY_SEED = "studio.seed"
+        const val KEY_DURATION = "studio.duration"
+        const val KEY_VOICE = "studio.voice"
+        const val KEY_COVER_TEMPLATE = "studio.cover.template"
+        const val KEY_COVER_PLATFORM = "studio.cover.platform"
+        const val KEY_COVER_BACKGROUND = "studio.cover.background"
+        const val KEY_COVER_TITLE = "studio.cover.title"
+        const val KEY_COVER_SUBTITLE = "studio.cover.subtitle"
+        const val KEY_JOB = "studio.job"
+        const val KEY_HISTORY_KIND = "studio.history.kind"
+        const val KEY_HISTORY_STATUS = "studio.history.status"
+        const val PUSH_POLLS = 20
+        const val PUSH_POLL_MILLIS = 1_500L
+
+        fun encodeParams(params: JsonObject): String? =
+            if (params.isEmpty()) null else com.opdapk.core.model.OpdJson.encodeToString(JsonObject.serializer(), params)
+
+        fun decodeParams(text: String): JsonObject = runCatching {
+            com.opdapk.core.model.OpdJson.decodeFromString(JsonObject.serializer(), text)
+        }.getOrDefault(JsonObject(emptyMap()))
+    }
+}
