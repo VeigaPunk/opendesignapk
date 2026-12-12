@@ -6,11 +6,13 @@ step happens on the host.
 
 ```
 :app ──► :feature:{studio,design,pipeline,library} ──► :core:{designsystem,data,network,model}
-                                                              └─ all four depend on :core:model only
+                                                            :core:data ──► :core:network ──► :core:model
 ```
 
 Features never depend on each other. Everything they share travels through `:core:model` (DTOs and
-route objects) and `:core:data` (state).
+route objects) and `:core:data` (state). `:core:designsystem`, `:core:network` and `:core:data`
+depend on `:core:model`; `:core:data` is the only one that depends on another core module
+(`:core:network`).
 
 ## Modules
 
@@ -24,7 +26,63 @@ route objects) and `:core:data` (state).
 | `:feature:design` | Open Design projects, runs, sandboxed previews, exports, design systems / skills / plugins / templates / brands, clip | `:core:*` |
 | `:feature:pipeline` | Platform picker, probe → plan → render → verify → loudness → metadata → upload/share with the disclosure gate | `:core:*` |
 | `:feature:library` | Asset grid, filters, detail (zoom, Media3 player), provenance, jobs, push/send/reference actions | `:core:*` |
-| `:app` | `MainActivity`, the adaptive shell (`NavigationSuiteScaffold`), onboarding and pairing (QR scan, deep link `opdapk://pair`, manual entry), settings, licences, share targets | all of the above |
+| `:app` | `MainActivity`, the shell frame (`NavigationSuiteScaffold`, connection line, activity sheet, the app's only snackbar), start gate and transitions, onboarding and pairing (QR camera or manual entry, deep link `opdapk://pair`), settings and paired devices, licences, share targets | all of the above |
+
+## App shell
+
+`:app` owns the frame and the navigation spine; each feature publishes only
+`NavGraphBuilder.<feature>Graph(nav)`.
+
+- **Frame.** `OpdShell` hosts Studio, Design, Pipeline and Library in one
+  `NavigationSuiteScaffold` under a single top bar. `CONNECTING` draws a thin progress line;
+  `OFFLINE`, `UNAUTHORIZED` and `UNPAIRED` draw a banner with exactly one action — `Reconnect`, or
+  `Pair` for the two states that need a new code. The shell owns the app's only `SnackbarHost`,
+  including on the full-screen destinations.
+- **Activity.** A top-bar action with a badge counting queued and running jobs opens a sheet of
+  running and recent jobs from every area (active first, then newest; at most 25). Cancelling is
+  offered only while a job is queued or running, and goes through a confirmation that says the
+  gateway stops its work and its status checks while the provider may still finish the job and
+  charge for it.
+- **Transitions and start.** `AppTransitions` fades between the four areas and slides settings,
+  licences, devices and pairing in from the right; Back reverses the slide, and no transition is a
+  size transform. `StartRoute` keeps a quiet `OPD Studio` gate until the stored pairing has been
+  read. A launch request that opens a screen sets a hold, so the gate does not navigate over it.
+- **Launch requests and Back.** `MainActivity` reads its launch intent once and saves that fact in
+  the instance state, so a configuration change does not replay the attached VIEW/SEND intent;
+  `onNewIntent` replaces the pending request instead of queueing it, and the navigation graph
+  clears a request before it acts. Every in-app Back goes through `dropUnlessResumed`, so a tap
+  cannot pop a destination while the screen is paused. Routes are `StartRoute`, `OnboardingRoute`,
+  `PairingRoute(url, code, fingerprint, scan, fromLink)`, `SettingsAppRoute`, `DevicesRoute` and
+  `LicensesRoute`.
+- **Pairing.** `PairingScreen` offers the QR camera path and an always-present manual form. The
+  exchange runs in a `PairingViewModel`, so a rotation mid-pairing keeps the button state and the
+  reply still lands. A missing camera or a camera that cannot be bound stops the scanner and shows
+  a plain notice over the form; a denied camera permission shows an explanation with
+  `Allow camera` and `Type the details instead`. An `opdapk://pair` link missing its URL or code
+  opens the form with an explanation, never as an empty form. `QrDecoder` is pure JVM code with no
+  Android types, so the frame-to-text path is unit-testable.
+- **Settings and devices.** `SettingsScreen` shows the gateway address and certificate state, the
+  live AMR / Open Design / media-tool / paid-allowance details from `/v1/status`, reconnect and
+  unpair, theme, dynamic colour, the paid-call confirmation default, version, licences, and
+  pairing a different gateway. `DevicesScreen` lists `/v1/devices`, marks this phone, and revokes
+  a device behind a confirmation; revoking this phone also drops its pairing locally before
+  returning to onboarding. `SettingsViewModel` keeps the device list across rotation.
+- **Licences.** `LicensesScreen` groups the entries into Kotlin, Compose, AndroidX, Media,
+  Networking, and Google and other. The list is checked against the artifact list `:app` resolves
+  rather than the declared dependencies. All entries are Apache-2.0 except the Checker Framework
+  qualifiers (MIT) and the Protocol Buffers runtime shaded into DataStore's preferences artifact
+  (BSD-3-Clause); that notice is carried in the app. Project links go through `openWebLink`.
+- **Shared helpers.** `Snackbar.kt` holds the one `showMessage` path: whitespace is collapsed, the
+  text is capped at 160 characters, and an action is offered only when a handler exists.
+  `ExternalLinks.kt` holds `openWebLink` / `isWebLink`: only an `http`/`https` URI with a host and
+  no embedded credentials is opened, in a Custom Tab whose intent carries
+  `CATEGORY_BROWSABLE` and pins no browser; anything else is refused. `Timestamps.kt` holds
+  `formatTimestamp`, which turns a gateway UTC ISO-8601 timestamp into the device's local date and
+  time (or a fallback, never a raw server string).
+- **Share targets.** A shared `text/plain` URL is posted as an Open Design clip and opens the
+  resulting project. Shared `image/*` / `video/*` media is uploaded into the library, at most 10
+  items from one intent. Both report through the shell snackbar, count an unreadable or refused
+  item instead of crashing, and send nothing while the app has no gateway API.
 
 ## Conventions
 
@@ -48,11 +106,22 @@ route objects) and `:core:data` (state).
 
 - Cleartext HTTP is allowed only to loopback (`127.0.0.1`, `localhost`, `10.0.2.2`) through the
   network security config; a network gateway must present TLS.
-- A paired gateway's leaf certificate SHA-256 is pinned from the pairing QR; the client trusts
-  exactly that leaf and no other, and never follows a redirect.
+- When the pairing QR carries a certificate fingerprint, the gateway's leaf SHA-256 is pinned; the
+  client trusts exactly that leaf and no other, and never follows a redirect.
 - The device token is AES-GCM sealed by a key that never leaves the Android Keystore, stored
   base64 in DataStore. A lost key means the device must pair again.
 - SSE frames, JSON bodies and asset downloads are size-capped; previews load in a sandboxed
   WebView without `allow-same-origin`.
 - The disclosure rule is enforced in the app as well as the gateway: uploading or sharing a
   synthetic asset requires an explicit acknowledgement of the platform's AI-generated step.
+- External links are opened only for plain `http`/`https` URIs with a host and no embedded
+  credentials; the intent carries `CATEGORY_BROWSABLE` and pins no browser. `file:`, `tel:`,
+  `intent:` and `javascript:` URIs are refused, and the caller can say so.
+- A launch request is cleared before it navigates, and the activity restores its one-read flag from
+  the saved instance state, so a configuration change does not replay an attached intent; a new
+  intent from `onNewIntent` replaces the pending request.
+- `GET /v1/devices` and device revoke are authenticated gateway calls. Revoking this phone drops
+  its pairing locally after the gateway confirms; a token revoked elsewhere surfaces as
+  `UNAUTHORIZED` and offers pairing again.
+- The licence list is checked against the resolved artifact list of `:app`, not the declared
+  dependencies, so a transitive component cannot ship without a row and its notice.
