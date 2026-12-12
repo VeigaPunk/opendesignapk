@@ -216,9 +216,12 @@ private fun notes(form: GenerateForm, model: AmrModel?, platform: Platform?): Li
  */
 fun buildSubmission(form: GenerateForm, model: AmrModel): GenerateSubmission {
     val forwardable = StudioModels.forwardableKeys(model, form.platformId)
+    // A row the form shows as disabled is never sent: the gateway would refuse it, or the
+    // provider would, and the person would see a failure they cannot fix from the form.
+    val disabled = unsupportedFieldsOf(form, model).keys
     val params = LinkedHashMap<String, JsonElement>()
     for ((key, value) in form.params) {
-        if (key in forwardable) params[key] = value
+        if (key in forwardable && key !in disabled) params[key] = value
     }
     if (form.platformId != null || params.containsKey("output")) params.remove("size")
     if (form.platformId != null) params.remove("output")

@@ -62,6 +62,8 @@ data class StudioUiState(
     val pushNote: String? = null,
     val designProjects: List<Pair<String, String>> = emptyList(),
     val designProjectsError: String? = null,
+    val jobs: List<Job> = emptyList(),
+    val assets: List<Asset> = emptyList(),
 ) {
     val budget: BudgetStatus? get() = status?.budget
 
@@ -89,12 +91,6 @@ data class StudioUiState(
 
     /** Assets that can serve as a reference or a cover background: images only. */
     val imageAssets: List<Asset> get() = assets.filter { it.kind == AssetKind.IMAGE }
-
-    var assets: List<Asset> = emptyList()
-        internal set
-
-    var jobs: List<Job> = emptyList()
-        internal set
 
     val studioJobs: List<Job> get() = jobs.filter { StudioJobs.isStudio(it.kind) }
 
@@ -225,9 +221,12 @@ class StudioViewModel(
     // --- tabs and selection ----------------------------------------------------------------------
 
     fun selectTab(tab: StudioTab) {
-        _state.update { it.copy(tab = tab, selectedJobId = null, pushNote = null) }
+        val keepJob = tab == StudioTab.JOBS
+        _state.update {
+            it.copy(tab = tab, selectedJobId = if (keepJob) it.selectedJobId else null, pushNote = null)
+        }
         handle[KEY_TAB] = tab.name
-        handle[KEY_JOB] = null
+        if (!keepJob) handle[KEY_JOB] = null
     }
 
     fun openJob(jobId: String?) {
@@ -341,23 +340,30 @@ class StudioViewModel(
     }
 
     fun setReferencePicker(open: Boolean) {
-        _state.update { it.copy(referencePickerOpen = open) }
+        _state.update { it.copy(referencePickerOpen = open, pushNote = null) }
     }
 
-    /** Uses a Library asset as a reference and switches to the kind that can use it. */
+    /**
+     * Uses a Library image as a reference. The gateway accepts PNG, JPEG and WebP references only,
+     * so a video or audio pick is refused here instead of failing inside a paid submit.
+     */
     fun useAsReference(assetId: String) {
         val asset = _state.value.assets.firstOrNull { it.id == assetId }
-        val kind = when (asset?.kind) {
-            AssetKind.VIDEO -> GenerationKind.VIDEO
-            AssetKind.AUDIO -> GenerationKind.AUDIO
-            else -> GenerationKind.IMAGE
+        if (asset != null && asset.kind != AssetKind.IMAGE) {
+            _state.update {
+                it.copy(
+                    pushNote = "Only images can be used as a reference; this asset is a " +
+                        "${asset.kind.name.lowercase()}.",
+                )
+            }
+            return
         }
-        if (_state.value.form.kind != kind) setKind(kind)
+        if (_state.value.form.kind != GenerationKind.IMAGE) setKind(GenerationKind.IMAGE)
         updateForm { form ->
             form.copy(referenceIds = (form.referenceIds + assetId).distinct())
         }
         handle[KEY_REFS] = ArrayList(_state.value.form.referenceIds)
-        _state.update { it.copy(tab = StudioTab.GENERATE, referencePickerOpen = false) }
+        _state.update { it.copy(tab = StudioTab.GENERATE, referencePickerOpen = false, pushNote = null) }
         handle[KEY_TAB] = StudioTab.GENERATE.name
     }
 
@@ -503,7 +509,10 @@ class StudioViewModel(
             } catch (e: GatewayException) {
                 val confirmation = e.confirmation
                 if (confirmation != null && !confirm) {
-                    val estimate = confirmation.estimate
+                    val fromGateway = confirmation.estimate?.takeIf { it.isKnown }
+                    val estimate = fromGateway
+                        ?: waiting.model.estimate?.takeIf { it.isKnown }
+                        ?: confirmation.estimate
                         ?: waiting.model.estimate
                         ?: CostEstimate()
                     _state.update {
@@ -709,10 +718,8 @@ class StudioViewModel(
         _state.update { it.copy(cover = block(it.cover), coverError = null) }
     }
 
-    private fun StudioUiState.withJobs(jobs: JobsState): StudioUiState = copy().also {
-        it.jobs = jobs.jobs
-        it.assets = jobs.assets
-    }
+    private fun StudioUiState.withJobs(jobs: JobsState): StudioUiState =
+        copy(jobs = jobs.jobs, assets = jobs.assets)
 
     private companion object {
         const val KEY_TAB = "studio.tab"

@@ -874,6 +874,48 @@ class StudioStateTest {
     }
 
     @Test
+    fun `a schema-disabled field is never sent`() {
+        val model = imageModel()
+        val form = GenerateForm(
+            modelId = model.id,
+            prompt = "x",
+            params = JsonObject(mapOf("quality" to JsonPrimitive("high"))),
+            gatewayUnsupported = mapOf("quality" to "The gateway has no request path for this field."),
+        )
+        assertFalse(buildSubmission(form, model).params.containsKey("quality"))
+    }
+
+    @Test
+    fun `a gateway-refused field stays disabled for the next attempt`() {
+        val model = imageModel()
+        val form = GenerateForm(modelId = model.id, prompt = "x", gatewayUnsupported = mapOf("n" to "No path."))
+        assertTrue(unsupportedFieldsOf(form, model).containsKey("n"))
+    }
+
+    @Test
+    fun `a cover manifest names its template too`() {
+        val asset = asset().copy(
+            provenance = buildJsonObject {
+                put(
+                    "request",
+                    buildJsonObject {
+                        put(
+                            "references",
+                            kotlinx.serialization.json.buildJsonArray {
+                                add(buildJsonObject { put("role", "background"); put("name", "cover.png") })
+                                add(buildJsonObject { put("role", "template"); put("name", "title-band.html") })
+                            },
+                        )
+                    },
+                )
+            },
+        )
+        val summary = provenanceOf(asset)!!
+        assertEquals("cover.png", summary.backgroundName)
+        assertEquals("title-band.html", summary.template)
+    }
+
+    @Test
     fun `the first asset of a job resolves from the cache`() {
         val assets = listOf(asset(id = "a"), asset(id = "b"))
         assertEquals("a", firstAssetOf(listOf("a", "b"), assets)?.id)

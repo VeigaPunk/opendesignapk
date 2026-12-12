@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -149,7 +149,7 @@ internal fun StudioScreen(
 @Composable
 private fun StudioTabs(selected: StudioTab, onSelect: (StudioTab) -> Unit) {
     val tabs = remember { StudioTab.entries }
-    ScrollableTabRow(
+    PrimaryScrollableTabRow(
         selectedTabIndex = tabs.indexOf(selected),
         edgePadding = OpdSpacing.lg,
         containerColor = MaterialTheme.colorScheme.surface,

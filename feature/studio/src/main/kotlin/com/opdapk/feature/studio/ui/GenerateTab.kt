@@ -235,6 +235,9 @@ private fun ModelRow(option: ModelOption, isSelected: Boolean, onSelect: (String
             )
             .semantics(mergeDescendants = true) {
                 if (isSelected) selected = true
+                if (!option.available) {
+                    contentDescription = "${model.name}, unavailable. ${option.reason.orEmpty()}"
+                }
             }
             .heightIn(min = OpdSpacing.touchTarget),
     ) {

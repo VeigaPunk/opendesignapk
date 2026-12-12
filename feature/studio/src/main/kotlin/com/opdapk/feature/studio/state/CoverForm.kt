@@ -155,6 +155,7 @@ data class ProvenanceSummary(
     val prompt: String?,
     val finishedAt: String?,
     val backgroundName: String?,
+    val template: String?,
 ) {
     val hasAnything: Boolean
         get() = model != null || providerTaskId != null || sha256 != null || dimensions != null ||
@@ -175,14 +176,18 @@ fun provenanceOf(asset: Asset?): ProvenanceSummary? {
     return ProvenanceSummary(
         model = manifest.string("model"),
         providerTaskId = manifest.string("provider_task_id"),
-        sha256 = output?.string("sha256") ?: asset?.sha256?.takeIf { it.isNotBlank() },
+        sha256 = output?.string("sha256") ?: asset.sha256.takeIf { it.isNotBlank() },
         dimensions = if (width != null && height != null) "$width×$height" else null,
         duration = duration?.let { "%.1f s".format(it) },
-        synthetic = asset?.synthetic ?: false,
+        synthetic = asset.synthetic,
         provider = manifest.string("provider"),
         prompt = request?.string("prompt"),
         finishedAt = manifest.string("finished_at"),
         backgroundName = background?.string("name"),
+        template = (request?.array("references")
+            ?.mapNotNull { it as? JsonObject }
+            ?.firstOrNull { it.string("role") == "template" })
+            ?.string("name"),
     )
 }
 

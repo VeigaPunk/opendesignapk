@@ -168,17 +168,19 @@ private fun JobDetail(
             }
         }
 
-        item(key = "stop-note") {
-            Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-                Text(
-                    text = "Stopping ends this app's wait. The provider task is not cancelled " +
-                        "and may still finish and be billed.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (job.status == JobStatus.CANCELED) {
-                    job.error?.message?.takeIf { it.isNotBlank() }?.let { message ->
-                        Text(text = message, style = MaterialTheme.typography.bodySmall)
+        if (job.status.isActive || job.status == JobStatus.CANCELED) {
+            item(key = "stop-note") {
+                Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
+                    Text(
+                        text = "Stopping ends this app's wait. The provider task is not cancelled " +
+                            "and may still finish and be billed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (job.status == JobStatus.CANCELED) {
+                        job.error?.message?.takeIf { it.isNotBlank() }?.let { message ->
+                            Text(text = message, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
