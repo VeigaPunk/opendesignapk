@@ -195,14 +195,17 @@ internal fun ResultGroupView(group: ResultGroup) {
                     text = row.label,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(0.4f),
+                    modifier = Modifier.weight(0.38f),
                 )
                 Spacer(Modifier.width(OpdSpacing.sm))
+                // A long value (a container list, a check detail) wraps instead of being cut at the
+                // card edge; at font scale 2.0 a clipped value is unreadable.
                 Text(
                     text = row.value,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (row.warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(0.6f),
+                    softWrap = true,
+                    modifier = Modifier.weight(0.62f),
                 )
             }
         }

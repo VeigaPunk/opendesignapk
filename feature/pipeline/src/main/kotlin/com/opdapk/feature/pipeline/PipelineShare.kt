@@ -2,8 +2,10 @@ package com.opdapk.feature.pipeline
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.opdapk.core.model.Asset
@@ -52,6 +54,9 @@ interface ShareGateway {
 
     fun mimeType(uri: Uri, asset: Asset): String
     fun start(intent: Intent)
+
+    /** This app's own activities that match the share, so a chooser never offers the app its own file. */
+    fun selfComponents(intent: Intent): List<ComponentName> = emptyList()
 }
 
 sealed interface ShareOutcome {
@@ -199,7 +204,10 @@ object PipelineShare {
                 }
             }
             is ShareDecision.Chooser -> {
-                val chooserIntent = chooserFor(send = buildSendIntent(uri, mime, asset.name.ifBlank { "Shared video" }))
+                val chooserIntent = chooserFor(
+                    send = buildSendIntent(uri, mime, asset.name.ifBlank { "Shared video" }),
+                    gateway = gateway,
+                )
                 gateway.start(chooserIntent)
                 ShareOutcome.Ready(
                     SharePlan(
@@ -215,7 +223,7 @@ object PipelineShare {
 
     /** The chooser the pinned start falls back to; the receiving app owns the upload. */
     private fun fallbackChooser(platform: Platform, send: Intent, gateway: ShareGateway): ShareOutcome {
-        val chooserIntent = chooserFor(send)
+        val chooserIntent = chooserFor(send, gateway)
         gateway.start(chooserIntent)
         return ShareOutcome.Ready(
             SharePlan(
@@ -228,9 +236,19 @@ object PipelineShare {
         )
     }
 
-    private fun chooserFor(send: Intent): Intent =
-        Intent.createChooser(send, "Share video")
+    /**
+     * The system chooser, without this app's own share targets: the app declares `ACTION_SEND`
+     * filters for files it receives, so a chooser would otherwise offer it the file it just made.
+     */
+    private fun chooserFor(send: Intent, gateway: ShareGateway): Intent {
+        val chooser = Intent.createChooser(send, "Share video")
             .putExtra(Intent.EXTRA_TITLE, "Share video")
+        val own = gateway.selfComponents(send)
+        if (own.isNotEmpty()) {
+            chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, own.toTypedArray())
+        }
+        return chooser
+    }
 }
 
 /** The production gateway over a real device. */
@@ -241,11 +259,19 @@ class AndroidShareGateway(
 
     override fun handlers(intent: Intent): List<String> {
         val packages = context.packageManager
-            .queryIntentActivities(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+            .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
             .mapNotNull { it.activityInfo?.packageName }
             .distinct()
         return PipelineShare.handlersExcludingSelf(context.packageName, packages)
     }
+
+    override fun selfComponents(intent: Intent): List<ComponentName> =
+        context.packageManager
+            .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .mapNotNull { it.activityInfo }
+            .filter { it.packageName == context.packageName }
+            .map { ComponentName(it.packageName, it.name) }
+            .distinct()
 
     override suspend fun contentUri(asset: Asset): Uri? {
         return try {
@@ -253,12 +279,15 @@ class AndroidShareGateway(
             val directory = File(context.cacheDir, "shared")
             if (!directory.exists() && !directory.mkdirs()) return null
             val file = File(directory, sharedFileName(asset))
-            if (file.exists() && !file.delete()) return null
+            // The fresh bytes always replace whatever a previous share left under this name, so a
+            // stale file can never be handed out; an open handle from an earlier share must not
+            // block the new one.
             file.writeBytes(content.bytes)
             FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            android.util.Log.w("PipelineShare", "could not prepare the share file: ${e.javaClass.simpleName}: ${e.message}")
             null
         }
     }

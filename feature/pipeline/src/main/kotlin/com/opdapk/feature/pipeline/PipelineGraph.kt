@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -61,13 +64,16 @@ internal fun PipelineScreen(assetId: String?, onBrowseLibrary: () -> Unit) {
         if (assetId != null && state.selection.assetId != assetId) model.selectAsset(assetId)
     }
 
+    // The shell's navigation bar draws over the content, so the list reserves its own bottom inset;
+    // without it the last control of a long step sits under the bar and cannot be reached.
+    val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = OpdSpacing.lg,
             end = OpdSpacing.lg,
             top = OpdSpacing.sm,
-            bottom = OpdSpacing.xxl,
+            bottom = navigationBottom + OpdSpacing.xxl,
         ),
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg),
     ) {
