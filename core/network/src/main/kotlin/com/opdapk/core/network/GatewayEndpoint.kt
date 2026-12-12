@@ -18,9 +18,13 @@ data class GatewayEndpoint(
 
     val isHttps: Boolean get() = uri.scheme.equals("https", ignoreCase = true)
 
-    /** Loopback or the emulator's host alias — the only cleartext allowed. */
+    /**
+     * Loopback or the emulator's host alias — the only cleartext allowed. The set matches
+     * `network_security_config.xml` exactly; an address the platform would refuse cleartext for
+     * must not be labelled loopback here.
+     */
     val isLoopback: Boolean
-        get() = host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]" || host == "10.0.2.2"
+        get() = host == "127.0.0.1" || host == "localhost" || host == "10.0.2.2"
 
     val hasPin: Boolean get() = !pinSha256.isNullOrBlank()
 
