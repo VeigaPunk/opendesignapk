@@ -27,16 +27,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.opdapk.core.data.LocalAppGraph
-import com.opdapk.core.model.ClipRequest
 import com.opdapk.core.model.DesignRoute
 import com.opdapk.core.model.LibraryRoute
-import com.opdapk.core.model.OpdJson
 import com.opdapk.core.model.PipelineRoute
 import com.opdapk.core.model.ShellArea
 import com.opdapk.core.model.StudioRoute
-import com.opdapk.core.model.obj
-import com.opdapk.core.model.string
 import com.opdapk.core.network.UriUploadSource
+import com.opdapk.feature.design.ClipRoute
 import com.opdapk.feature.design.designGraph
 import com.opdapk.feature.library.libraryGraph
 import com.opdapk.feature.pipeline.pipelineGraph
@@ -50,9 +47,6 @@ import com.opdapk.shell.OpdShell
 import com.opdapk.shell.showMessage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.encodeToJsonElement
 
 /**
  * The single navigation graph. The shell frame stays in place while destinations change, so a
@@ -88,7 +82,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                 ),
             ) { launchSingleTop = true }
 
-            // A share is work that takes a moment: show where it lands first, then do it.
+            // A shared link opens Design's clip screen prefilled; nothing is sent until the user clips it.
             is LaunchRequest.SharedLink -> {
                 val api = graph.gateway.awaitApi()
                 if (api == null) {
@@ -96,7 +90,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                     nav.toOnboarding()
                 } else {
                     nav.toDesign()
-                    shareLink(request, nav, snackbar, api)
+                    nav.navigate(ClipRoute(url = request.url, title = request.title)) { launchSingleTop = true }
                 }
             }
 
@@ -236,23 +230,6 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
     }
 }
 
-/** A shared link becomes a clip in Open Design; nothing is sent until the gateway has paired. */
-private suspend fun shareLink(
-    request: LaunchRequest.SharedLink,
-    nav: NavHostController,
-    snackbar: SnackbarHostState,
-    api: com.opdapk.core.network.GatewayApi,
-) {
-    runCatching {
-        api.odPost("/clip", OpdJson.encodeToJsonElement(ClipRequest(url = request.url, title = request.title)))
-    }.onSuccess { body: JsonElement ->
-        val projectId = (body as? JsonObject)?.obj("project")?.string("id")
-        snackbar.showMessage("Clipped into Design")
-        if (projectId != null) nav.navigate(DesignRoute(projectId)) { launchSingleTop = true }
-    }.onFailure { error ->
-        snackbar.showMessage(error.message ?: "That link could not be clipped.")
-    }
-}
 
 /** Shared media is uploaded into the library; every item is reported, including the ones that fail. */
 private suspend fun shareMedia(
