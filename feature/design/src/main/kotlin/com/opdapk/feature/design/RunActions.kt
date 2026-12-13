@@ -1,0 +1,154 @@
+package com.opdapk.feature.design
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.opdapk.core.model.OdRun
+import com.opdapk.core.model.obj
+import com.opdapk.core.network.GatewayApi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+
+/** The run calls that change something on the daemon, narrowed so they can be tested with a fake. */
+internal interface DesignRunApi {
+    suspend fun startRun(body: JsonObject): JsonObject
+
+    /** Starts the daemon's critique run for a project; it answers like [startRun]. */
+    suspend fun startCritique(projectId: String): JsonObject
+
+    /** Runs a routine now; the answer names the run it started, in the routine's own shape. */
+    suspend fun startRoutine(routineId: String): JsonObject
+
+    suspend fun cancelRun(runId: String): JsonObject
+}
+
+internal fun GatewayApi.asDesignRunApi(): DesignRunApi = GatewayRunApi(this)
+
+private class GatewayRunApi(private val gateway: GatewayApi) : DesignRunApi {
+    override suspend fun startRun(body: JsonObject): JsonObject = gateway.odStartRun(body)
+
+    override suspend fun startCritique(projectId: String): JsonObject =
+        gateway.odPost(OdPaths.projectCritique(projectId), JsonObject(emptyMap())) as? JsonObject
+            ?: JsonObject(emptyMap())
+
+    override suspend fun startRoutine(routineId: String): JsonObject =
+        gateway.odPost(OdPaths.routineRun(routineId)) as? JsonObject ?: JsonObject(emptyMap())
+
+    override suspend fun cancelRun(runId: String): JsonObject = gateway.odCancelRun(runId)
+}
+
+internal data class RunStartState(
+    val starting: Boolean = false,
+    val error: String? = null,
+    /** The daemon's answer once it accepted the run; the screen shows it, then calls [RunStartViewModel.opened]. */
+    val started: JsonObject? = null,
+) {
+    val startedRunId: String? get() = started?.let { OdRunCreated(it).runId }?.takeIf { it.isNotBlank() }
+}
+
+/**
+ * Starts one agent run: from the composer, as a project critique, or by running a routine. A run
+ * costs money on the daemon and the daemon has no way to recognise a repeated request, so the start
+ * lives here rather than in the screen: it survives a rotation while the request is in flight, and a
+ * second tap is ignored while one start is pending or until the screen has taken the one that
+ * started.
+ */
+internal class RunStartViewModel(private val api: () -> DesignRunApi?) : ViewModel() {
+
+    private val _state = MutableStateFlow(RunStartState())
+    val state: StateFlow<RunStartState> = _state.asStateFlow()
+
+    fun start(body: JsonObject) = launchStart { startRun(body) }
+
+    fun critique(projectId: String) = launchStart { startCritique(projectId) }
+
+    /** A routine's answer carries its run in its own shape, so any accepted answer counts as started. */
+    fun runRoutine(routineId: String) = launchStart(needsRunId = false) { startRoutine(routineId) }
+
+    /** Lets the screen start another run once it has taken the one that started. */
+    fun opened() {
+        _state.update { if (it.started != null) RunStartState() else it }
+    }
+
+    private fun launchStart(needsRunId: Boolean = true, call: suspend DesignRunApi.() -> JsonObject) {
+        val current = _state.value
+        if (current.starting || current.started != null) return
+        val client = api()
+        if (client == null) {
+            _state.value = RunStartState(error = "This phone is not paired with a gateway.")
+            return
+        }
+        _state.value = RunStartState(starting = true)
+        viewModelScope.launch {
+            _state.value = try {
+                val answer = client.call()
+                if (needsRunId && OdRunCreated(answer).runId.isBlank()) {
+                    RunStartState(error = "The run started but the service did not return its id.")
+                } else {
+                    RunStartState(started = answer)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                RunStartState(error = describe(e))
+            }
+        }
+    }
+}
+
+internal data class RunStopState(
+    /** The stop confirmation is showing; nothing has been sent yet. */
+    val confirming: Boolean = false,
+    /** A stop was sent and not refused; the daemon's own `cancelRequested` takes over from here. */
+    val requested: Boolean = false,
+    val error: String? = null,
+    /** The run as the cancel answer returned it, when it returned one. */
+    val updatedRun: OdRun? = null,
+)
+
+/**
+ * Stops [runId] only after the person confirms: stopping throws away the work in progress, and the
+ * button sits where a scrolling thumb lands. The request is sent once per confirmation and survives a
+ * rotation, so the button cannot come back enabled while the first stop is still on its way.
+ */
+internal class RunStopViewModel(
+    private val runId: String,
+    private val api: () -> DesignRunApi?,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(RunStopState())
+    val state: StateFlow<RunStopState> = _state.asStateFlow()
+
+    fun requestStop() {
+        _state.update { it.copy(confirming = true, error = null) }
+    }
+
+    fun dismissStop() {
+        _state.update { it.copy(confirming = false) }
+    }
+
+    fun confirmStop() {
+        val current = _state.value
+        if (!current.confirming) return
+        val client = api()
+        if (client == null) {
+            _state.value = current.copy(confirming = false, error = "This phone is not paired with a gateway.")
+            return
+        }
+        _state.value = current.copy(confirming = false, requested = true, error = null)
+        viewModelScope.launch {
+            try {
+                val updated = client.cancelRun(runId).obj("run")?.let(::OdRun)
+                if (updated != null) _state.update { it.copy(updatedRun = updated) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _state.update { it.copy(requested = false, error = describe(e)) }
+            }
+        }
+    }
+}

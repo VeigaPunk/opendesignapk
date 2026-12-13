@@ -19,18 +19,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.JobProgressCard
 import com.opdapk.core.designsystem.components.SkeletonCardList
@@ -38,15 +35,9 @@ import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.JobStatus
 import com.opdapk.core.model.LibraryRoute
-import com.opdapk.core.model.OdExportRequest
 import com.opdapk.core.model.long
 import com.opdapk.core.model.string
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
-
-private const val EXPORT_POLL_LIMIT = 90
 
 /**
  * Export formats for one project, with the reason each unavailable one cannot run.
@@ -63,71 +54,31 @@ internal fun ExportSheet(projectId: String, nav: NavHostController, onDismiss: (
     val manifestLoad = rememberOdLoad(projectId) { client ->
         client.odGet(OdPaths.projectExportManifest(projectId)) as? JsonObject
     }
-    val scope = rememberCoroutineScope()
-
-    var exportingFormat by rememberSaveable { mutableStateOf<String?>(null) }
-    var jobId by rememberSaveable { mutableStateOf<String?>(null) }
-    var failure by rememberSaveable { mutableStateOf<String?>(null) }
-    var job by remember { mutableStateOf<Job?>(null) }
+    val graph = LocalAppGraph.current
+    val exporter: ExportViewModel = viewModel(key = "export:$projectId") {
+        ExportViewModel(projectId = projectId, api = { graph.gateway.api?.asProjectExportApi() })
+    }
+    val exportState by exporter.state.collectAsStateWithLifecycle()
+    val exportingFormat = exportState.format
+    val failure = exportState.failure
+    val job = exportState.job
 
     val renderer = statusLoad.value?.openDesign?.renderer
     val manifest = manifestLoad.value?.let(::OdExportManifest)
     val ready = statusLoad.value != null && manifestLoad.value != null
     val options = if (ready) exportOptions(renderer, manifest?.mp4Files.orEmpty()) else emptyList()
-    val running = exportingFormat != null && failure == null && job?.isTerminal != true
+    val running = exportState.running
     val currentLabel = options.firstOrNull { it.format == exportingFormat }?.label
         ?: exportingFormat?.uppercase()
 
-    LaunchedEffect(api, jobId) {
-        val client = api ?: return@LaunchedEffect
-        val id = jobId ?: return@LaunchedEffect
-        repeat(EXPORT_POLL_LIMIT) { attempt ->
-            if (attempt > 0) delay(1_000)
-            val current = try {
-                client.job(id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                failure = describe(e)
-                return@LaunchedEffect
-            }
-            job = current
-            if (current.isTerminal) return@LaunchedEffect
-        }
-        failure = "This export is taking longer than expected. It may still finish; check Library " +
-            "in a moment."
-    }
-
-    fun start(format: String) {
-        val client = api ?: return
-        if (running) return
-        failure = null
-        job = null
-        jobId = null
-        exportingFormat = format
-        scope.launch {
-            try {
-                val started = client.odExport(projectId, OdExportRequest(format))
-                job = started
-                jobId = started.id
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                failure = describe(e)
-                jobId = null
-            }
-        }
-    }
-
-    fun reset() {
-        exportingFormat = null
-        jobId = null
-        job = null
-        failure = null
+    // A finished export is not shown again next time the sheet opens; one still running is.
+    val dismiss = {
+        exporter.reset()
+        onDismiss()
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
@@ -178,7 +129,7 @@ internal fun ExportSheet(projectId: String, nav: NavHostController, onDismiss: (
                             ExportOptionRow(
                                 option = option,
                                 enabled = !running,
-                                onChoose = { start(option.format) },
+                                onChoose = { exporter.start(option.format) },
                             )
                         }
                     }
@@ -220,7 +171,7 @@ internal fun ExportSheet(projectId: String, nav: NavHostController, onDismiss: (
                         ExportResult(
                             job = currentJob,
                             nav = nav,
-                            onDismiss = onDismiss,
+                            onDismiss = dismiss,
                         )
                     }
 
@@ -241,7 +192,7 @@ internal fun ExportSheet(projectId: String, nav: NavHostController, onDismiss: (
 
                     if (failure != null || currentJob?.isTerminal == true) {
                         TextButton(
-                            onClick = { reset() },
+                            onClick = exporter::reset,
                             modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
                         ) {
                             Text("Choose another format")

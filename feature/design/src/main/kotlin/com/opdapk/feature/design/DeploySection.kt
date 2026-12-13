@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.long
 import com.opdapk.core.model.string
@@ -51,9 +55,16 @@ internal fun DeploySection(projectId: String, entry: String?, projectName: Strin
     var preflightError by rememberSaveable { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
     var confirming by rememberSaveable { mutableStateOf(false) }
-    var deploying by remember { mutableStateOf(false) }
-    var deployError by rememberSaveable { mutableStateOf<String?>(null) }
-    var deployedMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    val graph = LocalAppGraph.current
+    val deployer: DeployViewModel = viewModel(key = "deploy:$projectId") {
+        DeployViewModel(projectId = projectId, api = { graph.gateway.api?.asProjectDeployApi() })
+    }
+    val deployState by deployer.state.collectAsStateWithLifecycle()
+    val deploying = deployState.deploying
+
+    LaunchedEffect(deployState.message) {
+        if (deployState.message != null) deploymentsLoad.reload()
+    }
 
     SectionCard(
         title = "Deploy",
@@ -155,14 +166,14 @@ internal fun DeploySection(projectId: String, entry: String?, projectName: Strin
             }
         }
 
-        deployedMessage?.let { message ->
+        deployState.message?.let { message ->
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        deployError?.let { message ->
+        deployState.error?.let { message ->
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
@@ -199,29 +210,7 @@ internal fun DeploySection(projectId: String, entry: String?, projectName: Strin
             onDismiss = { confirming = false },
             onConfirm = {
                 confirming = false
-                val target = entry ?: return@DeployConfirmationDialog
-                deployError = null
-                deployedMessage = null
-                deploying = true
-                scope.launch {
-                    try {
-                        val client = api ?: return@launch
-                        val answer = client.odPost(
-                            OdPaths.projectDeploy(projectId),
-                            JsonObject(mapOf("fileName" to JsonPrimitive(target))),
-                        )
-                        val gatewayMessage = (answer as? JsonObject)?.string("message")
-                        deployedMessage = gatewayMessage?.takeIf { it.isNotBlank() }
-                            ?: "Deployment started. Its address appears here when it finishes."
-                        deploymentsLoad.reload()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        deployError = describe(e)
-                    } finally {
-                        deploying = false
-                    }
-                }
+                entry?.let(deployer::deploy)
             },
         )
     }

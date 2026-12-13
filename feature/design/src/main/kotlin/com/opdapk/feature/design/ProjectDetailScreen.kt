@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,7 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
@@ -73,6 +77,18 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
 
     var actionError by rememberSaveable { mutableStateOf<String?>(null) }
     var actionBusy by remember { mutableStateOf<String?>(null) }
+    val graph = LocalAppGraph.current
+    val critique: RunStartViewModel = viewModel(key = "critique:$projectId") {
+        RunStartViewModel(api = { graph.gateway.api?.asDesignRunApi() })
+    }
+    val critiqueState by critique.state.collectAsStateWithLifecycle()
+    val idle = actionBusy == null && !critiqueState.starting
+
+    LaunchedEffect(critiqueState.startedRunId) {
+        val runId = critiqueState.startedRunId ?: return@LaunchedEffect
+        critique.opened()
+        nav.navigate(RunDetailRoute(runId, projectId))
+    }
     var exportOpen by rememberSaveable { mutableStateOf(false) }
     var deleteOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -142,30 +158,10 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                         )
                         ActionButton(
                             label = "Critique",
-                            enabled = actionBusy == null,
+                            enabled = idle,
                             onClick = {
                                 actionError = null
-                                actionBusy = "critique"
-                                scope.launch {
-                                    try {
-                                        val answer = api.odPost(
-                                            OdPaths.projectCritique(projectId),
-                                            JsonObject(emptyMap()),
-                                        )
-                                        val runId = (answer as? JsonObject)?.let { OdRunCreated(it).runId }
-                                        if (runId.isNullOrBlank()) {
-                                            actionError = "The design service did not return a run."
-                                        } else {
-                                            nav.navigate(RunDetailRoute(runId, projectId))
-                                        }
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Throwable) {
-                                        actionError = describe(e)
-                                    } finally {
-                                        actionBusy = null
-                                    }
-                                }
+                                critique.critique(projectId)
                             },
                         )
                     }
@@ -176,7 +172,7 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    actionError?.let { message ->
+                    (actionError ?: critiqueState.error)?.let { message ->
                         Text(
                             text = message,
                             style = MaterialTheme.typography.bodySmall,
@@ -307,7 +303,7 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                     ) {
                         ActionButton(
                             label = "Duplicate",
-                            enabled = actionBusy == null,
+                            enabled = idle,
                             onClick = {
                                 actionError = null
                                 actionBusy = "duplicate"
@@ -340,7 +336,7 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                                 actionError = null
                                 deleteOpen = true
                             },
-                            enabled = actionBusy == null,
+                            enabled = idle,
                             modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
                         ) {
                             Text("Delete", color = MaterialTheme.colorScheme.error)

@@ -27,7 +27,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,19 +36,20 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.OdRun
 import com.opdapk.core.model.OpdJson
-import com.opdapk.core.model.obj
 import com.opdapk.core.model.strings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
 private const val RECONNECT_PAUSE_MS = 3_000L
@@ -67,7 +67,11 @@ private const val MAX_NOTES_SHOWN = 5
 @Composable
 internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostController) {
     val api = rememberGatewayApi()
-    val scope = rememberCoroutineScope()
+    val graph = LocalAppGraph.current
+    val stopper: RunStopViewModel = viewModel(key = "run-stop:$runId") {
+        RunStopViewModel(runId = runId, api = { graph.gateway.api?.asDesignRunApi() })
+    }
+    val stopState by stopper.state.collectAsStateWithLifecycle()
 
     var run by remember(runId) { mutableStateOf<OdRun?>(null) }
     var loading by remember(runId) { mutableStateOf(api != null) }
@@ -81,11 +85,6 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
     var liveUpdatesStopped by remember(runId) { mutableStateOf(false) }
     var streamToken by remember(runId) { mutableIntStateOf(0) }
 
-    // The server's own currentRun.cancelRequested stays authoritative; a request that was in flight
-    // when the screen rotated must not survive as a flag that keeps the button disabled forever.
-    var cancelRequested by remember(runId) { mutableStateOf(false) }
-    var cancelling by remember(runId) { mutableStateOf(false) }
-    var cancelError by remember(runId) { mutableStateOf<String?>(null) }
     var reasoningExpanded by rememberSaveable(runId) { mutableStateOf(false) }
 
     suspend fun refreshRun(): OdRun? {
@@ -181,27 +180,8 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
         liveUpdatesStopped = !timeline.ended && streamError != null
     }
 
-    fun stopRun() {
-        val client = api ?: return
-        cancelRequested = true
-        cancelling = true
-        cancelError = null
-        scope.launch {
-            try {
-                val response = client.odCancelRun(runId)
-                response.obj("run")?.let { updated ->
-                    val parsed = OdRun(updated)
-                    run = parsed
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                cancelError = describe(e)
-                cancelRequested = false
-            } finally {
-                cancelling = false
-            }
-        }
+    LaunchedEffect(stopState.updatedRun) {
+        stopState.updatedRun?.let { run = it }
     }
 
     val currentRun = run
@@ -233,7 +213,8 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
             )
 
             else -> {
-                val stopping = cancelRequested || cancelling || currentRun.cancelRequested
+                // The daemon's own currentRun.cancelRequested stays authoritative.
+                val stopping = stopState.requested || currentRun.cancelRequested
                 val knownProjectId = projectId?.takeIf { it.isNotBlank() }
                     ?: currentRun.projectId?.takeIf { it.isNotBlank() }
                 val artifacts = timeline.artifacts
@@ -272,9 +253,9 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
                             agentId = timeline.agentId,
                             model = timeline.model,
                             stopping = stopping,
-                            cancelError = cancelError,
+                            cancelError = stopState.error,
                             exitCode = timeline.exitCode ?: currentRun.exitCode,
-                            onStop = ::stopRun,
+                            onStop = stopper::requestStop,
                         )
                     }
 
@@ -383,6 +364,18 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
                 }
             }
         }
+    }
+
+    if (stopState.confirming && active) {
+        ConfirmDialog(
+            title = "Stop this run?",
+            message = "The agent stops where it is. Work it has not finished is lost, and what the run " +
+                "has used so far is still spent.",
+            confirmLabel = "Stop run",
+            onConfirm = stopper::confirmStop,
+            onDismiss = stopper::dismissStop,
+            destructive = true,
+        )
     }
 }
 
