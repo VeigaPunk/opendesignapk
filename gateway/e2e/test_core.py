@@ -109,7 +109,13 @@ def test_jobs_list_detail_cancel_and_pagination(gw, movie):
         }
         if dto["status"] == "canceled":
             canceled += 1
-            assert dto["result"] is None and dto["progress"] is None
+            # A cancellation stops the gateway's waiting and says so: the
+            # provider task itself is not cancelled. The note is the contract.
+            note = dto["result"]
+            assert isinstance(note, dict), dto
+            assert note["providerCanceled"] is False, dto
+            assert "not canceled" in note["cancelNote"], dto
+            assert dto["progress"] is None
     assert canceled >= 1, "a burst of queued jobs must have at least one cancellation"
     for job in created:
         gw.settle(job["id"])

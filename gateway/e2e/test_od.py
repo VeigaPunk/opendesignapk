@@ -175,6 +175,17 @@ CASES: tuple[RouteCase, ...] = (
         "project",
     ),
     RouteCase("media-tasks", "GET", f"{OD}/projects/{{id}}/media/tasks", target="project"),
+    # Without ``confirm: true`` the gateway refuses before the daemon sees it, so
+    # the sweep exercises the route without spending anything.
+    RouteCase(
+        "media-generate",
+        "POST",
+        f"{OD}/projects/{{id}}/media/generate",
+        target="project",
+        body={"surface": "video", "model": "vela/magi-2", "prompt": "e2e sweep"},
+    ),
+    # An id the daemon has never seen: it answers 404 before any work starts.
+    RouteCase("media-wait", "POST", f"{OD}/media/tasks/{{id}}/wait", body={}),
     RouteCase("preview-url", "GET", f"{OD}/projects/{{id}}/preview-url", target="project"),
     RouteCase("prompt-templates", "GET", f"{OD}/prompt-templates"),
     RouteCase("prompt-template", "GET", f"{OD}/prompt-templates/{{id}}", target="prompt_template"),
