@@ -27,8 +27,9 @@ opdgw = "opdgw.cli:main"
 # A checkout that already exists elsewhere can be linked instead:
 #   ln -s /path/to/trndsttr-media ../trndsttr-media
 # Once the public trndsttr-media main carries the modules this gateway imports (generate,
-# compose, clients.amr, clients.vimeo, clients.webbridge), replace the path with a git source
-# pinned to a commit, for example:
+# compose, clients.amr, clients.vimeo, clients.webbridge, upload) and upload.DEFAULT_TOKEN_ENV,
+# and its wheel ships the platforms/ data (a git source installs the wheel, not the checkout),
+# replace the path with a git source pinned to a commit, for example:
 #   trndsttr-media = { git = "https://github.com/VeigaPunk/trndsttr-media.git", rev = "<sha>" }
 trndsttr-media = { path = "../../trndsttr-media", editable = true }
 

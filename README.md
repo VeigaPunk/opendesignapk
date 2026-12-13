@@ -203,7 +203,7 @@ successful Open Design Cloud render (the account has no credits and no image ent
 - Open Design's `pdf`, `pptx` and `image` exports need its desktop runtime.
 - A job can be cancelled in the app, which stops waiting for it; AMR has no route to cancel a provider task.
 - Brand, font and template licences for anything taken from the Open Design catalogues are not reviewed by this project.
-- The gateway builds against a `trndsttr-media` checkout and is not installable from this repository alone; `trndsttr-media` is not on PyPI, and the checkout must contain the modules the gateway imports (`generate.py`, `compose.py`, `clients/amr.py`, `clients/vimeo.py`, `clients/webbridge.py`) — the published `trndsttr-media` `main` is older than that, so CI says so explicitly rather than failing on an import.
+- The gateway builds against a `trndsttr-media` checkout and is not installable from this repository alone; `trndsttr-media` is not on PyPI, and the checkout must contain the modules the gateway imports (`generate.py`, `compose.py`, `clients/amr.py`, `clients/vimeo.py`, `clients/webbridge.py`, `upload.py`) and `DEFAULT_TOKEN_ENV` in `upload.py` — the published `trndsttr-media` `main` is older than that, so CI says so explicitly rather than failing on an import.
 - This repository ships no provider credentials. The gateway reads `AMR_API_KEY` and the other upstream tokens from its own environment; anyone running a gateway brings their own.
 
 ## Licences
