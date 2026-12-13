@@ -26,7 +26,7 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
 | `:feature:design` | Open Design projects, runs, project media generation (`od.media` jobs over the daemon's media routes), sandboxed previews, exports, design systems / skills / plugins / templates / brands, clip | `:core:*` |
 | `:feature:pipeline` | Platform picker, probe → plan → render → verify → loudness → metadata → upload/share with the disclosure gate | `:core:*` |
 | `:feature:library` | Asset grid, filters, detail (zoom, Media3 player), provenance, jobs, push/send/reference actions | `:core:*` |
-| `:app` | `MainActivity`, the shell frame (`NavigationSuiteScaffold`, connection line, activity sheet, the app's only snackbar), start gate and transitions, onboarding and pairing (QR camera or manual entry, deep link `opdapk://pair`), settings and paired devices, licences, share targets | all of the above |
+| `:app` | `MainActivity`, the shell frame (`NavigationSuiteScaffold`, connection line, activity sheet, the frame's snackbar), start gate and transitions, onboarding and pairing (QR camera or manual entry, deep link `opdapk://pair`), settings and paired devices, licences, share targets | all of the above |
 
 ## App shell
 
@@ -36,8 +36,9 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
 - **Frame.** `OpdShell` hosts Studio, Design, Pipeline and Library in one
   `NavigationSuiteScaffold` under a single top bar. `CONNECTING` draws a thin progress line;
   `OFFLINE`, `UNAUTHORIZED` and `UNPAIRED` draw a banner with exactly one action — `Reconnect`, or
-  `Pair` for the two states that need a new code. The shell owns the app's only `SnackbarHost`,
-  including on the full-screen destinations.
+  `Pair` for the two states that need a new code. The shell owns the frame's `SnackbarHost`,
+  including on the full-screen destinations; Design and Library keep a local host of their own
+  inside their own scaffolds.
 - **Activity.** A top-bar action with a badge counting queued and running jobs opens a sheet of
   running and recent jobs from every area (active first, then newest; at most 25). Cancelling is
   offered only while a job is queued or running, and goes through a confirmation that says the
@@ -112,7 +113,8 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
 - The device token is AES-GCM sealed by a key that never leaves the Android Keystore, stored
   base64 in DataStore. A lost key means the device must pair again.
 - SSE frames, JSON bodies and asset downloads are size-capped; previews load in a sandboxed
-  WebView without `allow-same-origin`.
+  WebView without `allow-same-origin`, and their document requests are fetched through the pinned
+  client rather than the WebView's own TLS stack.
 - The disclosure rule is enforced in the app as well as the gateway: uploading or sharing a
   synthetic asset requires an explicit acknowledgement of the platform's AI-generated step.
 - External links are opened only for plain `http`/`https` URIs with a host and no embedded

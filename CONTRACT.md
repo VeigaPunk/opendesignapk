@@ -114,7 +114,9 @@ Asset { "id", "kind": "image|video|audio|document|other", "mime", "bytes", "sha2
 | `POST /v1/od/media/tasks/{id}/wait` `{since?, timeoutMs?}` | One scrubbed daemon media-task snapshot (`{taskId,status,startedAt,endedAt,progress,nextSince,file?,error?}`); no new submission or paid charge |
 
 Preview scopes: `url` returned by `POST /v1/od/projects/{id}/preview-scope` is absolute to the gateway
-(`<base>/v1/od/preview/<scope>/<entry>`) and needs no bearer, so a WebView can load it directly.
+(`<base>/v1/od/preview/<scope>/<entry>`) and needs no bearer. The APK does not let the WebView fetch it
+directly on a self-signed gateway: every request to the gateway origin is served through the pinned
+client, and a minted URL that is not same-origin with the configured endpoint is refused.
 
 ### Disclosure rule (shared by gateway and APK)
 

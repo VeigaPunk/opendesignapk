@@ -10,15 +10,16 @@ produced during the pass; nothing here is inferred.
 
 | Item | Result |
 | --- | --- |
-| Gateway suite | `uv run pytest -q` → 216 passed; `uv run ruff check .` → clean |
-| Gateway from a clean-room clone | `git archive` of the branch plus a sibling `trndsttr-media` checkout → `uv sync --locked` ok, 216 passed, ruff clean |
+| Gateway suite | `uv run pytest -q` → 237 passed; `uv run ruff check .` → clean |
+| Gateway from a clean-room clone | `git archive` of the branch plus a sibling `trndsttr-media` checkout → `uv sync --locked` ok, 237 passed, ruff clean |
 | Gateway install | `uv tool install .` → `opdgw 0.1.0` |
-| Live gateway harness | `gateway/scripts/e2e.py`: free run 207 passed / 0 failed; paid run 214 passed / 0 failed (one data-dependent skip when no design run exists to stream); the stub-daemon test passes when run with `OPDGW_OD_RUNTIME` set |
+| Live gateway harness | `gateway/scripts/e2e.py`: free run 207 passed / 0 failed; paid run 214 passed / 0 failed (one data-dependent skip when no design run exists to stream); the stub-daemon test passes when run with `OPDGW_OD_RUNTIME` set. Submitting cloud media to the daemon is now gated behind `--od-media` (which needs `--paid`), so a free run skips it; the script's `--help` prints both invocations and their prerequisites |
 | Route coverage | harness route table: every gateway route called for real at least once; 61 explicit Open Design registrations pinned by a test |
-| Android | `:app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 284 unit tests, 0 failures, 0 errors |
-| Android, share intake and upload fixes | `:app:assembleDebug testDebugUnitTest :app:lintDebug` → BUILD SUCCESSFUL; 336 unit tests, 0 failures, 0 errors, 0 skipped; lint reports no errors |
+| Android (start of the pass) | `:app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 284 unit tests, 0 failures, 0 errors |
+| Android (after this round's fixes) | `./gradlew testDebugUnitTest` (all nine modules) → BUILD SUCCESSFUL; 352 unit tests, 0 failures, 0 errors, 0 skipped; `:app:lintDebug` and `lintDebug` report no errors |
+| Gateway hardening | A non-loopback daemon URL is refused with `not_configured` unless it is `https`; preview-scope and export-manifest paths reject drive letters and traversal; pair and devices responses carry `no-store`. Each has a unit test |
 | Release APK contents | `META-INF/LICENSE.txt` (checker-qual MIT, 1,126 B) and `META-INF/NOTICE.md` (jakarta.inject, 1,074 B) present, plus `assets/licenses/{apache-2.0,bsd-3-clause,checker-framework-mit,jakarta-inject-notice}` and `PublicSuffixDatabase.list` |
-| Open Design daemon | shared `b71d8cfad`; fixed `4d7ffdb8f` of `tower/e2e/od` (magi-2 audio flag + failure verdict): `vitest tests/media/vela.test.ts` 46/46 |
+| Open Design daemon | shared `b71d8cfad`; the local fix (magi-2 audio flag + failure verdict): `vitest tests/media/vela.test.ts` 46/46 |
 
 ## Integrations verified live
 
@@ -27,7 +28,7 @@ produced during the pass; nothing here is inferred.
 | Pairing: deep link, manual entry, single-use code, rate limit, certificate fingerprint echo | harness pairing tests; device deep-link run with the address and code prefilled |
 | SSE `/v1/events`: job and asset events, 15 s ping, resume by `Last-Event-ID` | harness event tests, including a live design run streamed to its `end` event |
 | AMR text, image, video and audio through the gateway | paid run: `magi-2` 4 s 1080p video **succeeded** (1920×1080, 4.24 s, SHA-256 and provenance verified); image (`nano-banana-2-lite`, `seedream-5.0-flash`) and audio were refused by the provider with `insufficient_balance` and the required credits, reported as `quota_exceeded` with `detail.{providerCode,providerMessage,requiredCredits}`; no automatic retry |
-| Cover compose; pipeline probe → plan → render → verify → loudness → metadata → dry-run upload | harness pipeline tests across five platforms, including a forced render/verify failure carrying `error.detail.checks`, a still image refused as a source, and the disclosure gate on upload |
+| Cover compose; pipeline probe → plan → render → verify → loudness → metadata → dry-run upload | harness pipeline tests across five platforms, including a forced render failure carrying `error.detail.checks`, a verify that settles as a succeeded job with `result.ok:false` and the failing checks, a still image refused as a source, and the disclosure gate on upload |
 | Open Design proxy: allowlist, header stripping, CSP/nosniff/no-store, preview capabilities, JSON and SSE scrubbing, exports, push, clip | harness Open Design tests, including a recursive scan of live JSON and SSE for host paths and secrets, and preview scopes that work without a bearer, stay project-bound, expire and cap at 256 |
 | Open Design project media through the gateway | 409 without `confirm`, 202 with it, job tracked over SSE, terminal failure carrying the daemon's verdict and `nextStep`, and a labelled placeholder import (`placeholder: true`, `origin: od-media`, `synthetic: true`) against an isolated stub daemon; per-surface catalogue fallback with an honest note |
 | Gateway TLS | harness TLS test: the fingerprint in the pairing QR equals the served leaf, plain HTTP on that listener is refused, the certificate is reused across restarts |
@@ -175,9 +176,11 @@ evidence about the gateway, and answered with "That file could not be read."
 
 ### Still open
 
-The Design media screen inside the release build was not exercised. The other items this line used to
+The Design media screen inside the release build was not exercised, and the pinned-client preview
+fetch was not proven against a self-signed gateway on a device. The other items this line used to
 carry are closed: the two-item multi-share and the unreadable shared URI were run on the guest (above),
-and a failing Verify carrying `error.detail.checks` is pinned by a unit test.
+a verify verdict that fails a check is pinned by a gateway test (the checks travel in the succeeded
+job's `result`), and a share whose URI cannot be read is pinned by unit tests.
 
 ## Not verified, and why
 
