@@ -17,7 +17,7 @@ flowchart LR
 | Area | In the app | Behind it |
 | --- | --- | --- |
 | **Studio** | Generate images, video and audio from AMR models with a form built from each model's published schema; confirm cost before every paid call; compose a text cover on a generated background | AMR native `/api/v1/media/*`, local HTML templates rendered by headless Chromium |
-| **Design** | Open Design projects, live design runs with a streaming transcript, project media generation (`od.media` jobs), sandboxed previews, exports, design systems, templates, skills, plugins, brands, clips | `opdgw` proxy to the Open Design daemon (the explicit allowlist in `CONTRACT.md` Appendix A, header stripping, preview capabilities) |
+| **Design** | Open Design projects, live design runs with a streaming transcript, project media generation (`od.media` jobs), sandboxed previews, exports, design systems, templates, skills, plugins, brands, clips | `opdgw` proxy to the Open Design daemon (the explicit allowlist in `CONTRACT.md` — Appendix A plus the wave-2 amendments — header stripping, preview capabilities) |
 | **Pipeline** | Probe → plan → render → verify → loudness → metadata → upload or Android share, per platform profile, with the AI-disclosure gate | `trndsttr_media` library, FFmpeg/ffprobe, platform upload transports |
 | **Library** | Assets and jobs: thumbnails, playback, provenance, uploads, history | Gateway asset store with Range reads and provenance sidecars |
 | **Host gateway** | Pairing, devices, status, settings | `opdgw serve` / `opdgw pair` |
@@ -126,7 +126,7 @@ cd gateway
 uv sync
 uv run pytest -q            # offline suite
 uv run ruff check src tests scripts
-uv run opdgw serve --port 18791 --data-dir "$HOME/.local/state/opdgw-smoke" &
+uv run opdgw serve --port 18791 --data-dir "$HOME/.local/state/opdgw-smoke" --od-url http://127.0.0.1:7476 &   # smoke.py refuses any other daemon port
 uv run python scripts/smoke.py --base-url http://127.0.0.1:18791 --data-dir "$HOME/.local/state/opdgw-smoke"
 ```
 
@@ -134,7 +134,7 @@ uv run python scripts/smoke.py --base-url http://127.0.0.1:18791 --data-dir "$HO
 
 ### Gateway contract
 
-`CONTRACT.md` is the authority for every route, DTO and rule. In short: base path `/v1`, JSON with camelCase fields, UTC timestamps, a bearer token on everything except `GET /v1/health` and `POST /v1/pair`. Long work answers `202` with a job; progress, results and new assets arrive over `GET /v1/events` (SSE). Errors are `{"error": {"code", "message", "retryable", "detail"?}}`.
+`CONTRACT.md` is the authority for every route, DTO and rule. In short: base path `/v1`, JSON with camelCase fields, UTC timestamps, a bearer token on everything except `GET /v1/health`, `POST /v1/pair` and the scoped preview files under `GET /v1/od/preview/<scope>/<path>` (the capability in the URL is the authorization). Long work answers `202` with a job; progress, results and new assets arrive over `GET /v1/events` (SSE). Errors are `{"error": {"code", "message", "retryable", "detail"?}}`.
 
 ### Generation
 
@@ -193,7 +193,7 @@ Not verified here: uploading to any platform (only dry runs were executed), the 
 - Open Design's `pdf`, `pptx` and `image` exports need its desktop runtime.
 - A job can be cancelled in the app, which stops waiting for it; AMR has no route to cancel a provider task.
 - Brand, font and template licences for anything taken from the Open Design catalogues are not reviewed by this project.
-- The gateway builds against a `trndsttr-media` checkout and is not installable from this repository alone; `trndsttr-media` is not on PyPI.
+- The gateway builds against a `trndsttr-media` checkout and is not installable from this repository alone; `trndsttr-media` is not on PyPI, and the checkout must contain the modules the gateway imports (`generate.py`, `compose.py`, `clients/amr.py`, `clients/vimeo.py`, `clients/webbridge.py`) — the published `trndsttr-media` `main` is older than that, so CI says so explicitly rather than failing on an import.
 - This repository ships no provider credentials. The gateway reads `AMR_API_KEY` and the other upstream tokens from its own environment; anyone running a gateway brings their own.
 
 ## Licences

@@ -19,10 +19,10 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
 | Module | Contains | Depends on |
 | --- | --- | --- |
 | `:core:model` | `@Serializable` DTOs named after the JSON (`Job`, `Asset`, `Platform`, `AmrModel`, AMR/compose/media request bodies, `ErrorBody`), JsonObject-backed Open Design wrappers (`OdProject`, `OdRun`, `OdDesignSystem`, `OdCatalog`), `GatewayEvent`, cross-feature route objects (`StudioRoute`, `DesignRoute`, `PipelineRoute`, `LibraryRoute`), and `OpdJson` | kotlinx-serialization only |
-| `:core:network` | `GatewayApi` (one function per gateway route), `GatewayClient` (pinned OkHttp, SSE with backoff), `GatewayException`, `UploadSource` | `:core:model`, OkHttp |
+| `:core:network` | `GatewayApi` (typed calls: one function per concrete route, generic helpers for the Open Design proxy), `GatewayClient` (pinned OkHttp, SSE with backoff), `GatewayException`, `UploadSource` | `:core:model`, OkHttp |
 | `:core:data` | `PairingStore` (Android Keystore-wrapped token in DataStore), `GatewayRepository` (connection state machine), `JobsRepository` (SSE-fed job/asset cache), `SettingsRepository`, `AppGraph` + `LocalAppGraph` | `:core:network`, DataStore, Compose runtime |
 | `:core:designsystem` | Brand theme (light/dark, dynamic color option), type, spacing, shapes, and the shared components (`JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `SchemaForm`, `ConfirmCostSheet`, `DisclosureAckSheet`, skeletons) | `:core:model`, Compose, Coil |
-| `:feature:studio` | AMR image/video generation, schema-driven parameters, references, cost confirmation, cover composition | `:core:*` |
+| `:feature:studio` | AMR image, video and audio generation, schema-driven parameters, references, cost confirmation, cover composition | `:core:*` |
 | `:feature:design` | Open Design projects, runs, project media generation (`od.media` jobs over the daemon's media routes), sandboxed previews, exports, design systems / skills / plugins / templates / brands, clip | `:core:*` |
 | `:feature:pipeline` | Platform picker, probe → plan → render → verify → loudness → metadata → upload/share with the disclosure gate | `:core:*` |
 | `:feature:library` | Asset grid, filters, detail (zoom, Media3 player), provenance, jobs, push/send/reference actions | `:core:*` |
@@ -79,10 +79,11 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
   `CATEGORY_BROWSABLE` and pins no browser; anything else is refused. `Timestamps.kt` holds
   `formatTimestamp`, which turns a gateway UTC ISO-8601 timestamp into the device's local date and
   time (or a fallback, never a raw server string).
-- **Share targets.** A shared `text/plain` URL is posted as an Open Design clip and opens the
-  resulting project. Shared `image/*` / `video/*` media is uploaded into the library, at most 10
-  items from one intent. Both report through the shell snackbar, count an unreadable or refused
-  item instead of crashing, and send nothing while the app has no gateway API.
+- **Share targets.** A shared `text/plain` URL opens the clip screen with the address and title
+  filled in; nothing reaches the gateway or the daemon until the reader confirms the clip, which
+  then opens the resulting project. Shared `image/*` / `video/*` media is uploaded into the
+  library, at most 10 items from one intent. Both report through the shell snackbar, count an
+  unreadable or refused item instead of crashing, and send nothing while the app has no gateway API.
 
 ## Conventions
 
