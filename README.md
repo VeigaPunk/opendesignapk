@@ -125,7 +125,7 @@ Gateway:
 cd gateway
 uv sync
 uv run pytest -q            # offline suite
-uv run ruff check src tests scripts
+uv run ruff check .
 uv run opdgw serve --port 18791 --data-dir "$HOME/.local/state/opdgw-smoke" --od-url http://127.0.0.1:7476 &   # smoke.py refuses any other daemon port
 uv run python scripts/smoke.py --base-url http://127.0.0.1:18791 --data-dir "$HOME/.local/state/opdgw-smoke"
 ```

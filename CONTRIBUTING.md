@@ -46,7 +46,7 @@ Gateway:
 ```sh
 cd gateway
 uv sync --locked
-uv run ruff check src tests scripts
+uv run ruff check .
 uv run pytest -q
 ```
 

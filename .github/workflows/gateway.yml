@@ -58,7 +58,7 @@ jobs:
 
       - name: Lint
         working-directory: gateway
-        run: uv run ruff check src tests scripts
+        run: uv run ruff check .
 
       - name: Test
         working-directory: gateway
