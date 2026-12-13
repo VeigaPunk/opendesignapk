@@ -11,6 +11,11 @@ on:
       - "gateway/**"
       - ".github/workflows/gateway.yml"
   workflow_dispatch:
+    inputs:
+      trndsttr_media_ref:
+        description: "trndsttr-media branch or tag to check out; empty uses the TRNDSTTR_MEDIA_REF variable, then main"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -22,10 +27,11 @@ concurrency:
 env:
   # The gateway declares requires-python >= 3.11; CI runs that floor interpreter so the floor stays
   # honest. Set TRNDSTTR_MEDIA_REF (repository variable) to test against a trndsttr-media branch
-  # before it lands on main.
+  # before it lands on main; the trndsttr_media_ref dispatch input overrides it for one manual run.
+  # The input has no default on purpose: a default would shadow the variable on every dispatch.
   UV_PYTHON: "3.11"
   TRNDSTTR_MEDIA_REPO: https://github.com/VeigaPunk/trndsttr-media.git
-  TRNDSTTR_MEDIA_REF: ${{ vars.TRNDSTTR_MEDIA_REF || 'main' }}
+  TRNDSTTR_MEDIA_REF: ${{ inputs.trndsttr_media_ref || vars.TRNDSTTR_MEDIA_REF || 'main' }}
 
 jobs:
   test:
@@ -33,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # gateway/pyproject.toml sources trndsttr-media from ../../trndsttr-media (a sibling of this
       # repository), so a contributor only needs a checkout next to their clone.
