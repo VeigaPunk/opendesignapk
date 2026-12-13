@@ -45,6 +45,7 @@ import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.SkeletonCardList
+import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Device
 import com.opdapk.shell.formatTimestamp
@@ -82,7 +83,8 @@ fun DevicesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Paired devices") },
+                title = { Text("Paired devices", maxLines = 2) },
+                expandedHeight = opdTopBarExpandedHeight(),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")

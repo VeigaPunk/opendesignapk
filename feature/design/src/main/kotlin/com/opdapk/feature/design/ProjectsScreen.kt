@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavHostController
 import com.opdapk.core.designsystem.components.EmptyState
@@ -369,6 +370,9 @@ private fun ProjectRow(
     onPreview: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    // At font scale 2.0 the status chip and the menu leave too little room for the name, which then
+    // breaks mid-word ("Gatewa"/"y med…"). Give the name the row and put the status under it.
+    val stackedHeader = LocalDensity.current.fontScale > 1.3f
     Card(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
@@ -382,13 +386,19 @@ private fun ProjectRow(
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+                ) {
                     Text(
                         text = project.name.ifBlank { "Untitled project" },
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (stackedHeader) {
+                        project.status?.let { StatusChip(it) }
+                    }
                     if (selected) {
                         Text(
                             text = "Opened",
@@ -397,7 +407,9 @@ private fun ProjectRow(
                         )
                     }
                 }
-                project.status?.let { StatusChip(it) }
+                if (!stackedHeader) {
+                    project.status?.let { StatusChip(it) }
+                }
                 Box {
                     IconButton(
                         onClick = { menuOpen = true },

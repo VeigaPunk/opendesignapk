@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -140,6 +141,10 @@ private fun AssetRow(
         )
         return
     }
+    // A fixed 148 dp card is sized for one-line file names at 1.0; at font scale 2.0 "good720.mp4"
+    // is wider than that and breaks mid-word ("good720.m"/"p4"). Let the card grow with the text,
+    // up to the point where two cards still leave a hint of the next one.
+    val cardWidth = 148.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -151,7 +156,7 @@ private fun AssetRow(
             val selected = asset.id == selectedId
             Column(
                 modifier = Modifier
-                    .width(148.dp)
+                    .width(cardWidth)
                     .selectable(
                         selected = selected,
                         role = Role.RadioButton,

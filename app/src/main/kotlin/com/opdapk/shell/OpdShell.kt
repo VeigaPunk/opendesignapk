@@ -56,13 +56,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -71,6 +75,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.JobProgressCard
+import com.opdapk.core.designsystem.components.OpdNavigationLabels
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.Job
@@ -120,15 +125,54 @@ fun OpdShell(
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val direction = LocalLayoutDirection.current
+    // The bar's height belongs to the icon, not the label: a label that does not fit one line is
+    // cut in half ("Pipelin"/"e" at font scale 2.0). Measure each label against the narrowest
+    // suite slot and show labels only where they fit; the icon then carries the spoken name and
+    // the top bar still states the open area.
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val labelStyle = MaterialTheme.typography.labelMedium
+    val textMeasurer = rememberTextMeasurer()
+    val labelSlotPx = with(density) {
+        OpdNavigationLabels.slotWidthDp(
+            windowWidthDp = configuration.screenWidthDp,
+            itemCount = ShellArea.entries.size,
+        ).dp.toPx()
+    }
+    val labelGutterPx = with(density) { OpdNavigationLabels.LABEL_GUTTER_DP.dp.toPx() }
+    val labelsFit = remember(labelSlotPx, labelGutterPx, density.fontScale, labelStyle) {
+        ShellArea.entries.all { candidate ->
+            val measured = textMeasurer.measure(
+                text = candidate.label,
+                style = labelStyle,
+                maxLines = 1,
+                softWrap = false,
+            )
+            OpdNavigationLabels.fits(
+                measuredWidthPx = measured.size.width.toFloat(),
+                slotWidthPx = labelSlotPx,
+                gutterPx = labelGutterPx,
+            )
+        }
+    }
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             ShellArea.entries.forEach { candidate ->
                 item(
                     selected = candidate == area,
                     onClick = { onAreaSelected(candidate) },
-                    icon = { Icon(candidate.icon, contentDescription = null) },
-                    label = { Text(candidate.label) },
-                    alwaysShowLabel = true,
+                    icon = {
+                        Icon(
+                            imageVector = candidate.icon,
+                            contentDescription = if (labelsFit) null else candidate.label,
+                        )
+                    },
+                    label = if (labelsFit) {
+                        { Text(candidate.label, maxLines = 1) }
+                    } else {
+                        null
+                    },
+                    alwaysShowLabel = labelsFit,
                 )
             }
         },

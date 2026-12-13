@@ -71,6 +71,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.data.connection.GatewayRepository
+import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.nav.PairingLink
 import kotlinx.coroutines.launch
@@ -168,9 +169,11 @@ fun PairingScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                expandedHeight = opdTopBarExpandedHeight(),
                 title = {
                     Text(
                         text = "Pair a gateway",
+                        maxLines = 2,
                         modifier = Modifier.semantics { heading() },
                     )
                 },
