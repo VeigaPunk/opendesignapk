@@ -44,7 +44,7 @@ jobs:
           # trndsttr-media main lacked; fail with an actionable message instead of a bare ImportError
           # or AttributeError during test collection.
           media_src=../trndsttr-media/src/trndsttr_media
-          modules=(generate.py compose.py clients/amr.py clients/vimeo.py clients/webbridge.py)
+          modules=(generate.py compose.py clients/amr.py clients/vimeo.py clients/webbridge.py upload.py)
           missing=()
           for module in "${modules[@]}"; do
             if [ ! -f "$media_src/$module" ]; then
