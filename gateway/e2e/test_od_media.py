@@ -1,13 +1,15 @@
 """OD project media: confirmation, budget, provider refusals and stub import.
 
-The generation and wait routes are not on main yet. Every test that needs them
-takes ``backup_source`` and skips with a stated reason when that checkout has
-not grown them. The two list routes exist on main and are exercised through
-``gw``.
+The media generate, wait and catalogue routes are on main. ``gw`` exercises the
+catalogue and the confirmation and budget refusals; a recording upstream and an
+optional stub daemon cover generate and wait without buying anything.
 
-No real generation is bought here: the confirmation and budget tests point the
-gateway at a recording local upstream that must stay untouched, and the shared
-daemon's cloud account refuses both surfaces before a generation is accepted.
+No real generation is bought by default: the confirmation and budget tests
+point the gateway at a recording local upstream that must stay untouched.
+
+The cloud-refusal test submits image and video work to the shared daemon's
+cloud account and stays free only while that account refuses both surfaces. It
+needs ``--od-media`` (with ``--paid``) and skips without them.
 """
 
 from __future__ import annotations
@@ -386,7 +388,7 @@ def test_confirmed_submit_is_refused_with_zero_paid_budget(backend, scratch):
 
 
 def test_cloud_generation_refusals_are_failed_jobs_with_provider_verdicts(
-    backend, scratch, cloud_daemon,
+    od_media, backend, scratch, cloud_daemon,
 ):
     root = fresh_root(scratch, "cloud-refusals")
     with _backend_gateway(

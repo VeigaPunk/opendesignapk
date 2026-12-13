@@ -451,13 +451,46 @@ def run(smoke: Gateway, data_dir: Path, work: Path) -> None:
     print("upload: dry run reported; nothing was sent")
 
 
+EPILOG = """
+Examples, from the gateway checkout:
+
+    uv run opdgw serve --port 18791 --data-dir "$HOME/.local/state/opdgw-smoke" \\
+        --od-url http://127.0.0.1:7476 &
+    uv run python scripts/smoke.py \\
+        --base-url http://127.0.0.1:18791 --data-dir "$HOME/.local/state/opdgw-smoke"
+
+Prerequisites:
+  * the gateway is already running and reachable at --base-url
+    (default http://127.0.0.1:8790)
+  * --data-dir is the same directory passed to `opdgw serve`; the script only
+    reads the database there to mint a one-time pairing code
+  * the gateway's Open Design daemon is the disposable test daemon on
+    127.0.0.1:7476; the script refuses OD mutations against any other daemon
+    (7456 is the retired smoke daemon and is rejected)
+
+Cost and side effects:
+  * never submits a paid generation and never executes an upload (execute:false)
+  * reads no environment variables; all input comes from the flags above
+  * exit code 0 on PASS, 1 on FAIL, with the reason printed to stderr
+"""
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Live smoke run against a local opdgw server.")
-    parser.add_argument("--base-url", default="http://127.0.0.1:8790", help="gateway base URL")
+    parser = argparse.ArgumentParser(
+        prog="gateway/scripts/smoke.py",
+        description=__doc__.splitlines()[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=EPILOG,
+    )
+    parser.add_argument(
+        "--base-url",
+        default="http://127.0.0.1:8790",
+        help="gateway base URL (default: %(default)s)",
+    )
     parser.add_argument(
         "--data-dir",
         default=str(Path.home() / ".local" / "share" / "opdgw"),
-        help="the server's --data-dir (used only to mint a pairing code)",
+        help="the server's --data-dir (default: %(default)s; used only to mint a pairing code)",
     )
     parser.add_argument("--insecure", action="store_true", help="skip TLS verification for a self-signed HTTPS URL")
     args = parser.parse_args(argv)

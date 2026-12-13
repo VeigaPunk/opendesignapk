@@ -942,7 +942,8 @@ def test_proxied_sse_is_scrubbed(gw, od_ids):
         _assert_no_host_root(frame, f"sse frame {index}", gw)
     raw = "\n".join(data_lines)
     _assert_no_host_root(raw, "sse frame", gw)
-    assert "/home/" not in raw
+    # An alternation, not a literal path, keeps this source free of host paths.
+    assert not re.search(r"/(?:home|Users)/", raw), "SSE frame leaked a home path"
     parsed = 0
     for data in data_lines:
         try:
