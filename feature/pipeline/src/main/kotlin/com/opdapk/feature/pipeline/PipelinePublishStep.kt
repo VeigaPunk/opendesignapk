@@ -87,14 +87,19 @@ internal fun PublishStep(
                     text = "${asset.name.ifBlank { "The selected asset" }} → ${platform.name}",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                if (state.metadataAssetId == null) {
+                when {
+                    state.attachedMetadataAssetId != null ->
+                        MessageRow("The metadata document from the previous step is attached.", Tone.OK)
+                    state.metadataAssetId != null -> MessageRow(
+                        "The metadata document was written for an earlier file, so it is not attached. " +
+                            "Run the Metadata step again for this file.",
+                        Tone.INFO,
+                    )
                     // The title still travels from the Metadata step's field; only the document is missing.
-                    MessageRow(
+                    else -> MessageRow(
                         "No metadata document is attached, so the upload carries no description, tags or declared disclosure.",
                         Tone.INFO,
                     )
-                } else {
-                    MessageRow("The metadata document from the previous step is attached.", Tone.OK)
                 }
 
                 Text("Transport", style = MaterialTheme.typography.labelLarge)
@@ -163,6 +168,13 @@ internal fun PublishStep(
                 outcome?.let { OutcomeView(it) }
                 state.upload.job?.takeIf { it.isFailed() }?.let { UploadFailureCard(it) }
 
+                if (!state.verifiedForUpload) {
+                    MessageRow(
+                        "Upload for real needs a passing Verify of this file for ${platform.name}. " +
+                            "Run Verify first; a dry run works without it.",
+                        Tone.INFO,
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
@@ -190,7 +202,7 @@ internal fun PublishStep(
                                 confirmExecute = true
                             }
                         },
-                        enabled = !state.upload.isActive && platform.hasAnyTransport(),
+                        enabled = !state.upload.isActive && platform.hasAnyTransport() && state.verifiedForUpload,
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = OpdSpacing.touchTarget),

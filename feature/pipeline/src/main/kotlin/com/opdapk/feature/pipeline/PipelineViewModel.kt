@@ -17,6 +17,7 @@ import com.opdapk.core.model.DraftContext
 import com.opdapk.core.model.DraftRequest
 import com.opdapk.core.model.DraftResponse
 import com.opdapk.core.model.DraftTask
+import com.opdapk.core.model.ErrorCodes
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.JobStatus
 import com.opdapk.core.model.LoudnessRequest
@@ -70,8 +71,10 @@ data class PipelineUiState(
     val metadata: StepState = StepState(),
     val upload: StepState = StepState(),
     val draft: DraftState = DraftState(),
-    /** The metadata document the gateway wrote, used as `metadataAssetId` for an upload. */
+    /** The metadata document the gateway wrote last. */
     val metadataAssetId: String? = null,
+    /** The file that document describes; an upload of any other file must not carry it. */
+    val metadataForAssetId: String? = null,
     /** The rendered asset an upload and a share work on. */
     val renderedAsset: Asset? = null,
     /** A disclosure acknowledgement the user gave for this platform and asset. */
@@ -84,7 +87,22 @@ data class PipelineUiState(
     val platform: Platform? get() = platforms.firstOrNull { it.id == selection.platformId }
     val asset: Asset? get() = assets.firstOrNull { it.id == selection.assetId }
     val publishAsset: Asset? get() = renderedAsset ?: asset
+
+    /** The id of the file an upload, a verify or a share works on: the rendered output, else the source. */
+    val publishAssetId: String? get() = effectiveAssetId(selection, renderedAsset)
     val limits: MetadataLimits get() = MetadataLimits.of(platform)
+
+    /** The metadata document an upload carries: only one written for the file it sends. */
+    val attachedMetadataAssetId: String?
+        get() = metadataAssetId?.takeIf { metadataForAssetId != null && metadataForAssetId == publishAssetId }
+
+    /**
+     * True when Verify passed on the file an upload would send, for the selected platform (a platform
+     * change clears it). The one rule both the "Upload for real" button and [PipelineViewModel.runUpload] read.
+     */
+    val verifiedForUpload: Boolean
+        get() = verify.assetId != null && verify.assetId == publishAssetId &&
+            verify.succeeded && verify.job?.resultOk() == true
 
     /** True when the asset an upload or share would use needs the disclosure acknowledgement. */
     val needsAcknowledgement: Boolean
@@ -122,6 +140,12 @@ class PipelineViewModel(
 
     private val pollers = mutableMapOf<String, CoroutineJob>()
 
+    /**
+     * The jobs a previous process ran, waiting for a gateway to re-read them from. Emptied once they
+     * are asked for, or when a new choice makes them irrelevant.
+     */
+    private var restoring: Map<PipelineStep, StepState> = handle.savedSteps()
+
     private val api: GatewayApi? get() = env.api
 
     /**
@@ -138,12 +162,18 @@ class PipelineViewModel(
 
     init {
         loadPlatforms()
+        api?.let(::restoreJobs)
         // The pairing can become readable after this screen was composed (a fresh install, a
         // re-pair); the picker must not stay empty because it asked once, too early.
         viewModelScope.launch {
             env.connection.collect { snapshot ->
                 val gateway = api
-                if (gateway !== gatewayFor) {
+                if (gateway !== gatewayFor && gateway != null && restoring.isNotEmpty()) {
+                    // The first gateway after a restart is the one the saved jobs ran on.
+                    gatewayFor = gateway
+                    loadPlatforms()
+                    restoreJobs(gateway)
+                } else if (gateway !== gatewayFor) {
                     // Jobs and platforms belong to the gateway that listed them; another one starts over.
                     gatewayFor = gateway
                     resetDerived()
@@ -177,7 +207,10 @@ class PipelineViewModel(
     private fun loadPlatforms() {
         val gateway = api
         if (gateway == null) {
-            _state.update { it.copy(loadingPlatforms = false, platformsError = "Pair this device with a gateway first.") }
+            // Nothing the previous gateway listed may stay on screen, or land later.
+            platformsLoad?.cancel()
+            platformsFor = null
+            _state.update { it.copy(loadingPlatforms = false, platforms = emptyList(), platformsError = NOT_PAIRED) }
             return
         }
         // A second tap while this gateway's list is on its way would only ask again.
@@ -255,6 +288,7 @@ class PipelineViewModel(
     /** Drops every result derived from the previous asset, platform or gateway, and any answer still on its way. */
     private fun resetDerived() {
         generation++
+        restoring = emptyMap()
         pollers.values.forEach { it.cancel() }
         pollers.clear()
         _state.update {
@@ -267,6 +301,7 @@ class PipelineViewModel(
                 metadata = StepState(),
                 upload = StepState(),
                 metadataAssetId = null,
+                metadataForAssetId = null,
                 renderedAsset = null,
                 acknowledged = false,
                 disclosureRequired = null,
@@ -275,6 +310,7 @@ class PipelineViewModel(
                 banner = null,
             )
         }
+        JOB_STEPS.forEach { handle.saveStep(it, StepState()) }
     }
 
     fun selectFrame(frame: String) = updateSelection { it.copy(frame = frame) }
@@ -355,14 +391,15 @@ class PipelineViewModel(
         val selection = _state.value.selection
         val title = selection.title.trim()
         if (title.isEmpty()) {
-            _state.update { it.copy(metadata = StepState(message = "A title is required before metadata can be written.")) }
+            setStep(PipelineStep.METADATA, StepState(message = "A title is required before metadata can be written."))
             return
         }
         val chapters = parseChapters(selection.chapterLines())
         if (chapters == null) {
-            _state.update {
-                it.copy(metadata = StepState(message = "Each chapter line must read 00:00 Title, starting at 00:00 and rising."))
-            }
+            setStep(
+                PipelineStep.METADATA,
+                StepState(message = "Each chapter line must read 00:00 Title, starting at 00:00 and rising."),
+            )
             return
         }
         submit(PipelineStep.METADATA, assetIdOverride = publishAssetId()) { gateway, assetId ->
@@ -390,7 +427,7 @@ class PipelineViewModel(
         val selection = _state.value.selection
         val assetId = publishAssetId()
         if (assetId == null) {
-            _state.update { it.copy(upload = StepState(message = "Pick an asset first.")) }
+            setStep(PipelineStep.PUBLISH, StepState(message = "Pick an asset first."))
             return
         }
         if (_state.value.disclosurePending) {
@@ -400,7 +437,7 @@ class PipelineViewModel(
             )
             return
         }
-        if (execute && !verifiedForUpload(assetId)) {
+        if (execute && !_state.value.verifiedForUpload) {
             setStep(
                 PipelineStep.PUBLISH,
                 StepState(
@@ -427,6 +464,8 @@ class PipelineViewModel(
         }
         // A dry run checks what would be sent, so it trims the title to the platform's limit first.
         val title = if (execute) typedTitle else typedTitle?.let(::titleWithinLimit)
+        // A document written for an earlier render describes another file; the upload goes without it.
+        val metadataAssetId = _state.value.attachedMetadataAssetId
         submit(PipelineStep.PUBLISH, assetIdOverride = assetId) { gateway, id ->
             gateway.mediaUpload(
                 UploadRequest(
@@ -434,7 +473,7 @@ class PipelineViewModel(
                     action = action,
                     platform = requirePlatform(),
                     assetId = id,
-                    metadataAssetId = _state.value.metadataAssetId,
+                    metadataAssetId = metadataAssetId,
                     execute = execute,
                     ackDisclosure = _state.value.acknowledged,
                     privacy = selection.privacy.takeIf { surface == UploadSurface.API.wire },
@@ -443,12 +482,6 @@ class PipelineViewModel(
                 ),
             )
         }
-    }
-
-    /** True when Verify passed on [assetId] for the selected platform (a platform change clears it). */
-    private fun verifiedForUpload(assetId: String): Boolean {
-        val verify = _state.value.verify
-        return verify.assetId == assetId && verify.succeeded && verify.job?.resultOk() == true
     }
 
     /** Cuts [title] to the platform's limit as the gateway counts it (Unicode code points). */
@@ -470,6 +503,7 @@ class PipelineViewModel(
                 upload = StepState(),
             )
         }
+        handle.saveStep(PipelineStep.PUBLISH, StepState())
     }
 
     fun dismissDisclosure() = _state.update { it.copy(disclosureRequired = null) }
@@ -542,6 +576,33 @@ class PipelineViewModel(
 
     fun setShareMessage(message: String?) = _state.update { it.copy(shareMessage = message) }
 
+    /**
+     * Hands the file a publish would use to an app on this device. A synthetic asset is refused here
+     * until the disclosure step is acknowledged, whichever control asked, so no chooser opens for it.
+     */
+    suspend fun share(device: (GatewayApi) -> ShareGateway) {
+        val current = _state.value
+        val platform = current.platform
+        val asset = current.publishAsset
+        val gateway = api
+        if (platform == null || asset == null || gateway == null) {
+            setShareMessage("Pick an asset and a platform first.")
+            return
+        }
+        if (current.disclosurePending) {
+            setShareMessage("This asset is AI-generated. Acknowledge the platform's disclosure step first; nothing was shared.")
+            return
+        }
+        val outcome = PipelineShare.share(platform = platform, asset = asset, gateway = device(gateway))
+        setShareMessage(
+            when (outcome) {
+                is ShareOutcome.Ready -> outcome.plan.explanation
+                is ShareOutcome.Blocked -> "${outcome.blocked.title}. ${outcome.blocked.message}"
+                is ShareOutcome.Failed -> "${outcome.blocked.title}. ${outcome.blocked.message}"
+            },
+        )
+    }
+
     // --- job plumbing ----------------------------------------------------------------------------
 
     /** The sentence a person reads when a step is refused because the asset is not a video. */
@@ -559,8 +620,12 @@ class PipelineViewModel(
     ) {
         if (isBusy(step)) return
         val gateway = api
+        if (gateway == null) {
+            setStep(step, StepState(message = NOT_PAIRED))
+            return
+        }
         val assetId = assetIdOverride ?: _state.value.selection.assetId
-        if (gateway == null || assetId == null) {
+        if (assetId == null) {
             setStep(step, StepState(message = "Pick an asset first."))
             return
         }
@@ -589,7 +654,8 @@ class PipelineViewModel(
                     return@launch
                 }
                 if (e.isDisclosureUnacknowledged) {
-                    _state.update { it.copy(disclosureRequired = e, upload = StepState(message = e.message)) }
+                    _state.update { it.copy(disclosureRequired = e) }
+                    setStep(PipelineStep.PUBLISH, StepState(message = e.message))
                 } else {
                     setStep(step, StepState(message = e.message))
                 }
@@ -604,6 +670,38 @@ class PipelineViewModel(
     private fun isBusy(step: PipelineStep): Boolean = _state.value.stepState(step).isActive
 
     private fun isStale(issued: Int, gateway: GatewayApi): Boolean = issued != generation || api !== gateway
+
+    /**
+     * Re-reads the jobs a previous process ran from [gateway]. A job it no longer has clears its step
+     * quietly; one it cannot answer for now is polled like any running job.
+     */
+    private fun restoreJobs(gateway: GatewayApi) {
+        val saved = restoring
+        restoring = emptyMap()
+        val issued = generation
+        saved.forEach { (step, restored) ->
+            val jobId = restored.jobId ?: return@forEach
+            // The id alone lets the live cache fill the step while the read is on its way.
+            setStep(step, restored)
+            viewModelScope.launch {
+                val job = try {
+                    gateway.job(jobId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: GatewayException) {
+                    if (isStale(issued, gateway)) return@launch
+                    if (e.code == ErrorCodes.NOT_FOUND) setStep(step, StepState()) else poll(step, jobId, gateway, issued)
+                    return@launch
+                } catch (e: Exception) {
+                    if (!isStale(issued, gateway)) poll(step, jobId, gateway, issued)
+                    return@launch
+                }
+                if (isStale(issued, gateway)) return@launch
+                applyJob(step, job)
+                if (!job.status.isTerminal) poll(step, job.id, gateway, issued)
+            }
+        }
+    }
 
     private fun poll(step: PipelineStep, jobId: String, gateway: GatewayApi, issued: Int) {
         pollers.put(jobId, viewModelScope.launch {
@@ -644,7 +742,7 @@ class PipelineViewModel(
             PipelineStep.METADATA -> {
                 val id = job.result?.obj("asset")?.string("id") ?: job.assetIds.firstOrNull()
                 if (id != null) {
-                    _state.update { it.copy(metadataAssetId = id) }
+                    _state.update { it.copy(metadataAssetId = id, metadataForAssetId = it.metadata.assetId) }
                     viewModelScope.launch { env.refreshAsset(id) }
                 }
             }
@@ -691,6 +789,7 @@ class PipelineViewModel(
                 PipelineStep.SETUP -> current
             }
         }
+        handle.saveStep(step, value)
     }
 
     private fun PipelineUiState.stepState(step: PipelineStep): StepState = when (step) {
@@ -721,7 +820,7 @@ class PipelineViewModel(
         _state.value.selection.platformId ?: error("A platform must be selected before a step runs")
 
     /** The asset a verify, loudness, metadata, upload or share step works on. */
-    private fun publishAssetId(): String? = effectiveAssetId(_state.value.selection, _state.value.renderedAsset)
+    private fun publishAssetId(): String? = _state.value.publishAssetId
 
     /** Every asset whose provenance the metadata document must declare. */
     private fun lineageIds(): List<String> {
@@ -781,7 +880,23 @@ class PipelineViewModel(
         set(KEY_PRIVACY, selection.privacy)
     }
 
+    /** The steps a restart re-reads: only the job id and the asset it ran on are kept, nothing else. */
+    private fun SavedStateHandle.savedSteps(): Map<PipelineStep, StepState> =
+        JOB_STEPS.mapNotNull { step ->
+            val jobId = get<String>(KEY_JOB + step.name) ?: return@mapNotNull null
+            step to StepState(jobId = jobId, assetId = get<String>(KEY_JOB_ASSET + step.name))
+        }.toMap()
+
+    private fun SavedStateHandle.saveStep(step: PipelineStep, value: StepState) {
+        set(KEY_JOB + step.name, value.jobId)
+        set(KEY_JOB_ASSET + step.name, value.jobId?.let { value.assetId })
+    }
+
     companion object {
+        private const val NOT_PAIRED = "Pair this device with a gateway first."
+        private val JOB_STEPS = PipelineStep.entries - PipelineStep.SETUP
+        private const val KEY_JOB = "job."
+        private const val KEY_JOB_ASSET = "jobAsset."
         private const val POLL_DELAY_MS = 900L
         private const val DRAFT_TIMEOUT_MS = 90_000L
         private const val PLATFORM_RETRY_MS = 1_500L

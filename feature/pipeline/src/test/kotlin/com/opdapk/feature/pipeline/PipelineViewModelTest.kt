@@ -1,12 +1,16 @@
 package com.opdapk.feature.pipeline
 
+import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.DraftFields
 import com.opdapk.core.model.DraftResponse
 import com.opdapk.core.model.ErrorCodes
+import com.opdapk.core.model.Job
 import com.opdapk.core.model.MetadataRequest
+import com.opdapk.core.model.Platform
 import com.opdapk.core.model.UploadRequest
 import com.opdapk.core.model.UploadSurface
 import com.opdapk.core.network.GatewayException
@@ -550,4 +554,211 @@ class PipelineViewModelTest {
         assertEquals("tiktok", restored.state.value.platform?.id)
         assertEquals(PipelineStep.SETUP, restored.state.value.step)
     }
+
+    /** A first process that probed, rendered to out-1 and verified out-1; returns its jobs. */
+    private fun TestScope.runFirstProcess(handle: SavedStateHandle): List<Job> {
+        val gateway = PipelineGateway(onStart = { sent ->
+            if (sent.route == PipelineGateway.RENDER) {
+                succeeded(sent.route).copy(result = assetResult("out-1"))
+            } else {
+                succeeded(sent.route)
+            }
+        })
+        val first = pipeline(gateway, handle = handle)
+        first.runProbe()
+        first.runRender()
+        advanceUntilIdle()
+        verify(first, gateway)
+        val state = first.state.value
+        return listOfNotNull(state.probe.job, state.render.job, state.verify.job)
+    }
+
+    /** The gateway after the restart: it still holds [kept] and has forgotten every other job. */
+    private fun restartedGateway(kept: List<Job>) = PipelineGateway(onJob = { id ->
+        kept.firstOrNull { it.id == id }
+            ?: throw GatewayException(code = ErrorCodes.NOT_FOUND, message = "no such job", httpStatus = 404)
+    })
+
+    @Test
+    fun stepResultsAreFetchedAgainAfterTheProcessIsRecreated() = pipelineTest {
+        val handle = SavedStateHandle()
+        val jobs = runFirstProcess(handle)
+        val restarted = restartedGateway(kept = jobs.filter { it.id != "probe-job" })
+
+        val restored = PipelineViewModel(FakePipelineEnvironment(restarted), handle)
+        advanceUntilIdle()
+
+        val state = restored.state.value
+        assertEquals(3, restarted.jobCalls)
+        assertEquals("render-job", state.render.job?.id)
+        assertEquals("out-1", state.renderedAsset?.id)
+        assertEquals("out-1", state.verify.assetId)
+        // The gateway forgot the probe: the step is empty, not an error.
+        assertEquals(StepState(), state.probe)
+
+        // The restored verify of out-1 still covers a real upload of out-1.
+        restored.runUpload(execute = true)
+        advanceUntilIdle()
+        assertEquals(listOf("out-1" to true), restarted.uploads.map { it.assetId to it.execute })
+    }
+
+    @Test
+    fun stepResultsAreFetchedOnceThePairingIsReadAfterTheRestart() = pipelineTest {
+        val handle = SavedStateHandle()
+        val jobs = runFirstProcess(handle)
+        val restarted = restartedGateway(kept = jobs)
+        val env = FakePipelineEnvironment(api = null)
+
+        val restored = PipelineViewModel(env, handle)
+        advanceUntilIdle()
+        env.repair(restarted)
+        advanceUntilIdle()
+
+        assertEquals("out-1", restored.state.value.renderedAsset?.id)
+        assertEquals(jobs.last().id, restored.state.value.verify.job?.id)
+    }
+
+    // --- pairing ---------------------------------------------------------------------------------
+
+    @Test
+    fun unpairingLeavesNoPlatformOrResultOfThePreviousGateway() = pipelineTest {
+        val gateway = PipelineGateway()
+        val env = FakePipelineEnvironment(gateway)
+        val vm = pipeline(gateway, env)
+        verify(vm, gateway)
+
+        env.repair(null)
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertEquals(emptyList<Platform>(), state.platforms)
+        assertNull(state.platform)
+        assertEquals("Pair this device with a gateway first.", state.platformsError)
+        assertEquals(StepState(), state.verify)
+
+        vm.runProbe()
+        advanceUntilIdle()
+        assertEquals("Pair this device with a gateway first.", vm.state.value.probe.message)
+        assertEquals(listOf("verify"), gateway.routes())
+    }
+
+    @Test
+    fun aPlatformListStillOnItsWayWhenTheDeviceIsUnpairedIsDropped() = pipelineTest {
+        val answer = CompletableDeferred<Unit>()
+        val gateway = PipelineGateway(onPlatforms = {
+            answer.await()
+            listOf(vimeo())
+        })
+        val env = FakePipelineEnvironment(gateway)
+        val vm = PipelineViewModel(env, SavedStateHandle())
+        advanceUntilIdle()
+
+        env.repair(null)
+        advanceUntilIdle()
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(emptyList<Platform>(), vm.state.value.platforms)
+        assertFalse(vm.state.value.loadingPlatforms)
+    }
+
+    // --- metadata document -----------------------------------------------------------------------
+
+    @Test
+    fun anUploadCarriesOnlyTheMetadataDocumentWrittenForTheFileItSends() = pipelineTest {
+        var renders = 0
+        val gateway = PipelineGateway(onStart = { sent ->
+            when (sent.route) {
+                PipelineGateway.RENDER -> {
+                    renders++
+                    succeeded(sent.route, id = "render-$renders").copy(result = assetResult("out-$renders"))
+                }
+                PipelineGateway.METADATA -> {
+                    val document = "meta-for-" + (sent.body as MetadataRequest).assetId
+                    succeeded(sent.route, id = document).copy(result = assetResult(document))
+                }
+                else -> succeeded(sent.route)
+            }
+        })
+        val vm = pipeline(gateway)
+        fun dryRun() {
+            vm.runUpload(execute = false)
+            advanceUntilIdle()
+        }
+
+        vm.runMetadata()
+        advanceUntilIdle()
+        dryRun()
+        vm.runRender()
+        advanceUntilIdle()
+        dryRun()
+        vm.runMetadata()
+        advanceUntilIdle()
+        dryRun()
+        vm.runRender()
+        advanceUntilIdle()
+        dryRun()
+
+        assertEquals(listOf("src-1", "out-1", "out-1", "out-2"), gateway.uploads.map { it.assetId })
+        assertEquals(listOf("meta-for-src-1", null, "meta-for-out-1", null), gateway.uploads.map { it.metadataAssetId })
+        assertNull(vm.state.value.attachedMetadataAssetId)
+    }
+
+    // --- real upload gate ------------------------------------------------------------------------
+
+    @Test
+    fun theRealUploadGateFollowsTheVerifyOfTheFileBeingSent() = pipelineTest {
+        val gateway = PipelineGateway(onStart = { sent ->
+            if (sent.route == PipelineGateway.RENDER) {
+                succeeded(sent.route).copy(result = assetResult("out-1"))
+            } else {
+                succeeded(sent.route)
+            }
+        })
+        val vm = pipeline(gateway)
+        assertFalse(vm.state.value.verifiedForUpload)
+
+        verify(vm, gateway)
+        assertTrue(vm.state.value.verifiedForUpload)
+
+        vm.runRender()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.verifiedForUpload)
+    }
+
+    // --- share -----------------------------------------------------------------------------------
+
+    @Test
+    fun theShareSheetDoesNotOpenForAnUnacknowledgedSyntheticAsset() = pipelineTest {
+        val gateway = PipelineGateway()
+        val vm = pipeline(gateway, FakePipelineEnvironment(gateway, assets = listOf(syntheticVideo())), assetId = "gen-1")
+        val device = RecordingShareGateway()
+
+        vm.share { device }
+        assertEquals(0, device.prepared)
+        assertTrue(vm.state.value.shareMessage!!.contains("nothing was shared"))
+
+        vm.acknowledgeDisclosure()
+        vm.share { device }
+        assertEquals(1, device.prepared)
+    }
+
+    private fun assetResult(id: String) = buildJsonObject { put("asset", buildJsonObject { put("id", id) }) }
+}
+
+/** A device with no share target: it counts the files it was asked to prepare and never starts anything. */
+private class RecordingShareGateway : ShareGateway {
+    var prepared = 0
+        private set
+
+    override fun handlers(intent: Intent): List<String> = emptyList()
+
+    override suspend fun contentUri(asset: Asset): Uri? {
+        prepared++
+        return null
+    }
+
+    override fun mimeType(uri: Uri, asset: Asset): String = "video/mp4"
+
+    override fun start(intent: Intent) = Unit
 }
