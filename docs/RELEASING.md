@@ -60,14 +60,15 @@ a checklist, not a policy: each item names the command that proves it.
   import zipfile
   z = zipfile.ZipFile('app/build/outputs/apk/release/app-release-unsigned.apk')
   print([n for n in z.namelist() if 'LICENSE' in n.upper() or 'NOTICE' in n.upper()])
+  print([n for n in z.namelist() if n.startswith('assets/licenses')])
   print([n for n in z.namelist() if n.startswith('res/font')])
   PY
   ```
 
-  The release artifact carries the dependency licence files it embeds, the Public Suffix List, and no
-  unused Media3 layouts or font. The texts that the packaging rules strip
-  (`META-INF/LICENSE*`, `META-INF/NOTICE*`) are reproduced in `NOTICE`; if the app bundles them under
-  `assets/licenses/`, check that instead.
+  The release artifact must carry `assets/licenses/{apache-2.0,checker-framework-mit,bsd-3-clause}.txt`
+  and `assets/licenses/jakarta-inject-notice.md`, a merged `META-INF/LICENSE.txt` plus
+  `META-INF/NOTICE.md`, the Public Suffix List, and no unused Media3 layouts or font. The same four
+  texts are reproduced in `NOTICE`; compare them against the assets before publishing.
 - A debug-signed and a release-signed build cannot replace each other: uninstall first, and expect to
   pair again.
 
