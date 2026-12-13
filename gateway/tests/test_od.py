@@ -1374,6 +1374,11 @@ def test_zip_and_folder_imports_are_forwarded_with_bounded_input(
             json={"source": "local", "path": "/srv/system"},
         )
         assert local.status_code == 200
+        local_relative = http.post(
+            "/v1/od/design-systems/import",
+            json={"source": "local", "path": "srv/system"},
+        )
+        assert local_relative.status_code == 400
 
     zip_request = next(
         request
@@ -1400,6 +1405,36 @@ def test_zip_and_folder_imports_are_forwarded_with_bounded_input(
     local_body = json.loads(local_request["body"])
     assert local_body["baseDir"] == "/srv/system"
     assert "path" not in local_body
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "//server/share/project",
+        "///srv/project",
+        "/srv\\project",
+        "/srv/project\\..\\other",
+    ],
+)
+@pytest.mark.parametrize(
+    ("route", "body"),
+    [
+        ("/v1/od/import/folder", {}),
+        ("/v1/od/design-systems/import", {"source": "local"}),
+    ],
+)
+def test_import_paths_a_windows_host_reads_as_network_shares_are_refused(
+    daemon: Any, tmp_path: Path, route: str, body: dict[str, Any], path: str
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.post(route, json={**body, "path": path})
+    assert response.status_code == 400, response.text
+    error = response.json()["error"]
+    assert error["code"] == "invalid_request"
+    assert "absolute" in error["message"]
+    assert state.requests == []
 
 
 def test_zip_spool_accepts_an_absent_content_type(tmp_path: Path) -> None:
