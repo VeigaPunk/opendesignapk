@@ -1,15 +1,20 @@
 package com.opdapk.feature.studio.state
 
 import androidx.lifecycle.SavedStateHandle
+import com.opdapk.core.data.jobs.JobsState
 import com.opdapk.core.model.AmrModelList
 import com.opdapk.core.model.AmrStatus
+import com.opdapk.core.model.Asset
+import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.CostConfirmation
 import com.opdapk.core.model.CostEstimate
+import com.opdapk.core.model.DraftResponse
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.Status
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -322,12 +327,193 @@ class StudioViewModelTest {
         assertEquals(listOf(false), gateway.confirmFlags)
     }
 
+    // --- a quote that no longer matches the form ---------------------------------------------------
+
+    private fun twoImageModels() = AmrModelList(listOf(imageModel("img-1"), imageModel("img-2")))
+
+    @Test
+    fun choosingAnotherModelWhileTheCostIsShownClosesItAndConfirmsNothing() = studioTest {
+        val gateway = StudioGateway(catalogue = { twoImageModels() })
+        val vm = readyStudio(FakeStudioEnvironment(gateway))
+        vm.submit()
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.confirm)
+
+        vm.setModel("img-2")
+        vm.confirmSubmit()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.confirm)
+        assertEquals(listOf(false), gateway.confirmFlags)
+    }
+
+    @Test
+    fun choosingAnotherKindWhileTheCostIsShownClosesItAndConfirmsNothing() = studioTest {
+        val gateway = StudioGateway()
+        val vm = readyStudio(FakeStudioEnvironment(gateway))
+        vm.submit()
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.confirm)
+
+        vm.setKind(GenerationKind.VIDEO)
+        vm.setKind(GenerationKind.IMAGE)
+        vm.confirmSubmit()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.confirm)
+        assertEquals(listOf(false), gateway.confirmFlags)
+    }
+
+    @Test
+    fun aRefreshThatChangesTheModelClosesTheCostAndSaysWhy() = studioTest {
+        val gateway = StudioGateway(catalogue = { twoImageModels() })
+        val vm = readyStudio(FakeStudioEnvironment(gateway))
+        vm.submit()
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.confirm)
+
+        gateway.catalogue = { AmrModelList(listOf(imageModel("img-2"))) }
+        vm.refresh()
+        advanceUntilIdle()
+        vm.confirmSubmit()
+        advanceUntilIdle()
+
+        assertEquals("img-2", vm.state.value.form.modelId)
+        assertNull(vm.state.value.confirm)
+        assertEquals("Model changed", vm.state.value.submitError?.title)
+        assertEquals(listOf(false), gateway.confirmFlags)
+    }
+
+    @Test
+    fun aRefreshThatKeepsTheModelKeepsTheCostConfirmable() = studioTest {
+        val gateway = StudioGateway(catalogue = { twoImageModels() })
+        val vm = readyStudio(FakeStudioEnvironment(gateway))
+        vm.submit()
+        advanceUntilIdle()
+
+        vm.refresh()
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.confirm)
+        vm.confirmSubmit()
+        advanceUntilIdle()
+
+        assertEquals(listOf(false, true), gateway.confirmFlags)
+        assertEquals("job-1", vm.state.value.selectedJobId)
+    }
+
+    // --- prompt drafting -------------------------------------------------------------------------
+
+    @Test
+    fun aPromptEditedWhileTheDraftIsWrittenIsKept() = studioTest {
+        val drafted = CompletableDeferred<DraftResponse>()
+        val gateway = StudioGateway().apply { onDraft = { drafted.await() } }
+        val vm = readyStudio(FakeStudioEnvironment(gateway), prompt = "rough notes")
+
+        vm.improvePrompt()
+        advanceUntilIdle()
+        vm.setPrompt("my own words")
+        drafted.complete(DraftResponse(model = "text-1", text = "a polished prompt"))
+        advanceUntilIdle()
+
+        assertEquals("my own words", vm.state.value.form.prompt)
+        assertFalse(vm.state.value.drafting)
+        assertTrue(vm.state.value.draftNote.orEmpty().contains("your text was kept"))
+    }
+
+    @Test
+    fun anUntouchedPromptTakesTheDraft() = studioTest {
+        val gateway = StudioGateway()
+        val vm = readyStudio(FakeStudioEnvironment(gateway), prompt = "rough notes")
+
+        vm.improvePrompt()
+        advanceUntilIdle()
+
+        assertEquals("a drafted prompt", vm.state.value.form.prompt)
+        assertEquals("rough notes", gateway.draftRequests.single().context?.notes)
+    }
+
+    @Test
+    fun improvingTwiceWhileADraftIsInFlightSendsOneRequest() = studioTest {
+        val drafted = CompletableDeferred<DraftResponse>()
+        val gateway = StudioGateway().apply { onDraft = { drafted.await() } }
+        val vm = readyStudio(FakeStudioEnvironment(gateway))
+
+        vm.improvePrompt()
+        advanceUntilIdle()
+        vm.improvePrompt()
+        advanceUntilIdle()
+        drafted.complete(DraftResponse(model = "text-1", text = "a polished prompt"))
+        advanceUntilIdle()
+
+        assertEquals(1, gateway.draftRequests.size)
+        assertEquals("a polished prompt", vm.state.value.form.prompt)
+    }
+
+    // --- references ------------------------------------------------------------------------------
+
+    @Test
+    fun aLibraryImageTheCacheDoesNotHoldYetIsCheckedThenAdded() = studioTest {
+        val gateway = StudioGateway().apply { onAsset = { id -> Asset(id = id, kind = AssetKind.IMAGE) } }
+        val vm = StudioViewModel(FakeStudioEnvironment(gateway), SavedStateHandle())
+        advanceUntilIdle()
+
+        vm.useAsReference("as_old")
+        advanceUntilIdle()
+
+        assertEquals(listOf("as_old"), gateway.assetLookups)
+        assertEquals(listOf("as_old"), vm.state.value.form.referenceIds)
+        assertEquals(StudioTab.GENERATE, vm.state.value.tab)
+    }
+
+    @Test
+    fun anUnknownAssetThatIsNotAnImageIsRefused() = studioTest {
+        val gateway = StudioGateway().apply { onAsset = { id -> Asset(id = id, kind = AssetKind.VIDEO) } }
+        val vm = StudioViewModel(FakeStudioEnvironment(gateway), SavedStateHandle())
+        advanceUntilIdle()
+
+        vm.useAsReference("as_clip")
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.form.referenceIds.isEmpty())
+        assertEquals("Reference not added", vm.state.value.submitError?.title)
+    }
+
+    @Test
+    fun anAssetTheGatewayCannotFindIsRefused() = studioTest {
+        val gateway = StudioGateway()
+        val vm = StudioViewModel(FakeStudioEnvironment(gateway), SavedStateHandle())
+        advanceUntilIdle()
+
+        vm.useAsReference("as_gone")
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.form.referenceIds.isEmpty())
+        assertEquals("Reference not added", vm.state.value.submitError?.title)
+    }
+
+    // --- jobs ------------------------------------------------------------------------------------
+
+    @Test
+    fun aRefusedStopRequestIsShown() = studioTest {
+        val env = FakeStudioEnvironment(StudioGateway())
+        env.cancelFailure = IllegalStateException("The gateway is unreachable.")
+        val vm = StudioViewModel(env, SavedStateHandle())
+        advanceUntilIdle()
+
+        vm.cancelJob("job-3")
+        advanceUntilIdle()
+
+        assertEquals(listOf("job-3"), env.canceled)
+        assertTrue(vm.state.value.pushNote.orEmpty().contains("still waiting"))
+    }
+
     // --- navigation ------------------------------------------------------------------------------
 
     @Test
     fun usingAnAssetAsAReferenceClosesTheOpenJob() = studioTest {
         val handle = SavedStateHandle()
-        val vm = StudioViewModel(FakeStudioEnvironment(StudioGateway()), handle)
+        val jobs = MutableStateFlow(JobsState(assets = listOf(Asset(id = "as_1", kind = AssetKind.IMAGE))))
+        val vm = StudioViewModel(FakeStudioEnvironment(StudioGateway(), jobsFlow = jobs), handle)
         advanceUntilIdle()
         vm.selectTab(StudioTab.JOBS)
         vm.openJob("job-9")

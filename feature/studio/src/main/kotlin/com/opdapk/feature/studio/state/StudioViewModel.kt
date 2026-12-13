@@ -204,6 +204,7 @@ class StudioViewModel(
                 .onFailure { failure = failure ?: it }
             runCatching { api.status() }.onSuccess { status = it }.onFailure { failure = failure ?: it }
             if (failure is CancellationException) throw failure
+            val modelBefore = _state.value.form.modelId
             _state.update { current ->
                 val models = fetchedModels ?: current.models
                 val platforms = fetchedPlatforms ?: current.platforms
@@ -231,6 +232,7 @@ class StudioViewModel(
                     ),
                 )
             }
+            if (_state.value.form.modelId != modelBefore) dropQuote(MODEL_CHANGED)
         }
     }
 
@@ -263,6 +265,7 @@ class StudioViewModel(
     // --- generate form ---------------------------------------------------------------------------
 
     fun setKind(kind: GenerationKind) {
+        dropQuote()
         updateForm { form ->
             val options = StudioModels.options(_state.value.models, kind)
             val available = options.firstOrNull { it.available }?.model
@@ -287,6 +290,7 @@ class StudioViewModel(
     }
 
     fun setModel(modelId: String) {
+        dropQuote()
         val model = _state.value.models.firstOrNull { it.id == modelId }
         updateForm { form ->
             form.copy(
@@ -360,41 +364,72 @@ class StudioViewModel(
     }
 
     /**
-     * Uses a Library image as a reference. The gateway accepts PNG, JPEG and WebP references only,
-     * so a video or audio pick is refused here instead of failing inside a paid submit.
+     * Uses a Library image as a reference and opens the Generate tab. The gateway accepts PNG, JPEG
+     * and WebP references only, so a video or audio pick is refused here instead of failing inside a
+     * paid submit. An asset the job cache does not hold yet (a Library pick that opens Studio before
+     * the cache loads, or an older asset) is looked up on the gateway before it is added.
      */
     fun useAsReference(assetId: String) {
-        val asset = _state.value.assets.firstOrNull { it.id == assetId }
-        if (asset != null && asset.kind != AssetKind.IMAGE) {
-            _state.update {
-                it.copy(
-                    pushNote = "Only images can be used as a reference; this asset is a " +
-                        "${asset.kind.name.lowercase()}.",
-                )
-            }
-            return
-        }
-        if (_state.value.form.kind != GenerationKind.IMAGE) setKind(GenerationKind.IMAGE)
-        updateForm { form ->
-            form.copy(referenceIds = (form.referenceIds + assetId).distinct())
-        }
-        handle[KEY_REFS] = ArrayList(_state.value.form.referenceIds)
         _state.update {
             it.copy(tab = StudioTab.GENERATE, selectedJobId = null, referencePickerOpen = false, pushNote = null)
         }
         handle[KEY_TAB] = StudioTab.GENERATE.name
         handle[KEY_JOB] = null
+        val known = _state.value.assets.firstOrNull { it.id == assetId }
+        if (known != null) {
+            addReference(known)
+            return
+        }
+        val api = env.api
+        if (api == null) {
+            refuseReference("No gateway is paired, so the asset could not be checked.")
+            return
+        }
+        viewModelScope.launch {
+            val asset = try {
+                api.asset(assetId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                refuseReference(StudioErrors.from(e).body)
+                return@launch
+            }
+            addReference(asset)
+        }
+    }
+
+    private fun addReference(asset: Asset) {
+        if (asset.kind != AssetKind.IMAGE) {
+            refuseReference(
+                "Only images can be used as a reference; this asset is a ${asset.kind.name.lowercase()}.",
+            )
+            return
+        }
+        if (_state.value.form.kind != GenerationKind.IMAGE) setKind(GenerationKind.IMAGE)
+        updateForm { form ->
+            form.copy(referenceIds = (form.referenceIds + asset.id).distinct())
+        }
+        handle[KEY_REFS] = ArrayList(_state.value.form.referenceIds)
+    }
+
+    private fun refuseReference(reason: String) {
+        _state.update { it.copy(submitError = StudioMessage(title = "Reference not added", body = reason)) }
     }
 
     fun dismissDraftNote() = _state.update { it.copy(draftNote = null) }
 
     fun dismissSubmitError() = _state.update { it.copy(submitError = null) }
 
-    /** Drafts a prompt with a text model; the result replaces the prompt only when it is usable. */
+    /**
+     * Drafts a prompt with a text model. The result replaces the prompt only when it is usable and
+     * the person has not edited the prompt while the draft was being written.
+     */
     fun improvePrompt() {
         val api = env.api ?: return
         val current = _state.value
-        val notes = current.form.prompt.trim()
+        if (current.drafting) return
+        val draftedFrom = current.form.prompt
+        val notes = draftedFrom.trim()
         val assetId = current.form.referenceIds.firstOrNull()
         _state.update { it.copy(drafting = true, draftNote = null, submitError = null) }
         viewModelScope.launch {
@@ -412,11 +447,14 @@ class StudioViewModel(
             }.onSuccess { response ->
                 val text = response.text.trim()
                 val limit = promptLimitOf(_state.value.form, _state.value.model)
+                val edited = _state.value.form.prompt != draftedFrom
                 _state.update { state ->
                     state.copy(
                         drafting = false,
                         draftNote = if (text.isEmpty()) {
                             "The text model returned nothing; the prompt is unchanged."
+                        } else if (edited) {
+                            "The prompt was edited while the draft was being written, so your text was kept."
                         } else if (text.length > limit) {
                             "The draft is ${text.length} characters, over the $limit limit, so the " +
                                 "prompt was left unchanged."
@@ -425,7 +463,7 @@ class StudioViewModel(
                         },
                     )
                 }
-                if (text.isNotEmpty() && text.length <= limit) {
+                if (text.isNotEmpty() && !edited && text.length <= limit) {
                     updateForm { it.copy(prompt = text) }
                     handle[KEY_PROMPT] = text
                 }
@@ -470,6 +508,11 @@ class StudioViewModel(
     }
 
     fun dismissConfirm() = dropPending()
+
+    /** Closes the cost sheet once the form no longer matches the quote on it. */
+    private fun dropQuote(message: StudioMessage? = null) {
+        if (_state.value.confirm != null) dropPending(message)
+    }
 
     /** Forgets the pending submission and its cost sheet; a late response for it changes nothing. */
     private fun dropPending(message: StudioMessage? = null) {
@@ -578,8 +621,22 @@ class StudioViewModel(
         }
     }
 
+    /** Asks the gateway to stop waiting for a job; a refused request is said, not swallowed. */
     fun cancelJob(jobId: String) {
-        viewModelScope.launch { runCatching { env.cancelJob(jobId) } }
+        viewModelScope.launch {
+            try {
+                env.cancelJob(jobId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        pushNote = "The stop request did not go through, so this app is still waiting for " +
+                            "the job. ${StudioErrors.from(e).body}",
+                    )
+                }
+            }
+        }
     }
 
     // --- cover -----------------------------------------------------------------------------------
@@ -776,6 +833,11 @@ class StudioViewModel(
         val NO_GATEWAY = StudioMessage(
             title = "No gateway",
             body = "Pair this phone with a gateway before generating.",
+        )
+
+        val MODEL_CHANGED = StudioMessage(
+            title = "Model changed",
+            body = "The model list changed while the cost was on screen. Generate again to see the new estimate.",
         )
 
         val GATEWAY_CHANGED = StudioMessage(
