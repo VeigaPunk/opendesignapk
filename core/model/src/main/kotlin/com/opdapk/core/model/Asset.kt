@@ -32,6 +32,7 @@ enum class AssetOrigin {
     @SerialName("render") RENDER,
     @SerialName("metadata") METADATA,
     @SerialName("od-export") OD_EXPORT,
+    @SerialName("od-media") OD_MEDIA,
     @SerialName("unknown") UNKNOWN,
     ;
 
@@ -43,6 +44,7 @@ enum class AssetOrigin {
             RENDER -> "Rendered"
             METADATA -> "Metadata"
             OD_EXPORT -> "Design export"
+            OD_MEDIA -> "Design media"
             UNKNOWN -> "Other"
         }
 }
@@ -90,5 +92,6 @@ data class Asset(
 
     /** Disclosure rule: a synthetic asset needs an acknowledgement before upload or share. */
     val requiresDisclosure: Boolean
-        get() = synthetic || origin == AssetOrigin.AMR || origin == AssetOrigin.COMPOSE
+        get() = synthetic || origin == AssetOrigin.AMR || origin == AssetOrigin.COMPOSE ||
+            origin == AssetOrigin.OD_MEDIA
 }

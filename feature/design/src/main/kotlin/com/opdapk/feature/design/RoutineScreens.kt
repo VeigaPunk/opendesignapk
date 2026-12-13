@@ -31,7 +31,6 @@ import com.opdapk.core.model.obj
 import com.opdapk.core.model.string
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /** Scheduled routines, as the design service keeps them. */
@@ -120,7 +119,11 @@ private fun RoutineRow(routine: OdRoutine, onOpen: () -> Unit) {
 @Composable
 internal fun RoutineDetailScreen(id: String, nav: NavHostController) {
     val api = rememberGatewayApi()
-    val load = rememberOdCachedLoad("routine:$id", id) { client -> client.odGet(OdPaths.routine(id)) }
+    // The design service lists routines; there is no single-routine read to ask for.
+    val load = rememberOdCachedLoad("routines") { client ->
+        client.odGet(OdPaths.ROUTINES).routines()
+    }
+    val routine = load.value?.firstOrNull { it.id == id }
     val scope = rememberCoroutineScope()
     var confirming by remember { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
@@ -145,7 +148,7 @@ internal fun RoutineDetailScreen(id: String, nav: NavHostController) {
                     ?: answer?.string("run")?.takeIf { it.isNotBlank() }
                     ?: answer?.string("runId")
                 startedProjectId = answer?.string("projectId")
-                    ?: load.value?.routineRecord()?.projectId
+                    ?: routine?.projectId
                 startedConversationId = answer?.string("conversationId")
                 startedAgentRunId = answer?.string("agentRunId")
                 started = true
@@ -171,12 +174,13 @@ internal fun RoutineDetailScreen(id: String, nav: NavHostController) {
             load = load,
             modifier = modifier,
             emptyTitle = "That routine is not here",
-            emptyMessage = "The design service did not return this routine.",
-        ) { answer ->
-            val routine = answer.routineRecord()
-            if (routine == null) {
+            emptyMessage = "The design service did not list this routine.",
+            isEmpty = { list -> list.none { it.id == id } },
+        ) { list ->
+            val found = list.firstOrNull { it.id == id }
+            if (found == null) {
                 Text(
-                    text = "The design service did not return a routine record.",
+                    text = "The design service did not list a routine with this id.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = modifier.padding(OpdSpacing.lg),
                 )
@@ -191,17 +195,17 @@ internal fun RoutineDetailScreen(id: String, nav: NavHostController) {
                     .padding(bottom = bottomBar),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
-                SectionCard(title = routine.name) {
-                    routine.description?.takeIf { it.isNotBlank() }?.let { description ->
+                SectionCard(title = found.name) {
+                    found.description?.takeIf { it.isNotBlank() }?.let { description ->
                         Text(text = description, style = MaterialTheme.typography.bodyMedium)
                     }
-                    KeyValue(label = "Schedule", value = routine.schedule)
-                    KeyValue(label = "State", value = if (routine.enabled) "Enabled" else "Paused")
+                    KeyValue(label = "Schedule", value = found.schedule)
+                    KeyValue(label = "State", value = if (found.enabled) "Enabled" else "Paused")
                     KeyValue(
                         label = "Last run",
-                        value = formatTime(routine.lastRunAt) ?: "Never run",
+                        value = formatTime(found.lastRunAt) ?: "Never run",
                     )
-                    KeyValue(label = "Project", value = routine.projectId)
+                    KeyValue(label = "Project", value = found.projectId)
                 }
                 if (started) {
                     SectionCard(title = "Run started") {
@@ -266,10 +270,4 @@ internal fun RoutineDetailScreen(id: String, nav: NavHostController) {
             onDismiss = { confirming = false },
         )
     }
-}
-
-/** The routine record, whether the answer is the record itself or wraps it in `routine`. */
-private fun JsonElement?.routineRecord(): OdRoutine? {
-    val outer = this as? JsonObject ?: return null
-    return OdRoutine(outer.obj("routine") ?: outer)
 }

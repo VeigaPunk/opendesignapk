@@ -359,12 +359,7 @@ private fun TemplateDetailContent(
             }
         }
 
-        if (id.isNotBlank()) {
-            val path = if (isPrompt) {
-                OdPaths.promptTemplateExample(id)
-            } else {
-                OdPaths.designTemplateExample(id)
-            }
+        templateExamplePath(isPrompt = isPrompt, id = id)?.let { path ->
             SectionCard(title = "Example") {
                 Text(
                     text = "Opens a sample made with this template.",
@@ -385,6 +380,14 @@ private fun TemplateDetailContent(
         }
     }
 }
+
+/**
+ * The example route a template detail may open, or null when there is none. A prompt template's
+ * example route answers its detail JSON, which is not a page: rendering that as HTML only shows
+ * raw JSON, so a prompt template offers no example action at all.
+ */
+internal fun templateExamplePath(isPrompt: Boolean, id: String): String? =
+    if (isPrompt || id.isBlank()) null else OdPaths.designTemplateExample(id)
 
 /** The prompt a prompt-template record carries; a design template may only have a body. */
 private fun promptText(info: OdSkillInfo): String? {

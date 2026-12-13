@@ -22,7 +22,13 @@ import com.opdapk.core.model.JobStatus
 import com.opdapk.core.model.LoudnessRequest
 import com.opdapk.core.model.MetadataRequest
 import com.opdapk.core.model.OdCatalog
+import com.opdapk.core.model.OdEvent
 import com.opdapk.core.model.OdExportRequest
+import com.opdapk.core.model.OdMediaGenerateRequest
+import com.opdapk.core.model.OdMediaGenerateResponse
+import com.opdapk.core.model.OdMediaModelList
+import com.opdapk.core.model.OdMediaTaskSnapshot
+import com.opdapk.core.model.OdMediaTasks
 import com.opdapk.core.model.OdPreviewScope
 import com.opdapk.core.model.OdProjectDetail
 import com.opdapk.core.model.OdProjects
@@ -163,6 +169,23 @@ abstract class FakeGatewayApi : GatewayApi {
     override suspend fun odExport(projectId: String, request: OdExportRequest): Job = unsupported()
 
     override suspend fun odPush(projectId: String, assetId: String, name: String?): Job = unsupported()
+
+    override suspend fun odMediaModels(projectId: String?, cloud: Boolean): OdMediaModelList = unsupported()
+
+    override suspend fun odMediaTasks(projectId: String, includeDone: Boolean): OdMediaTasks = unsupported()
+
+    override suspend fun odGenerateMedia(
+        projectId: String,
+        request: OdMediaGenerateRequest,
+    ): OdMediaGenerateResponse = unsupported()
+
+    override suspend fun odWaitMediaTask(
+        taskId: String,
+        since: Long?,
+        timeoutMs: Int?,
+    ): OdMediaTaskSnapshot = unsupported()
+
+    override fun odPostEvents(path: String, body: JsonElement?): Flow<OdEvent> = unsupported()
 
     override fun odRunEvents(runId: String): Flow<String> = unsupported()
 

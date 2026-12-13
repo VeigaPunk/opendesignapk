@@ -20,6 +20,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -38,12 +39,16 @@ import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
- * Installing and uninstalling plugins on the paired design service. Installing can only be done on
- * the service itself: the install route answers a raw event stream this client cannot read, so the
- * screen never posts to it and never pretends to show progress.
+ * Installing and uninstalling plugins on the paired design service. An install is one `POST` whose
+ * answer is the daemon's progress stream: this screen shows each progress message, reports the one
+ * terminal outcome, and never retries because a replay could install twice. Stopping only stops this
+ * screen from waiting; the service may still finish the install.
  */
 @Composable
 internal fun PluginManageScreen(nav: NavHostController) {
@@ -56,12 +61,54 @@ internal fun PluginManageScreen(nav: NavHostController) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
     var uninstalling by remember { mutableStateOf(false) }
+    var installSource by rememberSaveable { mutableStateOf("") }
+    var installing by remember { mutableStateOf(false) }
+    var installProgress by remember { mutableStateOf<String?>(null) }
+    var installError by remember { mutableStateOf<String?>(null) }
+    var installJob by remember { mutableStateOf<Job?>(null) }
     val installed = remember(load.value) {
         load.value?.items?.map(::OdPluginInfo)?.filter { it.installed }.orEmpty()
     }
     val selected = installed.firstOrNull { it.id == selectedId }
     val pending = installed.firstOrNull { it.id == pendingId }
     val bottomBar = rememberBottomBarPadding()
+
+    val startInstall: () -> Unit = {
+        val client = api
+        val source = installSource.trim()
+        if (client != null && source.isNotEmpty()) {
+            installJob = scope.launch {
+                installing = true
+                installProgress = null
+                installError = null
+                try {
+                    client.odPostEvents(
+                        OdPaths.PLUGINS_INSTALL,
+                        buildJsonObject { put("source", source) },
+                    ).pluginInstallFrames().collect { frame ->
+                        when (frame) {
+                            is PluginInstallFrame.Progress -> installProgress = frame.message
+                            is PluginInstallFrame.Success -> {
+                                installSource = ""
+                                snackbar.showSnackbar("${frame.pluginId} was installed.")
+                                load.reload()
+                            }
+
+                            is PluginInstallFrame.Failed -> installError = frame.message
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    installError = describe(e)
+                } finally {
+                    installing = false
+                    installProgress = null
+                    installJob = null
+                }
+            }
+        }
+    }
 
     DesignScaffold(
         title = "Manage plugins",
@@ -168,15 +215,52 @@ internal fun PluginManageScreen(nav: NavHostController) {
                     text = "A plugin is installed on the design service itself, from a marketplace id or link. Installing one changes the design service for every project on it.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Text(
-                    text = "Installing from here is not available yet; install the plugin on the design service, then refresh this list.",
-                    style = MaterialTheme.typography.bodyMedium,
+                OutlinedTextField(
+                    value = installSource,
+                    onValueChange = { installSource = it.take(INSTALL_SOURCE_MAX) },
+                    label = { Text("Plugin id or link") },
+                    singleLine = true,
+                    enabled = !installing,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedButton(
-                    onClick = { load.reload() },
-                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                if (installing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    installProgress?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                installError?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Button(
+                    onClick = startInstall,
+                    enabled = installSource.isNotBlank() && !installing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = OpdSpacing.touchTarget),
                 ) {
-                    Text("Refresh list")
+                    Text(if (installing) "Installing…" else "Install plugin")
+                }
+                if (installing) {
+                    Text(
+                        text = "Stopping only stops this screen from waiting. The design service may still finish the install.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = { installJob?.cancel() },
+                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                    ) {
+                        Text("Stop waiting")
+                    }
                 }
             }
         }
@@ -215,6 +299,8 @@ internal fun PluginManageScreen(nav: NavHostController) {
         )
     }
 }
+
+private const val INSTALL_SOURCE_MAX = 512
 
 @Composable
 private fun InstalledPluginRow(

@@ -17,3 +17,10 @@ sealed interface GatewayEvent {
     /** The stream is live. Emitted after each (re)connect. */
     data object Connected : GatewayEvent
 }
+
+/** One frame of an Open Design SSE answer (`event:`, `data:`, optional `id:`). */
+data class OdEvent(
+    val event: String? = null,
+    val data: String = "",
+    val id: String? = null,
+)

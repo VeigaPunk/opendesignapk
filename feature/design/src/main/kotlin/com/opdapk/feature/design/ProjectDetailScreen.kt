@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavHostController
@@ -185,6 +186,29 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                 }
 
                 SectionCard(
+                    title = stringResource(R.string.design_media_section_title),
+                    subtitle = stringResource(R.string.design_media_section_body),
+                ) {
+                    Text(
+                        text = "Images, video and audio are generated into this project and imported " +
+                            "into Library.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+                    ) {
+                        ActionButton(
+                            label = stringResource(R.string.design_media_open),
+                            primary = true,
+                            onClick = { nav.navigate(ProjectMediaRoute(projectId)) },
+                        )
+                    }
+                }
+
+                SectionCard(
                     title = "Files",
                     subtitle = if (files.isEmpty()) null else fileCountLabel(files.size),
                 ) {
@@ -200,25 +224,22 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                             rows.forEach { file ->
                                 FileRow(
                                     file = file,
+                                    // A preview capability carries the file's own content type, so an
+                                    // image loads as an image in the WebView; a fetched JSON/text body
+                                    // would only show its bytes, so other files offer no action.
                                     onOpen = when {
                                         file.isDirectory -> null
-                                        file.isHtml -> {
+                                        file.isHtml || file.isImage -> {
                                             { nav.navigate(PreviewRoute(projectId, file.name)) }
                                         }
 
-                                        else -> {
-                                            {
-                                                nav.navigate(
-                                                    HtmlPreviewRoute(
-                                                        title = file.name,
-                                                        path = OdPaths.projectFiles(projectId) +
-                                                            "/" + file.name + "/preview",
-                                                    ),
-                                                )
-                                            }
-                                        }
+                                        else -> null
                                     },
-                                    onPreview = if (file.isHtml) "Preview" else "View",
+                                    onPreview = when {
+                                        file.isHtml -> "Preview"
+                                        file.isImage -> "View"
+                                        else -> ""
+                                    },
                                 )
                             }
                         }

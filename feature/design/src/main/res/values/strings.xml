@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Project media: one project's generations on the Open Design service. -->
+    <string name="design_media_title">Project media</string>
+    <string name="design_media_section_title">Project media</string>
+    <string name="design_media_section_body">Generate images, video or audio into this project, and see every media task the design service ran.</string>
+    <string name="design_media_open">Generate and view media</string>
+
+    <string name="design_media_catalogue_failed">The media models did not load</string>
+    <string name="design_media_catalogue_account">Account models</string>
+    <string name="design_media_catalogue_full">The service\'s full list</string>
+    <string name="design_media_catalogue_empty">The design service lists no model for this kind.</string>
+
+    <string name="design_media_kind">Kind</string>
+    <string name="design_media_kind_image">Image</string>
+    <string name="design_media_kind_video">Video</string>
+    <string name="design_media_kind_audio">Audio</string>
+    <string name="design_media_model">Model</string>
+    <string name="design_media_model_default">Not set</string>
+    <string name="design_media_prompt">Prompt</string>
+    <string name="design_media_prompt_hint">Describe what to make.</string>
+    <string name="design_media_aspect">Aspect</string>
+    <string name="design_media_default">Default</string>
+    <string name="design_media_resolution">Resolution</string>
+    <string name="design_media_resolution_hint">For example 1K (optional)</string>
+    <string name="design_media_quality">Quality</string>
+    <string name="design_media_quality_hint">For example high (optional)</string>
+    <string name="design_media_length">Length</string>
+    <string name="design_media_length_value">%1$d s</string>
+    <string name="design_media_duration">Duration</string>
+    <string name="design_media_audio_kind">Audio kind</string>
+    <string name="design_media_audio_music">Music</string>
+    <string name="design_media_audio_speech">Speech</string>
+    <string name="design_media_audio_sfx">Sound effect</string>
+
+    <string name="design_media_references">Reference images</string>
+    <string name="design_media_references_body">Choose project images for the model to start from.</string>
+    <string name="design_media_references_clear">Clear</string>
+    <string name="design_media_references_empty">This project has no image to use as a reference yet.</string>
+    <string name="design_media_references_unsupported">This model does not take reference images.</string>
+    <string name="design_media_references_limit">A request can name at most %1$d images.</string>
+    <string name="design_media_more_files">%1$d more files are not shown.</string>
+
+    <string name="design_media_generate">Generate</string>
+    <string name="design_media_generating">Sending…</string>
+    <string name="design_media_paid_note">The design service uses a media provider and may charge the account signed in to it. You confirm the cost before anything is sent.</string>
+
+    <string name="design_media_jobs">This project\'s generations</string>
+    <string name="design_media_jobs_empty_title">No media generation yet</string>
+    <string name="design_media_jobs_empty_body">A generation you start here appears below with its progress and its output.</string>
+    <string name="design_media_waiting">Waiting on the design service</string>
+    <string name="design_media_wait_progress">Progress from the design service</string>
+    <string name="design_media_stop_waiting">Stop waiting</string>
+    <string name="design_media_output">Output</string>
+    <string name="design_media_open_in_library">Open in Library</string>
+    <string name="design_media_saved_library">Saved to Library</string>
+    <string name="design_media_success_no_output">The gateway reported success without an output file.</string>
+    <string name="design_media_placeholder_badge">Placeholder</string>
+    <string name="design_media_placeholder_title">Placeholder output</string>
+    <string name="design_media_placeholder_body">The design service wrote a stand-in file because no model produced this output. It is not a real generation.</string>
+    <string name="design_media_cancel">Cancel generation</string>
+    <string name="design_media_cancel_title">Cancel this generation?</string>
+    <string name="design_media_cancel_message">The gateway stops waiting for and reporting on this job. The provider may still finish it and charge for it.</string>
+    <string name="design_media_canceled_note">The gateway stopped tracking this generation; the provider may still finish it.</string>
+
+    <string name="design_media_next_step">Next step: %1$s</string>
+    <string name="design_media_dismiss">Dismiss</string>
+    <string name="design_media_retry">Try again</string>
+
+    <string name="design_media_tasks">Media tasks on the service</string>
+    <string name="design_media_tasks_refresh">Refresh</string>
+    <string name="design_media_tasks_empty">No media task on the service yet.</string>
+    <string name="design_media_tasks_failed">The media tasks did not load</string>
+    <string name="design_media_task_progress">%1$d progress lines</string>
+    <string name="design_media_task_file">File: %1$s</string>
+    <string name="design_media_task_untitled">Media task</string>
+    <string name="design_media_task_failed">The media task failed.</string>
+</resources>

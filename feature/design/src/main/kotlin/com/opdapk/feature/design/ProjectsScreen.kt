@@ -62,6 +62,7 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
     var query by rememberSaveable { mutableStateOf("") }
     var showImportZip by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<OdProject?>(null) }
+    var duplicating by remember { mutableStateOf<String?>(null) }
 
     val projects = remember(load.value) { load.value?.projects.orEmpty() }
     val filter = query.trim()
@@ -76,8 +77,10 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
     }
 
     fun duplicate(project: OdProject) {
+        if (duplicating != null) return
         val client = api ?: return
         val copyName = project.name.ifBlank { "Untitled project" } + " copy"
+        duplicating = project.id
         scope.launch {
             try {
                 client.odPost(
@@ -90,6 +93,8 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
                 throw e
             } catch (e: Throwable) {
                 snackbar.showSnackbar(describe(e))
+            } finally {
+                duplicating = null
             }
         }
     }
@@ -183,6 +188,7 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
                         emptyMessage = if (filter.isEmpty()) null else "Nothing matches \"$filter\".",
                         onOpen = { nav.navigate(ProjectDetailRoute(it.id)) { launchSingleTop = true } },
                         onDuplicate = ::duplicate,
+                        canDuplicate = duplicating == null,
                         onDelete = { pendingDelete = it },
                         onPreview = { nav.navigate(PreviewRoute(it.id, it.entryFile)) },
                         onCreate = { nav.navigate(NewProjectRoute()) },
@@ -295,6 +301,7 @@ private fun ProjectList(
     emptyMessage: String?,
     onOpen: (OdProject) -> Unit,
     onDuplicate: (OdProject) -> Unit,
+    canDuplicate: Boolean,
     onDelete: (OdProject) -> Unit,
     onPreview: (OdProject) -> Unit,
     onCreate: () -> Unit,
@@ -341,6 +348,7 @@ private fun ProjectList(
                     selected = project.id == selectedId,
                     onOpen = { onOpen(project) },
                     onDuplicate = { onDuplicate(project) },
+                    canDuplicate = canDuplicate,
                     onDelete = { onDelete(project) },
                     onPreview = { onPreview(project) },
                 )
@@ -356,6 +364,7 @@ private fun ProjectRow(
     selected: Boolean,
     onOpen: () -> Unit,
     onDuplicate: () -> Unit,
+    canDuplicate: Boolean,
     onDelete: () -> Unit,
     onPreview: () -> Unit,
 ) {
@@ -406,6 +415,7 @@ private fun ProjectRow(
                                 menuOpen = false
                                 onDuplicate()
                             },
+                            enabled = canDuplicate,
                         )
                         DropdownMenuItem(
                             text = { Text("Open preview") },
