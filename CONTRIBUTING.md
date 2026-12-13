@@ -1,0 +1,106 @@
+# Contributing
+
+Thanks for looking. This repository is one Android app (`app/`, `core/`, `feature/`) and one
+host-side Python service (`gateway/`), joined by `CONTRACT.md`.
+
+## Before you start
+
+- **Licence.** There is no `LICENSE` file yet: the project owner has not chosen one. Until it
+  appears, treat the code as all rights reserved and do not reuse it. Opening an issue before a
+  large change is the quickest way to find out whether it will be accepted.
+- **Security.** Do not report a vulnerability in a public issue. See [`SECURITY.md`](SECURITY.md).
+- **Contract first.** `CONTRACT.md` is the authority for every gateway route, DTO and rule. A change
+  that crosses the app/gateway boundary starts there, then lands in the gateway with tests, then in
+  the app.
+
+## Prerequisites
+
+- JDK 21 and an Android SDK with platform 36 (`local.properties` with `sdk.dir=…` is gitignored).
+- Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
+- FFmpeg and ffprobe; Chromium for cover composition.
+- A `trndsttr-media` checkout next to this repository. The gateway sources it from
+  `../trndsttr-media`:
+
+  ```sh
+  git clone https://github.com/VeigaPunk/trndsttr-media.git ../trndsttr-media
+  ```
+
+  An existing checkout elsewhere is fine through a link: `ln -s /path/to/trndsttr-media ../trndsttr-media`.
+
+## Build and test
+
+The commands below are exactly what `.github/workflows/` runs.
+
+App:
+
+```sh
+./gradlew :app:assembleDebug testDebugUnitTest lintDebug
+```
+
+`lintDebug` runs on every module because `:app` depends on all of them; `abortOnError` is on, so a
+new lint error fails the build. `assembleRelease` additionally runs R8 and needs a
+`keystore.properties` at the repository root to sign (gitignored; see `README.md`).
+
+Gateway:
+
+```sh
+cd gateway
+uv sync --locked
+uv run ruff check .
+uv run pytest -q
+```
+
+The suite is offline: no test may call a provider, the Open Design daemon or the network, and no
+test may spend money. Cover composition and Open Design proxy behaviour are exercised through
+stubs and local fixtures.
+
+Workflows:
+
+```sh
+actionlint        # optional; validates .github/workflows/
+```
+
+## Module boundaries
+
+```
+:app → :feature:{studio,design,pipeline,library} → :core:{designsystem,data,network,model}
+```
+
+- Features depend only on `:core:*`, never on each other. Shared UI goes in `:core:designsystem`,
+  shared state and caching in `:core:data`, DTOs and route objects in `:core:model`.
+- One codec (`OpdJson`), one error type (`GatewayException`), routes as relative strings in
+  `GatewayApi`. `docs/ARCHITECTURE.md` explains the conventions and the app shell.
+- The gateway keeps transport, jobs, the asset store and authorization; all media, composition and
+  publishing work stays in `trndsttr_media`.
+
+## Change rules
+
+- Keep a pull request to one area. A gateway route with no app change is a fine PR; a refactor that
+  touches every module is not.
+- No secrets, device tokens, pairing codes, keystores or certificates in a commit, a test fixture or
+  a log. Tests that need a token generate one.
+- No absolute host paths in code, docs, tests or workflows. Paths under the data directory, `$HOME`
+  and the repository are relative, and the gateway dependency is sourced from `../trndsttr-media`.
+- New dependencies need a reason and a licence that the in-app licence list and `NOTICE` can carry.
+- Paid provider calls are never part of a test or a CI run.
+- Screenshots and fixtures in `research/` are sanitized: disposable IDs, no credentials, no host
+  paths, no personal data.
+
+## Commit messages
+
+`Area: imperative summary`, ≤ 72 characters, with a body that says what changed and why when it is
+not obvious. Existing history is the model:
+
+```
+Gateway: refuse an unsupported model parameter instead of dropping it
+Pipeline: trim over-limit metadata and report what was cut
+Library: keep the zoom level across rotation
+```
+
+Squash fixups before asking for review. Do not rewrite history that is already on `main`.
+
+## Pull requests
+
+Describe what you ran (the exact commands and their result) and what you could not verify. If a
+change is user-visible, update `README.md` or `docs/ARCHITECTURE.md` in the same PR. If it changes
+the gateway API, update `CONTRACT.md` first.

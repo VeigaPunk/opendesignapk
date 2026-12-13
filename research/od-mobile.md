@@ -8,10 +8,10 @@ Captured 2026-12-11 against the dedicated daemon at `http://127.0.0.1:7476`, run
 ## Method, source roots, and evidence
 
 - The allowlist is `OMP-OD/src/contract.ts:72-125`; daemon forwarding is
-  `OMP-OD/src/client.ts:51-102`. `OMP-OD` means
-  `/fast/scratch/opendesign/wt/base/packages/open-design`. `documented`
-- Daemon behavior was checked in `OD/apps/daemon/src`, where `OD` means the pinned checkout
-  `/fast/scratch/opendesign/open-design`. The proxy-only adapters were exercised in process through
+  `OMP-OD/src/client.ts:51-102`. `OMP-OD` is the omp Open Design package
+  (`packages/open-design` in the oh-my-pi checkout). `documented`
+- Daemon behavior was checked in `OD/apps/daemon/src`, where `OD` is the pinned Open Design
+  checkout (`nexu-io/open-design@5898d2fe`). The proxy-only adapters were exercised in process through
   the real `OpenDesignClient` and `createOpenDesignRouter`, connected to the same live daemon. This
   covers status composition, HTML file previews, clip, and preview scopes without requiring the
   Android gateway to exist first. `empirically_tested`
@@ -264,7 +264,7 @@ base64 with a real PNG signature and ≤10 MiB; HTML/selection are each capped a
 | Plugins | Catalog list/detail, trust/capability badges, apply-input form; install/uninstall in an advanced management screen with SSE progress and explicit confirmation. Avoid loading all 478 rich records into Compose at once. |
 | Brands | List/detail with extraction status and design-system link; extraction is a secondary guided action because URL-only starts background work. |
 | Live artifacts | Project-scoped list/detail/preview only; no global screen. Refresh appears only when permission/source metadata allows it. |
-| OD media models/tasks | Reuse model metadata inside Studio and show tasks inside project detail; no separate media-generation screen because Appendix A exposes no task creation route. |
+| OD media models/tasks | Reuse model metadata inside Studio and show generation inside project detail: Appendix A exposes the daemon's `POST /api/projects/:id/media/generate` and `POST /api/media/tasks/:id/wait` through the gateway (`POST /v1/od/projects/{id}/media/generate` answers `202` with an `od.media` job; `POST /v1/od/media/tasks/{id}/wait` answers the task snapshot), so generation is a project action with job progress over `/v1/events`, never a separate media screen. |
 | Deployments | Project detail section with preflight and a strongly confirmed external-deploy action; not a primary destination. |
 | Routines | List/detail/run action only. There is no Appendix A create/edit route, and 202 means started. |
 | Critique/conformance | Critique is a project overflow action that creates a normal run; conformance is a small status/detail view, not a mobile feature screen. |

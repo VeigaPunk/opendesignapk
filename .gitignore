@@ -12,8 +12,18 @@ keystore.properties
 captures/
 # Python
 __pycache__/
-.venv/
+.venv*/
 *.egg-info/
 .pytest_cache/
+# Local secrets and certificates
+.env
+.env.*
+*.pem
+*.p12
+# A trndsttr-media checkout belongs next to the repository, not inside it; ignore one placed here.
+/trndsttr-media/
+# Editor and OS droppings
+.DS_Store
+*.log
 # Tower
 .tower/

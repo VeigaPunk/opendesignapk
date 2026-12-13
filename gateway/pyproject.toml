@@ -21,7 +21,16 @@ dependencies = [
 opdgw = "opdgw.cli:main"
 
 [tool.uv.sources]
-trndsttr-media = { path = "/home/vgpnk/Projects/ytchan", editable = true }
+# The gateway builds on trndsttr-media, which is not on PyPI yet. Keep a checkout next to this
+# repository so a clone of this repo resolves without a host-specific path:
+#   git clone https://github.com/VeigaPunk/trndsttr-media.git ../trndsttr-media   # from the repo root
+# A checkout that already exists elsewhere can be linked instead:
+#   ln -s /path/to/trndsttr-media ../trndsttr-media
+# Once the public trndsttr-media main carries the modules this gateway imports (generate,
+# compose, clients.amr, clients.vimeo, clients.webbridge), replace the path with a git source
+# pinned to a commit, for example:
+#   trndsttr-media = { git = "https://github.com/VeigaPunk/trndsttr-media.git", rev = "<sha>" }
+trndsttr-media = { path = "../../trndsttr-media", editable = true }
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.14"]

@@ -17,7 +17,7 @@ flowchart LR
 | Area | In the app | Behind it |
 | --- | --- | --- |
 | **Studio** | Generate images, video and audio from AMR models with a form built from each model's published schema; confirm cost before every paid call; compose a text cover on a generated background | AMR native `/api/v1/media/*`, local HTML templates rendered by headless Chromium |
-| **Design** | Open Design projects, live design runs with a streaming transcript, sandboxed previews, exports, design systems, templates, skills, plugins, brands, clips | `opdgw` proxy to the Open Design daemon (52 allowlisted routes, header stripping, preview capabilities) |
+| **Design** | Open Design projects, live design runs with a streaming transcript, project media generation (`od.media` jobs), sandboxed previews, exports, design systems, templates, skills, plugins, brands, clips | `opdgw` proxy to the Open Design daemon (the explicit allowlist in `CONTRACT.md` — Appendix A plus the wave-2 amendments — header stripping, preview capabilities) |
 | **Pipeline** | Probe → plan → render → verify → loudness → metadata → upload or Android share, per platform profile, with the AI-disclosure gate | `trndsttr_media` library, FFmpeg/ffprobe, platform upload transports |
 | **Library** | Assets and jobs: thumbnails, playback, provenance, uploads, history | Gateway asset store with Range reads and provenance sidecars |
 | **Host gateway** | Pairing, devices, status, settings | `opdgw serve` / `opdgw pair` |
@@ -36,8 +36,11 @@ feature/pipeline/    :feature:pipeline
 feature/library/     :feature:library
 gateway/             opdgw: the host service (Python, uv project) — see gateway/README.md
 research/            Reconnaissance that the design is based on, with sanitized fixtures
-docs/                ARCHITECTURE.md and the Open Design daemon route inventory
+docs/                ARCHITECTURE.md, the Open Design route inventory, the release checklist
 CONTRACT.md          The gateway API, DTOs and rules both sides implement
+SECURITY.md          How to report a vulnerability, and the threat model
+CONTRIBUTING.md      Build and test commands, module boundaries, change rules
+NOTICE               Third-party components and their licences
 ```
 
 Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` explains the module boundaries and conventions.
@@ -53,7 +56,7 @@ Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` e
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
 - FFmpeg and ffprobe on `PATH`
 - Chromium (for cover composition)
-- The `trndsttr-media` checkout the gateway links (`/home/vgpnk/Projects/ytchan` by default — change `[tool.uv.sources]` in `gateway/pyproject.toml` to point elsewhere)
+- A `trndsttr-media` checkout (`https://github.com/VeigaPunk/trndsttr-media`, not on PyPI yet), cloned next to this repository as `../trndsttr-media`. `gateway/pyproject.toml` sources it from there; an existing checkout elsewhere can be linked with `ln -s /path/to/trndsttr-media ../trndsttr-media`
 - Optional: a local Open Design daemon
 - Optional: `AMR_API_KEY` for generation and drafting
 
@@ -62,13 +65,14 @@ Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` e
 ### 1. Start the gateway
 
 ```sh
+git clone https://github.com/VeigaPunk/trndsttr-media.git ../trndsttr-media   # from the repository root, once
 cd gateway
-uv tool install --with-editable /home/vgpnk/Projects/ytchan .
+uv sync
 export AMR_API_KEY=…                       # only for generation and drafting; never on a command line in the repo
-opdgw serve --od-url http://127.0.0.1:7456 # 127.0.0.1:8790, plain HTTP on loopback
+uv run opdgw serve --od-url http://127.0.0.1:7456 # 127.0.0.1:8790, plain HTTP on loopback
 ```
 
-`gateway/README.md` covers every flag, the environment variables, the security model and the data directory.
+`uv tool install .` additionally puts a global `opdgw` on `PATH`; `uv sync` alone is enough for development. `gateway/README.md` covers every flag, the environment variables, the security model and the data directory.
 
 ### 2. Build and install the app
 
@@ -121,8 +125,8 @@ Gateway:
 cd gateway
 uv sync
 uv run pytest -q            # offline suite
-uv run ruff check src tests scripts
-uv run opdgw serve --port 18791 --data-dir "$HOME/.local/state/opdgw-smoke" &
+uv run ruff check .
+uv run opdgw serve --port 18791 --data-dir "$HOME/.local/state/opdgw-smoke" --od-url http://127.0.0.1:7476 &   # smoke.py refuses any other daemon port
 uv run python scripts/smoke.py --base-url http://127.0.0.1:18791 --data-dir "$HOME/.local/state/opdgw-smoke"
 ```
 
@@ -130,7 +134,7 @@ uv run python scripts/smoke.py --base-url http://127.0.0.1:18791 --data-dir "$HO
 
 ### Gateway contract
 
-`CONTRACT.md` is the authority for every route, DTO and rule. In short: base path `/v1`, JSON with camelCase fields, UTC timestamps, a bearer token on everything except `GET /v1/health` and `POST /v1/pair`. Long work answers `202` with a job; progress, results and new assets arrive over `GET /v1/events` (SSE). Errors are `{"error": {"code", "message", "retryable", "detail"?}}`.
+`CONTRACT.md` is the authority for every route, DTO and rule. In short: base path `/v1`, JSON with camelCase fields, UTC timestamps, a bearer token on everything except `GET /v1/health`, `POST /v1/pair` and the scoped preview files under `GET /v1/od/preview/<scope>/<path>` (the capability in the URL is the authorization). Long work answers `202` with a job; progress, results and new assets arrive over `GET /v1/events` (SSE). Errors are `{"error": {"code", "message", "retryable", "detail"?}}`.
 
 ### Generation
 
@@ -160,6 +164,8 @@ An asset is synthetic when it came from a generative model, was composed from on
 - The device token is AES-GCM sealed by an Android Keystore key.
 - Bodies, uploads and streams are size-capped; asset and preview paths are traversal-proofed.
 
+Please report a vulnerability privately, not in a public issue: see [`SECURITY.md`](SECURITY.md) for the process and the threat model.
+
 ## Verified on the reference host
 
 Checked against the live gateway and a local Open Design daemon 0.27.4:
@@ -181,15 +187,19 @@ Not verified here: uploading to any platform (only dry runs were executed), the 
 
 ## Known limits
 
-- Video, image and audio generation are paid; the account's tier decides which models answer. The gateway stops at the first refusal instead of falling back to another model.
+- Video, image and audio generation are paid; the account's tier decides which models answer. The gateway stops at the first refusal instead of falling back to another model, and reports the provider's own code and message — `insufficient_balance` when the media wallet is empty, `tier_request_kind_not_entitled` when the account may not use that model — rather than a generic job failure. Text models and the paid cap are independent of that balance.
+- The Open Design Cloud (Vela) models need a funded workspace wallet and an entitled image tier; an empty wallet answers `402 insufficient_balance` and an unentitled model `tier_request_kind_not_entitled`, which the gateway forwards unchanged.
 - Platform uploads are dry-run by default. Vimeo has a native upload client; the other platforms go through a browser surface or the Android share sheet. Pornhub has no upload API.
 - Open Design's `pdf`, `pptx` and `image` exports need its desktop runtime.
 - A job can be cancelled in the app, which stops waiting for it; AMR has no route to cancel a provider task.
 - Brand, font and template licences for anything taken from the Open Design catalogues are not reviewed by this project.
-- The AMR keys used during development were visible in tool output in the development sessions. They are not in this repository; rotating them is sensible.
+- The gateway builds against a `trndsttr-media` checkout and is not installable from this repository alone; `trndsttr-media` is not on PyPI, and the checkout must contain the modules the gateway imports (`generate.py`, `compose.py`, `clients/amr.py`, `clients/vimeo.py`, `clients/webbridge.py`) — the published `trndsttr-media` `main` is older than that, so CI says so explicitly rather than failing on an import.
+- This repository ships no provider credentials. The gateway reads `AMR_API_KEY` and the other upstream tokens from its own environment; anyone running a gateway brings their own.
 
 ## Licences
 
-The app's **Settings → Licences** screen lists every bundled component. The app depends on Apache-2.0 AndroidX, Compose, Media3, Coil, OkHttp, kotlinx and ZXing components.
+The app's **Settings → Licences** screen lists every bundled component family with its licence and project page. The app ships Apache-2.0 AndroidX, Compose, Media3, Coil, OkHttp, kotlinx and ZXing components, with two exceptions: the Checker Framework qualifiers are MIT, and the Protocol Buffers runtime shaded into AndroidX DataStore is BSD-3-Clause. One asset travels with it from a dependency — the Public Suffix List from OkHttp; the debug build also carries Media3 UI's Roboto numerals, which the optimized release drops.
 
-The gateway is a separate program and depends on Starlette, uvicorn, httpx, cryptography, segno and python-multipart (BSD/MIT/Apache-2.0), and on `trndsttr-media` (MIT). Open Design is Apache-2.0 and runs as a separate daemon; nothing from it is bundled in the APK. Generated media and third-party design assets carry their own terms.
+The gateway is a separate program and resolves Starlette, uvicorn, httpx, cryptography, segno and python-multipart with their transitive dependencies (BSD, MIT and Apache-2.0, plus `certifi` under MPL-2.0 and `cffi` under MIT-0), and the separate `trndsttr-media` checkout (MIT), which is not vendored. `NOTICE` lists every component, the gateway packages and the full licence texts. Open Design is Apache-2.0 and runs as a separate daemon; nothing from it is bundled in the APK. Generated media and third-party design assets carry their own terms.
+
+There is no `LICENSE` file: the owner has not chosen one, so the first-party code is all rights reserved for now. `NOTICE` is not a licence.
