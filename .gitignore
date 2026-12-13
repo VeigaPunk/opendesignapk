@@ -25,5 +25,3 @@ __pycache__/
 # Editor and OS droppings
 .DS_Store
 *.log
-# Tower
-.tower/

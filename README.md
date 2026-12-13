@@ -17,7 +17,7 @@ flowchart LR
 | Area | In the app | Behind it |
 | --- | --- | --- |
 | **Studio** | Generate images, video and audio from AMR models with a form built from each model's published schema; confirm cost before every paid call; compose a text cover on a generated background | AMR native `/api/v1/media/*`, local HTML templates rendered by headless Chromium |
-| **Design** | Open Design projects, live design runs with a streaming transcript, project media generation (`od.media` jobs), sandboxed previews, exports, design systems, templates, skills, plugins, brands, clips | `opdgw` proxy to the Open Design daemon (the explicit allowlist in `CONTRACT.md` — Appendix A plus the wave-2 amendments — header stripping, preview capabilities) |
+| **Design** | Open Design projects, live design runs with a streaming transcript, project media generation (`od.media` jobs), sandboxed previews, exports, design systems, templates, skills, plugins, brands, clips | `opdgw` proxy to the Open Design daemon (the explicit allowlist in `CONTRACT.md` — Appendix A and the amendments below it — header stripping, preview capabilities) |
 | **Pipeline** | Probe → plan → render → verify → loudness → metadata → upload or Android share, per platform profile, with the AI-disclosure gate | `trndsttr_media` library, FFmpeg/ffprobe, platform upload transports |
 | **Library** | Assets and jobs: thumbnails, playback, provenance, uploads, history | Gateway asset store with Range reads and provenance sidecars |
 | **Host gateway** | Pairing, devices, status, settings | `opdgw serve` / `opdgw pair` |
