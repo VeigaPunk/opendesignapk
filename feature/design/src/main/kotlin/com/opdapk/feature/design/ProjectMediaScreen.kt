@@ -97,7 +97,7 @@ internal fun ProjectMediaScreen(projectId: String, nav: NavHostController) {
     // The screen is the one place that knows when a pairing appears: the state holder starts its
     // read on construction, and this closes the gap when it was constructed while unpaired.
     LaunchedEffect(api) {
-        if (api != null && state.catalogue == null && state.catalogueError == null && !state.loading) {
+        if (api != null && !state.hasCatalogue && state.catalogueError == null && !state.loading) {
             viewModel.refresh()
         }
     }
@@ -111,12 +111,12 @@ internal fun ProjectMediaScreen(projectId: String, nav: NavHostController) {
             return@DesignScaffold
         }
         when {
-            state.loading && state.catalogue == null -> SkeletonCardList(
+            state.loading && !state.hasCatalogue -> SkeletonCardList(
                 count = 3,
                 modifier = modifier.padding(OpdSpacing.lg),
             )
 
-            state.catalogueError != null && state.catalogue == null -> ErrorState(
+            state.catalogueError != null && !state.hasCatalogue -> ErrorState(
                 title = stringResource(R.string.design_media_catalogue_failed),
                 message = state.catalogueError,
                 onRetry = viewModel::refresh,
@@ -183,13 +183,21 @@ private fun GenerateSection(
 ) {
     SectionCard(
         title = stringResource(R.string.design_media_title),
-        subtitle = if (state.cloudCatalogue) {
+        subtitle = if (state.surfaceSourceIsAccount) {
             stringResource(R.string.design_media_catalogue_account)
         } else {
             stringResource(R.string.design_media_catalogue_full)
         },
     ) {
         state.catalogueNote?.takeIf { it.isNotBlank() }?.let { note ->
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // A fallback for one surface is said here, where the models it explains are on screen.
+        state.surfaceFallbackNote?.takeIf { it.isNotBlank() }?.let { note ->
             Text(
                 text = note,
                 style = MaterialTheme.typography.bodySmall,
@@ -260,7 +268,7 @@ private fun GenerateSection(
         )
 
         if (state.form.surface != OdMediaSurfaces.AUDIO) {
-            val aspects = state.catalogue?.aspects.orEmpty()
+            val aspects = state.aspects
             if (aspects.isNotEmpty()) {
                 Text(
                     text = stringResource(R.string.design_media_aspect),
@@ -316,7 +324,7 @@ private fun GenerateSection(
         }
 
         if (state.form.surface == OdMediaSurfaces.VIDEO) {
-            val lengths = state.catalogue?.videoLengthsSec.orEmpty()
+            val lengths = state.videoLengths
             ChoiceRow(
                 label = stringResource(R.string.design_media_length),
                 choices = lengths,
@@ -356,7 +364,7 @@ private fun GenerateSection(
                     modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
                 )
             }
-            val durations = state.catalogue?.audioDurationsSec.orEmpty()
+            val durations = state.audioDurations
             ChoiceRow(
                 label = stringResource(R.string.design_media_duration),
                 choices = durations,

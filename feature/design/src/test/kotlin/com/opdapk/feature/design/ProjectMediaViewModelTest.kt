@@ -70,15 +70,19 @@ class ProjectMediaViewModelTest {
                 ),
             ),
         )
+        api.staticResult = Result.success(staticCatalogue())
         val viewModel = viewModel(api)
         advanceUntilIdle()
 
         val state = viewModel.state.value
-        assertTrue(state.cloudCatalogue)
+        assertTrue(state.surfaceSourceIsAccount)
+        assertFalse(state.usingFullForSurface)
         assertNull(state.catalogueNote)
+        assertNull(state.surfaceFallbackNote)
         assertEquals("vela/a", state.form.modelId)
         assertTrue(state.referenceModels)
-        assertEquals(0, api.staticCalls)
+        // The full list is read too, so a surface the account lacks can still fall back.
+        assertEquals(1, api.staticCalls)
     }
 
     @Test
@@ -90,9 +94,12 @@ class ProjectMediaViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.state.value
-        assertFalse(state.cloudCatalogue)
-        assertNotNull(state.catalogue)
+        assertTrue(state.hasCatalogue)
+        assertFalse(state.surfaceSourceIsAccount)
+        assertTrue(state.usingFullForSurface)
         assertTrue(state.catalogueNote.orEmpty().contains("could not be verified"))
+        // With no account catalogue at all the screen-wide note explains it; no per-surface echo.
+        assertNull(state.surfaceFallbackNote)
         assertEquals("img-default", state.form.modelId)
         assertEquals(1, api.staticCalls)
     }
@@ -107,6 +114,169 @@ class ProjectMediaViewModelTest {
 
         assertTrue(viewModel.state.value.catalogueNote.orEmpty().contains("no media model"))
         assertEquals("img-default", viewModel.state.value.form.modelId)
+        assertTrue(viewModel.state.value.usingFullForSurface)
+        assertNull(viewModel.state.value.surfaceFallbackNote)
+    }
+
+    @Test
+    fun aSurfaceTheAccountLacksUsesTheFullListAndSaysSo() = runTest(dispatcher) {
+        val api = FakeMediaApi()
+        api.cloudResult = Result.success(
+            OdMediaModelList(
+                parseObject(
+                    """{"source":"account_workspace_catalogue",
+                       "video":[{"id":"vela/magi-2","label":"magi-2","provider":"vela","caps":["t2v"],"default":true}],
+                       "image":[]}""",
+                ),
+            ),
+        )
+        api.staticResult = Result.success(staticCatalogue())
+        val viewModel = viewModel(api)
+        advanceUntilIdle()
+
+        // The default surface is image: the account has none, so the full list supplies it.
+        val image = viewModel.state.value
+        assertEquals(listOf("img-default"), image.models.map { it.id })
+        assertEquals("img-default", image.form.modelId)
+        assertTrue(image.usingFullForSurface)
+        assertFalse(image.surfaceSourceIsAccount)
+        assertNull("the account catalogue was verified, so no screen-wide note", image.catalogueNote)
+        val note = image.surfaceFallbackNote.orEmpty()
+        assertTrue(note, note.contains("no image model"))
+        assertTrue(note, note.contains("provider key"))
+        assertEquals(listOf("1:1", "16:9"), image.aspects)
+
+        // The surface the account does confirm stays account-sourced, with its own parameters.
+        viewModel.setSurface(OdMediaSurfaces.VIDEO)
+        advanceUntilIdle()
+        val video = viewModel.state.value
+        assertEquals(listOf("vela/magi-2"), video.models.map { it.id })
+        assertEquals("vela/magi-2", video.form.modelId)
+        assertTrue(video.surfaceSourceIsAccount)
+        assertFalse(video.usingFullForSurface)
+        assertNull(video.surfaceFallbackNote)
+        assertTrue(video.aspects.isEmpty())
+    }
+
+    @Test
+    fun audioKindsFallBackIndependently() = runTest(dispatcher) {
+        val api = FakeMediaApi()
+        api.cloudResult = Result.success(
+            OdMediaModelList(
+                parseObject(
+                    """{"source":"account_workspace_catalogue",
+                       "audio":{"music":[],"speech":[{"id":"acct-tts","label":"acct-tts","provider":"minimax","default":true}],"sfx":[]}}""",
+                ),
+            ),
+        )
+        api.staticResult = Result.success(
+            OdMediaModelList(
+                parseObject(
+                    """{"providers":[],"image":[],"video":[],
+                       "audio":{"music":[{"id":"full-music","label":"full-music","provider":"suno","default":true}],
+                                "speech":[{"id":"full-tts","label":"full-tts","provider":"elevenlabs"}],
+                                "sfx":[]},
+                       "aspects":[],"videoLengthsSec":[],"audioDurationsSec":[5]}""",
+                ),
+            ),
+        )
+        val viewModel = viewModel(api)
+        advanceUntilIdle()
+
+        viewModel.setSurface(OdMediaSurfaces.AUDIO)
+        advanceUntilIdle()
+        val music = viewModel.state.value
+        assertEquals(listOf("full-music"), music.models.map { it.id })
+        assertTrue(music.usingFullForSurface)
+        assertTrue(music.surfaceFallbackNote.orEmpty().contains("no music model"))
+
+        viewModel.setAudioKind(OdAudioKinds.SPEECH)
+        advanceUntilIdle()
+        val speech = viewModel.state.value
+        assertEquals(listOf("acct-tts"), speech.models.map { it.id })
+        assertTrue(speech.surfaceSourceIsAccount)
+        assertNull(speech.surfaceFallbackNote)
+        assertTrue("the account catalogue publishes no duration list", speech.audioDurations.isEmpty())
+    }
+
+    @Test
+    fun anEmptyFullListLeavesTheAccountSurfaceUsable() = runTest(dispatcher) {
+        val api = FakeMediaApi()
+        api.cloudResult = Result.success(
+            OdMediaModelList(
+                parseObject(
+                    """{"source":"account_workspace_catalogue",
+                       "video":[{"id":"vela/magi-2","label":"magi-2","provider":"vela","caps":["t2v"],"default":true}]}""",
+                ),
+            ),
+        )
+        api.staticResult = Result.success(OdMediaModelList(JsonObject(emptyMap())))
+        val viewModel = viewModel(api)
+        advanceUntilIdle()
+
+        val image = viewModel.state.value
+        assertTrue(image.hasCatalogue)
+        assertNull(image.catalogueError)
+        assertTrue(image.models.isEmpty())
+        assertFalse(image.usingFullForSurface)
+        assertNull(image.surfaceFallbackNote)
+
+        viewModel.setSurface(OdMediaSurfaces.VIDEO)
+        advanceUntilIdle()
+        assertEquals(listOf("vela/magi-2"), viewModel.state.value.models.map { it.id })
+    }
+
+    @Test
+    fun a503OnTheAccountCatalogueFallsBackWithTheHonestNote() = runTest(dispatcher) {
+        val api = FakeMediaApi()
+        api.cloudResult = Result.failure(
+            GatewayException(
+                code = ErrorCodes.NOT_CONFIGURED,
+                message = "The design service is not ready.",
+                retryable = true,
+                httpStatus = 503,
+            ),
+        )
+        api.staticResult = Result.success(staticCatalogue())
+        val viewModel = viewModel(api)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertNull(state.catalogueError)
+        assertEquals(listOf("img-default"), state.models.map { it.id })
+        assertTrue(state.usingFullForSurface)
+        assertTrue(state.catalogueNote.orEmpty().contains("could not be verified"))
+        // A 503 must never read as an empty list.
+        assertFalse(state.models.isEmpty())
+    }
+
+    @Test
+    fun bothCataloguesFailingIsAnErrorNotAnEmptyList() = runTest(dispatcher) {
+        val api = FakeMediaApi()
+        api.cloudResult = Result.failure(
+            GatewayException(
+                code = ErrorCodes.NOT_CONFIGURED,
+                message = "The account catalogue is not ready.",
+                retryable = true,
+                httpStatus = 503,
+            ),
+        )
+        api.staticResult = Result.failure(
+            GatewayException(
+                code = ErrorCodes.UPSTREAM_UNREACHABLE,
+                message = "The full catalogue is unreachable.",
+                retryable = true,
+                httpStatus = 502,
+            ),
+        )
+        val viewModel = viewModel(api)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertFalse(state.hasCatalogue)
+        assertTrue(state.models.isEmpty())
+        assertNotNull(state.catalogueError)
+        assertNull(state.form.modelId)
     }
 
     // --- the cost gate ---------------------------------------------------------------------------
