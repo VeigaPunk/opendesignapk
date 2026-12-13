@@ -2653,6 +2653,22 @@ _DESIGN_SYSTEM_IMPORTS = {
 }
 
 
+def _is_host_absolute_path(value: Any) -> bool:
+    """A single-slash absolute host path the daemon can open as a local folder.
+
+    A leading ``//`` or any backslash is refused: a Windows daemon reads those
+    as network shares (``\\\\server\\share``) rather than a local directory.
+    """
+    return (
+        isinstance(value, str)
+        and value.startswith("/")
+        and not value.startswith("//")
+        and "\\" not in value
+        and not _CONTROL.search(value)
+        and len(value) <= 4096
+    )
+
+
 async def _handle_design_system_import(request: Request) -> Response:
     od = _od(request)
     data = await _request_json(request, required=True)
@@ -2673,12 +2689,7 @@ async def _handle_design_system_import(request: Request) -> Response:
             local_path = forwarded.get("path")
         if local_path is None:
             local_path = forwarded.get("localPath")
-        if (
-            not isinstance(local_path, str)
-            or not local_path.startswith("/")
-            or _CONTROL.search(local_path)
-            or len(local_path) > 4096
-        ):
+        if not _is_host_absolute_path(local_path):
             raise _bad_request(
                 "design-system local import requires an absolute baseDir path"
             )
@@ -2695,12 +2706,7 @@ async def _handle_import_folder(request: Request) -> Response:
     base_dir = data.get("baseDir")
     if base_dir is None:
         base_dir = data.get("path")
-    if (
-        not isinstance(base_dir, str)
-        or not base_dir.startswith("/")
-        or _CONTROL.search(base_dir)
-        or len(base_dir) > 4096
-    ):
+    if not _is_host_absolute_path(base_dir):
         raise _bad_request("folder import requires an absolute baseDir or path")
     forwarded = dict(data)
     forwarded["baseDir"] = base_dir

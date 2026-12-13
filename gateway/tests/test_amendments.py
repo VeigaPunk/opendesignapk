@@ -455,6 +455,51 @@ def test_models_cache_serves_second_call_without_upstream(
     assert listing_requests() == fetched
 
 
+@pytest.mark.parametrize("field", ["description", "llm_description", "capabilities"])
+def test_models_never_echo_the_amr_key_from_the_provider_catalog(
+    client: TestClient, headers: dict, upstream: _Upstream, field: str
+):
+    echoed = "test-key-never-used"
+    row = next(row for row in upstream.amr_native if row["model"] == "gpt-image-2")
+    row["description"] = "A test image model."
+    if field == "capabilities":
+        row["capabilities"] = {**row["capabilities"], "note": f"auth {echoed}"}
+    else:
+        # A price phrase whose unit is the key: the estimate quotes it verbatim.
+        row[field] = f"Costs $0.04 / {echoed} per call"
+
+    response = client.get("/v1/amr/models?kind=image", headers=headers)
+    assert response.status_code == 200, response.text
+    assert echoed not in response.text
+    item = next(item for item in response.json()["items"] if item["id"] == "gpt-image-2")
+    assert item["native"]["capabilities"]["max_input_images"] == 4
+
+
+@pytest.mark.parametrize(
+    ("task", "reply", "location"),
+    [
+        ("prompt", "A poster. Key: test-key-never-used", "text"),
+        (
+            "metadata",
+            json.dumps({"title": "Launch test-key-never-used", "description": "d", "tags": ["test-key-never-used"]}),
+            "fields",
+        ),
+    ],
+)
+def test_draft_never_echoes_the_amr_key_from_the_model_reply(
+    client: TestClient, headers: dict, upstream: _Upstream, task: str, reply: str, location: str
+):
+    upstream.chat_replies.append(reply)
+    response = client.post(
+        "/v1/amr/draft",
+        json={"task": task, "platform": "youtube", "context": {"title": "Working title"}},
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    assert "test-key-never-used" not in response.text
+    assert "[redacted]" in json.dumps(response.json()[location])
+
+
 # --------------------------------------------------------------------------- AMR paid gates
 
 

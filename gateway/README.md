@@ -233,8 +233,8 @@ acknowledged the step; it never sets the platform field for you and never claims
 - Upstream credentials (`AMR_API_KEY`, `OD_API_TOKEN`, `VIMEO_ACCESS_TOKEN`,
   `YOUTUBE_ACCESS_TOKEN`) exist only in the gateway's environment and are never forwarded to the
   device, written to logs or embedded in job input, asset provenance or Open Design preview URLs.
-  A token value an upstream echoes back is replaced with `[redacted]` before it reaches a job or a
-  proxied answer.
+  A token value an upstream echoes back is replaced with `[redacted]` before it reaches a job, a
+  proxied answer, the AMR model catalogue or a drafted text.
 - A daemon URL that is not loopback must use `https://`, because proxied requests carry
   `OD_API_TOKEN`.
 - Request bodies are capped (1 MiB JSON; 4 GiB streamed uploads, aborted and deleted past the cap).
@@ -254,6 +254,8 @@ acknowledged the step; it never sets the platform field for you and never claims
 - Preview paths and export-manifest names are checked, not resolved: absolute paths, drive letters,
   backslashes, `.`/`..`, encoded bytes and NUL are refused, and the rest is forwarded to the daemon.
   Resolving it on disk, symlinks included, is the daemon's job.
+- Folder and local design-system imports take an absolute host path. A leading `//` or any
+  backslash is refused with `400`, because a Windows daemon reads those as network shares.
 - Pairing and device answers (`/v1/pair`, `/v1/devices`) carry `Cache-Control: no-store` and
   `X-Content-Type-Options: nosniff`.
 - Access logs are off: the server keeps no per-request log of paths, query strings or bodies.

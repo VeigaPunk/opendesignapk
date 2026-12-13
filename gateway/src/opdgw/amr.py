@@ -409,7 +409,7 @@ async def _fetch_native(client: httpx.AsyncClient, url: str, key: str) -> dict[s
             schema = _endpoint_schema(row) or {}
         description = row.get("description")
         llm_description = row.get("llm_description")
-        native[model] = {
+        native[model] = _redact_key({
             "model": model,
             "kind": kind,
             "enabled": row.get("enabled") is not False,
@@ -419,7 +419,7 @@ async def _fetch_native(client: httpx.AsyncClient, url: str, key: str) -> dict[s
             "limits": row.get("limits") if isinstance(row.get("limits"), dict) else {},
             "description": description if isinstance(description, str) else "",
             "llm_description": llm_description if isinstance(llm_description, str) else "",
-        }
+        }, key)
     return native
 
 
@@ -975,6 +975,23 @@ def _task_failure(data: dict) -> AMRError:
     exc = AMRError(code, text or "generation task failed or was cancelled")
     exc.detail = detail
     return exc
+
+
+def _redact_key(value: Any, key: str) -> Any:
+    """Replace the exact AMR key inside provider-supplied strings, nested or not.
+
+    Only the configured value is replaced, so ordinary text that merely mentions
+    a credential word is left as the provider wrote it.
+    """
+    if not key:
+        return value
+    if isinstance(value, str):
+        return value.replace(key, "[redacted]")
+    if isinstance(value, dict):
+        return {name: _redact_key(item, key) for name, item in value.items()}
+    if isinstance(value, list):
+        return [_redact_key(item, key) for item in value]
+    return value
 
 
 def _scrub_detail(value: Any) -> Any:
@@ -1666,6 +1683,8 @@ async def amr_draft(request: Request) -> JSONResponse:
                 break
     if task == "metadata" and parsed is None:
         raise GatewayError("upstream_error", "AMR text model did not return valid JSON", status=502)
+    text = _redact_key(text, key)
+    parsed = _redact_key(parsed, key)
     flags: list[dict] = []
     result: dict[str, Any] = {"model": model, "text": _trim_draft_text(text, flags)}
     if task == "metadata":
