@@ -78,8 +78,10 @@ captured at start.
 
 ## Pair a phone
 
-Pairing mints one device token. Codes are 8 digits, valid for 10 minutes and single use; five
-wrong attempts in a minute return `429`.
+Pairing mints one device token. Codes are 8 digits, valid for 10 minutes and single use. Five wrong
+attempts per client address in a minute answer `401` and the sixth `429`; after 20 failed attempts
+in a minute across all addresses, every attempt (a valid code included) answers `429` until the
+window clears.
 
 ### Over USB (loopback HTTP)
 
@@ -222,12 +224,19 @@ acknowledged the step; it never sets the platform field for you and never claims
 
 ## Security model
 
-- The server binds `127.0.0.1` by default. A LAN bind is an explicit choice and comes with TLS.
+- The server binds `127.0.0.1` by default. A LAN bind is an explicit choice and comes with TLS by
+  default; `--tls off` only warns and still serves plain HTTP.
+- Pairing is rate limited per client address (five wrong codes a minute answer `401`, the sixth
+  `429`) and globally (20 failures a minute from all addresses answer `429`).
 - One bearer token per device, 32 random bytes, base64url, stored only as a SHA-256 hash. Token
   comparison is constant time.
 - Upstream credentials (`AMR_API_KEY`, `OD_API_TOKEN`, `VIMEO_ACCESS_TOKEN`,
   `YOUTUBE_ACCESS_TOKEN`) exist only in the gateway's environment and are never forwarded to the
   device, written to logs or embedded in job input, asset provenance or Open Design preview URLs.
+  A token value an upstream echoes back is replaced with `[redacted]` before it reaches a job or a
+  proxied answer.
+- A daemon URL that is not loopback must use `https://`, because proxied requests carry
+  `OD_API_TOKEN`.
 - Request bodies are capped (1 MiB JSON; 4 GiB streamed uploads, aborted and deleted past the cap).
   Daemon JSON and error reads are capped, and a relayed SSE event is capped at 1 MiB. A truncated event
   is never emitted: clients resume from the last complete id.
@@ -235,13 +244,18 @@ acknowledged the step; it never sets the platform field for you and never claims
   `Authorization`, `Cookie`, `Origin`, `Range` or other browser headers upstream, and refuses unknown
   paths with `404`. Every proxied answer gets `X-Content-Type-Options: nosniff` and
   `Cache-Control: no-store`; HTML/SVG bodies and sandboxed previews additionally get
-  `Content-Security-Policy: sandbox allow-scripts`.
+  `Content-Security-Policy: sandbox allow-scripts; connect-src http: https:`.
 - Preview capabilities are 32 random bytes, project-bound, valid for 30 minutes, capped at 256 live
   scopes with LRU eviction. They are the only authorization for preview file reads, which is what a
   sandboxed `iframe` or `WebView` can send. Unknown, expired or malformed scopes and any unsafe
   path answer a bare `404`.
-- Asset and preview paths are resolved against the data directory and refused when they escape it,
-  are symlinks, or contain `.`/`..`, encoded separators or NUL bytes.
+- Asset paths are resolved against the data directory and refused when they escape it, are
+  symlinks, or contain `.`/`..`, encoded separators or NUL bytes.
+- Preview paths and export-manifest names are checked, not resolved: absolute paths, drive letters,
+  backslashes, `.`/`..`, encoded bytes and NUL are refused, and the rest is forwarded to the daemon.
+  Resolving it on disk, symlinks included, is the daemon's job.
+- Pairing and device answers (`/v1/pair`, `/v1/devices`) carry `Cache-Control: no-store` and
+  `X-Content-Type-Options: nosniff`.
 - Access logs are off: the server keeps no per-request log of paths, query strings or bodies.
 
 ## Data directory
