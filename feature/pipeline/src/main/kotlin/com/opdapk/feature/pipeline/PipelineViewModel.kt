@@ -113,7 +113,7 @@ data class DraftState(
  * the live event cache is merged in when it already knows a newer state.
  */
 class PipelineViewModel(
-    private val graph: AppGraph,
+    private val env: PipelineEnvironment,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -122,21 +122,21 @@ class PipelineViewModel(
 
     private val pollers = mutableMapOf<String, CoroutineJob>()
 
-    private val api: GatewayApi? get() = graph.gateway.api
+    private val api: GatewayApi? get() = env.api
 
     init {
         loadPlatforms()
         // The pairing can become readable after this screen was composed (a fresh install, a
         // re-pair); the picker must not stay empty because it asked once, too early.
         viewModelScope.launch {
-            graph.gateway.state.collect { snapshot ->
+            env.connection.collect { snapshot ->
                 if (snapshot.pairing != null && _state.value.platforms.isEmpty() && !_state.value.loadingPlatforms) {
                     loadPlatforms()
                 }
             }
         }
         viewModelScope.launch {
-            graph.jobs.state.collect { snapshot ->
+            env.jobs.collect { snapshot ->
                 _state.update { current ->
                     current.copy(
                         assets = snapshot.assets,
@@ -153,7 +153,7 @@ class PipelineViewModel(
 
     fun reload() {
         loadPlatforms()
-        viewModelScope.launch { graph.jobs.refresh() }
+        viewModelScope.launch { env.refreshJobs() }
     }
 
     private fun loadPlatforms(attempt: Int = 0) {
@@ -573,7 +573,7 @@ class PipelineViewModel(
                 val cached = _state.value.assets.firstOrNull { it.id == id }
                 if (id != null) {
                     _state.update { it.copy(renderedAsset = cached ?: Asset(id = id, kind = AssetKind.VIDEO)) }
-                    viewModelScope.launch { graph.jobs.refreshAsset(id) }
+                    viewModelScope.launch { env.refreshAsset(id) }
                 }
             }
 
@@ -581,7 +581,7 @@ class PipelineViewModel(
                 val id = job.result?.obj("asset")?.string("id") ?: job.assetIds.firstOrNull()
                 if (id != null) {
                     _state.update { it.copy(metadataAssetId = id) }
-                    viewModelScope.launch { graph.jobs.refreshAsset(id) }
+                    viewModelScope.launch { env.refreshAsset(id) }
                 }
             }
 
@@ -742,7 +742,7 @@ class PipelineViewModel(
         private const val KEY_PRIVACY = "privacy"
 
         fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory {
-            initializer { PipelineViewModel(graph, createSavedStateHandle()) }
+            initializer { PipelineViewModel(GraphPipelineEnvironment(graph), createSavedStateHandle()) }
         }
     }
 }
