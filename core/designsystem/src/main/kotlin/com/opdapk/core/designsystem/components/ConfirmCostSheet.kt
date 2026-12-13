@@ -31,12 +31,14 @@ import com.opdapk.core.model.CostConfirmation
  * estimate (a fixed amount, a range with both bounds, or an honest "Estimate unavailable"), shows
  * the remaining daily allowance when known, and says plainly that the provider will charge the
  * account. A missing estimate is never shown as zero. Content scrolls while the two 48 dp actions
- * stay pinned, so it stays usable at font scale 2.0 and in landscape.
+ * stay pinned, so it stays usable at font scale 2.0 and in landscape. While [enabled] is false
+ * (a request is already in flight) Confirm cannot be tapped, so one quote cannot start two jobs.
  */
 @Composable
 fun ConfirmCostSheet(
     confirmation: CostConfirmation,
     budget: BudgetStatus? = null,
+    enabled: Boolean = true,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -135,6 +137,7 @@ fun ConfirmCostSheet(
                 }
                 Button(
                     onClick = onConfirm,
+                    enabled = enabled,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = OpdSpacing.touchTarget),
