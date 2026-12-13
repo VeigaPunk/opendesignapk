@@ -28,20 +28,19 @@ authorization and the phone-facing contract.
 From this directory (`gateway/`):
 
 ```sh
-uv tool install --with-editable ../../trndsttr-media .
+uv tool install .
 ```
 
-`--with-editable` links the sibling `trndsttr-media` checkout named by `[tool.uv.sources]` in
-`pyproject.toml`, so library fixes are picked up without reinstalling the gateway. A plain
-`uv tool install .` also works when that checkout already provides the installed
-`trndsttr-media` version.
+`trndsttr-media` is a path source in `[tool.uv.sources]` (`pyproject.toml`), so the tool
+environment links that checkout and library fixes are picked up without reinstalling the gateway.
+The checkout must be present as a sibling of this repository (`../trndsttr-media`).
 
 For development:
 
 ```sh
 uv sync
 uv run pytest -q
-uv run opdgw serve --data-dir /fast/scratch/opdapk-gw --port 8790
+uv run opdgw serve --data-dir ./opdgw-data --port 8790
 ```
 
 ## Run
@@ -113,7 +112,8 @@ A revoked token stops working immediately.
 ## API
 
 Base path `/v1`. JSON bodies, `camelCase`, UTC ISO-8601 timestamps, opaque string ids,
-`Authorization: Bearer <token>` everywhere except `GET /v1/health` and `POST /v1/pair`. Long work
+`Authorization: Bearer <token>` everywhere except `GET /v1/health`, `POST /v1/pair` and the scoped
+preview capability `GET /v1/od/preview/{scope}/…` (its unguessable scope is the authorization). Long work
 answers `202` with a Job; progress, results and new assets stream over `GET /v1/events` (SSE).
 Errors are `{"error": {"code", "message", "retryable", "detail"?}}`.
 
@@ -206,18 +206,20 @@ acknowledged the step; it never sets the platform field for you and never claims
   gateway's environment and are never forwarded to the device, written to logs or embedded in job
   input, asset provenance or Open Design preview URLs.
 - Request bodies are capped (1 MiB JSON; 4 GiB streamed uploads, aborted and deleted past the cap).
-  Upstream reads and event streams are bounded as well.
+  Daemon JSON and error reads are capped, and a relayed SSE event is capped at 1 MiB. A truncated event
+  is never emitted: clients resume from the last complete id.
 - The Open Design proxy forwards only the routes in the published allowlist. It never forwards
-  `Authorization`, `Cookie`, `Origin`, `Range` or other browser headers upstream, adds
-  `CSP: sandbox allow-scripts`, `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`,
-  and refuses unknown paths with `404`.
+  `Authorization`, `Cookie`, `Origin`, `Range` or other browser headers upstream, and refuses unknown
+  paths with `404`. Every proxied answer gets `X-Content-Type-Options: nosniff` and
+  `Cache-Control: no-store`; HTML/SVG bodies and sandboxed previews additionally get
+  `Content-Security-Policy: sandbox allow-scripts`.
 - Preview capabilities are 32 random bytes, project-bound, valid for 30 minutes, capped at 256 live
   scopes with LRU eviction. They are the only authorization for preview file reads, which is what a
   sandboxed `iframe` or `WebView` can send. Unknown, expired or malformed scopes and any unsafe
   path answer a bare `404`.
 - Asset and preview paths are resolved against the data directory and refused when they escape it,
   are symlinks, or contain `.`/`..`, encoded separators or NUL bytes.
-- Access logs are off by default; the log line for a request carries method, path and status only.
+- Access logs are off: the server keeps no per-request log of paths, query strings or bodies.
 
 ## Data directory
 

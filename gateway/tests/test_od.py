@@ -284,7 +284,7 @@ class _Daemon:
                     "localPath": "/home/user/plugins/leaky/local",
                     "meta": {
                         "resolvedSource": "/home/user/src/leaky",
-                        "fsPath": "/fast/scratch/leaky",
+                        "fsPath": "/srv/leaky",
                         "cwd": "/home/user/project",
                         "skillRoot": "/home/user/skills",
                         "eventsLogPath": "/home/user/project/.od/events.log",
@@ -1412,7 +1412,7 @@ def test_proxied_json_is_scrubbed_of_host_paths_and_secrets(
     text = json.dumps(payload)
     for leaked in (
         "/home/user",
-        "/fast/scratch",
+        "/srv",
         "session-like-secret",
         "daemon-token",
         "secret-token",

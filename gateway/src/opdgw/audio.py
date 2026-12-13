@@ -33,6 +33,7 @@ from .amr import (
     _gateway_error,
     _guard_secret,
     _reject_unconfirmed,
+    _task_failure,
 )
 from .errors import GatewayError, json_body, require_str
 
@@ -330,7 +331,7 @@ class _AudioAMR(AMRClient):
                 self._job.progress("downloading", 0.85)
                 return data
             if status in _FAILED_STATUSES:
-                raise AMRError("job_failed", "audio generation task failed or was cancelled")
+                raise _task_failure(data)
             if status not in _PENDING_STATUSES:
                 raise AMRError("api_error", "unrecognized task status")
             self._sleep(min(delay, max(0.0, deadline - time.monotonic())))

@@ -86,14 +86,14 @@ def test_failure_envelope_is_cleaned(store):
     def work(job):
         raise GatewayError(
             "upstream_error",
-            "failed at /home/vgpnk/secret/path and /v1/assets",
-            detail={"token": "secret", "path": "/home/vgpnk/x/y", "model": "m"},
+            "failed at /home/user/secret/path and /v1/assets",
+            detail={"token": "secret", "path": "/home/user/x/y", "model": "m"},
         )
 
     dto = wait_for_status(store, store.submit("media.probe", {}, work)["id"], {"failed"})
     assert dto["error"]["code"] == "upstream_error"
     assert dto["error"]["retryable"] is False
-    assert "/home/vgpnk" not in dto["error"]["message"]
+    assert "/home/user" not in dto["error"]["message"]
     assert "[path]" in dto["error"]["message"]
     assert "/v1/assets" in dto["error"]["message"]
     assert "token" not in dto["error"]["detail"]
@@ -103,7 +103,7 @@ def test_failure_envelope_is_cleaned(store):
 
 def test_unexpected_exception_is_not_exposed(store):
     def work(job):
-        raise RuntimeError("secret at /home/vgpnk/private")
+        raise RuntimeError("secret at /home/user/private")
 
     dto = wait_for_status(store, store.submit("media.probe", {}, work)["id"], {"failed"})
     assert dto["error"]["code"] == "internal"

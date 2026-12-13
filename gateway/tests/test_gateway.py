@@ -611,10 +611,10 @@ def test_synthetic_upload_needs_disclosure_acknowledgement(client: TestClient, d
 
 
 def test_status_never_exposes_invalid_amr_credentials(client, data_dir, monkeypatch):
-    monkeypatch.setenv("AMR_BASE_URL", "https://user:secret@example.org/v1?key=hidden")
+    monkeypatch.setenv("AMR_BASE_URL", "https://user@example.org/v1?key=hidden")
     response = client.get("/v1/status", headers=bearer(client, data_dir))
     assert not response.json()["amr"]["configured"]
-    assert "secret" not in response.text and "hidden" not in response.text
+    assert "user@" not in response.text and "hidden" not in response.text
 
 
 @pytest.mark.parametrize("bad", [b"1e9999", br'"\ud800"', b"[" * 2000 + b"]" * 2000])
