@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import ipaddress
 import json
 import logging
 import os
@@ -798,6 +799,18 @@ async def _read_capped(response: httpx.Response, limit: int) -> bytes:
     return b"".join(chunks)
 
 
+def _is_loopback_host(host: str | None) -> bool:
+    """True for ``localhost`` and loopback IP literals; DNS names are never resolved."""
+    if not host:
+        return False
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def _normalize_daemon_url(raw: str) -> tuple[str, str | None]:
     """Return ``(baseUrl, error)``; the base URL never carries credentials or a query."""
     value = (raw or "").strip()
@@ -822,6 +835,13 @@ def _normalize_daemon_url(raw: str) -> tuple[str, str | None]:
         return _display_daemon_url(
             value
         ), "Open Design daemon URL must not carry credentials, a query or a fragment"
+    # The daemon token travels in every proxied request header, so plain http is only
+    # accepted where it cannot leave the host.
+    if parsed.scheme == "http" and not _is_loopback_host(parsed.hostname):
+        return _display_daemon_url(value), (
+            "Open Design daemon URL must use https for a non-loopback host; "
+            "plain http is only accepted for localhost or a loopback IP"
+        )
     base = f"{parsed.scheme}://{parsed.netloc}{parsed.path.rstrip('/')}"
     return base, None
 
@@ -1508,20 +1528,13 @@ async def _handle_preview_scope(request: Request) -> Response:
 
 
 def _scope_path(raw: str) -> str | None:
-    """Validate an already-decoded preview path; unsafe input stays indistinguishable."""
-    if not raw or len(raw) > 2048:
-        return None
-    segments = raw.split("/")
-    for segment in segments:
-        if (
-            not segment
-            or segment in {".", ".."}
-            or "\\" in segment
-            or _CONTROL.search(segment)
-            or _PERCENT_ESCAPE.search(segment)
-        ):
-            return None
-    return "/".join(segments)
+    """Validate an already-decoded preview path; unsafe input stays indistinguishable.
+
+    A preview path lands on the daemon's project ``raw/`` surface, so it must be the same
+    shape as any other project-relative path: that validator also rejects Windows drive
+    letters, which a Windows daemon would otherwise resolve as an absolute path.
+    """
+    return raw if _is_project_relative_path(raw) else None
 
 
 async def _handle_preview_file(request: Request) -> Response:
@@ -1773,6 +1786,7 @@ async def _export_target(
                         and isinstance(entry.get("name"), str)
                         and entry["name"].lower().endswith(".mp4")
                         and entry.get("type") != "dir"
+                        and _is_project_relative_path(entry["name"])
                     ):
                         video = entry["name"]
                         break
