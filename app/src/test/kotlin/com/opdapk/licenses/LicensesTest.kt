@@ -138,7 +138,6 @@ class LicensesTest {
             "androidx.media3:media3-exoplayer",
             "io.coil-kt.coil3:coil",
             "androidx.camera:camera-camera2",
-            "androidx.room:room-runtime",
             "org.jspecify:jspecify",
             "org.jetbrains.kotlinx:atomicfu",
             "org.jetbrains.kotlinx:kotlinx-coroutines-core",
