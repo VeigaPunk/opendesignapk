@@ -1010,6 +1010,49 @@ def test_upload_api_surface_accepts_a_null_action_as_a_dry_run(
     assert detail["result"]["code"] == "dry_run"
 
 
+@pytest.mark.parametrize("platform", ["youtube", "vimeo", "tiktok"])
+def test_api_dry_run_isolates_platform_credentials(
+    app, client: TestClient, headers: dict, tmp_path: Path, monkeypatch, platform: str
+):
+    # The other platform's token must not satisfy the selected platform's auth check.
+    monkeypatch.delenv("YOUTUBE_ACCESS_TOKEN", raising=False)
+    monkeypatch.delenv("VIMEO_ACCESS_TOKEN", raising=False)
+    other = "YOUTUBE_ACCESS_TOKEN" if platform == "vimeo" else "VIMEO_ACCESS_TOKEN"
+    monkeypatch.setenv(other, "unrelated-account")
+    source = tmp_path / "upload.png"
+    source.write_bytes(PNG_1X1)
+    asset = app.state.assets.add(source, name="upload.png", origin="upload")
+    response = client.post(
+        "/v1/media/upload",
+        headers=headers,
+        json={
+            "surface": "api", "action": "upload", "platform": platform, "assetId": asset["id"],
+            "title": "Dry run", "execute": False,
+        },
+    )
+    assert response.status_code == 202, response.text
+    job = wait_job(client, headers, response.json()["id"])
+    assert other not in str(job) and "unrelated-account" not in str(job)
+    if platform == "vimeo":
+        assert job["status"] == "succeeded", job
+        assert job["result"]["code"] == "dry_run"
+        assert job["result"]["token_env"] == "VIMEO_ACCESS_TOKEN"
+        assert job["result"]["token_env_present"] is False
+        return
+    assert job["status"] == "failed", job
+    error = job["error"]
+    assert error["code"] == "not_configured"
+    detail = error["detail"]["upload"]
+    assert detail["platform"] == platform
+    if platform == "youtube":
+        assert "YOUTUBE_ACCESS_TOKEN" in error["message"] and "nothing was sent" in error["message"]
+        assert detail["token_env"] == "YOUTUBE_ACCESS_TOKEN"
+        assert "youtube.upload" in detail["reason"]
+    else:
+        assert "tiktok API upload is not implemented" in error["message"]
+        assert "video.publish" in detail["reason"]
+
+
 def test_upload_webbridge_requires_an_action(client: TestClient, headers: dict):
     response = client.post(
         "/v1/media/upload",
