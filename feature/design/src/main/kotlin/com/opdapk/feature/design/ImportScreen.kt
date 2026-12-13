@@ -45,6 +45,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.ByteArrayOutputStream
+import java.io.FileNotFoundException
 import java.io.IOException
 
 /** What the OS file picker offers; some providers only offer the generic binary type. */
@@ -96,7 +97,7 @@ internal fun ImportZipDialog(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                state = ZipImport.Failed(describe(e))
+                state = ZipImport.Failed(importReadFailure(e))
             }
         }
     }
@@ -204,6 +205,18 @@ private sealed interface ZipImport {
 private class ZipTooLarge(val bytes: Long) : Exception()
 
 /**
+ * A message for a picked file the app cannot read. Providers refuse an open with a
+ * [SecurityException] or a [FileNotFoundException] whose own message is an AOSP sentence naming
+ * permissions and package names ("Permission Denial: opening provider … requires …"), so those
+ * two are mapped to what the person can do about it and the technical text never reaches the UI.
+ */
+internal fun importReadFailure(error: Throwable): String = when (error) {
+    is SecurityException -> "This app cannot read that file. Pick it again from a folder this app can open."
+    is FileNotFoundException -> "That file could not be opened. It may have moved or been deleted."
+    else -> describe(error)
+}
+
+/**
  * Reads [uri] into memory while enforcing the import cap, reporting how much was read at a coarse
  * interval so the dialog's number moves without a snapshot write per buffer. Runs on IO; the
  * progress callback hops back to the main thread.
@@ -262,7 +275,7 @@ internal fun ImportFolderScreen(nav: NavHostController) {
         }
         if (!target.isHostAbsolutePath()) {
             error = "That path is not absolute. Start it at the computer's disk root, for example " +
-                "/home/you/designs or C:\\designs."
+                "/srv/project or C:\\designs."
             return
         }
         error = null
@@ -328,7 +341,7 @@ internal fun ImportFolderScreen(nav: NavHostController) {
                 Text(
                     "The design service reads the folder itself, so the path must be absolute on that " +
                         "computer: it starts at the disk root, not at this phone's storage. Type the same " +
-                        "path you would use there, such as /home/you/designs/landing-page " +
+                        "path you would use there, such as /srv/project/landing-page " +
                         "(or C:\\designs\\landing-page on Windows).",
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -341,7 +354,7 @@ internal fun ImportFolderScreen(nav: NavHostController) {
                     if (error != null) error = null
                 },
                 label = { Text("Absolute path on the design computer") },
-                placeholder = { Text("/home/you/designs/landing-page") },
+                placeholder = { Text("/srv/project/landing-page") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
             )

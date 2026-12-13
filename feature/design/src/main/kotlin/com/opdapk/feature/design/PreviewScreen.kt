@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
 
 /** Registers the two preview destinations: a project's scoped files and a fetched HTML body. */
 fun androidx.navigation.NavGraphBuilder.previewDestinations(nav: NavHostController) {
@@ -58,13 +62,18 @@ fun androidx.navigation.NavGraphBuilder.previewDestinations(nav: NavHostControll
 
 private const val MAX_REMINT = 4
 
+/** What the gateway answers for a capability it no longer honours. */
+private val CAPABILITY_GONE_CODES = setOf(401, 403, 404, 410)
+
 /**
  * One project file, rendered through a capability minted for this project alone.
  *
- * The capability URL carries no bearer and is loaded as-is; the WebView runs scripts (the gateway's
- * sandbox CSP asks for them) but never gets a same-origin document, local file access, storage or
- * remote images. When the capability runs out — the gateway mints one for thirty minutes — the
- * screen mints another and reloads, up to a bounded number of times.
+ * The capability URL carries no bearer, is accepted only on the paired gateway's own origin, and is
+ * fetched through the paired client rather than by the WebView's TLS stack, so the pin applies and a
+ * self-signed gateway renders. The WebView runs scripts (the gateway's sandbox CSP asks for them)
+ * but never gets a same-origin document, local file access, storage or remote images. When the
+ * capability runs out — the gateway mints one for thirty minutes — the screen mints another and
+ * reloads, up to a bounded number of times.
  */
 @Composable
 internal fun ProjectPreviewScreen(projectId: String, entry: String?, nav: NavHostController) {
@@ -84,8 +93,22 @@ internal fun ProjectPreviewScreen(projectId: String, entry: String?, nav: NavHos
         mintError = null
         try {
             val body = if (entry.isNullOrBlank()) JsonObject(emptyMap()) else JsonObject(mapOf("entry" to JsonPrimitive(entry)))
-            mint = parseScope(client.odPost(OdPaths.projectPreviewScope(projectId), body))
-                ?: error("The gateway did not return a preview link.")
+            val minted = parseScope(client.odPost(OdPaths.projectPreviewScope(projectId), body))
+            when {
+                minted == null -> {
+                    mint = null
+                    mintError = "The gateway did not return a preview link."
+                }
+
+                // The WebView would otherwise trust whatever host the link names; only the paired
+                // gateway's own origin is something this device can vouch for.
+                !isOnGatewayOrigin(minted.url, client.odUrl("")) -> {
+                    mint = null
+                    mintError = "The preview link did not point at this gateway."
+                }
+
+                else -> mint = minted
+            }
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             mintError = describe(e)
@@ -95,6 +118,13 @@ internal fun ProjectPreviewScreen(projectId: String, entry: String?, nav: NavHos
     }
 
     LaunchedEffect(api, projectId, entry, reload) { mintNow() }
+
+    // Capability loads travel over the paired client, so the WebView's own TLS stack never talks to
+    // the gateway: the pin (or the loopback cleartext rule) decides, and a self-signed LAN gateway
+    // renders instead of failing closed.
+    val loader = remember(api) {
+        api?.let { CapabilityLoader(it.httpClient(), it.odUrl("")) }
+    }
 
     // Re-mint just before the capability's lifetime ends, so a long look at a preview never blanks.
     LaunchedEffect(mint?.expiresAtEpochMillis) {
@@ -132,6 +162,7 @@ internal fun ProjectPreviewScreen(projectId: String, entry: String?, nav: NavHos
                 mint != null -> ScopedWebView(
                     url = mint!!.url,
                     scope = mint,
+                    loader = loader,
                     modifier = Modifier.fillMaxSize(),
                     onExternal = { link -> openExternal(context, link) },
                     onScopeFailure = {
@@ -209,12 +240,13 @@ internal fun HtmlPreviewScreen(title: String, path: String, nav: NavHostControll
 }
 
 /**
- * The one WebView of this feature. [url] is loaded directly; [html] is loaded without a base URL.
- * Both run with scripts and nothing else.
+ * The one WebView of this feature. [url] goes through [loader] when one is given; [html] is loaded
+ * without a base URL. Both run with scripts and nothing else.
  *
  * A capability document is a project's own page, and a multi-file preview is exactly a page plus its
- * sibling images, so images load there. A fetched body has an opaque origin and no trusted siblings,
- * so it stays image-blocked: otherwise any catalogue text could pull remote trackers.
+ * sibling images, so image and script loads stay on there; the gateway's own origin is served by the
+ * paired client. A fetched body has an opaque origin and no trusted siblings, so it cannot load
+ * anything from the network: otherwise any catalogue text could pull remote trackers.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -222,6 +254,7 @@ private fun ScopedWebView(
     url: String?,
     html: String? = null,
     scope: OdScope?,
+    loader: CapabilityLoader? = null,
     modifier: Modifier = Modifier,
     onExternal: (String) -> Unit,
     onScopeFailure: () -> Unit,
@@ -240,6 +273,7 @@ private fun ScopedWebView(
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.setSupportMultipleWindows(false)
             settings.blockNetworkImage = !scopedDocument
+            settings.blockNetworkLoads = !scopedDocument
             settings.mediaPlaybackRequiresUserGesture = true
             settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
             isVerticalScrollBarEnabled = true
@@ -268,6 +302,11 @@ private fun ScopedWebView(
         modifier = modifier.semantics { contentDescription = "Design preview" },
         update = { view ->
             view.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? = loader?.intercept(request)
+
                 override fun onPageStarted(view: WebView, requested: String?, favicon: Bitmap?) {
                     loading = true
                 }
@@ -302,6 +341,18 @@ private fun ScopedWebView(
                         onScopeFailure()
                     }
                 }
+
+                override fun onReceivedHttpError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    error: WebResourceResponse,
+                ) {
+                    if (!request.isForMainFrame) return
+                    loading = false
+                    // The gateway answers 404 for a capability it no longer honours; ask the screen
+                    // for a fresh one instead of leaving that body on screen.
+                    if (error.statusCode in CAPABILITY_GONE_CODES) onScopeFailure()
+                }
             }
         },
     )
@@ -311,6 +362,117 @@ private fun ScopedWebView(
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { contentDescription = "Loading the preview" },
+        )
+    }
+}
+
+/**
+ * Serves a preview capability through the paired client.
+ *
+ * The capability URL used to go straight to `WebView.loadUrl`, so the WebView's own TLS stack
+ * decided whether to trust the gateway and the certificate pin never applied: a self-signed LAN
+ * gateway failed closed, and a gateway with a publicly trusted certificate would have been reached
+ * without the pin. Every request for the gateway's origin is fetched here instead, headers and
+ * status included, so the gateway's sandbox CSP still reaches the document.
+ *
+ * A request for any other origin is left to the WebView: it is not the gateway, the pairing says
+ * nothing about it, and the document is already sandboxed. A failed pinned fetch is answered in
+ * place — returning null would let the WebView retry the same URL over its own stack.
+ */
+private class CapabilityLoader(
+    private val client: OkHttpClient,
+    private val gatewayBaseUrl: String,
+) {
+    fun intercept(request: WebResourceRequest): WebResourceResponse? {
+        val target = request.url?.toString() ?: return null
+        if (!isOnGatewayOrigin(target, gatewayBaseUrl)) return null
+        if (!request.method.equals("GET", ignoreCase = true)) {
+            return failure(405, "A preview cannot submit this kind of request.")
+        }
+        return try {
+            fetch(target)
+        } catch (_: Exception) {
+            // Answer in place: a null would be the WebView's cue to fetch the same URL itself, and
+            // an exception escaping this callback can end the same way.
+            failure(502, "The preview could not be loaded.")
+        }
+    }
+
+    private fun fetch(url: String): WebResourceResponse {
+        val call = Request.Builder().url(url).header("Accept", "*/*").build()
+        val response = client.newCall(call).execute()
+        // A WebResourceResponse cannot express a redirect — it would make the WebView follow the
+        // location over its own stack — so an unexpected one is reported instead of followed.
+        if (response.code in 300..399) {
+            response.close()
+            return failure(502, "The preview could not be loaded.")
+        }
+        val headers = buildMap {
+            for (index in 0 until response.headers.size) {
+                val name = response.headers.name(index)
+                if (name.lowercase() in RESOLVED_HEADERS) continue
+                put(name, response.headers.value(index))
+            }
+        }
+        val contentType = response.header("Content-Type")
+        val mime = contentType?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() }
+        val charset = contentType?.let(::charsetOf) ?: if (mime != null && isTextual(mime)) "utf-8" else null
+        return WebResourceResponse(
+            mime,
+            charset,
+            response.code,
+            statusPhrase(response.code),
+            headers,
+            response.body.byteStream(),
+        )
+    }
+
+    /** An answer the WebView renders itself; [message] is what a person would see. */
+    private fun failure(status: Int, message: String): WebResourceResponse =
+        WebResourceResponse(
+            "text/plain",
+            "utf-8",
+            status,
+            statusPhrase(status),
+            emptyMap(),
+            message.toByteArray().inputStream(),
+        )
+
+    /** A reason phrase of its own: the platform refuses an empty one and any 3xx status. */
+    private fun statusPhrase(status: Int): String = when {
+        status in 200..299 -> "OK"
+        status in 400..499 -> "Request failed"
+        status in 500..599 -> "Gateway error"
+        else -> "Error"
+    }
+
+    private fun charsetOf(contentType: String): String? =
+        contentType.split(';')
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("charset=", ignoreCase = true) }
+            ?.substringAfter('=')
+            ?.trim()
+            ?.trim('"')
+            ?.takeIf { it.isNotEmpty() }
+
+    private fun isTextual(mime: String): Boolean =
+        mime.startsWith("text/", ignoreCase = true) ||
+            mime.equals("application/json", ignoreCase = true) ||
+            mime.endsWith("+json") ||
+            mime.endsWith("xml") ||
+            mime.endsWith("javascript")
+
+    private companion object {
+        /** Headers OkHttp already resolved, or that belong to the connection it kept. */
+        val RESOLVED_HEADERS = setOf(
+            "content-length",
+            "content-encoding",
+            "transfer-encoding",
+            "connection",
+            "keep-alive",
+            "upgrade",
+            "te",
+            "trailer",
         )
     }
 }

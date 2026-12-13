@@ -6,6 +6,9 @@ package com.opdapk.feature.design
  * The gateway refuses any path outside its allowlist, so a screen must never hand-build one:
  * ids go through these helpers and the client encodes each path segment. Only paths that a screen
  * actually calls live here; the project-media routes are typed `GatewayApi` functions instead.
+ *
+ * The daemon's `GET /critique/conformance` read stays proxy-only on purpose: it reports the design
+ * service's own critique rollout state, not a project result, and no screen can act on it.
  */
 object OdPaths {
     const val AGENTS = "/agents"
