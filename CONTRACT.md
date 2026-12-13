@@ -127,7 +127,7 @@ synthetic asset the user must acknowledge the platform's disclosure step (`/v1/p
 
 ## Android app (repo root Gradle build)
 
-Toolchain (AGP 9.5.2, Kotlin 2.4.21, Gradle 9.6.1, compileSdk/targetSdk 36,
+Toolchain (AGP 9.5.2, Kotlin 2.4.21, Gradle 9.9.4, compileSdk/targetSdk 36,
 minSdk 29, JDK 21 shell default, Compose BOM 2026.06.01, OkHttp 5.4.0 + okhttp-sse, kotlinx-serialization,
 Coil 3.5.0, navigation-compose 2.9.8, DataStore 1.3.0). Also allowed: Media3 (exoplayer/ui), androidx.webkit,
 WorkManager, CameraX + `com.google.zxing:core` for QR (no Play Services: the app must build F-Droid clean).

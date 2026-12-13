@@ -24,7 +24,7 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
 | `:core:designsystem` | Brand theme (light/dark, dynamic color option), type, spacing, shapes, and the shared components (`JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `SchemaForm`, `ConfirmCostSheet`, `DisclosureAckSheet`, skeletons) | `:core:model`, Compose, Coil |
 | `:feature:studio` | AMR image, video and audio generation, schema-driven parameters, references, cost confirmation, cover composition | `:core:*` |
 | `:feature:design` | Open Design projects, runs, project media generation (`od.media` jobs over the daemon's media routes), sandboxed previews, exports, design systems / skills / plugins / templates / brands, clip | `:core:*` |
-| `:feature:pipeline` | Platform picker, probe → plan → render → verify → loudness → metadata → upload/share with the disclosure gate | `:core:*` |
+| `:feature:pipeline` | Platform picker, probe → plan → render → verify → loudness → metadata → upload/share with the disclosure gate; a real upload needs a passing verify of the file being sent | `:core:*` |
 | `:feature:library` | Asset grid, filters, detail (zoom, Media3 player), provenance, jobs, push/send/reference actions | `:core:*` |
 | `:app` | `MainActivity`, the shell frame (`NavigationSuiteScaffold`, connection line, activity sheet, the frame's snackbar), start gate and transitions, onboarding and pairing (QR camera or manual entry, deep link `opdapk://pair`), settings and paired devices, licences, share targets | all of the above |
 

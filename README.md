@@ -50,7 +50,7 @@ Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` e
 **App build**
 - JDK 21
 - Android SDK with platform 36 and build-tools (`compileSdk`/`targetSdk` 36, `minSdk` 29)
-- Gradle 9.6.1 through the wrapper; AGP 9.5.2, Kotlin 2.4.21, Compose BOM 2026.06.01
+- Gradle 9.9.4 through the wrapper; AGP 9.5.2, Kotlin 2.4.21, Compose BOM 2026.06.01
 
 **Gateway host**
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
@@ -174,7 +174,7 @@ account calls, and Android 16: a rooted `andypip` guest at 540×960 and an API 3
 
 | What | Result |
 | --- | --- |
-| Gateway suite | 247 tests pass; `ruff check` clean; the same suite passes from a clean clone with a sibling `trndsttr-media` checkout |
+| Gateway suite | 301 tests pass; `ruff check` clean; the same suite passes from a clean clone with a sibling `trndsttr-media` checkout |
 | Gateway live harness (`gateway/scripts/e2e.py`) | Free strict run (`--require-od`, 2026-12-13, 216 collected) 206 pass / 10 skip / 0 fail — the skips are 7 `--paid` tests, 1 `--od-media` test and 2 AMR-catalogue tests that need `AMR_API_KEY`; paid run (2026-12-12, 215 collected) 214 pass / 1 skip / 0 fail; every gateway route called for real; the 61-route Open Design allowlist pinned by a test. Cloud media submission is gated behind `--od-media` (with `--paid`), `--require-od` turns every missing Open Design prerequisite into a failure, and the SSE scrubbing test also runs offline against a recorded upstream |
 | AMR video through the gateway | Paid `magi-2` 4 s 1080p succeeded — 1920×1080 H.264, 4.24 s, SHA-256 and provenance verified; a later submission failed on the provider side and is recorded as such |
 | AMR image and audio refusal | `nano-banana-2-lite` and `seedream-5.0-flash` refused with the provider's `insufficient_balance` and required credits, now reported as `quota_exceeded` with the provider's own message |
@@ -182,7 +182,7 @@ account calls, and Android 16: a rooted `andypip` guest at 540×960 and an API 3
 | Open Design project media | 409 without confirmation, 202 with it, job progress over SSE, the daemon's failure verdict with `nextStep`, and a labelled placeholder import (`origin: od-media`, `synthetic: true`, `placeholder: true`) against a stub daemon |
 | Gateway TLS | The pairing fingerprint equals the served leaf, plain HTTP on that listener is refused, the certificate survives a restart |
 | Preview sandbox | A capability page in Chrome runs its inline script, is refused a `ws://` or `wss://` handshake by `connect-src`, is allowed an `http(s)` fetch, and arrives with `no-store`, `nosniff`, `no-referrer`, no cookie and no CORS grant |
-| App build and tests | Debug and release builds, 373 unit tests, lint across all modules; the release APK carries the checker-qual MIT text and the jakarta.inject notice |
+| App build and tests | Debug and release builds, 430 unit tests, lint across all modules; the release APK carries the checker-qual MIT text and the jakarta.inject notice |
 | App on the Android 16 guest | Pairing by deep link, manual entry, expired code and a wrong TLS fingerprint; Studio catalogue and schema forms; one real paid `magi-2` video; the full Pipeline over a generated clip (probe, plan, render, verify, loudness, draft, metadata trim, dry runs for Vimeo, YouTube, TikTok and X) and a deliberately failing render reporting `error.detail.checks` |
 | Disclosure gate on device | A synthetic asset's dry run and upload open the acknowledgement sheet with Acknowledge disabled and send nothing until ticked; sharing the asset opens the same sheet and leaves the chooser closed until acknowledged |
 | Shell and offline behaviour | Offline banner with Reconnect and the cached list; reconnect refetches by itself; revoking this phone shows the unauthorized banner and re-pairs through onboarding; process death keeps the pairing; a rotated screen does not replay an intent; the Activity sheet follows a job started while it is open without closing or jumping |
