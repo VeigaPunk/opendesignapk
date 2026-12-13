@@ -102,12 +102,26 @@ surface, so a YouTube dry run went through the Vimeo-only API path — is fixed:
 transport the platform offers and disables the action for a platform with none. The gateway side of
 the same report (a YouTube API dry run naming `VIMEO_ACCESS_TOKEN`) is fixed separately.
 
-### Still to record from the closing pass
+- Font scale 2.0 used to break labels — the bottom navigation split "Pipeline", Studio's chips clipped
+  "Audio", the theme row split "System", Design project names split mid-word and a two-line app-bar
+  title overlapped the first card. Fixed at the root in the design system: navigation labels are
+  measured against the narrowest navigation slot and dropped to an icon with a spoken label when they
+  cannot fit; segmented choices measure their labels and fall back to a compact style; app bars grow
+  with the font scale; project badges move below the name; the Library upload action becomes an icon
+  button when space is tight. Re-checked at 2.0 in light and dark, portrait and landscape, across
+  Studio, Design (including the media screen), Pipeline, Library and Settings, then restored to 1.0.
+  The published-price line was not clipped horizontally; it is simply cut by the fold until scrolled.
+- Release build: a synthetic asset's Dry run opens the acknowledgement sheet with Acknowledge disabled
+  and sends nothing (the upload job count does not move); after ticking, a dry run carries
+  `ackDisclosure: true, execute: false`. A job created from the host while the app is untouched moves the
+  Activity badge within a second — a live SSE push, not a reconnect refetch.
 
-At font scale 2.0 the bottom navigation broke "Pipeline" mid-word, Studio's Image/Video/Audio chips
-clipped "Audio" and the published-price line was clipped (release build, 540×960). The closing pass
-fixes that layout in the shared design system and re-checks every screen at 2.0 in light, dark and
-landscape, plus the release-build push path and `SEND_MULTIPLE`; its rows are appended here.
+### Still open
+
+`SEND_MULTIPLE` with two items, an unreadable shared URI, a failing Verify carrying
+`error.detail.checks`, and the Design media screen inside the release build were not exercised. The
+Activity sheet not recomposing while open was found in this pass and is fixed next; its row is added
+when the fix is verified.
 
 ## Not verified, and why
 

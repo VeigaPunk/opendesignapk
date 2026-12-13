@@ -186,9 +186,9 @@ account calls, and Android 16: a rooted `andypip` guest at 540×960 and an API 3
 | Disclosure gate on device | A synthetic asset's dry run and upload open the acknowledgement sheet with Acknowledge disabled and send nothing until ticked; sharing the asset opens the same sheet and leaves the chooser closed until acknowledged |
 | Shell and offline behaviour | Offline banner with Reconnect and the cached list; reconnect refetches by itself; revoking this phone shows the unauthorized banner and re-pairs through onboarding; process death keeps the pairing; a rotated screen does not replay an intent |
 | Share targets | A shared URL opens the Design clip screen prefilled; shared images and videos are uploaded into Library; a warm share used to be dropped and is fixed |
-| Release build | The signed release APK installs, pairs and renders Studio's catalogue (R8 keeps serialization) |
+| Release build | The signed release APK installs, pairs, renders Studio's catalogue, holds a synthetic upload behind the acknowledgement sheet and receives live job events over SSE (R8 keeps serialization and the client wiring) |
 | Design surfaces | Projects, files, conversations, runs, previews, exports, design systems, skills, plugins, templates, brands, live artifacts and the media screen, including the per-surface catalogue fallback and a placeholder generation saved to Library |
-| Display modes | Library and Settings in light, dark and font scale 2.0; Studio, Design, Pipeline, Library and Settings in landscape (earlier pass, unchanged here); the Design media screen at font scale 2.0 and landscape in the final pass |
+| Display modes | Font scale 2.0, light and dark, portrait and landscape across Studio, Design (including its media screen), Pipeline, Library and Settings; the navigation, segmented choices, app bars and project rows were rebuilt so no label breaks or clips, and everything returns to its 1.0 shape |
 
 Not verified here: uploading to any platform (only dry runs were executed), the Android share
 handlers of YouTube, X and Vimeo on a signed-in device, Open Design's desktop renderer, and a
