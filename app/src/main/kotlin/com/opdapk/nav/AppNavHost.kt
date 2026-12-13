@@ -274,7 +274,11 @@ private suspend fun shareMedia(
         uploaded == 0 && failed == 0 -> "Nothing was shared."
         uploaded == 0 -> lastError ?: "Nothing was uploaded."
         failed == 0 -> if (uploaded == 1) "1 file added to Library" else "$uploaded files added to Library"
-        else -> "$uploaded added to Library · $failed failed"
+        // A mixed share keeps the reason: "1 added · 1 failed" alone never says why one failed.
+        else -> buildString {
+            append(uploaded).append(" added to Library · ").append(failed).append(" failed")
+            lastError?.let { append(": ").append(it) }
+        }
     }
     snackbar.showMessage(message)
 }

@@ -2,7 +2,9 @@ package com.opdapk.nav
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import androidx.core.os.BundleCompat
 import kotlinx.serialization.Serializable
 
 /** The fields a pairing QR or `opdapk://pair` deep link carries. */
@@ -39,11 +41,12 @@ sealed interface LaunchRequest {
     /** A URL shared from another app: clipped into a design project. */
     data class SharedLink(val url: String, val title: String?) : LaunchRequest
 
-    /** Media shared from another app: uploaded into the library. */
+    /** Media shared from another app: uploaded into the library. Only `content://` URIs survive intake. */
     data class SharedMedia(val uris: List<Uri>, val mimeType: String?) : LaunchRequest
 
     companion object {
         private const val MAX_SHARED_ITEMS = 10
+        private const val CONTENT_SCHEME = "content"
         private val urlPattern = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
 
         fun from(intent: Intent?): LaunchRequest? {
@@ -67,7 +70,7 @@ sealed interface LaunchRequest {
 
         private fun single(intent: Intent): LaunchRequest? {
             val mimeType = intent.type
-            val stream = intent.streamUri()
+            val stream = intent.sharedUriCandidates().firstOrNull()
             if (stream != null && mimeType != null && !mimeType.startsWith("text/")) {
                 return SharedMedia(listOf(stream), mimeType)
             }
@@ -79,28 +82,75 @@ sealed interface LaunchRequest {
         }
 
         private fun multiple(intent: Intent): LaunchRequest? {
-            val uris = buildList {
-                intent.clipData?.let { clip ->
-                    for (index in 0 until minOf(clip.itemCount, MAX_SHARED_ITEMS)) {
-                        clip.getItemAt(index)?.uri?.let(::add)
-                    }
-                }
-                if (isEmpty()) streamUriList(intent).forEach { add(it) }
-            }.distinct().take(MAX_SHARED_ITEMS)
+            val uris = intent.sharedUriCandidates().take(MAX_SHARED_ITEMS)
             if (uris.isEmpty()) return null
             return SharedMedia(uris, intent.type)
         }
 
-        @Suppress("DEPRECATION")
-        private fun Intent.streamUri(): Uri? =
-            (getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+        /**
+         * Every URI the intent offers for upload, in sender order.
+         *
+         * Senders disagree about where the payload lives: some set [Intent.clipData] (which makes the
+         * platform drop `EXTRA_STREAM` from the extras handed to us), some send one parcelable or a list
+         * there, and `am --esa`/`--esal` arrive as plain strings. All forms are merged instead of trusting
+         * one. Only `content://` URIs survive, because a `file://` path from another app is not ours to
+         * read. Duplicates are removed keeping the first occurrence, and [MAX_SHARED_ITEMS] is applied
+         * afterwards by the caller.
+         */
+        private fun Intent.sharedUriCandidates(): List<Uri> {
+            val candidates = buildList {
+                clipData?.let { clip ->
+                    for (index in 0 until clip.itemCount) clip.getItemAt(index)?.uri?.let(::add)
+                }
+                addAll(streamUris())
+            }
+            return candidates
+                .filter { it.scheme.equals(CONTENT_SCHEME, ignoreCase = true) }
+                .distinct()
+        }
 
+        private fun Intent.streamUris(): List<Uri> {
+            val extras = extras ?: return emptyList()
+            typedStreamUris(extras)?.takeIf { it.isNotEmpty() }?.let { return it }
+            return extras.rawStreamUris()
+        }
+
+        /**
+         * The typed read is only on API 33+, and only the compat helpers may look at parcelables.
+         * Strings, arrays and iterables return null here and are handled by [rawStreamUris].
+         */
+        private fun typedStreamUris(extras: Bundle): List<Uri>? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+            val single = runCatching {
+                BundleCompat.getParcelable(extras, Intent.EXTRA_STREAM, Uri::class.java)
+            }.getOrNull()
+            if (single != null) return listOf(single)
+            val list = runCatching {
+                BundleCompat.getParcelableArrayList(extras, Intent.EXTRA_STREAM, Uri::class.java)
+            }.getOrNull()
+            return list?.filterIsInstance<Uri>()
+        }
+
+        // The untyped read is deprecated on API 33+, but it is the only accessor that returns
+        // whatever the sender actually put there: a Uri, a String, an array or a list. The typed
+        // helpers above have already had their turn.
         @Suppress("DEPRECATION")
-        private fun streamUriList(intent: Intent): List<Uri> {
-            val extras: Bundle = intent.extras ?: return emptyList()
-            return extras.getParcelableArrayList<Uri>(Intent.EXTRA_STREAM)
-                ?.filterIsInstance<Uri>()
-                .orEmpty()
+        private fun Bundle.rawStreamUris(): List<Uri> = when (val raw = get(Intent.EXTRA_STREAM)) {
+            is Uri -> listOf(raw)
+            is String -> listOf(Uri.parse(raw))
+            is Array<*> -> raw.uriElements()
+            is Iterable<*> -> raw.uriElements()
+            else -> emptyList()
+        }
+
+        private fun Array<*>.uriElements(): List<Uri> = mapNotNull { it.uriOrNull() }
+
+        private fun Iterable<*>.uriElements(): List<Uri> = mapNotNull { it.uriOrNull() }
+
+        private fun Any?.uriOrNull(): Uri? = when (this) {
+            is Uri -> this
+            is String -> Uri.parse(this)
+            else -> null
         }
     }
 }
