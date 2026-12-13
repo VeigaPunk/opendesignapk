@@ -212,27 +212,7 @@ internal fun PipelineScreen(assetId: String?, onBrowseLibrary: () -> Unit) {
                     onDryRun = { model.runUpload(execute = false) },
                     onExecute = { model.runUpload(execute = true) },
                     onShare = {
-                        val platform = state.platform
-                        val asset = state.publishAsset
-                        val gateway = api
-                        if (platform == null || asset == null || gateway == null) {
-                            model.setShareMessage("Pick an asset and a platform first.")
-                        } else {
-                            scope.launch {
-                                val outcome = PipelineShare.share(
-                                    platform = platform,
-                                    asset = asset,
-                                    gateway = AndroidShareGateway(context, gateway),
-                                )
-                                model.setShareMessage(
-                                    when (outcome) {
-                                        is ShareOutcome.Ready -> outcome.plan.explanation
-                                        is ShareOutcome.Blocked -> "${outcome.blocked.title}. ${outcome.blocked.message}"
-                                        is ShareOutcome.Failed -> "${outcome.blocked.title}. ${outcome.blocked.message}"
-                                    },
-                                )
-                            }
-                        }
+                        scope.launch { model.share { gateway -> AndroidShareGateway(context, gateway) } }
                     },
                     onAcknowledge = model::acknowledgeDisclosure,
                     onDismissDisclosure = model::dismissDisclosure,
