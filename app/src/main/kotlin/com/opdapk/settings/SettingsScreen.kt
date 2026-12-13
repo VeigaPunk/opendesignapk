@@ -57,7 +57,6 @@ import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.OpenDesignStatus
 import com.opdapk.core.model.PipelineStatus
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -267,14 +266,12 @@ fun SettingsScreen(
                     onClick = {
                         confirmUnpair = false
                         scope.launch {
-                            try {
-                                graph.gateway.unpair()
-                                onPairAgain()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                onMessage(e.message?.takeIf { it.isNotBlank() } ?: "The gateway could not be forgotten.")
-                            }
+                            viewModel.forget().fold(
+                                onSuccess = { onPairAgain() },
+                                onFailure = { e ->
+                                    onMessage(e.message?.takeIf { it.isNotBlank() } ?: "The gateway could not be forgotten.")
+                                },
+                            )
                         }
                     },
                 ) { Text("Forget") }

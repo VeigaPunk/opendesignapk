@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -17,6 +18,20 @@ sealed interface DevicesUiState {
     data object Loading : DevicesUiState
     data class Loaded(val devices: List<Device>) : DevicesUiState
     data class Failed(val message: String) : DevicesUiState
+}
+
+/** How a revoke ended, so the screen knows whether to route this phone back to pairing. */
+sealed interface RevokeOutcome {
+    /**
+     * The gateway revoked the device. When it was [thisPhone], the local pairing is already gone;
+     * [localProblem] says why it could not be, if it could not.
+     */
+    data class Revoked(val thisPhone: Boolean, val localProblem: String? = null) : RevokeOutcome
+
+    data class Failed(val message: String) : RevokeOutcome
+
+    /** Another revoke was still running; nothing was sent. */
+    data object Busy : RevokeOutcome
 }
 
 /**
@@ -40,16 +55,20 @@ class SettingsViewModel(private val gateway: GatewayRepository) : ViewModel() {
      * explicit [force] refresh keeps the current list on screen until the new one arrives, so the
      * list does not flash back to skeletons on every re-entry. Without a pairing there is no API,
      * and the failure message says why instead of showing an empty list.
+     *
+     * A screen restored after the process was killed composes before the stored pairing has been
+     * read, so the load waits for it instead of calling a paired phone unpaired.
      */
     fun load(force: Boolean = false) {
         if (loadJob?.isActive == true) return
         if (!force && _devices.value is DevicesUiState.Loaded) return
-        val api = gateway.api
-        if (api == null) {
-            _devices.value = DevicesUiState.Failed("Pair a gateway to see its devices.")
-            return
-        }
         loadJob = viewModelScope.launch {
+            gateway.state.first { it.loaded || it.pairing != null }
+            val api = gateway.api
+            if (api == null) {
+                _devices.value = DevicesUiState.Failed("Pair a gateway to see its devices.")
+                return@launch
+            }
             if (_devices.value !is DevicesUiState.Loaded) _devices.value = DevicesUiState.Loading
             _devices.value = try {
                 DevicesUiState.Loaded(api.devices().items)
@@ -69,15 +88,26 @@ class SettingsViewModel(private val gateway: GatewayRepository) : ViewModel() {
     }
 
     /**
-     * Revokes [id] on the gateway and drops it from the loaded list on success. The failure keeps the
-     * gateway's message so the screen can show exactly what the user is up against.
+     * Revokes [id] on the gateway and drops it from the loaded list on success. Revoking this phone
+     * also forgets its now dead token. One revoke runs at a time: a second tap while the first is in
+     * flight sends nothing, so it cannot come back as a "not found" for a device already gone. The
+     * failure keeps the gateway's message so the screen can show exactly what the user is up against.
      */
-    suspend fun revoke(id: String): Result<Unit> {
-        val api = gateway.api
-            ?: return Result.failure(IllegalStateException("Pair a gateway before removing a device."))
-        _revoking.value = true
-        return try {
-            api.revokeDevice(id)
+    suspend fun revoke(id: String): RevokeOutcome {
+        val api = gateway.api ?: return RevokeOutcome.Failed("Pair a gateway before removing a device.")
+        if (!_revoking.compareAndSet(expect = false, update = true)) return RevokeOutcome.Busy
+        try {
+            val device = (_devices.value as? DevicesUiState.Loaded)?.devices?.firstOrNull { it.id == id }
+            val thisPhone = isCurrentDevice(device ?: Device(id = id), gateway.state.value.pairing?.deviceId)
+            try {
+                api.revokeDevice(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return RevokeOutcome.Failed(
+                    e.message?.takeIf { it.isNotBlank() } ?: "That device could not be revoked.",
+                )
+            }
             _devices.update { state ->
                 if (state is DevicesUiState.Loaded) {
                     DevicesUiState.Loaded(state.devices.filterNot { it.id == id })
@@ -85,14 +115,31 @@ class SettingsViewModel(private val gateway: GatewayRepository) : ViewModel() {
                     state
                 }
             }
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
+            if (!thisPhone) return RevokeOutcome.Revoked(thisPhone = false)
+            return when (val forgotten = forget().exceptionOrNull()) {
+                null -> RevokeOutcome.Revoked(thisPhone = true)
+                else -> RevokeOutcome.Revoked(
+                    thisPhone = true,
+                    localProblem = forgotten.message?.takeIf { it.isNotBlank() }
+                        ?: "This phone's saved pairing could not be removed.",
+                )
+            }
         } finally {
             _revoking.value = false
         }
+    }
+
+    /**
+     * Forgets the gateway on this phone: the stored pairing and its token. It never needs the
+     * gateway, so it works the same when the gateway cannot be reached.
+     */
+    suspend fun forget(): Result<Unit> = try {
+        gateway.unpair()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 }
 
