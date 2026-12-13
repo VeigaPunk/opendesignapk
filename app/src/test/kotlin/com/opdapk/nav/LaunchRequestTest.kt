@@ -176,6 +176,42 @@ class LaunchRequestTest {
     }
 
     @Test
+    fun `a photo shared with a link in its caption uploads the photo`() {
+        val stream = uri(6)
+        val intent = single(stream, "image/jpeg").apply {
+            putExtra(Intent.EXTRA_TEXT, "Look: https://studio.local/d/42")
+        }
+        assertEquals(
+            LaunchRequest.SharedMedia(listOf(stream), "image/jpeg"),
+            LaunchRequest.from(intent),
+        )
+    }
+
+    @Test
+    fun `a text send is a link even when the sender attached a stream`() {
+        val intent = single(uri(7), "text/plain").apply {
+            putExtra(Intent.EXTRA_TEXT, "https://studio.local/d/42")
+        }
+        assertEquals(LaunchRequest.SharedLink("https://studio.local/d/42", null), LaunchRequest.from(intent))
+    }
+
+    @Test
+    fun `a single send of a file uri is not read`() {
+        assertNull(LaunchRequest.from(single(Uri.parse("file:///sdcard/Download/photo.jpg"), "image/jpeg")))
+    }
+
+    @Test
+    fun `text without a link and views other than pairing open nothing`() {
+        val text = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "just a note")
+        }
+        assertNull(LaunchRequest.from(text))
+        assertNull(LaunchRequest.from(Intent(Intent.ACTION_VIEW, Uri.parse("https://studio.local/d/1"))))
+        assertNull(LaunchRequest.from(Intent(Intent.ACTION_VIEW, Uri.parse("opdapk://settings"))))
+    }
+
+    @Test
     fun `returns null for send multiple without streams`() {
         val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "image/*"

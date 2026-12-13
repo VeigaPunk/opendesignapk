@@ -18,6 +18,7 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -95,6 +96,27 @@ class GatewayClientTest {
             val error = failureOf { rejected.health() }
             assertEquals(GatewayException.TLS_REJECTED, error.code)
             assertTrue(error.isTransport)
+            assertTrue(error.message, error.message.contains("does not match the fingerprint from its pairing QR code"))
+        } finally {
+            tlsServer.close()
+        }
+    }
+
+    @Test
+    fun anUnpinnedSelfSignedGatewayIsReportedAsUntrustedNotAsAPinMismatch() {
+        val heldCertificate = HeldCertificate.Builder()
+            .addSubjectAlternativeName("127.0.0.1")
+            .build()
+        val tlsServer = MockWebServer()
+        tlsServer.useHttps(HandshakeCertificates.Builder().heldCertificate(heldCertificate).build().sslSocketFactory())
+        tlsServer.start(InetAddress.getByName("127.0.0.1"), 0)
+        try {
+            tlsServer.enqueue(jsonResponse("""{"ok":true}"""))
+            val unpinned = track(GatewayClient(GatewayEndpoint("https://127.0.0.1:${tlsServer.port}"), { TOKEN }))
+            val error = failureOf { unpinned.health() }
+            assertEquals(GatewayException.TLS_REJECTED, error.code)
+            assertTrue(error.message, error.message.contains("not trusted by this phone"))
+            assertFalse("there is no fingerprint to mismatch", error.message.contains("fingerprint"))
         } finally {
             tlsServer.close()
         }

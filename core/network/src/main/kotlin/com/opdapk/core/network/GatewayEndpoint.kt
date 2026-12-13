@@ -35,6 +35,12 @@ data class GatewayEndpoint(
 
     val hasPin: Boolean get() = !pinSha256.isNullOrBlank()
 
+    /**
+     * Plain `http://` to anything but [isLoopback]: whatever is sent, the pairing code or the
+     * device token, would cross the network unencrypted. Nothing may be sent to such an endpoint.
+     */
+    val isCleartextOverNetwork: Boolean get() = !isHttps && !isLoopback
+
     val displayName: String get() = if (uri.port > 0) "$host:${uri.port}" else host
 
     companion object {
