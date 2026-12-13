@@ -46,8 +46,9 @@ live only in the gateway's environment. The device holds one per-device bearer t
   Loopback binds serve plain HTTP (used with `adb reverse tcp:8790 tcp:8790`).
 - `opdgw pair` prints a one-time pairing code (8 digits, 10-minute TTL, single use) and a terminal QR of
   `opdapk://pair?url=<urlencoded base>&code=<code>&fp=<sha256 hex of cert DER, or "none" for http>`.
-- Discovery: `OD_DAEMON_URL` (default `http://127.0.0.1:7456`), `OD_API_TOKEN`, `AMR_API_KEY`,
-  `AMR_BASE_URL`; never logged or echoed.
+- Discovery: `OD_DAEMON_URL` (default `http://127.0.0.1:7456`; a non-loopback host must use `https://`,
+  otherwise the URL is refused with `not_configured`), `OD_API_TOKEN`, `AMR_API_KEY`, `AMR_BASE_URL`;
+  never logged or echoed.
 
 ### Conventions
 

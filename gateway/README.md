@@ -58,7 +58,7 @@ opdgw serve --host 0.0.0.0        # LAN bind, self-signed TLS generated on first
 | `--port` | `8790` | Listen port. |
 | `--data-dir` | `~/.local/share/opdgw` | Database, assets, certificates. Created on first start. |
 | `--tls` | `auto` | `auto` or `off`. `auto` is plain HTTP on a loopback bind and self-signed TLS otherwise; `off` forces plain HTTP and warns. |
-| `--od-url` | `$OD_DAEMON_URL` or `http://127.0.0.1:7456` | Open Design daemon base URL. |
+| `--od-url` | `$OD_DAEMON_URL` or `http://127.0.0.1:7456` | Open Design daemon base URL. Plain `http://` is accepted only for a loopback host; a remote daemon must use `https://`, because proxied requests carry `OD_API_TOKEN`. |
 | `--paid-per-day` | `20` | Shared cap on AMR and Open Design media submissions per UTC day. |
 | `--draft-model` | `deepseek-v4.1-flash` | Text model behind `POST /v1/amr/draft`; unavailable models fall back through `gpt-6-luna` and `claude-haiku-5.5`. |
 
@@ -68,7 +68,7 @@ Environment variables:
 | --- | --- |
 | `AMR_API_KEY` | AMR bearer token. Never sent to the device, never logged. |
 | `AMR_BASE_URL` | AMR API origin (default `https://amr-link.open-design.ai/v1`). |
-| `OD_DAEMON_URL` | Open Design daemon base URL, when `--od-url` is absent. |
+| `OD_DAEMON_URL` | Open Design daemon base URL, when `--od-url` is absent. Plain `http://` is accepted only for a loopback host; a remote daemon must use `https://`. |
 | `OD_API_TOKEN` | Daemon credential: Bearer except for media waits, which use HTTP Basic (`open-design` and the same token). |
 | `VIMEO_ACCESS_TOKEN` | Vimeo OAuth token. An API dry run reports `token_env_present` and succeeds without it. |
 | `YOUTUBE_ACCESS_TOKEN` | YouTube OAuth token with `youtube.upload` scope; the optional API client needs it even for a dry run. |
