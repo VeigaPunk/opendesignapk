@@ -236,6 +236,7 @@ internal class TestGateway : FakeGatewayApi() {
     var onAsset: suspend (String) -> Asset = { id -> throw notFound("asset", id) }
 
     val deletedAssetIds = mutableListOf<String>()
+    var onDeleteAsset: suspend (String) -> Unit = {}
 
     val uploadedSources = mutableListOf<UploadSource>()
     var uploadProgress: Pair<Long, Long>? = null
@@ -284,6 +285,7 @@ internal class TestGateway : FakeGatewayApi() {
 
     override suspend fun deleteAsset(id: String) {
         deletedAssetIds += id
+        onDeleteAsset(id)
     }
 
     override suspend fun uploadAsset(
@@ -354,6 +356,16 @@ internal class FakeLibraryEnvironment(
     override val liveAssets: StateFlow<List<Asset>> get() = assetCache
 
     override val liveJobs: StateFlow<List<Job>> get() = jobCache
+
+    val deleteRequests = mutableListOf<String>()
+
+    /** Like the app's cache: the gateway deletes first, and only a delete it accepted drops the row. */
+    override suspend fun deleteAsset(id: String) {
+        deleteRequests += id
+        val client = api ?: throw GatewayException(code = "not_paired", message = "Pair this device first.", httpStatus = 409)
+        client.deleteAsset(id)
+        assetCache.value = assetCache.value.filterNot { it.id == id }
+    }
 }
 
 internal fun connectionSnapshot(state: ConnectionState = ConnectionState.ONLINE): ConnectionSnapshot =
