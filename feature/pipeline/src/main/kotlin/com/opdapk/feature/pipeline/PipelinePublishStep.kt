@@ -44,8 +44,9 @@ import com.opdapk.core.model.string
 import com.opdapk.core.network.GatewayException
 
 /**
- * The last step: a dry run by default, a live run only behind an explicit confirmation, and the
- * Android share behind the same disclosure gate. Nothing here says a video was published.
+ * The last step: a dry run by default, a live run only behind an explicit confirmation, and every
+ * way out — upload or Android share — behind the same disclosure gate, so a synthetic asset never
+ * leaves the app before the acknowledgement. Nothing here says a video was published.
  */
 @Composable
 internal fun PublishStep(
@@ -87,8 +88,9 @@ internal fun PublishStep(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (state.metadataAssetId == null) {
+                    // The title still travels from the Metadata step's field; only the document is missing.
                     MessageRow(
-                        "No metadata document is attached, so the upload carries no title, description or declared disclosure.",
+                        "No metadata document is attached, so the upload carries no description, tags or declared disclosure.",
                         Tone.INFO,
                     )
                 } else {
@@ -134,7 +136,7 @@ internal fun PublishStep(
                     }
                 }
 
-                if (state.needsAcknowledgement && !state.acknowledged) {
+                if (state.disclosurePending) {
                     MessageRow(
                         "This asset is AI-generated. Acknowledge ${platform.name}'s disclosure step before an upload or a share.",
                         Tone.INFO,
@@ -166,7 +168,13 @@ internal fun PublishStep(
                     horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
                 ) {
                     Button(
-                        onClick = onDryRun,
+                        onClick = {
+                            if (state.disclosurePending) {
+                                askDisclosureFor = DisclosureRequest(platform, asset)
+                            } else {
+                                onDryRun()
+                            }
+                        },
                         enabled = !state.upload.isActive && platform.hasAnyTransport(),
                         modifier = Modifier
                             .weight(1f)
@@ -175,7 +183,13 @@ internal fun PublishStep(
                         Text("Dry run")
                     }
                     OutlinedButton(
-                        onClick = { confirmExecute = true },
+                        onClick = {
+                            if (state.disclosurePending) {
+                                askDisclosureFor = DisclosureRequest(platform, asset)
+                            } else {
+                                confirmExecute = true
+                            }
+                        },
                         enabled = !state.upload.isActive && platform.hasAnyTransport(),
                         modifier = Modifier
                             .weight(1f)
@@ -223,7 +237,7 @@ internal fun PublishStep(
                     )
                     Button(
                         onClick = {
-                            if (state.needsAcknowledgement && !state.acknowledged) {
+                            if (state.disclosurePending) {
                                 askDisclosureFor = DisclosureRequest(platform, asset)
                             } else {
                                 onShare()
@@ -253,12 +267,6 @@ internal fun PublishStep(
                             "${transportLabel(state.selection.surface)}. " +
                             "Nothing is published by this app: the transport hands the file over and you finish in the platform.",
                     )
-                    if (state.needsAcknowledgement && !state.acknowledged) {
-                        Text(
-                            "The disclosure step is not acknowledged yet; the gateway will refuse the upload.",
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
                 }
             },
             confirmButton = {

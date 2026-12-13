@@ -90,6 +90,12 @@ data class PipelineUiState(
     val needsAcknowledgement: Boolean
         get() = (publishAsset?.requiresDisclosure == true || renderedAsset?.requiresDisclosure == true) &&
             platform?.hasDisclosureStep != false
+
+    /**
+     * True while an upload or a share must ask for the acknowledgement instead of sending: the
+     * buttons route to the acknowledgement sheet, so nothing reaches the gateway unacknowledged.
+     */
+    val disclosurePending: Boolean get() = needsAcknowledgement && !acknowledged
 }
 
 /** The drafting call: what it is doing, what it produced, what it could not do. */

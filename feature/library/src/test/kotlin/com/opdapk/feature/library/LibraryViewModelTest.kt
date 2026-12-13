@@ -3,6 +3,7 @@ package com.opdapk.feature.library
 import androidx.lifecycle.SavedStateHandle
 import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.AssetOrigin
+import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.ErrorBody
 import com.opdapk.core.model.JobKinds
 import com.opdapk.core.model.JobStatus
@@ -11,6 +12,7 @@ import com.opdapk.core.network.GatewayException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -55,6 +57,30 @@ class LibraryViewModelTest {
     private fun TestScope.startCollecting(vm: LibraryViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.assets.collect { } }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.jobs.collect { } }
+    }
+
+    @Test
+    fun comingBackOnlineReloadsBothLists() = libraryTest {
+        val gateway = TestGateway()
+        val environment = FakeLibraryEnvironment(
+            gateway,
+            connectionFlow = MutableStateFlow(connectionSnapshot(ConnectionState.OFFLINE)),
+        )
+        val vm = LibraryViewModel(environment, SavedStateHandle())
+        startCollecting(vm)
+        advanceUntilIdle()
+        assertEquals(1, gateway.assetCalls.size)
+        assertEquals(1, gateway.jobCalls.size)
+
+        // The gateway is reachable again: refresh() reports ONLINE after the failed attempt.
+        environment.connectionFlow.value = connectionSnapshot(ConnectionState.CONNECTING)
+        advanceUntilIdle()
+        assertEquals("connecting alone must not re-read the lists", 1, gateway.assetCalls.size)
+        environment.connectionFlow.value = connectionSnapshot(ConnectionState.ONLINE)
+        advanceUntilIdle()
+
+        assertEquals(2, gateway.assetCalls.size)
+        assertEquals(2, gateway.jobCalls.size)
     }
 
     @Test
