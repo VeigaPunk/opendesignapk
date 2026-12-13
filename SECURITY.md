@@ -29,7 +29,7 @@ less if a fix ships sooner.
 
 | Asset | Where it lives | Why it matters |
 | --- | --- | --- |
-| Provider credentials (`AMR_API_KEY`, `OD_API_TOKEN`, `VIMEO_ACCESS_TOKEN`) | gateway environment only | they spend money and act as the operator |
+| Provider credentials (`AMR_API_KEY`, `OD_API_TOKEN`, `VIMEO_ACCESS_TOKEN`, `YOUTUBE_ACCESS_TOKEN`) | gateway environment only | they spend money and act as the operator |
 | Device tokens | gateway stores a SHA-256 hash; the phone stores the token AES-GCM sealed by an Android Keystore key | a token is full API access to that gateway |
 | Pairing codes | gateway data directory, 8 digits, 10 minutes, single use | a code mints a device token |
 | User media and provenance | gateway data directory | private content and its generation history |
