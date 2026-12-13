@@ -28,11 +28,11 @@ a checklist, not a policy: each item names the command that proves it.
 4. **Sweep host paths.**
 
    ```sh
-   git grep -n -e '/home/' -e '/fast/scratch' -e '~/Projects'
+   git grep -n -e '/home' -e '/fast' -e '~/Proj'
    ```
 
-   Empty output is the target. Fixtures that exist to prove scrubbing should use `/home/user` or
-   `/srv/...`.
+   Empty output is the target. Fixtures that exist to prove scrubbing should use a neutral prefix
+   such as `/srv/project` rather than a real account.
 5. **Decide about the author email.** Every commit carries one. If the personal address should not
    be public, either set a `users.noreply.github.com` identity for future commits, or rewrite the
    history **before** the repository becomes public; after that, rewriting is not an option.
