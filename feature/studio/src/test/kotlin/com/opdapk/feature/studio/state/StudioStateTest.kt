@@ -843,12 +843,16 @@ class StudioStateTest {
     }
 
     @Test
-    fun `a changed certificate asks for pairing again`() {
+    fun `a refused certificate is explained in the client's words, pinned or not`() {
+        // An unpinned gateway has no saved certificate, so it must not be told one "changed".
+        val untrusted = "The gateway's certificate is not trusted by this phone."
         val error = com.opdapk.core.network.GatewayException.transport(
             com.opdapk.core.network.GatewayException.TLS_REJECTED,
-            "pin mismatch",
+            untrusted,
         )
-        assertTrue(StudioErrors.from(error).body.contains("Pair again"))
+        val message = StudioErrors.from(error)
+        assertEquals(untrusted, message.body)
+        assertFalse(message.title.contains("changed"))
     }
 
     @Test

@@ -106,4 +106,6 @@ allowlisted daemon proxy, and server-side paid and disclosure gates. `docs/ARCHI
 - **Outbound URL policy.** The gateway does not restrict which URLs the daemon fetches for brand
   and asset imports; current daemon releases block private addresses for those fetches themselves.
 - **Refusing plain HTTP outside loopback.** There is no `--allow-http` switch yet: a LAN bind with
-  `--tls off` warns and serves anyway.
+  `--tls off` warns and serves anyway. The app does not use such a gateway: it refuses to pair
+  over plain `http://` with anything but loopback or the emulator's host, and gives a stored
+  pairing of that kind no client.

@@ -255,7 +255,8 @@ acknowledged the step; it never sets the platform field for you and never claims
   backslashes, `.`/`..`, encoded bytes and NUL are refused, and the rest is forwarded to the daemon.
   Resolving it on disk, symlinks included, is the daemon's job.
 - Folder and local design-system imports take an absolute host path. A leading `//` or any
-  backslash is refused with `400`, because a Windows daemon reads those as network shares.
+  backslash is refused with `400`, because a Windows daemon reads those as network shares. A
+  plugin install whose `source` is a folder (`/`, `./`, `../` or `~`) follows the same rule.
 - Pairing and device answers (`/v1/pair`, `/v1/devices`) carry `Cache-Control: no-store` and
   `X-Content-Type-Options: nosniff`.
 - Access logs are off: the server keeps no per-request log of paths, query strings or bodies.
