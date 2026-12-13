@@ -16,7 +16,7 @@ produced during the pass; nothing here is inferred.
 | Live gateway harness | `gateway/scripts/e2e.py`: free run 207 passed / 0 failed; paid run 214 passed / 0 failed (one data-dependent skip when no design run exists to stream); the stub-daemon test passes when run with `OPDGW_OD_RUNTIME` set |
 | Route coverage | harness route table: every gateway route called for real at least once; 61 explicit Open Design registrations pinned by a test |
 | Android | `:app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 284 unit tests, 0 failures, 0 errors |
-| Android, share intake and upload fixes | `:app:assembleDebug testDebugUnitTest :app:lintDebug` → BUILD SUCCESSFUL; 334 unit tests, 0 failures, 0 errors, 0 skipped; lint reports no errors |
+| Android, share intake and upload fixes | `:app:assembleDebug testDebugUnitTest :app:lintDebug` → BUILD SUCCESSFUL; 336 unit tests, 0 failures, 0 errors, 0 skipped; lint reports no errors |
 | Release APK contents | `META-INF/LICENSE.txt` (checker-qual MIT, 1,126 B) and `META-INF/NOTICE.md` (jakarta.inject, 1,074 B) present, plus `assets/licenses/{apache-2.0,bsd-3-clause,checker-framework-mit,jakarta-inject-notice}` and `PublicSuffixDatabase.list` |
 | Open Design daemon | shared `b71d8cfad`; fixed `4d7ffdb8f` of `tower/e2e/od` (magi-2 audio flag + failure verdict): `vitest tests/media/vela.test.ts` 46/46 |
 
@@ -157,6 +157,9 @@ evidence about the gateway, and answered with "That file could not be read."
   only `content://` reaches the upload path. `LaunchRequestTest` pins each of those cases.
 - A multi-item share now also reports why an item failed ("… 1 failed: <reason>") instead of a bare
   count.
+- The publish step's share button is pinned by a Compose test: with a synthetic asset and no
+  acknowledgement the tap opens the disclosure sheet instead of starting the share, and an
+  acknowledged asset shares straight away.
 
 ### Pairing QR polarity (decoder tests, no camera)
 

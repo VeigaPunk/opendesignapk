@@ -33,4 +33,13 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // One Compose test pins that the share button routes through the disclosure sheet. It runs in
+    // the unit-test source set, so it needs the Compose test rule, a host activity in the test
+    // manifest, and the Robolectric runtime the library modules already use.
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
