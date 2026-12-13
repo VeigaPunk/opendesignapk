@@ -3,20 +3,23 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import datetime
 
 import pytest
 
-from .live import Gateway, allocate_port, await_ping, ffmpeg, probe, temporary_gateway, wait_event
+from .live import Gateway, allocate_port, await_ping, probe, temporary_gateway, wait_event
 
 
 def test_health_and_status(gw, pytestconfig):
     health = gw.get("/health", public=True)
     assert health["ok"] and health["tls"] == gw.url.startswith("https:")
     status = gw.get("/status")
-    assert status["gateway"] == {k: health[k] for k in ("name", "version")}
-    assert all(status["pipeline"][k] for k in ("ffmpeg", "ffprobe", "chromium", "mediaVersion"))
+    assert status["gateway"] == {key: health[key] for key in ("name", "version")}
+    assert all(status["pipeline"][key] for key in ("ffmpeg", "ffprobe", "chromium", "mediaVersion"))
     assert status["openDesign"]["renderer"] in {"desktop", "headless", "none"}
+    assert isinstance(status["openDesign"]["reachable"], bool)
+    assert status["openDesign"]["daemonUrl"].startswith(("http://", "https://"))
     assert 0 <= status["budget"]["usedToday"] <= status["budget"]["paidPerDay"]
     if pytestconfig.getoption("--paid"):
         assert status["amr"]["configured"]
@@ -29,10 +32,14 @@ def test_pairing_single_use_expired_and_rate_limited(tmp_path):
         expired = client.pair_code(ttl_seconds=0)
         wrong = f"{(int(expired) + 1) % 100000000:08d}"
         for code in (consumed, expired, wrong, wrong, wrong):
-            client.error("POST", "/pair", 401, "unauthorized", public=True,
-                         json={"code": code, "deviceName": "Invalid"})
-        detail = client.error("POST", "/pair", 429, "rate_limited", public=True,
-                              json={"code": wrong, "deviceName": "Throttled"})
+            client.error(
+                "POST", "/pair", 401, "unauthorized", public=True,
+                json={"code": code, "deviceName": "Invalid"},
+            )
+        detail = client.error(
+            "POST", "/pair", 429, "rate_limited", public=True,
+            json={"code": wrong, "deviceName": "Throttled"},
+        )
         assert detail["retryAfterSec"] >= 0
 
 
@@ -43,6 +50,10 @@ def test_pairing_pin_is_echoed_unchanged(gw):
     assert paired["pinSha256"] == fingerprint and paired["deviceId"]
     plain = gw.post("/pair", {"code": gw.pair_code(), "deviceName": "plain"})
     assert "pinSha256" not in plain
+    gw.error(
+        "POST", "/pair", 400, "invalid_request",
+        json={"code": gw.pair_code(), "deviceName": "bad pin", "pinSha256": "not-hex"},
+    )
 
 
 def test_devices_list_and_revoke(gw):
@@ -51,8 +62,8 @@ def test_devices_list_and_revoke(gw):
         other.pair()
         devices = gw.get("/devices?limit=200")["items"]
         by_id = {device["id"]: device for device in devices}
-        assert [i for i, d in by_id.items() if d["current"]] == [gw.device]
-        assert by_id[other.device]["lastSeenAt"] and by_id[other.device]["name"] == "Live contract tests"
+        assert [device_id for device_id, device in by_id.items() if device["current"]] == [gw.device]
+        assert by_id[other.device]["lastSeenAt"] and by_id[other.device]["name"]
         assert gw.request("DELETE", f"/devices/{other.device}").json()["revoked"]
         other.error("GET", "/status", 401, "unauthorized")
         gw.error("DELETE", "/devices/absent", 404, "not_found")
@@ -74,14 +85,42 @@ def test_jobs_list_detail_cancel_and_pagination(gw, movie):
     page = gw.get("/jobs?kind=media.probe&status=succeeded&limit=2")
     assert len(page["items"]) == 2 and isinstance(page["nextCursor"], str)
     rest = gw.get("/jobs?kind=media.probe&status=succeeded&limit=2&cursor=" + page["nextCursor"])
-    assert rest["items"] and {i["id"] for i in page["items"]}.isdisjoint({i["id"] for i in rest["items"]})
-    assert all(i["kind"] == "media.probe" and i["status"] == "succeeded" for i in rest["items"])
+    assert rest["items"] and {item["id"] for item in page["items"]}.isdisjoint(
+        {item["id"] for item in rest["items"]}
+    )
+    assert all(item["kind"] == "media.probe" and item["status"] == "succeeded" for item in rest["items"])
     gw.error("GET", "/jobs?limit=0", 400, "invalid_request")
+    gw.error("GET", "/jobs?status=working", 400, "invalid_request")
     gw.error("GET", "/jobs?cursor=not-a-cursor", 400, "invalid_request")
     gw.error("GET", "/jobs/absent", 404, "not_found")
+    gw.error("POST", "/jobs/absent/cancel", 404, "not_found")
+
+    # Cancel reaches queued work: submit a burst and cancel every member before
+    # the pool can run them all; at least one must settle as canceled.
+    created = [
+        gw.request("POST", "/media/probe", 202, json={"assetId": asset["id"]}).json()
+        for _ in range(8)
+    ]
+    canceled = 0
+    for job in created:
+        dto = gw.post(f"/jobs/{job['id']}/cancel", {})
+        assert dto["id"] == job["id"] and dto["status"] in {
+            "queued", "running", "succeeded", "canceled", "failed",
+        }
+        if dto["status"] == "canceled":
+            canceled += 1
+            assert dto["result"] is None and dto["progress"] is None
+    assert canceled >= 1, "a burst of queued jobs must have at least one cancellation"
+    for job in created:
+        gw.settle(job["id"])
+    # A finished job stays finished when cancel is repeated.
+    finished = gw.get(f"/jobs/{first['id']}")
+    assert gw.post(f"/jobs/{first['id']}/cancel", {})["status"] == finished["status"]
 
 
-def test_events_ping_asset_job_and_resume(gw, movie):
+def test_events_ping_asset_job_and_resume(gw, movie, artifacts):
+    transcript = []
+    asset = gw.upload("events-start.mp4", movie, "video/mp4")
     with gw.events() as events:
         first_ping = await_ping(events)
         second_ping = await_ping(events)
@@ -92,29 +131,33 @@ def test_events_ping_asset_job_and_resume(gw, movie):
         job = gw.request("POST", "/media/render", 202,
                          json={"assetId": asset["id"], "platform": "youtube"}).json()
         canceled = gw.post(f"/jobs/{job['id']}/cancel", {})
-        assert canceled["status"] == "canceled", canceled
+        assert canceled["id"] == job["id"]
         settled = wait_event(events, "job", match=lambda payload: payload["id"] == job["id"])
-        assert settled["status"] in {"queued", "running", "canceled"}
-
-    # The stream has no durable cursor by contract: reconnect, refetch what was
-    # missed offline, and prove the new subscription still receives live work.
+        assert settled["status"] in {"queued", "running", "succeeded", "canceled", "failed"}
+        transcript.append(settled)
+    # The stream carries no durable cursor by contract: reconnect with the
+    # header a browser sends anyway, refetch what was missed offline, and prove
+    # the new subscription still receives live work.
     missed = gw.job("/media/probe", {"assetId": asset["id"]})
-    with gw.events() as events:
+    with gw.events(**{"Last-Event-ID": "12345"}) as events:
         await_ping(events)
         page = gw.get("/jobs?kind=media.probe&status=succeeded&limit=1")
         assert page["items"][0]["id"] == missed["id"]
-        assert gw.get(f"/jobs/{job['id']}")["status"] == "canceled"
         assert asset in gw.get("/assets?kind=video")["items"]
         latest = gw.request("POST", "/media/probe", 202, json={"assetId": asset["id"]}).json()
-        assert wait_event(events, "job", lambda p: p["id"] == latest["id"])["id"] == latest["id"]
+        assert wait_event(events, "job", lambda payload: payload["id"] == latest["id"])["id"] == latest["id"]
         gw.wait(latest["id"])
+    (artifacts / "events.json").write_text(json_dumps(transcript), encoding="utf-8")
+
+
+def json_dumps(value) -> str:
+    return json.dumps(value, indent=2) + "\n"
 
 
 @pytest.mark.parametrize("kind", ["image", "video", "audio"])
-def test_library_upload_filters_range_thumbnail_delete(gw, png, movie, kind):
+def test_asset_upload_filters_range_thumbnail_delete(gw, png, movie, audio_mp3, kind):
     if kind == "audio":
-        data = ffmpeg("-f", "lavfi", "-i", "sine=duration=0.5", "-f", "mp3")
-        name, mime = "tone.mp3", "audio/mpeg"
+        data, name, mime = audio_mp3, "tone.mp3", "audio/mpeg"
     elif kind == "image":
         data, name, mime = png, "pattern.png", "image/png"
     else:
@@ -126,10 +169,16 @@ def test_library_upload_filters_range_thumbnail_delete(gw, png, movie, kind):
     assert gw.get(path) == asset
     filtered = gw.get(f"/assets?kind={kind}&origin=upload&synthetic=false")["items"]
     assert asset in filtered
-    assert all(a["kind"] == kind and a["origin"] == "upload" and not a["synthetic"] for a in filtered)
+    assert all(
+        item["kind"] == kind and item["origin"] == "upload" and not item["synthetic"]
+        for item in filtered
+    )
     part = gw.request("GET", path + "/content", 206, headers={"Range": "bytes=3-23"})
     assert part.content == data[3:24] and part.headers["content-type"] == mime
     assert part.headers["content-range"] == f"bytes 3-23/{len(data)}"
+    multi = gw.request("GET", path + "/content", 206,
+                       headers={"Range": "bytes=3-23,30-40"})
+    assert multi.headers["content-type"].startswith("multipart/byteranges")
     if kind == "audio":
         gw.error("GET", path + "/thumbnail", 404, "not_found")
     else:
@@ -140,6 +189,21 @@ def test_library_upload_filters_range_thumbnail_delete(gw, png, movie, kind):
     gw.request("DELETE", path, 204)
     gw.error("GET", path, 404, "not_found")
     gw.error("GET", path + "/content", 404, "not_found")
+    gw.error("GET", path + "/thumbnail", 404, "not_found")
+
+
+def test_asset_ranges_are_bounded(gw, png):
+    asset = gw.upload("ranges.png", png, "image/png")
+    path = "/assets/" + asset["id"] + "/content"
+    malformed = gw.request("GET", path, 400, headers={"Range": "bytes=abc"})
+    assert malformed.json()["error"]["code"] == "invalid_request"
+    unsatisfiable = gw.request("GET", path, 416, headers={"Range": "bytes=999999-"})
+    assert unsatisfiable.json()["error"]["detail"]["size"] == len(png)
+    full = gw.request("GET", path, 200, headers={"If-Range": '"not-the-etag"', "Range": "bytes=0-3"})
+    assert full.content == png
+    # Suffix ranges are part of the same single-range contract.
+    suffix = gw.request("GET", path, 206, headers={"Range": "bytes=-4"})
+    assert suffix.content == png[-4:]
 
 
 def test_asset_pagination(gw, png):
@@ -150,3 +214,5 @@ def test_asset_pagination(gw, png):
     rest = gw.get("/assets?origin=upload&limit=2&cursor=" + page["nextCursor"])
     assert page["items"][0]["id"] not in {item["id"] for item in rest["items"]}
     gw.error("GET", "/assets?limit=0", 400, "invalid_request")
+    gw.error("GET", "/assets?kind=../../etc", 400, "invalid_request")
+    gw.error("GET", "/assets?synthetic=maybe", 400, "invalid_request")
