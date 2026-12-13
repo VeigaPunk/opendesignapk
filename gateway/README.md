@@ -191,6 +191,12 @@ A provider that reports only a code yields only `providerCode`; nothing is inven
 refusal keeps its HTTP mapping (`402` → `quota_exceeded`, `429` → `rate_limited`) and never echoes the
 provider's body. The gateway never resubmits a failed generation.
 
+Measured on the reference host: a paid image (`gpt-image-2.6-flare`, 3840×2160 PNG) and a paid
+4 s video (`magi-2`, 1920×1080 H.264 + AAC) both completed with hashed provenance; an audio task and
+later media submissions failed with `insufficient_balance` ("Required credits: N.") and were reported
+as `quota_exceeded` with that provider detail. AMR text models kept working while the media balance
+was empty.
+
 ### Cost and disclosure gates
 
 Paid AMR submissions (`/v1/amr/images`, `/v1/amr/videos`, `/v1/amr/audio`) need
