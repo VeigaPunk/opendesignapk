@@ -697,7 +697,9 @@ def test_daemon_response_headers_are_stripped_and_markup_is_sandboxed(
     assert response.status_code == 200
     assert response.text == "<!doctype html><html><body>preview</body></html>"
     assert response.headers["content-type"] == "text/html; charset=utf-8"
-    assert response.headers["content-security-policy"] == "sandbox allow-scripts"
+    assert response.headers["content-security-policy"] == (
+        "sandbox allow-scripts; connect-src http: https:"
+    )
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert "set-cookie" not in response.headers
@@ -706,6 +708,29 @@ def test_daemon_response_headers_are_stripped_and_markup_is_sandboxed(
     upstream = state.requests[-1]
     assert upstream["headers"]["authorization"] == "Bearer od-secret"
     assert "cookie" not in upstream["headers"]
+
+
+def test_sandboxed_previews_cannot_open_websockets(daemon: Any, tmp_path: Path) -> None:
+    """WebSocket handshakes never reach the app's pinned client, so CSP must refuse them."""
+    _state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        minted = http.post(
+            "/v1/od/projects/p1/preview-scope", json={"entry": "index.html"}
+        )
+        assert minted.status_code == 200
+        scope_path = urllib.parse.urlsplit(minted.json()["url"]).path
+        served = http.get(scope_path)
+        file_preview = http.get("/v1/od/projects/p1/files/index.html/preview")
+    for response in (served, file_preview):
+        assert response.status_code == 200
+        directives = {
+            part.split()[0]: part.split()[1:]
+            for part in response.headers["content-security-policy"].split(";")
+            if part.strip()
+        }
+        assert directives["sandbox"] == ["allow-scripts"]
+        assert directives["connect-src"] == ["http:", "https:"]
 
 
 def test_preview_url_is_rewritten_away_from_the_daemon(
@@ -747,7 +772,9 @@ def test_preview_scope_lifecycle_expiry_and_traversal(
         served = http.get(path)
         assert served.status_code == 200
         assert b"preview" in served.content
-        assert served.headers["content-security-policy"] == "sandbox allow-scripts"
+        assert served.headers["content-security-policy"] == (
+            "sandbox allow-scripts; connect-src http: https:"
+        )
         assert served.headers["referrer-policy"] == "no-referrer"
         assert served.headers["cache-control"] == "no-store"
         assert "set-cookie" not in served.headers
@@ -1541,7 +1568,9 @@ def test_template_details_and_examples_are_explicit(daemon: Any, tmp_path: Path)
         example = http.get("/v1/od/design-templates/dt1/example")
         assert example.status_code == 200
         assert example.text == "<html>example</html>"
-        assert example.headers["content-security-policy"] == "sandbox allow-scripts"
+        assert example.headers["content-security-policy"] == (
+            "sandbox allow-scripts; connect-src http: https:"
+        )
 
         prompt = http.get("/v1/od/prompt-templates/pt1")
         assert prompt.status_code == 200

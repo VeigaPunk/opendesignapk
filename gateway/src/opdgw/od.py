@@ -97,11 +97,16 @@ _SECURITY_HEADERS = {
     "x-content-type-options": "nosniff",
 }
 
+#: Sandboxed design markup. ``connect-src`` names only HTTP(S) because a WebView hands those
+#: requests to the app, which runs them through its pinned client; a WebSocket handshake never
+#: reaches that layer, so it must not leave the sandbox at all.
+_SANDBOX_CSP = "sandbox allow-scripts; connect-src http: https:"
+
 _PREVIEW_SECURITY_HEADERS = {
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
-    "content-security-policy": "sandbox allow-scripts",
+    "content-security-policy": _SANDBOX_CSP,
 }
 
 _JSON_CONTENT_TYPES = {
@@ -487,7 +492,7 @@ def _response_headers(
         headers["content-disposition"] = disposition
     headers.update(_SECURITY_HEADERS)
     if sandbox or _is_markup(content_type):
-        headers["content-security-policy"] = "sandbox allow-scripts"
+        headers["content-security-policy"] = _SANDBOX_CSP
     return headers
 
 
