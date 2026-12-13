@@ -26,6 +26,10 @@ host-side Python service (`gateway/`), joined by `CONTRACT.md`.
   ```
 
   An existing checkout elsewhere is fine through a link: `ln -s /path/to/trndsttr-media ../trndsttr-media`.
+  The published `trndsttr-media` `main` is behind the checkout the gateway is developed against: it
+  lacks `generate.py`, `compose.py` and the `clients/` modules the gateway imports, so a fresh clone
+  of that branch cannot run the gateway. Use a checkout that has them; the gateway workflow reads
+  the `TRNDSTTR_MEDIA_REF` variable to pick the branch it checks out.
 
 ## Build and test
 

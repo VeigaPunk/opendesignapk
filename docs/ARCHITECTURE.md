@@ -125,7 +125,9 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
   its pairing locally after the gateway confirms; a token revoked elsewhere surfaces as
   `UNAUTHORIZED` and offers pairing again.
 - The licence list is checked against the resolved artifact list of `:app`, not the declared
-  dependencies, so a transitive component cannot ship without a row. The texts that must accompany
-  a distribution live in `NOTICE`; the APK's packaging rules still exclude the generic
-  `META-INF/LICENSE*` and `META-INF/NOTICE*` entries, so the MIT and Apache `NOTICE` texts reach a
-  reader through `NOTICE` rather than through the archive.
+  dependencies, so a transitive component cannot ship without a row. The four texts a distribution
+  must carry (Apache-2.0, the Checker Framework MIT text, the BSD-3-Clause protobuf text and the
+  Jakarta `NOTICE`) travel inside the APK: under `META-INF/` — the MIT text as
+  `META-INF/LICENSE.txt`, the Jakarta one as `META-INF/NOTICE.md`, and the Apache and BSD texts in
+  each AndroidX artifact's own `META-INF/androidx/.../LICENSE.txt` — and again verbatim under
+  `assets/licenses/` for the licence screen; outside the APK they are in `NOTICE`.

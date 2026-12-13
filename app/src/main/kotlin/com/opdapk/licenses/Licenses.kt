@@ -459,7 +459,7 @@ object Licenses {
         LicenseEntry(LicenseGroup.MEDIA, "Media3 UI font resources", "1.11.1", "Apache-2.0",
             "https://developer.android.com/media/media3",
             shipsIn = "res/font/roboto_medium_numbers.ttf",
-            note = "debug build only"),
+            note = "both builds"),
         LicenseEntry(LicenseGroup.NETWORKING, "OkHttp and OkHttp SSE", "5.4.0", "Apache-2.0",
             "https://github.com/square/okhttp",
             artifacts = listOf(

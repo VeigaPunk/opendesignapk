@@ -1,8 +1,8 @@
 # Third-party notices
 
-OPD Studio is an Android app plus a host-side gateway. This file lists the third-party
-components each of them distributes or resolves, with the licence each one is published under,
-and reproduces the licence texts that must travel with the app.
+OPD Studio is an Android app plus a host-side gateway. This file lists the third-party components
+each of them distributes or resolves, with the licence each one is published under, and reproduces
+the licence texts that must travel with the app.
 
 **This is not a licence for this project.** The project has no `LICENSE` file yet; the owner has
 not chosen one, so the first-party code remains all rights reserved. Nothing here grants rights to
@@ -10,181 +10,154 @@ it.
 
 ## Android app
 
-The release runtime classpath resolves to the component families below, checked against the
-resolved artifact list rather than the declared dependencies. The app's **Settings → Licences**
-screen shows the same list and links each project page.
+The rows below are the components the app's runtime classpath resolves to, checked against the
+resolved artifacts rather than against the declared dependencies. They describe both build types;
+the two rows that exist only in the debug build say so. The app's **Settings → Licences** screen
+shows the same rows, the same texts and each project page, and `LicensesTest` checks every row
+against the resolved classpath, so a new dependency cannot ship without a row.
 
 ### Kotlin
 
-| Component | Version | Licence |
-| --- | --- | --- |
-| Kotlin standard library | 2.4.21 | Apache-2.0 |
-| JetBrains annotations | 23.0.0 | Apache-2.0 |
-| kotlinx.coroutines | 1.11.0 | Apache-2.0 |
-| kotlinx.serialization | 1.13.0 | Apache-2.0 |
-| kotlinx.atomicfu | 0.28.0 | Apache-2.0 |
+| Component | Version | Licence | Ships |
+| --- | --- | --- | --- |
+| Kotlin standard library | 2.4.21 | Apache-2.0 | APK classes |
+| JetBrains annotations | 23.0.0 | Apache-2.0 | APK classes |
+| kotlinx.coroutines | 1.11.0 | Apache-2.0 | APK classes |
+| kotlinx.serialization | 1.13.0 | Apache-2.0 | APK classes |
+| kotlinx.atomicfu | 0.28.0 | Apache-2.0 | APK classes |
 
 ### Compose
 
-| Component | Version | Licence |
-| --- | --- | --- |
-| Jetpack Compose runtime | 1.11.4 | Apache-2.0 |
-| Jetpack Compose UI | 1.11.4 | Apache-2.0 |
-| Jetpack Compose foundation | 1.11.4 | Apache-2.0 |
-| Jetpack Compose animation | 1.11.4 | Apache-2.0 |
-| Jetpack Compose Material 3 | 1.4.0 | Apache-2.0 |
-| Material 3 adaptive | 1.2.0 | Apache-2.0 |
-| Material 3 adaptive navigation suite | 1.4.0 | Apache-2.0 |
-| Compose Material icons | 1.7.8 | Apache-2.0 |
-| Compose Material ripple | 1.11.4 | Apache-2.0 |
-| Compose Multiplatform runtime, UI, foundation and animation (alias module, no code) | 1.11.1 | Apache-2.0 |
-| Compose Multiplatform lifecycle (alias module, no code) | 2.9.6 | Apache-2.0 |
-| Compose Multiplatform saved state (alias module, no code) | 1.3.6 | Apache-2.0 |
+| Component | Version | Licence | Ships |
+| --- | --- | --- | --- |
+| Jetpack Compose runtime | 1.11.4 | Apache-2.0 | APK classes |
+| Jetpack Compose UI | 1.11.4 | Apache-2.0 | APK classes |
+| Jetpack Compose foundation | 1.11.4 | Apache-2.0 | APK classes |
+| Jetpack Compose animation | 1.11.4 | Apache-2.0 | APK classes |
+| Jetpack Compose Material 3 | 1.4.0 | Apache-2.0 | APK classes |
+| Material 3 adaptive | 1.2.0 | Apache-2.0 | APK classes |
+| Material 3 adaptive navigation suite | 1.4.0 | Apache-2.0 | APK classes |
+| Compose Material icons | 1.7.8 | Apache-2.0 | APK classes |
+| Compose Material ripple | 1.11.4 | Apache-2.0 | APK classes |
+| Compose Multiplatform runtime, UI, foundation and animation | 1.11.1 | Apache-2.0 | alias module, no code |
+| Compose Multiplatform lifecycle | 2.9.6 | Apache-2.0 | alias module, no code |
+| Compose Multiplatform saved state | 1.3.6 | Apache-2.0 | alias module, no code |
+| Jetpack Compose UI tooling | 1.11.4 | Apache-2.0 | debug build only |
+| Compose UI test manifest | 1.11.4 | Apache-2.0 | debug build only |
 
 ### AndroidX
 
-| Component | Version | Licence |
-| --- | --- | --- |
-| AndroidX Activity | 1.13.0 | Apache-2.0 |
-| AndroidX Annotation | 1.10.0 | Apache-2.0 |
-| AndroidX Annotation Experimental | 1.5.1 | Apache-2.0 |
-| AndroidX AppCompat | 1.7.1 | Apache-2.0 |
-| AndroidX Arch Core | 2.2.0 | Apache-2.0 |
-| AndroidX Autofill | 1.0.0 | Apache-2.0 |
-| AndroidX Browser | 1.10.0 | Apache-2.0 |
-| AndroidX CameraX | 1.7.0 | Apache-2.0 |
-| AndroidX Collection | 1.6.0 | Apache-2.0 |
-| AndroidX Concurrent Futures | 1.1.0 | Apache-2.0 |
-| AndroidX Core | 1.18.0 | Apache-2.0 |
-| AndroidX Core Backported Fixes | 1.0.0 | Apache-2.0 |
-| AndroidX Core ViewTree | 1.0.0 | Apache-2.0 |
-| AndroidX SplashScreen | 1.2.0 | Apache-2.0 |
-| AndroidX CursorAdapter | 1.0.0 | Apache-2.0 |
-| AndroidX CustomView | 1.0.0 | Apache-2.0 |
-| AndroidX DataStore | 1.3.0 | Apache-2.0 |
-| Protocol Buffers runtime (bundled by DataStore preferences) | 1.3.0 | BSD-3-Clause |
-| AndroidX DocumentFile | 1.1.0 | Apache-2.0 |
-| AndroidX DrawerLayout | 1.0.0 | Apache-2.0 |
-| AndroidX DynamicAnimation | 1.0.0 | Apache-2.0 |
-| AndroidX Emoji2 | 1.4.0 | Apache-2.0 |
-| AndroidX ExifInterface | 1.4.2 | Apache-2.0 |
-| AndroidX Fragment | 1.5.4 | Apache-2.0 |
-| AndroidX Graphics Path | 1.0.1 | Apache-2.0 |
-| AndroidX Interpolator | 1.0.0 | Apache-2.0 |
-| AndroidX Legacy Support Core Utils | 1.0.0 | Apache-2.0 |
-| AndroidX Lifecycle | 2.10.0 | Apache-2.0 |
-| AndroidX Loader | 1.0.0 | Apache-2.0 |
-| AndroidX LocalBroadcastManager | 1.0.0 | Apache-2.0 |
-| AndroidX Navigation | 2.9.8 | Apache-2.0 |
-| AndroidX NavigationEvent | 1.0.0 | Apache-2.0 |
-| AndroidX Print | 1.0.0 | Apache-2.0 |
-| AndroidX ProfileInstaller | 1.4.1 | Apache-2.0 |
-| AndroidX RecyclerView | 1.3.0 | Apache-2.0 |
-| AndroidX Resource Inspection Annotation | 1.0.1 | Apache-2.0 |
-| AndroidX Room | 2.7.0 | Apache-2.0 |
-| AndroidX SavedState | 1.4.0 | Apache-2.0 |
-| AndroidX SQLite | 2.5.0 | Apache-2.0 |
-| AndroidX Startup | 1.2.0 | Apache-2.0 |
-| AndroidX Tracing | 2.0.1 | Apache-2.0 |
-| AndroidX Transition | 1.6.0 | Apache-2.0 |
-| AndroidX VectorDrawable | 1.1.0 | Apache-2.0 |
-| AndroidX VersionedParcelable | 1.1.1 | Apache-2.0 |
-| AndroidX ViewPager | 1.0.0 | Apache-2.0 |
-| AndroidX WebKit | 1.18.0 | Apache-2.0 |
-| AndroidX Window | 1.5.0 | Apache-2.0 |
-| AndroidX WorkManager | 2.12.0 | Apache-2.0 |
+| Component | Version | Licence | Ships |
+| --- | --- | --- | --- |
+| AndroidX Activity | 1.13.0 | Apache-2.0 | APK classes |
+| AndroidX Annotation | 1.10.0 | Apache-2.0 | APK classes |
+| AndroidX Annotation Experimental | 1.5.1 | Apache-2.0 | APK classes |
+| AndroidX AppCompat | 1.7.1 | Apache-2.0 | APK classes |
+| AndroidX Arch Core | 2.2.0 | Apache-2.0 | APK classes |
+| AndroidX Autofill | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Browser | 1.10.0 | Apache-2.0 | APK classes |
+| AndroidX CameraX | 1.7.0 | Apache-2.0 | APK classes |
+| AndroidX Collection | 1.6.0 | Apache-2.0 | APK classes |
+| AndroidX Concurrent Futures | 1.1.0 | Apache-2.0 | APK classes |
+| AndroidX Core | 1.18.0 | Apache-2.0 | APK classes |
+| AndroidX Core Backported Fixes | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Core ViewTree | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX SplashScreen | 1.2.0 | Apache-2.0 | APK classes |
+| AndroidX CursorAdapter | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX CustomView | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX DataStore | 1.3.0 | Apache-2.0 | APK classes |
+| Protocol Buffers runtime (bundled by DataStore preferences) | 1.3.0 | BSD-3-Clause | APK classes |
+| AndroidX DocumentFile | 1.1.0 | Apache-2.0 | APK classes |
+| AndroidX DrawerLayout | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX DynamicAnimation | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Emoji2 | 1.4.0 | Apache-2.0 | APK classes |
+| AndroidX ExifInterface | 1.4.2 | Apache-2.0 | APK classes |
+| AndroidX Fragment | 1.5.4 | Apache-2.0 | APK classes |
+| AndroidX Graphics Path | 1.0.1 | Apache-2.0 | APK classes |
+| AndroidX Interpolator | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Legacy Support Core Utils | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Lifecycle | 2.10.0 | Apache-2.0 | APK classes |
+| AndroidX Loader | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX LocalBroadcastManager | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Navigation | 2.9.8 | Apache-2.0 | APK classes |
+| AndroidX NavigationEvent | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Print | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX ProfileInstaller | 1.4.1 | Apache-2.0 | APK classes |
+| AndroidX RecyclerView | 1.3.0 | Apache-2.0 | APK classes |
+| AndroidX Resource Inspection Annotation | 1.0.1 | Apache-2.0 | APK classes |
+| AndroidX Room | 2.7.0 | Apache-2.0 | APK classes |
+| AndroidX SavedState | 1.4.0 | Apache-2.0 | APK classes |
+| AndroidX SQLite | 2.5.0 | Apache-2.0 | APK classes |
+| AndroidX Startup | 1.2.0 | Apache-2.0 | APK classes |
+| AndroidX Tracing | 2.0.1 | Apache-2.0 | APK classes |
+| AndroidX Transition | 1.6.0 | Apache-2.0 | APK classes |
+| AndroidX VectorDrawable | 1.1.0 | Apache-2.0 | APK classes |
+| AndroidX VersionedParcelable | 1.1.1 | Apache-2.0 | APK classes |
+| AndroidX ViewPager | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX WebKit | 1.18.0 | Apache-2.0 | APK classes |
+| AndroidX Window | 1.5.0 | Apache-2.0 | APK classes |
+| AndroidX WorkManager | 2.12.0 | Apache-2.0 | APK classes |
 
 ### Media
 
-| Component | Version | Licence |
-| --- | --- | --- |
-| Media3 ExoPlayer, UI and data sources | 1.11.1 | Apache-2.0 |
-| Coil image loading | 3.5.0 | Apache-2.0 |
+| Component | Version | Licence | Ships |
+| --- | --- | --- | --- |
+| Media3 ExoPlayer, UI and data sources | 1.11.1 | Apache-2.0 | APK classes |
+| Coil image loading | 3.5.0 | Apache-2.0 | APK classes |
+| Media3 UI font resources | 1.11.1 | Apache-2.0 | `res/font/roboto_medium_numbers.ttf`; both builds |
 
 ### Networking
 
-| Component | Version | Licence |
-| --- | --- | --- |
-| OkHttp and OkHttp SSE | 5.4.0 | Apache-2.0 |
-| Okio | 3.17.0 | Apache-2.0 |
+| Component | Version | Licence | Ships |
+| --- | --- | --- | --- |
+| OkHttp and OkHttp SSE | 5.4.0 | Apache-2.0 | APK classes |
+| Okio | 3.17.0 | Apache-2.0 | APK classes |
+| OkHttp public suffix database | 5.4.0 | Apache-2.0 | `assets/PublicSuffixDatabase.list`; both builds |
 
 ### Google and other
 
-| Component | Version | Licence |
-| --- | --- | --- |
-| ZXing core | 3.5.4 | Apache-2.0 |
-| Accompanist DrawablePainter | 0.37.3 | Apache-2.0 |
-| Guava | 33.3.1-android | Apache-2.0 |
-| Guava failureaccess | 1.0.2 | Apache-2.0 |
-| Guava listenablefuture | 9999.0-empty-to-avoid-conflict-with-guava | Apache-2.0 |
-| Dagger | 2.59 | Apache-2.0 |
-| AutoValue annotations | 1.6.3 | Apache-2.0 |
-| Error Prone annotations | 2.28.0 | Apache-2.0 |
-| JSR-305 annotations | 3.0.2 | Apache-2.0 |
-| J2ObjC annotations | 3.0.0 | Apache-2.0 |
-| Checker Framework qualifiers | 3.43.0 | MIT |
-| JSpecify | 1.0.0 | Apache-2.0 |
-| Jakarta Inject | 2.0.1 | Apache-2.0 |
-| javax.inject | 1 | Apache-2.0 |
+| Component | Version | Licence | Ships |
+| --- | --- | --- | --- |
+| ZXing core | 3.5.4 | Apache-2.0 | APK classes |
+| Accompanist DrawablePainter | 0.37.3 | Apache-2.0 | APK classes |
+| Guava | 33.3.1-android | Apache-2.0 | APK classes |
+| Guava failureaccess | 1.0.2 | Apache-2.0 | APK classes |
+| Guava listenablefuture | 9999.0-empty-to-avoid-conflict-with-guava | Apache-2.0 | APK classes |
+| Dagger | 2.59 | Apache-2.0 | APK classes |
+| AutoValue annotations | 1.6.3 | Apache-2.0 | APK classes |
+| Error Prone annotations | 2.28.0 | Apache-2.0 | APK classes |
+| JSR-305 annotations | 3.0.2 | Apache-2.0 | APK classes |
+| J2ObjC annotations | 3.0.0 | Apache-2.0 | APK classes |
+| Checker Framework qualifiers | 3.43.0 | MIT | APK classes |
+| JSpecify | 1.0.0 | Apache-2.0 | APK classes |
+| Jakarta Inject | 2.0.1 | Apache-2.0 | APK classes |
+| javax.inject | 1 | Apache-2.0 | APK classes |
 
 Three `Compose Multiplatform` rows are JetBrains alias modules: their Android variants carry no
-classes and forward to the AndroidX Compose artifacts listed above. They are kept because the
-licence screen lists what the runtime classpath resolves to.
-
-### Assets that travel inside the APK
-
-| Asset | Version | Licence | Origin |
-| --- | --- | --- | --- |
-| Public Suffix List (`assets/PublicSuffixDatabase.list`) | via OkHttp Android 5.4.0 | Apache-2.0 for the OkHttp distribution; the list itself is published by the Public Suffix List project | OkHttp |
-
-The debug build additionally carries Media3 UI's `res/font/roboto_medium_numbers.ttf`
-(Apache-2.0, Android Open Source Project) and Media3 UI's layouts. The release build was inspected
-and carries neither: the app builds its player in code (`PlayerView(context)`), so no application
-layout references those resources and the optimized release drops them. The font is listed here
-because the debug artifact that developers install does ship it.
-
-Both builds embed a licence file for some dependencies under their own
-`META-INF/androidx/<group>/<artifact>/LICENSE.txt` path — nine files in the current release artifact,
-eight Apache-2.0 and the BSD-3-Clause protobuf one. `app/build.gradle.kts` excludes the generic
-`META-INF/LICENSE*` and `META-INF/NOTICE*` entries to avoid duplicate-file conflicts, which is why the
-texts below are reproduced here rather than relied on to be inside the archive.
-
-## Gateway
-
-`opdgw` is Python source: it vendors no dependency, and `uv sync` resolves these packages from
-PyPI. They are listed because the gateway cannot run without them. Build and test tooling
-(`pytest`, `ruff`, `hatchling`, `uv`) is not listed: it is not part of a deployed gateway.
-
-| Package | Version | Licence | Role |
-| --- | --- | --- | --- |
-| `cryptography` | 51.0.1 | Apache-2.0 OR BSD-3-Clause | direct |
-| `httpx` | 0.29.0 | BSD-3-Clause | direct |
-| `python-multipart` | 0.0.34 | Apache-2.0 | direct |
-| `segno` | 1.6.6 | BSD-3-Clause | direct |
-| `starlette` | 1.10.0 | BSD-3-Clause | direct |
-| `uvicorn` | 0.56.0 | BSD-3-Clause | direct |
-| `trndsttr-media` | 0.1.0 | MIT | direct, external checkout, not vendored |
-| `anyio` | 4.16.0 | MIT | transitive |
-| `certifi` | 2026.11.20 | MPL-2.0 | transitive |
-| `cffi` | 2.1.1 | MIT-0 | transitive |
-| `click` | 8.5.1 | BSD-3-Clause | transitive |
-| `h11` | 0.16.0 | MIT | transitive |
-| `httpcore` | 1.0.9 | BSD-3-Clause | transitive |
-| `idna` | 3.22 | BSD-3-Clause | transitive |
-| `pycparser` | 3.12 | BSD-3-Clause | transitive |
-| `typing-extensions` | 4.16.0 | PSF-2.0 | transitive, Python < 3.15 only |
-
-`trndsttr-media` is a separate repository (`https://github.com/VeigaPunk/trndsttr-media`) checked
-out next to this one; it is not bundled in the APK and not vendored here. If a deployment ships a
-frozen or vendored gateway, `certifi` (MPL-2.0) additionally requires its source-availability
-statement and an unmodified-file notice.
+classes and forward to the AndroidX Compose artifacts above; they are kept because the licence
+screen lists what the runtime classpath resolves to. Two rows ship only in the debug build, the
+Compose UI tooling and the Compose UI test manifest, and the release artifact contains neither.
+Media3 UI's font and its ten `exo_*` layouts ship in both builds: the release build renames
+resources, so the font lands at `res/RV.ttf` with bytes identical to the debug build's
+`res/font/roboto_medium_numbers.ttf`, and the layouts keep their resource names under renamed
+files. The release artifact was checked with `aapt2 dump resources` for both claims.
 
 ## Licence texts
+
+The APK carries these four texts twice, byte-identical: once under `META-INF/` for the archive
+reader, and verbatim under `assets/licenses/` for the licence screen. Nothing is merged into a
+single `META-INF/LICENSE.txt`. That file holds the Checker Framework MIT text and nothing else:
+AGP drops the path from every dependency jar, so the app contributes the same bytes itself as one
+of its own Java resources and lifts the path out of the packaging excludes. The Jakarta notice
+arrives as `META-INF/NOTICE.md`. Each AndroidX artifact keeps its own
+`META-INF/androidx/<group>/<artifact>/LICENSE.txt`, and the current release artifact carries nine
+of them: eight Apache-2.0 copies and the BSD-3-Clause protobuf text.
 
 ### Apache License 2.0
 
 ```text
-Apache License
+
+                                 Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
 
@@ -360,6 +333,7 @@ Apache License
       of your accepting any such warranty or additional liability.
 
    END OF TERMS AND CONDITIONS
+
 ```
 
 ### MIT License (Checker Framework qualifiers)
@@ -468,14 +442,44 @@ None
 None
 ```
 
+## Gateway
+
+`opdgw` is Python source: it vendors no dependency, and `uv sync` resolves these packages from
+PyPI. They are listed because the gateway cannot run without them. Build and test tooling
+(`pytest`, `ruff`, `hatchling`, `uv`) is not listed: it is not part of a deployed gateway.
+
+| Package | Version | Licence | Role |
+| --- | --- | --- | --- |
+| `cryptography` | 51.0.1 | Apache-2.0 OR BSD-3-Clause | direct |
+| `httpx` | 0.29.0 | BSD-3-Clause | direct |
+| `python-multipart` | 0.0.34 | Apache-2.0 | direct |
+| `segno` | 1.6.6 | BSD-3-Clause | direct |
+| `starlette` | 1.10.0 | BSD-3-Clause | direct |
+| `uvicorn` | 0.56.0 | BSD-3-Clause | direct |
+| `trndsttr-media` | 0.1.0 | MIT | direct, external checkout, not vendored |
+| `anyio` | 4.16.0 | MIT | transitive |
+| `certifi` | 2026.11.20 | MPL-2.0 | transitive |
+| `cffi` | 2.1.1 | MIT-0 | transitive |
+| `click` | 8.5.1 | BSD-3-Clause | transitive |
+| `h11` | 0.16.0 | MIT | transitive |
+| `httpcore` | 1.0.9 | BSD-3-Clause | transitive |
+| `idna` | 3.22 | BSD-3-Clause | transitive |
+| `pycparser` | 3.12 | BSD-3-Clause | transitive |
+| `typing-extensions` | 4.16.0 | PSF-2.0 | transitive, Python < 3.15 only |
+
+`trndsttr-media` is a separate repository (`https://github.com/VeigaPunk/trndsttr-media`) checked
+out next to this one; it is not bundled in the APK and not vendored here. If a deployment ships a
+frozen or vendored gateway, `certifi` (MPL-2.0) additionally requires its source-availability
+statement and an unmodified-file notice.
+
 ## Copyright
 
 Copyright in each component remains with its authors. The texts above carry the copyright lines
 those projects publish (the Checker Framework, Protocol Buffers and Eclipse Jakarta ones); the
 AndroidX, Kotlin, Square, Coil, ZXing, Guava, Dagger, AutoValue, Error Prone, JSpecify,
-Accompanist and javax.inject components are distributed under Apache-2.0, whose `LICENSE` and any
-`NOTICE` ship with the artifact, and each component's project page (linked from the app's licence
-screen) is the authoritative pointer to its authors.
+Accompanist and javax.inject components are distributed under Apache-2.0, whose
+`LICENSE` and any `NOTICE` travel with the artifact, and each component's project page (linked
+from the app's licence screen) is the authoritative pointer to its authors.
 
 Design assets, fonts and templates taken from the Open Design catalogues are not bundled; the
 research notes in `research/` record their own terms, including the CC-BY-4.0 prompt entries in

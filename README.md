@@ -17,7 +17,7 @@ flowchart LR
 | Area | In the app | Behind it |
 | --- | --- | --- |
 | **Studio** | Generate images, video and audio from AMR models with a form built from each model's published schema; confirm cost before every paid call; compose a text cover on a generated background | AMR native `/api/v1/media/*`, local HTML templates rendered by headless Chromium |
-| **Design** | Open Design projects, live design runs with a streaming transcript, project media generation (`od.media` jobs), sandboxed previews, exports, design systems, templates, skills, plugins, brands, clips | `opdgw` proxy to the Open Design daemon (the explicit allowlist in `CONTRACT.md` — Appendix A plus the wave-2 amendments — header stripping, preview capabilities) |
+| **Design** | Open Design projects, live design runs with a streaming transcript, project media generation (`od.media` jobs), sandboxed previews, exports, design systems, templates, skills, plugins, brands, clips | `opdgw` proxy to the Open Design daemon (the explicit allowlist in `CONTRACT.md` — Appendix A and the amendments below it — header stripping, preview capabilities) |
 | **Pipeline** | Probe → plan → render → verify → loudness → metadata → upload or Android share, per platform profile, with the AI-disclosure gate | `trndsttr_media` library, FFmpeg/ffprobe, platform upload transports |
 | **Library** | Assets and jobs: thumbnails, playback, provenance, uploads, history | Gateway asset store with Range reads and provenance sidecars |
 | **Host gateway** | Pairing, devices, status, settings | `opdgw serve` / `opdgw pair` |
@@ -196,8 +196,8 @@ successful Open Design Cloud render (the account has no credits and no image ent
 
 ## Known limits
 
-- Video, image and audio generation are paid; the account's tier decides which models answer. The gateway stops at the first refusal instead of falling back to another model, and reports the provider's own code and message — `insufficient_balance` when the media wallet is empty, `tier_request_kind_not_entitled` when the account may not use that model — rather than a generic job failure. Text models and the paid cap are independent of that balance.
-- The Open Design Cloud (Vela) models need a funded workspace wallet and an entitled image tier; an empty wallet answers `402 insufficient_balance` and an unentitled model `tier_request_kind_not_entitled`, which the gateway forwards unchanged.
+- Video, image and audio generation are paid; the account's tier decides which models answer. The gateway stops at the first refusal instead of falling back to another model, and keeps what the provider said: `error.code` is `quota_exceeded` for a payment refusal and `job_failed` otherwise, and `error.detail` carries `providerCode`, `providerMessage` and `requiredCredits` when the provider states an amount. An empty media wallet therefore reads `quota_exceeded` with `detail.providerCode: "insufficient_balance"` and the credits it wanted, not a bare "job failed". Text models and the paid cap are independent of that balance.
+- The Open Design Cloud (Vela) models need a funded workspace wallet and an entitled image tier: an empty wallet answers HTTP `402` `quota_exceeded` carrying the daemon's own `insufficient_balance` message, and a model the account may not use surfaces `tier_request_kind_not_entitled`.
 - Platform uploads are dry-run by default. Vimeo has a native upload client; the other platforms go through a browser surface or the Android share sheet. Pornhub has no upload API.
 - Open Design's `pdf`, `pptx` and `image` exports need its desktop runtime.
 - A job can be cancelled in the app, which stops waiting for it; AMR has no route to cancel a provider task.
@@ -207,7 +207,7 @@ successful Open Design Cloud render (the account has no credits and no image ent
 
 ## Licences
 
-The app's **Settings → Licences** screen lists every bundled component family with its licence and project page. The app ships Apache-2.0 AndroidX, Compose, Media3, Coil, OkHttp, kotlinx and ZXing components, with two exceptions: the Checker Framework qualifiers are MIT, and the Protocol Buffers runtime shaded into AndroidX DataStore is BSD-3-Clause. One asset travels with it from a dependency — the Public Suffix List from OkHttp; the debug build also carries Media3 UI's Roboto numerals, which the optimized release drops.
+The app's **Settings → Licences** screen lists every bundled component family with its licence and project page. The app ships Apache-2.0 AndroidX, Compose, Media3, Coil, OkHttp, kotlinx and ZXing components, with two exceptions: the Checker Framework qualifiers are MIT, and the Protocol Buffers runtime shaded into AndroidX DataStore is BSD-3-Clause. One asset travels with it from a dependency — the Public Suffix List from OkHttp; both builds also carry Media3 UI's Roboto numerals, which the release build stores under an optimized resource name.
 
 The gateway is a separate program and resolves Starlette, uvicorn, httpx, cryptography, segno and python-multipart with their transitive dependencies (BSD, MIT and Apache-2.0, plus `certifi` under MPL-2.0 and `cffi` under MIT-0), and the separate `trndsttr-media` checkout (MIT), which is not vendored. `NOTICE` lists every component, the gateway packages and the full licence texts. Open Design is Apache-2.0 and runs as a separate daemon; nothing from it is bundled in the APK. Generated media and third-party design assets carry their own terms.
 
