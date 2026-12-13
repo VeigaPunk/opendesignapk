@@ -97,9 +97,10 @@ _SECURITY_HEADERS = {
     "x-content-type-options": "nosniff",
 }
 
-#: Sandboxed design markup. ``connect-src`` names only HTTP(S) because a WebView hands those
-#: requests to the app, which runs them through its pinned client; a WebSocket handshake never
-#: reaches that layer, so it must not leave the sandbox at all.
+#: Sandboxed design markup. ``connect-src`` names only HTTP(S): a WebView hands those requests
+#: to the app, which runs the gateway's own origin through its pinned client and leaves other
+#: origins to the WebView; a WebSocket handshake reaches neither layer, so it must not leave the
+#: sandbox at all.
 _SANDBOX_CSP = "sandbox allow-scripts; connect-src http: https:"
 
 _PREVIEW_SECURITY_HEADERS = {
@@ -240,7 +241,19 @@ def _host_url_pattern(host: str | None) -> re.Pattern[str] | None:
     )
 
 
-def _scrub_value(value: Any, url_pattern: re.Pattern[str] | None) -> Any:
+def _basic_credential(token: str) -> str:
+    """The ``Basic`` credential the gateway sends to the media-task wait route."""
+    return base64.b64encode(f"open-design:{token}".encode()).decode()
+
+
+def _token_secrets(token: str | None) -> tuple[str, ...]:
+    """Exact credential strings the gateway sends upstream for this token."""
+    return (_basic_credential(token), token) if token else ()
+
+
+def _scrub_value(
+    value: Any, url_pattern: re.Pattern[str] | None, secrets: tuple[str, ...] = ()
+) -> Any:
     if isinstance(value, dict):
         done_key_event = value.get("kind") == "done_key" or value.get("type") == "done_key"
         cleaned: dict[str, Any] = {}
@@ -258,33 +271,41 @@ def _scrub_value(value: Any, url_pattern: re.Pattern[str] | None) -> Any:
                 continue
             if key == "donekey":
                 if isinstance(item, dict):
-                    nested = _scrub_value(item, url_pattern)
+                    nested = _scrub_value(item, url_pattern, secrets)
                     if isinstance(nested, dict) and "key" in nested:
                         nested["key"] = _REDACTED
                     cleaned[raw_key] = nested
                 elif isinstance(item, str):
                     cleaned[raw_key] = _REDACTED
                 continue
-            cleaned[raw_key] = _scrub_value(item, url_pattern)
+            cleaned[raw_key] = _scrub_value(item, url_pattern, secrets)
         return cleaned
     if isinstance(value, list):
-        return [_scrub_value(item, url_pattern) for item in value]
+        return [_scrub_value(item, url_pattern, secrets) for item in value]
     if isinstance(value, str):
         text = value
+        # Only the exact credentials the gateway sends: a pattern would also
+        # rewrite ordinary design text such as "Basic layout".
+        for secret in secrets:
+            text = text.replace(secret, _REDACTED)
         if url_pattern is not None:
             text = url_pattern.sub(_REDACTED, text)
         return _HOST_PATH_RE.sub(_REDACTED, text)
     return value
 
 
-def _scrub(payload: Any, host: str | None = None) -> Any:
+def _scrub(
+    payload: Any, host: str | None = None, secrets: tuple[str, ...] = ()
+) -> Any:
     """Strip host paths and credentials from one daemon JSON value.
 
     Ids, types, statuses, artifact names and relative file names are preserved;
-    only the listed path keys, credential fields, ``done_key`` identities and
-    absolute host paths / daemon-host URLs are removed or redacted.
+    only the listed path keys, credential fields, ``done_key`` identities,
+    absolute host paths / daemon-host URLs and the exact daemon credentials in
+    ``secrets`` (see :func:`_token_secrets`) inside string values are removed or
+    redacted.
     """
-    return _scrub_value(payload, _host_url_pattern(host))
+    return _scrub_value(payload, _host_url_pattern(host), secrets)
 
 
 # ── Upstream errors ─────────────────────────────────────────────────────────
@@ -438,11 +459,11 @@ def _json_bytes(payload: Any) -> bytes:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
-def _scrubbed_json_bytes(data: bytes, host: str) -> bytes:
+def _scrubbed_json_bytes(data: bytes, od: OpenDesign) -> bytes:
     """Re-serialize a daemon JSON body with host paths and credentials removed."""
     if not data:
         return b""
-    return _json_bytes(_scrub(_decode_json_body(data), host))
+    return _json_bytes(_scrub(_decode_json_body(data), od.daemon_url, od._secrets))
 
 
 def _has_body(request: Request) -> bool:
@@ -504,10 +525,10 @@ def _json_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
 
 
 def _json_response(
-    payload: Any, *, status_code: int = 200, host: str | None = None
+    payload: Any, *, status_code: int = 200, od: OpenDesign | None = None
 ) -> JSONResponse:
-    if host is not None:
-        payload = _scrub(payload, host)
+    if od is not None:
+        payload = _scrub(payload, od.daemon_url, od._secrets)
     return JSONResponse(payload, status_code=status_code, headers=_json_headers())
 
 
@@ -921,6 +942,7 @@ class OpenDesign:
             self._config_error = self._config_error or "Open Design token is invalid"
         else:
             self._token = candidate or None
+        self._secrets = _token_secrets(self._token)
         self.preview_scopes = preview_scopes or PreviewScopes()
 
     @property
@@ -984,8 +1006,7 @@ class OpenDesign:
         # Only this route reserves Bearer for run-scoped tool grants. Never
         # forward the phone's credentials or retry a rejected call anonymously.
         if self._token and re.fullmatch(r"/api/media/tasks/[^/]+/wait", path):
-            credential = base64.b64encode(f"open-design:{self._token}".encode()).decode()
-            headers["authorization"] = f"Basic {credential}"
+            headers["authorization"] = f"Basic {_basic_credential(self._token)}"
         content: bytes | None = None
         if body is not _UNSET and body is not None:
             try:
@@ -1034,7 +1055,7 @@ class OpenDesign:
         ):
             raise _upstream_invalid("Open Design returned an invalid media task snapshot")
         self._scrub_media_task(snapshot)
-        return _scrub(snapshot, self.daemon_url)
+        return _scrub(snapshot, self.daemon_url, self._secrets)
 
     def _scrub_media_task(self, task: dict) -> None:
         file = task.get("file")
@@ -1416,7 +1437,12 @@ async def _raw_response(stream: UpstreamStream, *, sandbox: bool) -> Response:
     return StreamingResponse(body(), status_code=stream.status_code, headers=headers)
 
 
-def _sse_event(lines: list[str], url_pattern: re.Pattern[str] | None, token: str | None) -> bytes:
+def _sse_event(
+    lines: list[str],
+    url_pattern: re.Pattern[str] | None,
+    token: str | None,
+    secrets: tuple[str, ...],
+) -> bytes:
     """Re-emit one SSE event, scrubbing its JSON data while keeping framing and ids."""
     data_indices = [
         index for index, line in enumerate(lines) if line.startswith("data:")
@@ -1434,14 +1460,14 @@ def _sse_event(lines: list[str], url_pattern: re.Pattern[str] | None, token: str
         # process diagnostic just because it was not a JSON document.
         for index, part in zip(data_indices, parts, strict=True):
             if part:
-                lines[index] = "data: " + _sanitize_message(_scrub_value(part, url_pattern), token)
+                lines[index] = "data: " + _sanitize_message(_scrub_value(part, url_pattern, secrets), token)
         return ("\n".join(lines) + "\n\n").encode("utf-8")
     first = data_indices[0]
     rendered: list[str] = []
     for index, line in enumerate(lines):
         if index == first:
             rendered.append(
-                "data: " + _json_bytes(_scrub_value(payload, url_pattern)).decode()
+                "data: " + _json_bytes(_scrub_value(payload, url_pattern, secrets)).decode()
             )
         elif index in data_indices:
             continue
@@ -1454,6 +1480,7 @@ async def _scrubbed_sse(
     chunks: AsyncIterator[bytes], url_pattern: re.Pattern[str] | None, token: str | None
 ) -> AsyncIterator[bytes]:
     """Bound each event and handle LF, CR and CRLF, including split delimiters."""
+    secrets = _token_secrets(token)
     buffer = bytearray()
     lines: list[str] = []
     size = 0
@@ -1474,7 +1501,7 @@ async def _scrubbed_sse(
                 buffer.clear()
             else:
                 if lines:
-                    yield _sse_event(lines, url_pattern, token)
+                    yield _sse_event(lines, url_pattern, token, secrets)
                     lines.clear()
                 size = 0
         size += len(chunk) - start
@@ -1619,7 +1646,7 @@ async def _handle_preview_url(request: Request) -> Response:
         f"/v1/od/projects/{_quote_segment(project_id)}/files/"
         f"{_quote_segment(file_name)}/preview"
     )
-    return _json_response(rewritten, host=od.daemon_url)
+    return _json_response(rewritten, od=od)
 
 
 async def _handle_raw_proxy(request: Request, action: str) -> Response:
@@ -1703,7 +1730,7 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
             payload = _template_list(payload, list_key)
         elif action in _SUMMARY_CATALOGS and request.query_params.get("summary") == "1":
             payload = catalog_summary(payload, action)
-        data = _json_bytes(_scrub(payload, od.daemon_url))
+        data = _json_bytes(_scrub(payload, od.daemon_url, od._secrets))
     headers = _response_headers(upstream_headers)
     if "content-type" not in headers and data:
         headers["content-type"] = "application/json; charset=utf-8"
@@ -2079,7 +2106,7 @@ async def _handle_media_generate(request: Request) -> Response:
         return asyncio.run(job.wait_for_provider(lambda: _media_job(od, assets, job, task_id)))
 
     job = await jobs.submit_remote(
-        "od.media", _scrub({"projectId": project_id, **data}, od.daemon_url), dispatch, work
+        "od.media", _scrub({"projectId": project_id, **data}, od.daemon_url, od._secrets), dispatch, work
     )
     return _json_response({"job": job, "taskId": job["providerTaskId"]}, status_code=202)
 
@@ -2489,7 +2516,7 @@ async def _clip_as_brand(od: OpenDesign, clip: _Clip) -> Response:
         {"html": clip.html, "baseUrl": clip.url},
     )
     return _json_response(
-        {"brand": _require_brand(finalized.get("brand"))}, host=od.daemon_url
+        {"brand": _require_brand(finalized.get("brand"))}, od=od
     )
 
 
@@ -2566,7 +2593,7 @@ async def _clip_to_project(od: OpenDesign, clip: _Clip) -> Response:
                 od, project_id, screenshot_name, clip.screenshot_png, "image/png"
             )
 
-        return _json_response({"project": project}, host=od.daemon_url)
+        return _json_response({"project": project}, od=od)
     except BaseException:
         if created:
             try:
@@ -2608,7 +2635,7 @@ async def _handle_extract_brand(request: Request) -> Response:
         else {"designMd": f"# {name}\n", "description": name},
     )
     if html is None:
-        return _json_response(created, host=od.daemon_url)
+        return _json_response(created, od=od)
     brand_id = _require_id(created, "brand extraction")
     finalized = await _json_call(
         od,
@@ -2616,7 +2643,7 @@ async def _handle_extract_brand(request: Request) -> Response:
         f"/api/brands/{_quote_segment(brand_id)}/extract-from-html",
         {"html": html, **({"baseUrl": url} if url is not None else {})},
     )
-    return _json_response(finalized, host=od.daemon_url)
+    return _json_response(finalized, od=od)
 
 
 _DESIGN_SYSTEM_IMPORTS = {
@@ -2659,7 +2686,7 @@ async def _handle_design_system_import(request: Request) -> Response:
         forwarded.pop("path", None)
         forwarded.pop("localPath", None)
     payload = await _json_call(od, "POST", _DESIGN_SYSTEM_IMPORTS[source], forwarded)
-    return _json_response(payload, host=od.daemon_url)
+    return _json_response(payload, od=od)
 
 
 async def _handle_import_folder(request: Request) -> Response:
@@ -2679,7 +2706,7 @@ async def _handle_import_folder(request: Request) -> Response:
     forwarded["baseDir"] = base_dir
     forwarded.pop("path", None)
     payload = await _json_call(od, "POST", "/api/import/folder", forwarded)
-    return _json_response(payload, host=od.daemon_url)
+    return _json_response(payload, od=od)
 
 
 async def _spool_zip(request: Request) -> Path:
@@ -2739,7 +2766,7 @@ async def _handle_import_claude_design(request: Request) -> Response:
         temporary.unlink(missing_ok=True)
     response_headers = _response_headers(headers)
     return Response(
-        _scrubbed_json_bytes(body, od.daemon_url),
+        _scrubbed_json_bytes(body, od),
         status_code=status_code,
         headers=response_headers,
     )
@@ -2772,7 +2799,7 @@ async def _handle_critique(request: Request) -> Response:
         "/api/runs",
         {"projectId": project_id, "message": critique, **forwarded},
     )
-    return _json_response(payload, host=od.daemon_url)
+    return _json_response(payload, od=od)
 
 
 async def _handle_prompt_template(request: Request) -> Response:
@@ -2790,7 +2817,7 @@ async def _handle_prompt_template(request: Request) -> Response:
         if error.body.get("code") != "not_found":
             raise
         payload = await _json_call(od, "GET", f"/api/prompt-templates/video/{encoded}")
-    return _json_response(payload, host=od.daemon_url)
+    return _json_response(payload, od=od)
 
 
 # ── Route definitions ───────────────────────────────────────────────────────

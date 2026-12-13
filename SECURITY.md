@@ -42,11 +42,13 @@ less if a fix ships sooner.
    disclosure gate server-side, so a modified app cannot exceed them.
 2. **Gateway → providers and daemon.** Provider credentials never cross boundary 1. The Open Design
    proxy forwards only allowlisted routes, strips `Authorization`, `Cookie`, `Origin` and `Range`,
-   and scrubs host paths and session secrets from JSON and event streams.
+   and scrubs host paths and session secrets from JSON and event streams. A daemon URL that is not
+   loopback must be `https://`, since every proxied request carries `OD_API_TOKEN`.
 3. **Host → phone for previews.** A sandboxed `WebView` or `iframe` cannot send a bearer, so previews
    use short-lived, project-bound capabilities (32 random bytes, 30 minutes, 256 live).
 4. **Browser → local gateway.** The gateway binds loopback by default; a LAN bind is an explicit
-   choice and comes with self-signed TLS whose leaf the app pins from the pairing QR.
+   choice and comes by default with self-signed TLS whose leaf the app pins from the pairing QR.
+   `--tls off` and a plain-HTTP pairing URL only warn (`fp=none`, nothing to pin).
 
 ### Assumptions
 
@@ -85,4 +87,23 @@ less if a fix ships sooner.
 default, per-device tokens stored as hashes and compared in constant time, certificate pinning,
 Keystore-sealed tokens, body and stream caps, traversal-proofed asset and preview paths, an
 allowlisted daemon proxy, and server-side paid and disclosure gates. `docs/ARCHITECTURE.md`
-(§ Security posture) describes the app side.
+(§ Security posture) describes the app side. In addition:
+
+- A non-loopback Open Design daemon URL must be `https://`; `http://` is accepted only for
+  `localhost` or a loopback address.
+- Preview paths and export-manifest names refuse drive letters, absolute paths, backslashes and
+  `.`/`..` segments before anything is forwarded to the daemon.
+- `/v1/pair` and `/v1/devices` answers carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Pairing failures are capped per client address (five a minute, then `429`) and across all
+  addresses (20 a minute, then `429` for every caller until the window clears).
+- Token values an upstream echoes back into a job, a proxied answer or an event stream are
+  replaced with `[redacted]`.
+
+## Known open items
+
+- **Folder-import root allowlist.** The gateway forwards any POSIX absolute folder path to the
+  daemon; there is no configurable list of permitted import roots yet.
+- **Outbound URL policy.** The gateway does not restrict which URLs the daemon fetches for brand
+  and asset imports; current daemon releases block private addresses for those fetches themselves.
+- **Refusing plain HTTP outside loopback.** There is no `--allow-http` switch yet: a LAN bind with
+  `--tls off` warns and serves anyway.

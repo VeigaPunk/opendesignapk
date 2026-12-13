@@ -71,7 +71,9 @@ private val CAPABILITY_GONE_CODES = setOf(401, 403, 404, 410)
  * The capability URL carries no bearer, is accepted only on the paired gateway's own origin, and is
  * fetched through the paired client rather than by the WebView's TLS stack, so the pin applies and a
  * self-signed gateway renders. The WebView runs scripts (the gateway's sandbox CSP asks for them)
- * but never gets a same-origin document, local file access, storage or remote images. When the
+ * but never gets a same-origin document, local file access or storage. Network loads stay on for
+ * this scoped document, so requests to other origins, remote images included, go out through the
+ * WebView's own stack rather than the pinned client. When the
  * capability runs out — the gateway mints one for thirty minutes — the screen mints another and
  * reloads, up to a bounded number of times.
  */

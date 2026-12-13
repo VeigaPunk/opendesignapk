@@ -275,7 +275,7 @@ internal fun ImportFolderScreen(nav: NavHostController) {
         }
         if (!target.isHostAbsolutePath()) {
             error = "That path is not absolute. Start it at the computer's disk root, for example " +
-                "/srv/project or C:\\designs."
+                "/srv/project."
             return
         }
         error = null
@@ -341,8 +341,7 @@ internal fun ImportFolderScreen(nav: NavHostController) {
                 Text(
                     "The design service reads the folder itself, so the path must be absolute on that " +
                         "computer: it starts at the disk root, not at this phone's storage. Type the same " +
-                        "path you would use there, such as /srv/project/landing-page " +
-                        "(or C:\\designs\\landing-page on Windows).",
+                        "path you would use there, such as /srv/project/landing-page.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -407,12 +406,19 @@ private class FolderImport(
     val files: Int,
 )
 
-/** Absolute on the host: a POSIX root, a Windows drive, or a UNC share. */
-private fun String.isHostAbsolutePath(): Boolean {
+/**
+ * Absolute on the host as a POSIX path, the only shape the gateway forwards: it starts at `/`.
+ * A leading `//` is refused too, since a Windows host would read it as a network share; drive
+ * letters, backslashes, control characters and over-long paths never leave the phone.
+ */
+internal fun String.isHostAbsolutePath(): Boolean {
     val text = trim()
-    if (text.startsWith("/") || text.startsWith("\\\\")) return true
-    return text.length >= 3 &&
-        text[0].isLetter() &&
-        text[1] == ':' &&
-        (text[2] == '/' || text[2] == '\\')
+    return text.startsWith("/") &&
+        !text.startsWith("//") &&
+        text.length <= MAX_HOST_PATH_LENGTH &&
+        '\\' !in text &&
+        text.none { it.isISOControl() }
 }
+
+/** The gateway refuses a folder path longer than this. */
+private const val MAX_HOST_PATH_LENGTH = 4096

@@ -243,6 +243,28 @@ def test_five_wrong_pairing_codes_then_rate_limited(client: TestClient):
     assert error["detail"]["retryAfterSec"] >= 0
 
 
+def test_global_pairing_cap_spans_client_addresses(app, data_dir: Path):
+    # Four addresses stay under the per-address limit, but together reach the global cap.
+    for n in range(1, 5):
+        probe = TestClient(app, client=(f"198.51.100.{n}", 50000))
+        for _ in range(5):
+            response = probe.post("/v1/pair", json={"code": "00000000", "deviceName": "spread"})
+            assert response.status_code == 401, response.text
+            assert error_envelope(response)["code"] == "unauthorized"
+    code = issue_code(data_dir)
+    fresh = TestClient(app, client=("203.0.113.9", 50000))
+    blocked = fresh.post("/v1/pair", json={"code": code, "deviceName": "fresh"})
+    assert blocked.status_code == 429, blocked.text
+    error = error_envelope(blocked)
+    assert error["code"] == "rate_limited"
+    assert error["retryable"] is True
+    assert 1 <= error["detail"]["retryAfterSec"] <= 61
+    # The cap is checked before the code, so the valid code is still unused.
+    state = json.loads((data_dir / "auth.json").read_text())
+    assert state["pairCode"] is not None
+    assert state["devices"] == []
+
+
 def test_pairing_pin_is_optional_and_echoed_unchanged(client: TestClient, data_dir: Path):
     pin = hashlib.sha256(b"gateway leaf certificate").hexdigest().upper()
     pinned = client.post(
