@@ -35,7 +35,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -138,6 +137,7 @@ internal class LibraryViewModel(
 
     private val uploadJobs = HashMap<Long, CoroutineJob>()
     private val deletedAssetIds = HashSet<String>()
+    private val downloadingAssetIds = HashSet<String>()
     private var noticeCounter = 0L
     private var uploadCounter = 0L
     private var openedAssetId: String? = null
@@ -192,14 +192,29 @@ internal class LibraryViewModel(
     private fun watchConnection() {
         viewModelScope.launch {
             var previous = connection.value.state
-            connection.map { it.state }.distinctUntilChanged().collect { state ->
-                if (state == ConnectionState.ONLINE && previous != ConnectionState.ONLINE) {
+            var gateway = api
+            connection.collect { snapshot ->
+                val state = snapshot.state
+                val current = api
+                if (current !== gateway) {
+                    // Another gateway, or none: what is on screen came from the old one.
+                    gateway = current
+                    reloadAssets()
+                    reloadJobs()
+                    reopenDetails()
+                } else if (state == ConnectionState.ONLINE && previous != ConnectionState.ONLINE) {
                     reloadAssets()
                     reloadJobs()
                 }
                 previous = state
             }
         }
+    }
+
+    /** Reads the open asset and job again from the gateway now paired, dropping the old copies. */
+    private fun reopenDetails() {
+        openedAssetId?.let { id -> loadAsset(id, seed = null) }
+        openedJobId?.let { id -> loadJob(id, seed = null) }
     }
 
     // --- selections ---------------------------------------------------------------------------------
@@ -332,9 +347,15 @@ internal class LibraryViewModel(
         openedAssetId = id
         saved[KEY_OPEN_ASSET] = id
         _openAssetId.value = id
+        loadAsset(id, seed = assetPage.value.items.firstOrNull { it.id == id })
+    }
+
+    /** Shows [seed] while the gateway's copy of asset [id] is read. */
+    private fun loadAsset(id: String, seed: Asset?) {
         _assetDetail.value = AssetDetailState(
-            asset = assetPage.value.items.firstOrNull { it.id == id },
+            asset = seed,
             loading = true,
+            downloading = id in downloadingAssetIds,
         )
         viewModelScope.launch {
             val client = api
@@ -344,23 +365,38 @@ internal class LibraryViewModel(
             }
             try {
                 val asset = client.asset(id)
+                if (isStale(client)) return@launch
                 assetPager.upsert(asset)
-                _assetDetail.update { it.copy(asset = asset, loading = false, missing = false, error = null) }
+                updateAssetDetail(id) { it.copy(asset = asset, loading = false, missing = false, error = null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GatewayException) {
+                if (isStale(client)) return@launch
                 if (e.httpStatus == 404 || e.code == "not_found") {
                     assetPager.remove(id)
                     deletedAssetIds += id
-                    _assetDetail.update { it.copy(loading = false, asset = null, missing = true, error = null) }
+                    updateAssetDetail(id) { it.copy(loading = false, asset = null, missing = true, error = null) }
                 } else {
-                    _assetDetail.update { it.copy(loading = false, error = e.message) }
+                    updateAssetDetail(id) { it.copy(loading = false, error = e.message) }
                 }
             } catch (e: Exception) {
-                _assetDetail.update { it.copy(loading = false, error = e.message) }
+                updateAssetDetail(id) { it.copy(loading = false, error = e.message) }
             }
         }
     }
+
+    /** Applies [block] to the asset viewer only while [id] is still the asset open in it. */
+    private fun updateAssetDetail(id: String, block: (AssetDetailState) -> AssetDetailState) {
+        if (openedAssetId == id) _assetDetail.update(block)
+    }
+
+    /** Applies [block] to the job viewer only while [id] is still the job open in it. */
+    private fun updateJobDetail(id: String, block: (JobDetailState) -> JobDetailState) {
+        if (openedJobId == id) _jobDetail.update(block)
+    }
+
+    /** True when [client] is no longer the paired gateway, so its answer belongs to the old one. */
+    private fun isStale(client: GatewayApi): Boolean = api !== client
 
     fun closeAsset() {
         openedAssetId = null
@@ -379,8 +415,11 @@ internal class LibraryViewModel(
         openAsset(id)
     }
 
+    /** Deletes the open asset once, however often the confirmation is tapped, and closes its viewer. */
     fun deleteOpenAsset() {
-        val id = _assetDetail.value.asset?.id ?: return
+        val detail = _assetDetail.value
+        val id = detail.asset?.id ?: return
+        if (detail.deleting) return
         _assetDetail.update { it.copy(deleting = true, error = null) }
         viewModelScope.launch {
             try {
@@ -388,20 +427,45 @@ internal class LibraryViewModel(
                 client.deleteAsset(id)
                 assetPager.remove(id)
                 deletedAssetIds += id
-                _assetDetail.value = AssetDetailState()
-                openedAssetId = null
+                if (openedAssetId == id) closeAsset()
                 notify("Deleted from the gateway.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _assetDetail.update { it.copy(deleting = false, error = e.message) }
+                updateAssetDetail(id) { it.copy(deleting = false, error = e.message) }
             }
         }
     }
 
-    /** Reports a download's progress to the detail screen; [downloading] false ends it. */
-    fun setDownloading(downloading: Boolean, fraction: Float? = null, message: String? = null) {
-        _assetDetail.update { it.copy(downloading = downloading, downloadFraction = fraction, downloadMessage = message) }
+    /**
+     * Saves the open asset to this phone through [save], once per asset at a time. The download
+     * outlives its viewer: progress shows only while that asset is open, and the outcome is
+     * announced wherever the user is by then.
+     */
+    fun downloadOpenAsset(save: suspend (GatewayApi, Asset, (Float?) -> Unit) -> Result<String>) {
+        val asset = _assetDetail.value.asset ?: return
+        val client = api
+        if (client == null) {
+            notify("Pair this phone with a gateway first.")
+            return
+        }
+        if (!downloadingAssetIds.add(asset.id)) return
+        _assetDetail.update { it.copy(downloading = true, downloadFraction = null) }
+        viewModelScope.launch {
+            try {
+                save(client, asset) { fraction ->
+                    updateAssetDetail(asset.id) { it.copy(downloadFraction = fraction) }
+                }.fold(
+                    onSuccess = { saved -> notify("Saved to Downloads as ${saved.ifBlank { asset.name }}") },
+                    onFailure = { error ->
+                        notify(error.message?.takeIf { it.isNotBlank() } ?: "The download did not finish. Try again.")
+                    },
+                )
+            } finally {
+                downloadingAssetIds.remove(asset.id)
+                updateAssetDetail(asset.id) { it.copy(downloading = false, downloadFraction = null) }
+            }
+        }
     }
 
     // --- job detail ---------------------------------------------------------------------------------
@@ -411,10 +475,12 @@ internal class LibraryViewModel(
         openedJobId = id
         saved[KEY_OPEN_JOB] = id
         _openJobId.value = id
-        _jobDetail.value = JobDetailState(
-            job = jobPage.value.items.firstOrNull { it.id == id },
-            loading = true,
-        )
+        loadJob(id, seed = jobPage.value.items.firstOrNull { it.id == id })
+    }
+
+    /** Shows [seed] while the gateway's copy of job [id] is read. */
+    private fun loadJob(id: String, seed: Job?) {
+        _jobDetail.value = JobDetailState(job = seed, loading = true)
         viewModelScope.launch { fetchJob(id) }
     }
 
@@ -432,23 +498,25 @@ internal class LibraryViewModel(
     private suspend fun fetchJob(id: String) {
         val client = api
         if (client == null) {
-            _jobDetail.update { it.copy(loading = false) }
+            updateJobDetail(id) { it.copy(loading = false) }
             return
         }
         try {
             val job = client.job(id)
+            if (isStale(client)) return
             jobPager.upsert(job)
-            _jobDetail.update { it.copy(job = job, loading = false, missing = false, error = null) }
+            updateJobDetail(id) { it.copy(job = job, loading = false, missing = false, error = null) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: GatewayException) {
+            if (isStale(client)) return
             if (e.httpStatus == 404 || e.code == "not_found") {
-                _jobDetail.update { it.copy(loading = false, job = null, missing = true, error = null) }
+                updateJobDetail(id) { it.copy(loading = false, job = null, missing = true, error = null) }
             } else {
-                _jobDetail.update { it.copy(loading = false, error = e.message) }
+                updateJobDetail(id) { it.copy(loading = false, error = e.message) }
             }
         } catch (e: Exception) {
-            _jobDetail.update { it.copy(loading = false, error = e.message) }
+            updateJobDetail(id) { it.copy(loading = false, error = e.message) }
         }
     }
 
@@ -459,29 +527,33 @@ internal class LibraryViewModel(
         _jobDetail.value = JobDetailState()
     }
 
+    /** Cancels the open job once, however often the confirmation is tapped. */
     fun cancelOpenJob() {
-        val job = _jobDetail.value.job ?: return
-        if (!job.status.isActive) return
+        val detail = _jobDetail.value
+        val job = detail.job ?: return
+        if (!job.status.isActive || detail.acting) return
         _jobDetail.update { it.copy(acting = true, outcome = null, error = null) }
         viewModelScope.launch {
             try {
                 val client = api ?: throw unpaired()
                 val updated = client.cancelJob(job.id)
                 jobPager.upsert(updated)
-                _jobDetail.update {
+                updateJobDetail(job.id) {
                     it.copy(job = updated, acting = false, outcome = "Stopped waiting for this job.")
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _jobDetail.update { it.copy(acting = false, error = e.message) }
+                updateJobDetail(job.id) { it.copy(acting = false, error = e.message) }
             }
         }
     }
 
-    /** Sends a failed or cancelled job again when [retryPlan] allows it. */
+    /** Sends a failed or cancelled job again when [retryPlan] allows it, once per confirmation. */
     fun retryOpenJob() {
-        val job = _jobDetail.value.job ?: return
+        val detail = _jobDetail.value
+        val job = detail.job ?: return
+        if (detail.acting) return
         val plan = retryPlan(job)
         if (plan !is RetryPlan.Available) return
         _jobDetail.update { it.copy(acting = true, outcome = null, error = null) }
@@ -507,7 +579,7 @@ internal class LibraryViewModel(
                     is RetryRequest.DesignPush -> client.odPush(request.projectId, request.assetId, request.name)
                 }
                 jobPager.upsert(created)
-                _jobDetail.update {
+                updateJobDetail(job.id) {
                     it.copy(
                         acting = false,
                         outcome = "Sent again as a new job. It is listed under Jobs.",
@@ -516,7 +588,7 @@ internal class LibraryViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _jobDetail.update { it.copy(acting = false, error = e.message) }
+                updateJobDetail(job.id) { it.copy(acting = false, error = e.message) }
             }
         }
     }

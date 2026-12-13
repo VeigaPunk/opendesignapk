@@ -70,7 +70,6 @@ internal data class AssetDetailState(
     val deleting: Boolean = false,
     val downloading: Boolean = false,
     val downloadFraction: Float? = null,
-    val downloadMessage: String? = null,
 ) {
     val available: Boolean get() = asset != null
 }
