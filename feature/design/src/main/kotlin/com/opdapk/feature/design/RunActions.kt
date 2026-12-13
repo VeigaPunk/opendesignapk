@@ -124,7 +124,7 @@ internal class RunStopViewModel(
     val state: StateFlow<RunStopState> = _state.asStateFlow()
 
     fun requestStop() {
-        _state.update { if (it.requested) it else it.copy(confirming = true, error = null) }
+        _state.update { it.copy(confirming = true, error = null) }
     }
 
     fun dismissStop() {
@@ -133,7 +133,7 @@ internal class RunStopViewModel(
 
     fun confirmStop() {
         val current = _state.value
-        if (!current.confirming || current.requested) return
+        if (!current.confirming) return
         val client = api()
         if (client == null) {
             _state.value = current.copy(confirming = false, error = "This phone is not paired with a gateway.")
