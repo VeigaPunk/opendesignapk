@@ -45,6 +45,9 @@ from .errors import GatewayError, json_body, now, page, require_str
 PAIR_CODE_TTL_SECONDS = 10 * 60
 PAIR_FAILURE_LIMIT = 5
 PAIR_FAILURE_WINDOW_SECONDS = 60.0
+#: Failed pairings per window across every client address, so rotating source
+#: addresses cannot multiply the per-address budget.
+PAIR_FAILURE_GLOBAL_LIMIT = 20
 LAST_SEEN_INTERVAL_SECONDS = 60.0
 
 _AUTH_FILE = "auth.json"
@@ -279,6 +282,8 @@ class Auth:
         self._lock_path = self.data_dir / _LOCK_FILE
         self._lock = threading.RLock()
         self._failures: dict[str, list[float]] = {}
+        # Kept apart from ``_failures`` so the per-address eviction never drops it.
+        self._global_failures: list[float] = []
         with self._lock:
             self._load_locked()
 
@@ -323,9 +328,21 @@ class Auth:
                 self._failures[key] = fresh
             else:
                 del self._failures[key]
+        self._prune_global_failures_locked(current)
         if len(self._failures) > 4096:
             for key in list(self._failures)[:-4096]:
                 del self._failures[key]
+
+    def _prune_global_failures_locked(self, current: float) -> None:
+        self._global_failures = [
+            stamp
+            for stamp in self._global_failures
+            if current - stamp < PAIR_FAILURE_WINDOW_SECONDS
+        ]
+
+    @staticmethod
+    def _retry_after(current: float, oldest: float) -> int:
+        return max(1, int(PAIR_FAILURE_WINDOW_SECONDS - (current - oldest)) + 1)
 
     def _check_rate_limit_locked(self, key: str) -> None:
         current = time.monotonic()
@@ -338,11 +355,15 @@ class Auth:
             self._failures[key] = stamps
         else:
             self._failures.pop(key, None)
+        self._prune_global_failures_locked(current)
+        retry_after = 0
         if len(stamps) >= PAIR_FAILURE_LIMIT:
+            retry_after = self._retry_after(current, stamps[0])
+        if len(self._global_failures) >= PAIR_FAILURE_GLOBAL_LIMIT:
             retry_after = max(
-                1,
-                int(PAIR_FAILURE_WINDOW_SECONDS - (current - stamps[0])) + 1,
+                retry_after, self._retry_after(current, self._global_failures[0])
             )
+        if retry_after:
             raise GatewayError(
                 "rate_limited",
                 "Too many pairing attempts; try again shortly.",
@@ -352,7 +373,9 @@ class Auth:
             )
 
     def _record_failure_locked(self, key: str) -> None:
-        self._failures.setdefault(key, []).append(time.monotonic())
+        stamp = time.monotonic()
+        self._failures.setdefault(key, []).append(stamp)
+        self._global_failures.append(stamp)
         self._prune_failures_locked()
 
     def _device_locked(self, device_id: str) -> dict[str, str]:
@@ -456,6 +479,8 @@ class Auth:
                 self._write_state_locked(devices, None)
                 self._devices = devices
                 self._pair_code = None
+            # Only this address's cooldown ends; failures from other addresses
+            # stay in the global window.
             self._failures.pop(key, None)
         return {"token": token, "deviceId": device_id}
 
