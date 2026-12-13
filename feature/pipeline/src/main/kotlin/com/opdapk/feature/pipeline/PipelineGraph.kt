@@ -42,7 +42,7 @@ import com.opdapk.core.model.PipelineRoute
 import com.opdapk.core.model.string
 import kotlinx.coroutines.launch
 
-/** Platform picker and the publish steps; the disclosure gate lives here. */
+/** Platform picker and the publish steps; the disclosure gate is enforced by [PipelineViewModel]. */
 fun NavGraphBuilder.pipelineGraph(nav: NavHostController) {
     composable<PipelineRoute> { entry ->
         PipelineScreen(
