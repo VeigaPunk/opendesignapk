@@ -40,6 +40,8 @@ class _Daemon:
         self.empty_export = False
         self.manifest_files: list[dict[str, Any]] | None = None
         self.url = ""
+        #: Canned replies keyed by (method, path), answered before the built-in routes.
+        self.replies: dict[tuple[str, str], tuple[int, dict[str, str], bytes]] = {}
 
     def respond(
         self,
@@ -50,6 +52,8 @@ class _Daemon:
     ) -> tuple[int, dict[str, str], bytes]:
         parsed = urllib.parse.urlsplit(raw_path)
         path = parsed.path
+        if (method, path) in self.replies:
+            return self.replies[(method, path)]
 
         def json_response(
             payload: Any, status: int = 200
