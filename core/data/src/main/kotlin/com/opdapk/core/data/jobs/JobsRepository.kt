@@ -136,9 +136,23 @@ class JobsRepository(private val gateway: GatewayRepository) {
         }
     }
 
+    /**
+     * Asks the gateway to stop a job and puts the returned row in the cache. A refusal is recorded
+     * like any other failure and then rethrown, so the caller can say the job was not stopped.
+     */
     suspend fun cancelJob(id: String) {
-        val api = gateway.api ?: return
-        run { upsertJob(api.cancelJob(id)) }
+        val api = gateway.api ?: throw unpaired()
+        try {
+            upsertJob(api.cancelJob(id))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: GatewayException) {
+            onFailure(e)
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(error = e.message ?: "The gateway request failed.") }
+            throw e
+        }
     }
 
     suspend fun deleteAsset(id: String) {

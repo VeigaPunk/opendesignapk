@@ -14,6 +14,7 @@ import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.GatewayEvent
 import com.opdapk.core.model.Health
 import com.opdapk.core.model.Job
+import com.opdapk.core.model.JobStatus
 import com.opdapk.core.model.PairResponse
 import com.opdapk.core.model.Page
 import com.opdapk.core.model.Status
@@ -135,6 +136,49 @@ class JobsRepositoryTest {
     }
 
     @Test
+    fun aStoppedJobLandsInTheCacheWithoutAnEvent() = runTest {
+        val api = LibraryApi().apply { jobItems = listOf(job("j1", "2026-12-11T10:00:00Z").copy(status = JobStatus.RUNNING)) }
+        val jobs = connectedJobs(api)
+        api.eventStream.tryEmit(GatewayEvent.Connected)
+        advanceUntilIdle()
+        assertEquals(JobStatus.RUNNING, jobs.state.value.jobs.single().status)
+        api.cancelResult = { id -> job(id, "2026-12-11T10:00:00Z").copy(status = JobStatus.CANCELED) }
+
+        jobs.cancelJob("j1")
+
+        assertEquals(listOf("j1"), api.cancelCalls)
+        assertEquals(JobStatus.CANCELED, jobs.state.value.jobs.single().status)
+    }
+
+    @Test
+    fun aRefusedStopThrowsAndLeavesTheJobRunning() = runTest {
+        val api = LibraryApi().apply { jobItems = listOf(job("j1", "2026-12-11T10:00:00Z").copy(status = JobStatus.RUNNING)) }
+        val jobs = connectedJobs(api)
+        api.eventStream.tryEmit(GatewayEvent.Connected)
+        advanceUntilIdle()
+        api.cancelResult = { throw GatewayException(code = "conflict", message = "Already finishing.", httpStatus = 409) }
+
+        val thrown = runCatching { jobs.cancelJob("j1") }.exceptionOrNull()
+
+        assertEquals("Already finishing.", (thrown as GatewayException).message)
+        assertEquals("Already finishing.", jobs.state.value.error)
+        assertEquals(JobStatus.RUNNING, jobs.state.value.jobs.single().status)
+    }
+
+    @Test
+    fun stoppingWhileUnpairedThrowsInsteadOfDoingNothing() = runTest {
+        val api = LibraryApi()
+        val gateway = GatewayRepository(FakePairingStore(), { _, _ -> api }, repositoryScope())
+        val jobs = JobsRepository(gateway)
+        advanceUntilIdle()
+
+        val thrown = runCatching { jobs.cancelJob("j1") }.exceptionOrNull()
+
+        assertEquals("not_paired", (thrown as GatewayException).code)
+        assertTrue(api.cancelCalls.isEmpty())
+    }
+
+    @Test
     fun eventsAreIgnoredWhileUnpaired() = runTest {
         val api = LibraryApi()
         val gateway = GatewayRepository(FakePairingStore(), { _, _ -> api }, repositoryScope())
@@ -175,6 +219,13 @@ class JobsRepositoryTest {
         var jobItems: List<Job> = emptyList()
         var assetItems: List<Asset> = emptyList()
         var uploadFailure: GatewayException? = null
+        var cancelResult: (String) -> Job = { error("cancel was not expected") }
+        val cancelCalls = mutableListOf<String>()
+
+        override suspend fun cancelJob(id: String): Job {
+            cancelCalls += id
+            return cancelResult(id)
+        }
 
         override fun events(): Flow<GatewayEvent> = eventStream
 
