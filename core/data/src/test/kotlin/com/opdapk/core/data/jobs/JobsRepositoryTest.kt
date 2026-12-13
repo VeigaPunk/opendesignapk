@@ -179,6 +179,46 @@ class JobsRepositoryTest {
     }
 
     @Test
+    fun aDeletedAssetLeavesTheCache() = runTest {
+        val api = LibraryApi().apply { assetItems = listOf(asset("a1", "2026-12-11T10:00:00Z")) }
+        val jobs = connectedJobs(api)
+        api.eventStream.tryEmit(GatewayEvent.Connected)
+        advanceUntilIdle()
+
+        jobs.deleteAsset("a1")
+
+        assertEquals(listOf("a1"), api.deleteCalls)
+        assertTrue(jobs.state.value.assets.isEmpty())
+    }
+
+    @Test
+    fun aRefusedDeleteThrowsAndKeepsTheAssetListed() = runTest {
+        val api = LibraryApi().apply { assetItems = listOf(asset("a1", "2026-12-11T10:00:00Z")) }
+        val jobs = connectedJobs(api)
+        api.eventStream.tryEmit(GatewayEvent.Connected)
+        advanceUntilIdle()
+        api.deleteFailure = GatewayException(code = "conflict", message = "The asset is in use.", httpStatus = 409)
+
+        val thrown = runCatching { jobs.deleteAsset("a1") }.exceptionOrNull()
+
+        assertEquals("The asset is in use.", (thrown as GatewayException).message)
+        assertEquals("The asset is in use.", jobs.state.value.error)
+        assertEquals(listOf("a1"), jobs.state.value.assets.map { it.id })
+    }
+
+    @Test
+    fun deletingWhileUnpairedThrowsInsteadOfDoingNothing() = runTest {
+        val api = LibraryApi()
+        val jobs = JobsRepository(GatewayRepository(FakePairingStore(), { _, _ -> api }, repositoryScope()))
+        advanceUntilIdle()
+
+        val thrown = runCatching { jobs.deleteAsset("a1") }.exceptionOrNull()
+
+        assertEquals("not_paired", (thrown as GatewayException).code)
+        assertTrue(api.deleteCalls.isEmpty())
+    }
+
+    @Test
     fun eventsAreIgnoredWhileUnpaired() = runTest {
         val api = LibraryApi()
         val gateway = GatewayRepository(FakePairingStore(), { _, _ -> api }, repositoryScope())
@@ -225,6 +265,14 @@ class JobsRepositoryTest {
         override suspend fun cancelJob(id: String): Job {
             cancelCalls += id
             return cancelResult(id)
+        }
+
+        val deleteCalls = mutableListOf<String>()
+        var deleteFailure: GatewayException? = null
+
+        override suspend fun deleteAsset(id: String) {
+            deleteCalls += id
+            deleteFailure?.let { throw it }
         }
 
         override fun events(): Flow<GatewayEvent> = eventStream

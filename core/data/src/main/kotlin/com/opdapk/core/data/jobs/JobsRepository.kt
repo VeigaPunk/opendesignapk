@@ -155,14 +155,31 @@ class JobsRepository(private val gateway: GatewayRepository) {
         }
     }
 
+    /**
+     * Deletes an asset on the gateway and drops it from the cache. Like [cancelJob], a failure is
+     * recorded and rethrown, and the asset stays listed, so the caller cannot report a deletion
+     * that did not happen.
+     */
     suspend fun deleteAsset(id: String) {
-        val api = gateway.api ?: return
-        run {
+        val api = gateway.api ?: throw unpaired()
+        try {
             api.deleteAsset(id)
-            _state.update { it.copy(assets = it.assets.filterNot { asset -> asset.id == id }) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: GatewayException) {
+            onFailure(e)
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(error = e.message ?: "The gateway request failed.") }
+            throw e
         }
+        _state.update { it.copy(assets = it.assets.filterNot { asset -> asset.id == id }) }
     }
 
+    /**
+     * Re-reads one asset into the cache. Fire-and-forget: a failure only lands in [state], because
+     * the callers launch it without waiting and have nothing to report on.
+     */
     suspend fun refreshAsset(id: String) {
         val api = gateway.api ?: return
         run { upsertAsset(api.asset(id)) }
