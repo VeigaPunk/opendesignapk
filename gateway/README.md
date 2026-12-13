@@ -9,9 +9,10 @@ credential on the host and gives the phone one bearer-authenticated JSON/SSE API
 - the media pipeline `probe → plan → render → verify → loudness → metadata → upload` for
   YouTube, Vimeo, TikTok, X and Pornhub,
 - an allowlisted proxy to a local Open Design daemon, including preview capabilities, export
-  capture and pushing a gateway asset into a project.
+  capture, project media generation and pushing a gateway asset into a project.
 
-All media, composition and publishing work is executed by the `trndsttr_media` library from the
+Open Design executes its own project media requests. Other media, composition and publishing
+work is executed by the `trndsttr_media` library from the
 local trndsttr-media toolchain; the gateway adds transport, job management, an asset store,
 authorization and the phone-facing contract.
 
@@ -27,20 +28,19 @@ authorization and the phone-facing contract.
 From this directory (`gateway/`):
 
 ```sh
-uv tool install --with-editable /home/vgpnk/Projects/ytchan .
+uv tool install .
 ```
 
-`--with-editable` links the `trndsttr-media` checkout named by `[tool.uv.sources]` in
-`pyproject.toml`, so library fixes are picked up without reinstalling the gateway. A plain
-`uv tool install .` also works when that checkout already provides the installed
-`trndsttr-media` version.
+`trndsttr-media` is a path source in `[tool.uv.sources]` (`pyproject.toml`), so the tool
+environment links that checkout and library fixes are picked up without reinstalling the gateway.
+The checkout must be present as a sibling of this repository (`../trndsttr-media`).
 
 For development:
 
 ```sh
 uv sync
 uv run pytest -q
-uv run opdgw serve --data-dir /fast/scratch/opdapk-gw --port 8790
+uv run opdgw serve --data-dir ./opdgw-data --port 8790
 ```
 
 ## Run
@@ -58,7 +58,7 @@ opdgw serve --host 0.0.0.0        # LAN bind, self-signed TLS generated on first
 | `--data-dir` | `~/.local/share/opdgw` | Database, assets, certificates. Created on first start. |
 | `--tls` | `auto` | `auto` or `off`. `auto` is plain HTTP on a loopback bind and self-signed TLS otherwise; `off` forces plain HTTP and warns. |
 | `--od-url` | `$OD_DAEMON_URL` or `http://127.0.0.1:7456` | Open Design daemon base URL. |
-| `--paid-per-day` | `20` | Hard cap on paid AMR submissions per UTC day (image, video and audio). |
+| `--paid-per-day` | `20` | Shared cap on AMR and Open Design media submissions per UTC day. |
 | `--draft-model` | `deepseek-v4.1-flash` | Text model behind `POST /v1/amr/draft`; unavailable models fall back through `gpt-6-luna` and `claude-haiku-5.5`. |
 
 Environment variables are read once at start:
@@ -68,7 +68,7 @@ Environment variables are read once at start:
 | `AMR_API_KEY` | AMR bearer token. Never sent to the device, never logged. |
 | `AMR_BASE_URL` | AMR API origin (default `https://amr-link.open-design.ai/v1`). |
 | `OD_DAEMON_URL` | Open Design daemon base URL, when `--od-url` is absent. |
-| `OD_API_TOKEN` | Bearer for the daemon when it runs with auth enabled. |
+| `OD_API_TOKEN` | Daemon credential: Bearer except for media waits, which use HTTP Basic (`open-design` and the same token). |
 | `VIMEO_ACCESS_TOKEN` | Vimeo upload token, read only by an executed Vimeo upload. |
 
 ## Pair a phone
@@ -112,7 +112,8 @@ A revoked token stops working immediately.
 ## API
 
 Base path `/v1`. JSON bodies, `camelCase`, UTC ISO-8601 timestamps, opaque string ids,
-`Authorization: Bearer <token>` everywhere except `GET /v1/health` and `POST /v1/pair`. Long work
+`Authorization: Bearer <token>` everywhere except `GET /v1/health`, `POST /v1/pair` and the scoped
+preview capability `GET /v1/od/preview/{scope}/…` (its unguessable scope is the authorization). Long work
 answers `202` with a Job; progress, results and new assets stream over `GET /v1/events` (SSE).
 Errors are `{"error": {"code", "message", "retryable", "detail"?}}`.
 
@@ -134,6 +135,67 @@ skill and design system IDs.
 generation roles, so the app can render a form per model: `roles` lists every pipeline role, `native`
 carries the published schema for image/video/audio models and `estimate` carries the published
 price range when the provider's description states one.
+
+### Generate media in an Open Design project
+
+Use an Open Design daemon with project media support. `GET /v1/od/media/models` lists the static
+catalog. Check `GET /v1/od/media/models?cloud=true&projectId=…` for cloud image and video models
+available to this account and workspace. A listed static model can still be unavailable. The
+daemon uses **its own** provider credentials, not the gateway's `AMR_API_KEY`.
+
+Cloud generation needs an **entitled, funded Open Design workspace**. The reference account
+illustrates three different refusals:
+
+| Request | Observed response |
+| --- | --- |
+| Cloud image, no image entitlement | `tier_request_kind_not_entitled` |
+| Listed `vela/magi-2` video through the daemon with Vela 0.1.8 | `invalid_request` (HTTP 400) |
+| Separate Vela CLI diagnostic with `--generate-audio` | `insufficient_balance` (HTTP 402) |
+
+For testing without an entitled account, an **isolated** daemon with `OD_MEDIA_ALLOW_STUBS=1`
+can produce a labelled placeholder for an unconfigured non-cloud model such as `custom-image`
+(`usedStubFallback:true`). This exercises the import, not a paid generation. The daemon does
+not turn Vela failures into placeholders.
+
+Send `POST /v1/od/projects/{id}/media/generate` with the daemon request, for example
+`{"surface":"image","model":"vela/nano-banana-2-lite","prompt":"Paper boat","output":"assets/boat.png"}`.
+Without literal `confirm:true`, this returns `409 confirmation_required` without contacting the
+daemon. The estimate is unknown because the daemon catalog has no USD prices. After user approval
+add `"confirm":true` to submit once. This consumes a shared daily slot (429 at the cap); a definite
+refusal such as 404 releases it, but an uncertain submission, cancellation or failed task does not.
+
+The `202 {job, taskId}` receipt identifies a new `od.media` Job. Watch `/v1/events` or fetch
+`/v1/jobs/{job.id}`. The gateway waits for the daemon, downloads the completed project file
+(up to 2 GiB) and records a synthetic `od-media` Asset with project, task, model, prompt, file
+metadata and both stub flags in its provenance. The result has `assetIds`, `files` and
+`placeholder` — **true means a placeholder, not genuine generated media**. If generation failed,
+check `error.detail.nextStep`, including when a model is not entitled. Never retry automatically.
+
+Stopping the wait does not cancel the provider or rule out charges (`result.cancelNote` and
+`result.providerCanceled:false` on canceled Jobs). After a restart an unfinished
+Job is marked failed; its `providerTaskId` remains available. Inspect the project with
+`GET /v1/od/projects/{id}/media/tasks?includeDone=true`, or poll a task with
+`POST /v1/od/media/tasks/{taskId}/wait` and `{"since":0,"timeoutMs":25000}`. Use `nextSince`
+for the next wait. The timeout is clamped to 0–25000 ms. Neither form of wait sends the phone's
+credentials to the daemon or retries authentication anonymously.
+
+### When a provider refuses
+
+A failed AMR generation keeps the provider's own reason instead of a generic sentence. The Job's
+`error.code` is `quota_exceeded` when the provider says the account cannot pay
+(`insufficient_balance`, `insufficient_quota`, `quota_exceeded`, `tier_limit_exceeded`,
+`payment_required`) and `job_failed` otherwise. `error.detail` carries
+`{providerCode, providerMessage?, requiredCredits?}` with host paths and credentials scrubbed, for
+example `{"providerCode":"insufficient_balance","providerMessage":"Required credits: 400.","requiredCredits":400}`.
+A provider that reports only a code yields only `providerCode`; nothing is invented. A submit-time
+refusal keeps its HTTP mapping (`402` → `quota_exceeded`, `429` → `rate_limited`) and never echoes the
+provider's body. The gateway never resubmits a failed generation.
+
+Measured on the reference host: a paid image (`gpt-image-2.6-flare`, 3840×2160 PNG) and a paid
+4 s video (`magi-2`, 1920×1080 H.264 + AAC) both completed with hashed provenance; an audio task and
+later media submissions failed with `insufficient_balance` ("Required credits: N.") and were reported
+as `quota_exceeded` with that provider detail. AMR text models kept working while the media balance
+was empty.
 
 ### Cost and disclosure gates
 
@@ -162,18 +224,20 @@ acknowledged the step; it never sets the platform field for you and never claims
   gateway's environment and are never forwarded to the device, written to logs or embedded in job
   input, asset provenance or Open Design preview URLs.
 - Request bodies are capped (1 MiB JSON; 4 GiB streamed uploads, aborted and deleted past the cap).
-  Upstream reads and event streams are bounded as well.
+  Daemon JSON and error reads are capped, and a relayed SSE event is capped at 1 MiB. A truncated event
+  is never emitted: clients resume from the last complete id.
 - The Open Design proxy forwards only the routes in the published allowlist. It never forwards
-  `Authorization`, `Cookie`, `Origin`, `Range` or other browser headers upstream, adds
-  `CSP: sandbox allow-scripts`, `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`,
-  and refuses unknown paths with `404`.
+  `Authorization`, `Cookie`, `Origin`, `Range` or other browser headers upstream, and refuses unknown
+  paths with `404`. Every proxied answer gets `X-Content-Type-Options: nosniff` and
+  `Cache-Control: no-store`; HTML/SVG bodies and sandboxed previews additionally get
+  `Content-Security-Policy: sandbox allow-scripts`.
 - Preview capabilities are 32 random bytes, project-bound, valid for 30 minutes, capped at 256 live
   scopes with LRU eviction. They are the only authorization for preview file reads, which is what a
   sandboxed `iframe` or `WebView` can send. Unknown, expired or malformed scopes and any unsafe
   path answer a bare `404`.
 - Asset and preview paths are resolved against the data directory and refused when they escape it,
   are symlinks, or contain `.`/`..`, encoded separators or NUL bytes.
-- Access logs are off by default; the log line for a request carries method, path and status only.
+- Access logs are off: the server keeps no per-request log of paths, query strings or bodies.
 
 ## Data directory
 

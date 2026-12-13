@@ -59,7 +59,7 @@ THUMBNAIL_MAX_SIDE = 512
 THUMBNAIL_TIMEOUT = 60
 PROBE_TIMEOUT = 20
 
-ORIGINS = frozenset({"upload", "amr", "compose", "render", "metadata", "od-export"})
+ORIGINS = frozenset({"upload", "amr", "compose", "render", "metadata", "od-export", "od-media"})
 DOCUMENT_MIMES = frozenset(
     {
         "application/pdf",
@@ -747,6 +747,8 @@ class Assets:
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.tmp_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         for directory in (self.root, self.tmp_dir):
+            if directory.is_symlink():
+                raise ValueError("asset storage directories must not be symlinks")
             try:
                 os.chmod(directory, 0o700)
             except OSError:
@@ -799,7 +801,10 @@ class Assets:
     def _directory(self, asset_id: str) -> Path:
         if not _ID_RE.fullmatch(asset_id):
             raise GatewayError("not_found", "asset not found")
-        return self.root / asset_id
+        directory = self.root / asset_id
+        if self.root.is_symlink() or directory.is_symlink():
+            raise GatewayError("not_found", "asset content is not available")
+        return directory
 
     def get(self, asset_id: str) -> dict[str, Any]:
         return self._dto(self._row(asset_id))
@@ -1032,6 +1037,7 @@ class Assets:
 
     def delete(self, asset_id: str) -> None:
         row = self._row(asset_id)
+        directory = self._directory(row["id"])
         with self._lock:
             try:
                 self._db.execute("DELETE FROM assets WHERE id = ?", (row["id"],))
@@ -1039,7 +1045,7 @@ class Assets:
             except BaseException:
                 self._db.rollback()
                 raise
-        shutil.rmtree(self._directory(row["id"]), ignore_errors=True)
+        shutil.rmtree(directory, ignore_errors=True)
 
     # ------------------------------------------------------------- thumbnails
 

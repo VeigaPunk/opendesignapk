@@ -543,11 +543,12 @@ def test_asset_upload_content_range_delete_and_path_traversal(client: TestClient
     unknown_scope = client.get(f"/v1/od/preview/{'A' * 43}/index.html")
     assert unknown_scope.status_code == 404
 
-    # A traversal attempt is refused as an ordinary authenticated route (the dot segments make it
-    # non-public) or as a bare preview 404; either way it never reads a file.
-    preview_escape = client.get("/v1/od/preview/not-a-scope/..%2F..%2Fetc%2Fpasswd", headers=headers)
-    assert preview_escape.status_code in (400, 401, 404)
-    assert b"root:" not in preview_escape.content
+    # A malformed path must not reveal a different authorization rule or a live capability.
+    scope = client.post("/v1/od/projects/p1/preview-scope", headers=headers, json={}).json()["scope"]
+    for unsafe in ("..%2F..%2Fetc%2Fpasswd", "a//b", "a%2fb", "%2e%2e/secret", "%00", "a%5cb"):
+        preview_escape = client.get(f"/v1/od/preview/{scope}/{unsafe}")
+        assert preview_escape.status_code == 404
+        assert preview_escape.content == unknown_scope.content
 
     deleted = client.delete(f"/v1/assets/{asset_id}", headers=headers)
     assert deleted.status_code in (200, 204), deleted.text
@@ -607,6 +608,29 @@ def test_synthetic_upload_needs_disclosure_acknowledgement(client: TestClient, d
     assert dry_run["status"] == "succeeded", dry_run
     if isinstance(dry_run.get("result"), dict) and "code" in dry_run["result"]:
         assert dry_run["result"]["code"] == "dry_run", dry_run
+
+
+def test_status_never_exposes_invalid_amr_credentials(client, data_dir, monkeypatch):
+    monkeypatch.setenv("AMR_BASE_URL", "https://user@example.org/v1?key=hidden")
+    response = client.get("/v1/status", headers=bearer(client, data_dir))
+    assert not response.json()["amr"]["configured"]
+    assert "user@" not in response.text and "hidden" not in response.text
+
+
+@pytest.mark.parametrize("bad", [b"1e9999", br'"\ud800"', b"[" * 2000 + b"]" * 2000])
+def test_bad_json_values_are_invalid_requests(client, data_dir, bad):
+    response = client.post("/v1/od/projects/p1/media/generate", headers=bearer(client, data_dir),
+                           content=b'{"confirm":true,"model":"m","surface":"video","length":' + bad + b"}")
+    assert response.status_code == 400
+    assert error_envelope(response)["code"] == "invalid_request"
+
+
+def test_unconfigured_audio_still_requires_confirmation(client, data_dir, monkeypatch):
+    monkeypatch.delenv("AMR_API_KEY", raising=False)
+    response = client.post("/v1/amr/audio", headers=bearer(client, data_dir),
+                           json={"model": "speech-1", "confirm": 1})
+    assert response.status_code == 409
+    assert error_envelope(response)["code"] == "confirmation_required"
 
 
 # --------------------------------------------------------------------------- paid gates

@@ -98,8 +98,8 @@ class _Daemon:
                         "name": "Deck",
                         "skillId": None,
                         "designSystemId": None,
-                        "localPath": "/home/user/projects/p1",
-                        "metadata": {"baseDir": "/home/user/projects/p1"},
+                        "localPath": "/srv/projects/p1",
+                        "metadata": {"baseDir": "/srv/projects/p1"},
                         "createdAt": _P1_CREATED_AT,
                         "updatedAt": _P1_CREATED_AT,
                         "lastUserQueryAt": None,
@@ -235,14 +235,14 @@ class _Daemon:
                 },
                 (
                     b"id: 41\nevent: agent\n"
-                    b'data: {"type":"status","seq":2,"cwd":"/home/user/project"}\n\n'
+                    b'data: {"type":"status","seq":2,"cwd":"/srv/project"}\n\n'
                     b": keepalive\n\n"
                     b"id: 42\nevent: agent\n"
                     b'data: {"type":"done_key","key":"session-secret",'
                     b'"authorization":"Bearer token"}\n\n'
                     b"id: 43\nevent: end\n"
                     b'data: {"status":"succeeded","artifactPaths":["index.html"],'
-                    b'"eventsLogPath":"/home/user/project/.od/events.log"}\n\n'
+                    b'"eventsLogPath":"/srv/project/.od/events.log"}\n\n'
                 ),
             )
         if path == "/api/runs":
@@ -280,14 +280,14 @@ class _Daemon:
                     "id": "leaky",
                     "type": "plugin",
                     "status": "installed",
-                    "baseDir": "/home/user/plugins/leaky",
-                    "localPath": "/home/user/plugins/leaky/local",
+                    "baseDir": "/srv/plugins/leaky",
+                    "localPath": "/srv/plugins/leaky/local",
                     "meta": {
-                        "resolvedSource": "/home/user/src/leaky",
-                        "fsPath": "/fast/scratch/leaky",
-                        "cwd": "/home/user/project",
-                        "skillRoot": "/home/user/skills",
-                        "eventsLogPath": "/home/user/project/.od/events.log",
+                        "resolvedSource": "/srv/src/leaky",
+                        "fsPath": "/srv/leaky",
+                        "cwd": "/srv/project",
+                        "skillRoot": "/srv/skills",
+                        "eventsLogPath": "/srv/project/.od/events.log",
                     },
                     "done_key": {"key": "session-like-secret"},
                     "authorization": "Bearer daemon-token",
@@ -339,7 +339,7 @@ class _Daemon:
                     "name": "Magazine",
                     "description": "Editorial poster",
                     "body": "<html>full template</html>",
-                    "fsPath": "/home/user/templates/dt1",
+                    "fsPath": "/srv/templates/dt1",
                 }
             )
         if path == "/api/skills/dt1/example":
@@ -987,6 +987,69 @@ def test_push_job_uploads_the_asset_multipart(daemon: Any, tmp_path: Path) -> No
     assert b"asset-bytes" in body
 
 
+def test_proxy_allowlist_matches_contract():
+    # Appendix A (54 omp method/path pairs), then the two preview capabilities,
+    # asset push and the four additional template reads. No wildcard proxy.
+    expected = {
+        "GET": """
+            /status /agents /projects /projects/{id} /projects/{id}/files
+            /projects/{id}/files/{name:path}/preview /projects/{id}/conversations
+            /projects/{id}/preview-url /runs /runs/{id} /runs/{id}/events
+            /projects/{id}/export/manifest /projects/{id}/deployments
+            /design-systems /design-systems/{id} /design-systems/{id}/preview
+            /design-systems/{id}/showcase /skills /skills/{id} /skills/{id}/example
+            /plugins /plugins/{id} /templates /design-templates /prompt-templates
+            /brands /brands/{id} /live-artifacts /live-artifacts/{id}/preview
+            /media/models /projects/{id}/media/tasks /critique/conformance /routines
+            /preview/{scope}/{path:path} /design-templates/{id} /design-templates/{id}/example
+            /prompt-templates/{id} /prompt-templates/{id}/example
+        """,
+        "POST": """
+            /projects /projects/{id}/duplicate /runs /runs/{id}/cancel
+            /projects/{id}/export /projects/{id}/deploy/preflight /projects/{id}/deploy
+            /design-systems/import /plugins/install /plugins/{id}/apply /plugins/{id}/uninstall
+            /brands/extract /live-artifacts/{id}/refresh /projects/{id}/media/generate
+            /media/tasks/{id}/wait /import/claude-design /import/folder
+            /projects/{id}/critique /routines/{id}/run /clip
+            /projects/{id}/preview-scope /projects/{id}/push
+        """,
+        "DELETE": "/projects/{id}",
+    }
+    actual = [(method, route.path) for route in od.routes for method in route.methods if method != "HEAD"]
+    assert len(actual) == 61
+    assert set(actual) == {
+        (method, "/v1/od" + name) for method, names in expected.items() for name in names.split()
+    }
+
+
+def test_sse_scrubs_text_and_resumes_only_after_complete_events(monkeypatch):
+    async def chunks():
+        yield b"id: 3\r\nevent: agent\r"
+        yield b"\ndata: loading /srv/private key token=secret\rdata: Bearer leak\r\r"
+        yield b"id: 4\ndata: finishing daemon-password\n\nid: 5\ndata: incomplete"
+
+    async def consume():
+        return b"".join([frame async for frame in od._scrubbed_sse(chunks(), None, "daemon-password")])
+
+    result = asyncio.run(consume())
+    assert result.startswith(b"id: 3\nevent: agent\ndata: loading ")
+    assert b"id: 4\ndata: finishing [redacted]\n\n" in result
+    for private in (b"/srv", b"private", b"secret", b"leak", b"daemon-password", b"id: 5"):
+        assert private not in result
+    monkeypatch.setattr(od, "_MAX_SSE_BYTES", 20)
+    assert asyncio.run(consume()) == b""
+
+
+def test_run_events_rejects_invalid_resume_id_before_dispatch(daemon: Any, tmp_path: Path):
+    state, url = daemon
+    app, *_ = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        for cursor in ("-1", "1.5", "abc", "9007199254740992"):
+            response = http.get("/v1/od/runs/r1/events", headers={"Last-Event-ID": cursor})
+            assert response.status_code == 400
+    assert not state.requests
+
+
 def test_run_events_stream_and_last_event_id(daemon: Any, tmp_path: Path) -> None:
     state, url = daemon
     app, _client, _assets, _jobs = _build_app(url, tmp_path)
@@ -1003,7 +1066,7 @@ def test_run_events_stream_and_last_event_id(daemon: Any, tmp_path: Path) -> Non
     assert "id: 43" in response.text
     assert ": keepalive" in response.text
     assert "x-internal" not in response.headers
-    assert "/home/user" not in response.text
+    assert "/srv" not in response.text
     data_lines = [
         line.removeprefix("data: ")
         for line in response.text.splitlines()
@@ -1232,12 +1295,12 @@ def test_zip_and_folder_imports_are_forwarded_with_bounded_input(
         relative = http.post("/v1/od/import/folder", json={"path": "relative/dir"})
         assert relative.status_code == 400
         absolute = http.post(
-            "/v1/od/import/folder", json={"path": "/home/user/project"}
+            "/v1/od/import/folder", json={"path": "/srv/project"}
         )
         assert absolute.status_code == 200
         local = http.post(
             "/v1/od/design-systems/import",
-            json={"source": "local", "path": "/home/user/system"},
+            json={"source": "local", "path": "/srv/system"},
         )
         assert local.status_code == 200
 
@@ -1257,14 +1320,14 @@ def test_zip_and_folder_imports_are_forwarded_with_bounded_input(
         request for request in state.requests if request["path"] == "/api/import/folder"
     )
     folder_body = json.loads(folder_request["body"])
-    assert folder_body == {"baseDir": "/home/user/project"}
+    assert folder_body == {"baseDir": "/srv/project"}
     local_request = next(
         request
         for request in state.requests
         if request["path"] == "/api/design-systems/import/local"
     )
     local_body = json.loads(local_request["body"])
-    assert local_body["baseDir"] == "/home/user/system"
+    assert local_body["baseDir"] == "/srv/system"
     assert "path" not in local_body
 
 
@@ -1348,8 +1411,8 @@ def test_proxied_json_is_scrubbed_of_host_paths_and_secrets(
     assert payload["meta"] == {}
     text = json.dumps(payload)
     for leaked in (
-        "/home/user",
-        "/fast/scratch",
+        "/srv",
+        "/srv",
         "session-like-secret",
         "daemon-token",
         "secret-token",

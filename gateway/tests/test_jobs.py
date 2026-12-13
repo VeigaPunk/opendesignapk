@@ -86,14 +86,14 @@ def test_failure_envelope_is_cleaned(store):
     def work(job):
         raise GatewayError(
             "upstream_error",
-            "failed at /home/vgpnk/secret/path and /v1/assets",
-            detail={"token": "secret", "path": "/home/vgpnk/x/y", "model": "m"},
+            "failed at /srv/secret/path and /v1/assets",
+            detail={"token": "secret", "path": "/srv/x/y", "model": "m"},
         )
 
     dto = wait_for_status(store, store.submit("media.probe", {}, work)["id"], {"failed"})
     assert dto["error"]["code"] == "upstream_error"
     assert dto["error"]["retryable"] is False
-    assert "/home/vgpnk" not in dto["error"]["message"]
+    assert "/srv" not in dto["error"]["message"]
     assert "[path]" in dto["error"]["message"]
     assert "/v1/assets" in dto["error"]["message"]
     assert "token" not in dto["error"]["detail"]
@@ -103,7 +103,7 @@ def test_failure_envelope_is_cleaned(store):
 
 def test_unexpected_exception_is_not_exposed(store):
     def work(job):
-        raise RuntimeError("secret at /home/vgpnk/private")
+        raise RuntimeError("secret at /srv/private")
 
     dto = wait_for_status(store, store.submit("media.probe", {}, work)["id"], {"failed"})
     assert dto["error"]["code"] == "internal"
@@ -229,7 +229,9 @@ def test_cancel_running_stops_work_and_ignores_late_updates(store):
     time.sleep(0.05)
     current = store.get(created["id"])
     assert current["status"] == "canceled"
-    assert current["result"] is None
+    assert current["result"]["providerCanceled"] is False
+    assert "not canceled" in current["result"]["cancelNote"]
+    assert current["result"] == canceled["result"]
     assert current["progress"] is None
 
 
@@ -255,6 +257,17 @@ def test_cancel_queued_job_never_runs(tmp_path):
     finally:
         release.set()
         store.close()
+
+
+def test_recovery_will_not_clear_a_linked_directory(tmp_path):
+    unrelated = tmp_path / "unrelated"
+    unrelated.mkdir()
+    important = unrelated / "important.txt"
+    important.write_text("important")
+    (tmp_path / "jobs").symlink_to(unrelated)
+    with pytest.raises(ValueError, match="symlink"):
+        Jobs(tmp_path)
+    assert important.read_text() == "important"
 
 
 def test_restart_fails_interrupted_jobs_and_clears_scratch(tmp_path):

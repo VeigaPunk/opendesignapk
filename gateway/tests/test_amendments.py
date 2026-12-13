@@ -161,6 +161,9 @@ class _Upstream:
         self.requests: list[dict[str, Any]] = []
         self.lock = threading.Lock()
         self.chat_replies: list[str] = []
+        #: Answer for any task-status poll, so a failed generation can be
+        #: exercised without a paid upstream call.
+        self.task_status: dict[str, Any] | None = None
         self.json_routes: dict[tuple[str, str], Any] = {}
         self.raw_routes: dict[tuple[str, str], tuple[int, dict[str, str], bytes]] = {}
         self.amr_models = _amr_models()
@@ -196,6 +199,18 @@ class _Upstream:
             return 200, {"content-type": "application/json"}, _json_bytes({"data": self.amr_models})
         if method == "GET" and path == "/api/v1/media/models":
             return 200, {"content-type": "application/json"}, _json_bytes({"models": self.amr_native})
+        if method == "GET" and self.task_status and "/tasks/" in path:
+            return (
+                200,
+                {"content-type": "application/json"},
+                _json_bytes(self.task_status),
+            )
+        if method == "POST" and any(path.endswith(suffix) for suffix in _SUBMIT_SUFFIXES):
+            return (
+                200,
+                {"content-type": "application/json"},
+                _json_bytes({"task_id": "task_123", "status": "queued"}),
+            )
         if method == "POST" and path == "/v1/chat/completions":
             content = self._chat_reply()
             payload = {"choices": [{"message": {"role": "assistant", "content": content}}]}
@@ -214,9 +229,9 @@ class _Upstream:
                 "run": {
                     "id": "run_1",
                     "status": "running",
-                    "baseDir": "/home/user/project",
-                    "localPath": "/fast/scratch/project",
-                    "cwd": "/home/user",
+                    "baseDir": "/srv/project",
+                    "localPath": "/srv/project",
+                    "cwd": "/srv",
                     "done_key": {"kind": "done_key", "key": "secret-key-123"},
                     "steps": [{"id": "step_1", "status": "done"}],
                 }
@@ -227,7 +242,7 @@ class _Upstream:
                 "id": "run_1",
                 "status": "running",
                 "artifact": {
-                    "baseDir": "/home/user/project",
+                    "baseDir": "/srv/project",
                     "done_key": {"kind": "done_key", "key": "secret-key-123"},
                 },
             }
@@ -514,6 +529,82 @@ def test_video_param_without_a_forwarding_path_is_rejected_before_submit(
     assert paid_submits(upstream) == []
 
 
+# --------------------------------------------------------------------------- provider failure fidelity
+
+
+@pytest.mark.parametrize(
+    ("submit", "body"),
+    [
+        ("/v1/amr/images", {"model": "gpt-image-2", "prompt": "a cover"}),
+        (
+            "/v1/amr/audio",
+            {"model": "speech-1", "params": {"text": "hello"}, "voice": "alloy"},
+        ),
+    ],
+)
+def test_failed_task_keeps_the_provider_reason(
+    client: TestClient, headers: dict, upstream: _Upstream, submit: str, body: dict
+):
+    upstream.task_status = {
+        "status": "failed",
+        "error": {"code": "insufficient_balance", "message": "Required credits: 400."},
+    }
+    response = client.post(submit, json={**body, "confirm": True}, headers=headers)
+    assert response.status_code == 202, response.text
+    job = wait_job(client, headers, response.json()["id"])
+    assert job["status"] == "failed", job
+    error = job["error"]
+    assert error["code"] == "quota_exceeded", error
+    assert error["detail"] == {
+        "providerCode": "insufficient_balance",
+        "providerMessage": "Required credits: 400.",
+        "requiredCredits": 400,
+    }
+    assert job["providerTaskId"] == "task_123"
+
+
+def test_failed_task_without_a_provider_message_reports_only_the_code(
+    client: TestClient, headers: dict, upstream: _Upstream
+):
+    # Audio tasks answer a bare {"code","retryable"} — there is no message or
+    # credit figure to preserve, and inventing one would be fiction.
+    upstream.task_status = {"status": "failed", "error": {"code": "insufficient_balance", "retryable": True}}
+    response = client.post(
+        "/v1/amr/audio",
+        json={"model": "speech-1", "params": {"text": "hello"}, "voice": "alloy", "confirm": True},
+        headers=headers,
+    )
+    job = wait_job(client, headers, response.json()["id"])
+    assert job["error"]["code"] == "quota_exceeded"
+    assert job["error"]["detail"] == {"providerCode": "insufficient_balance"}
+
+
+def test_failed_task_with_an_unknown_reason_stays_job_failed(
+    client: TestClient, headers: dict, upstream: _Upstream
+):
+    upstream.task_status = {"status": "failed", "error": {"code": "render_gone", "message": "no frames"}}
+    response = client.post(
+        "/v1/amr/images", json={"model": "gpt-image-2", "prompt": "a cover", "confirm": True}, headers=headers
+    )
+    job = wait_job(client, headers, response.json()["id"])
+    assert job["error"]["code"] == "job_failed"
+    assert job["error"]["detail"] == {"providerCode": "render_gone", "providerMessage": "no frames"}
+
+
+def test_submit_time_402_is_quota_exceeded(client: TestClient, headers: dict, upstream: _Upstream):
+    upstream.json_routes[("POST", "/api/v1/media/images/generations")] = (
+        402,
+        {"error": {"code": "insufficient_balance", "message": "Required credits: 180."}},
+    )
+    response = client.post(
+        "/v1/amr/images", json={"model": "gpt-image-2", "prompt": "a cover", "confirm": True}, headers=headers
+    )
+    job = wait_job(client, headers, response.json()["id"])
+    assert job["status"] == "failed"
+    assert job["error"]["code"] == "quota_exceeded"
+    assert job["error"]["message"].endswith("failed (HTTP 402)")
+
+
 # --------------------------------------------------------------------------- AMR audio
 
 
@@ -696,8 +787,8 @@ def test_od_proxied_json_scrubs_host_paths_and_done_key(client: TestClient, head
     response = client.get("/v1/od/runs/run_1", headers=headers)
     assert response.status_code == 200, response.text
     text = response.text
-    assert "/home/" not in text
-    assert "/fast/" not in text
+    assert "/srv/" not in text
+    assert "/srv/" not in text
     assert "secret-key-123" not in text
     run = response.json()["run"]
     assert run["id"] == "run_1"
@@ -716,7 +807,7 @@ def test_od_sse_events_are_scrubbed_and_keep_framing(
     event = json.loads(data_lines[0][len("data:") :].strip())
     assert event["id"] == "run_1"
     assert event["status"] == "running"
-    assert "/home/" not in text
+    assert "/srv/" not in text
     assert "secret-key-123" not in text
 
 

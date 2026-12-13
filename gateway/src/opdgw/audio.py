@@ -32,7 +32,8 @@ from .amr import (
     _check_schema_value,
     _gateway_error,
     _guard_secret,
-    estimate_for,
+    _reject_unconfirmed,
+    _task_failure,
 )
 from .errors import GatewayError, json_body, require_str
 
@@ -330,7 +331,7 @@ class _AudioAMR(AMRClient):
                 self._job.progress("downloading", 0.85)
                 return data
             if status in _FAILED_STATUSES:
-                raise AMRError("job_failed", "audio generation task failed or was cancelled")
+                raise _task_failure(data)
             if status not in _PENDING_STATUSES:
                 raise AMRError("api_error", "unrecognized task status")
             self._sleep(min(delay, max(0.0, deadline - time.monotonic())))
@@ -449,17 +450,6 @@ def _run_audio(
     }
 
 
-def _confirm_gate(body: dict, model: str, native: dict) -> None:
-    if body.get("confirm") is True:
-        return
-    raise GatewayError(
-        "confirmation_required",
-        "confirm must be true to submit a paid AMR audio generation",
-        detail={"model": model, "kind": "audio", "estimate": estimate_for(native)},
-        status=409,
-    )
-
-
 def _budget_gate(jobs: Any) -> None:
     budget = jobs.budget()
     if budget["usedToday"] >= budget["paidPerDay"]:
@@ -477,6 +467,8 @@ async def amr_audio(request: Request) -> JSONResponse:
     if len(model) > MAX_MODEL_CHARS or MODEL_RE.fullmatch(model) is None:
         raise GatewayError("invalid_request", "model is invalid", status=400)
     _guard_secret(model, "model")
+    if body.get("confirm") is not True:
+        await _reject_unconfirmed(request, body, model, "audio")
     _amr_config()
     _budget_gate(request.app.state.jobs)
     catalog = await _catalog(request.app, require_native=True)
@@ -489,7 +481,6 @@ async def amr_audio(request: Request) -> JSONResponse:
             detail={"model": model, "kind": "audio"},
             status=404,
         )
-    _confirm_gate(body, model, native)
     voice = _voice_value(body, kind, native)
     params = _params_object(body)
     _validate_parameters(params, native)

@@ -914,7 +914,7 @@ class _GatewayAMR(AMRClient):
                 self._job.progress("downloading", 0.85)
                 return data
             if status in ("failed", "error", "cancelled", "canceled", "expired"):
-                raise AMRError("job_failed", "generation task failed or was cancelled")
+                raise _task_failure(data)
             if status not in (
                 "queued", "pending", "running", "processing", "submitted", "in_progress"
             ):
@@ -926,14 +926,64 @@ class _GatewayAMR(AMRClient):
 
 def _scrub(message: str) -> str:
     key = os.environ.get("AMR_API_KEY", "").strip()
-    return message.replace(key, "[redacted]") if key else message
+    text = message.replace(key, "[redacted]") if key else message
+    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", " ", text)
+    return " ".join(text.split())[:300]
+
+
+#: Provider failure codes that mean the account cannot pay for this request.
+_QUOTA_CODES = frozenset(
+    {"insufficient_balance", "insufficient_quota", "quota_exceeded", "tier_limit_exceeded", "payment_required"}
+)
+_CREDITS_RE = re.compile(r"required credits:\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
+
+
+def _task_failure(data: dict) -> AMRError:
+    """Turn a failed provider task into an error that keeps what the provider said.
+
+    The bare "task failed or was cancelled" text hid the provider's own reason
+    (``insufficient_balance`` with the credits it required), which is the one
+    thing a user can act on. The code is mapped for the envelope; the provider's
+    code, message and credit requirement travel in ``detail``.
+    """
+    raw = data.get("error")
+    error = raw if isinstance(raw, dict) else {}
+    provider_code = next(
+        (error[key] for key in ("code", "type") if isinstance(error.get(key), str) and error[key].strip()),
+        None,
+    )
+    provider_code = _scrub(provider_code)[:64] if provider_code else None
+    provider_message = next(
+        (error[key] for key in ("message", "detail") if isinstance(error.get(key), str) and error[key].strip()),
+        None,
+    )
+    provider_message = _scrub(provider_message) if provider_message else None
+    detail: dict[str, Any] = {}
+    if provider_code:
+        detail["providerCode"] = provider_code
+    if provider_message:
+        detail["providerMessage"] = provider_message
+    credits = error.get("requiredCredits", error.get("required_credits"))
+    if isinstance(credits, bool) or not isinstance(credits, (int, float)):
+        # ``insufficient_balance`` states the amount in prose; keep it structured.
+        match = _CREDITS_RE.search(provider_message or "")
+        credits = float(match.group(1)) if match else None
+    if credits is not None:
+        detail["requiredCredits"] = credits
+    code = "quota_exceeded" if provider_code in _QUOTA_CODES else "job_failed"
+    text = ": ".join(part for part in (provider_code, provider_message) if part)
+    exc = AMRError(code, text or "generation task failed or was cancelled")
+    exc.detail = detail
+    return exc
 
 
 def _gateway_error(exc: AMRError) -> GatewayError:
     code = exc.code if exc.code in _AMR_STATUS else "upstream_error"
+    detail = getattr(exc, "detail", None)
     return GatewayError(
         code,
         _scrub(str(exc)),
+        detail=detail if isinstance(detail, dict) and detail else None,
         retryable=code in ("timeout", "network_error", "rate_limited"),
         status=_AMR_STATUS.get(code, 502),
     )

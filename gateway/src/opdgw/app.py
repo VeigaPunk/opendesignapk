@@ -38,6 +38,7 @@ from trndsttr_media.clients.amr import DEFAULT_BASE_URL as DEFAULT_AMR_BASE_URL
 from trndsttr_media.compose import ChromiumNotFound, find_chromium
 
 from . import NAME, VERSION
+from .amr import _amr_config
 from .amr import routes as amr_routes
 from .assets import Assets
 from .assets import routes as assets_routes
@@ -141,7 +142,7 @@ def _declared_length(headers: Iterable[tuple[bytes, bytes]]) -> int | None:
         return None
     if not text.isdigit():
         return None
-    return int(text)
+    return int(text) if len(text) <= 20 else MAX_JSON_BYTES + 1
 
 
 def _json_too_large() -> GatewayError:
@@ -154,13 +155,8 @@ def _json_too_large() -> GatewayError:
 
 
 def _is_preview_path(path: str) -> bool:
-    """True for a scoped-preview capability path with only safe segments."""
-    if not path.startswith(PREVIEW_PREFIX):
-        return False
-    segments = path[len(PREVIEW_PREFIX) :].split("/")
-    if len(segments) < 2:  # scope and entry file
-        return False
-    return all(segment not in ("", ".", "..") for segment in segments)
+    """The capability handler must return the same bare 404 even for malformed paths."""
+    return path.startswith(PREVIEW_PREFIX)
 
 
 def _is_public(method: str, path: str) -> bool:
@@ -343,11 +339,12 @@ async def _http_error_handler(request: Request, exc: Exception) -> Response:
 
 
 def _amr_status() -> dict[str, Any]:
-    base_url = (os.environ.get("AMR_BASE_URL") or DEFAULT_AMR_BASE_URL).rstrip("/")
-    return {
-        "configured": bool(os.environ.get("AMR_API_KEY", "").strip()),
-        "baseUrl": base_url,
-    }
+    try:
+        _, base_url, _ = _amr_config()
+    except GatewayError:
+        # Never publish an invalid URL: it can contain credentials or a signed query.
+        return {"configured": False, "baseUrl": DEFAULT_AMR_BASE_URL}
+    return {"configured": True, "baseUrl": base_url}
 
 
 def _pipeline_status() -> dict[str, Any]:
@@ -380,7 +377,7 @@ async def status(request: Request) -> JSONResponse:
     state = request.app.state
     open_design: dict[str, Any] = {
         "reachable": False,
-        "daemonUrl": state.od_url,
+        "daemonUrl": state.od.daemon_url,
         "version": None,
         "renderer": "none",
     }
@@ -424,6 +421,7 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
         yield
     finally:
         app.state.jobs.close()
+        app.state.assets.close()
 
 
 def create_app(

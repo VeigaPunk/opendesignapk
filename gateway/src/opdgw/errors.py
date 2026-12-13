@@ -12,6 +12,7 @@ messages or logs; route handlers raise :class:`GatewayError` with a safe message
 from __future__ import annotations
 
 import json
+import math
 from datetime import UTC, datetime
 from typing import Any
 
@@ -121,11 +122,18 @@ def _declared_length(raw: str | None) -> int | None:
     raw = raw.strip()
     if not raw.isascii() or not raw.isdigit():
         return None
-    return int(raw)
+    return int(raw) if len(raw) <= 20 else MAX_JSON_BYTES + 1
 
 
 def _reject_constant(value: str) -> None:
     raise ValueError(f"unsupported JSON constant: {value}")
+
+
+def _finite_float(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("non-finite JSON number")
+    return number
 
 
 async def _read_limited(request: Request) -> bytes:
@@ -154,8 +162,11 @@ async def json_body(request: Request) -> dict[str, Any]:
     if not raw.strip():
         raise GatewayError("invalid_request", "A JSON object body is required.")
     try:
-        data = json.loads(raw, parse_constant=_reject_constant)
-    except (UnicodeDecodeError, ValueError):
+        data = json.loads(raw.decode("utf-8"), parse_constant=_reject_constant, parse_float=_finite_float)
+        # Python accepts unpaired escaped surrogates that SQLite and UTF-8 responses cannot encode.
+        if b"\\ud" in raw or b"\\uD" in raw:
+            json.dumps(data, ensure_ascii=False).encode("utf-8")
+    except (ValueError, RecursionError):
         raise GatewayError("invalid_request", "The request body is not valid JSON.") from None
     if not isinstance(data, dict):
         raise GatewayError("invalid_request", "The request body must be a JSON object.")
