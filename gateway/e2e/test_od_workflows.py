@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import httpx
 import pytest
 
-from .live import allocate_port
+from .live import allocate_port, od_gate
 
 #: The project DTO a clip answers, exactly as the proxy composes it.
 CLIP_PROJECT_KEYS = {
@@ -257,10 +257,17 @@ def test_exports_manifest_html_and_zip(gw, clipped_project, clip_page_url):
             assert "index.html" in zipfile.ZipFile(io.BytesIO(body)).namelist()
 
 
-def test_headless_only_formats_and_invalid_format(gw, clipped_project):
+def test_headless_only_formats_and_invalid_format(gw, clipped_project, pytestconfig):
     renderer = gw.get("/od/status")["renderer"]
+    if renderer == "desktop":
+        od_gate(
+            pytestconfig,
+            "daemon renderer is 'desktop'; pdf, pptx and image are desktop-only there",
+        )
     if renderer != "headless":
-        pytest.skip(f"daemon renderer is {renderer!r}, not headless")
+        pytest.fail(
+            f"a reachable daemon must report 'headless' or 'desktop', not {renderer!r}"
+        )
     before = export_job_ids(gw)
     project_id = clipped_project["id"]
     for format_name in ("pdf", "pptx", "image"):
@@ -390,7 +397,9 @@ def test_critique_invalid_file_never_starts_a_run(gw, tracked_projects):
     assert gw.get(path)["runs"] == []
 
 
-def test_deploy_preflight_and_unconfigured_refusal(gw, clipped_project, od_url):
+def test_deploy_preflight_and_unconfigured_refusal(
+    gw, clipped_project, od_url, pytestconfig
+):
     project_id = clipped_project["id"]
     assert gw.get(f"/od/projects/{project_id}/deployments") == {"deployments": []}
     preflight = gw.post(
@@ -408,18 +417,48 @@ def test_deploy_preflight_and_unconfigured_refusal(gw, clipped_project, od_url):
     assert isinstance(preflight["warnings"], list)
 
     # Never publish from a test: only post /deploy once the daemon itself says
-    # the provider has no credentials. A configured provider is skipped.
-    try:
-        config_response = httpx.get(
-            f"{od_url}/api/deploy/config", timeout=5, trust_env=False
+    # the provider has no credentials. A configured provider is gated, never
+    # published to.
+    last_error: httpx.HTTPError | None = None
+    for attempt in (0, 1):
+        try:
+            config_response = httpx.get(
+                f"{od_url}/api/deploy/config", timeout=5, trust_env=False
+            )
+        except httpx.HTTPError as exc:
+            last_error = exc
+            if attempt == 0:
+                time.sleep(0.5)
+            continue
+        break
+    else:
+        od_gate(
+            pytestconfig,
+            f"cannot reach {od_url}/api/deploy/config: {last_error}",
         )
+    if config_response.status_code == 404:
+        od_gate(
+            pytestconfig,
+            "the daemon has no /api/deploy/config route; cannot prove the "
+            "provider is unconfigured",
+        )
+    if config_response.status_code != 200:
+        pytest.fail(
+            f"/api/deploy/config answered {config_response.status_code}: "
+            f"{config_response.text[:300]}"
+        )
+    try:
         config = config_response.json()
-    except (httpx.HTTPError, ValueError) as exc:
-        pytest.skip(f"cannot prove the deploy provider is unconfigured: {exc}")
-    if config_response.status_code != 200 or config.get("configured") is not False:
-        pytest.skip(
-            "deploy provider is configured or its config is unreadable; "
-            "refusing to publish"
+    except ValueError:
+        pytest.fail("/api/deploy/config answered 200 with a non-JSON body")
+    if not isinstance(config, dict):
+        pytest.fail(f"/api/deploy/config answered 200 with a non-object body: {config!r}")
+    if config.get("configured") is True:
+        od_gate(pytestconfig, "the deploy provider is configured; a test must never publish")
+    if config.get("configured") is not False:
+        pytest.fail(
+            "/api/deploy/config answered 200 without a boolean configured flag: "
+            f"{config!r}"
         )
 
     response = gw.call(
