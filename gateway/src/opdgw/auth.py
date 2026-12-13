@@ -704,6 +704,19 @@ def _generate_tls(tls_dir: Path, host: str | None) -> TLSIdentity:
 # ---------------------------------------------------------------------------
 # Routes
 
+#: Every route that hands out or reports a device credential answers with these, so no
+#: cache keeps the token and no browser reinterprets the JSON body.
+_CREDENTIAL_HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+}
+
+
+def _credential_response(
+    payload: dict[str, Any], *, status_code: int = 200
+) -> JSONResponse:
+    return JSONResponse(payload, status_code=status_code, headers=_CREDENTIAL_HEADERS)
+
 
 def _client_key(request: Request) -> str:
     client = request.client
@@ -736,7 +749,7 @@ async def pair_device(request: Request) -> JSONResponse:
     }
     if pin_sha256 is not None:
         body["pinSha256"] = pin_sha256
-    return JSONResponse(body)
+    return _credential_response(body)
 
 
 async def list_devices(request: Request) -> JSONResponse:
@@ -759,7 +772,7 @@ async def list_devices(request: Request) -> JSONResponse:
     next_cursor = (
         str(start + limit) if start + limit < len(items) else None
     )
-    return JSONResponse({"items": window, "nextCursor": next_cursor})
+    return _credential_response({"items": window, "nextCursor": next_cursor})
 
 
 async def revoke_device(request: Request) -> JSONResponse:
@@ -767,7 +780,7 @@ async def revoke_device(request: Request) -> JSONResponse:
     revoked = await run_in_threadpool(request.app.state.auth.revoke, device_id)
     if not revoked:
         raise GatewayError("not_found", "Paired device not found.", status=404)
-    return JSONResponse({"deviceId": device_id, "revoked": True})
+    return _credential_response({"deviceId": device_id, "revoked": True})
 
 
 routes = [

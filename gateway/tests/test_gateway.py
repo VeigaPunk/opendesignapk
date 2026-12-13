@@ -184,6 +184,27 @@ def test_pairing_lists_the_device_and_revoke_cuts_only_that_token(client: TestCl
     assert client.get("/v1/jobs", headers=second_headers).status_code == 200
 
 
+def test_pairing_and_device_responses_forbid_caching(client: TestClient, data_dir: Path):
+    """A response that carries a device credential must stay out of every cache."""
+    paired = client.post(
+        "/v1/pair", json={"code": issue_code(data_dir), "deviceName": "cache probe"}
+    )
+    assert paired.status_code == 200, paired.text
+    assert paired.headers["cache-control"] == "no-store"
+    assert paired.headers["x-content-type-options"] == "nosniff"
+
+    headers = {"Authorization": f"Bearer {paired.json()['token']}"}
+    listing = client.get("/v1/devices", headers=headers)
+    assert listing.status_code == 200, listing.text
+    assert listing.headers["cache-control"] == "no-store"
+    assert listing.headers["x-content-type-options"] == "nosniff"
+
+    revoked = client.delete(f"/v1/devices/{paired.json()['deviceId']}", headers=headers)
+    assert revoked.status_code == 200, revoked.text
+    assert revoked.headers["cache-control"] == "no-store"
+    assert revoked.headers["x-content-type-options"] == "nosniff"
+
+
 def test_pairing_code_is_single_use(client: TestClient, data_dir: Path):
     code = issue_code(data_dir)
     first = client.post("/v1/pair", json={"code": code, "deviceName": "first"})
