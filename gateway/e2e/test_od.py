@@ -698,9 +698,9 @@ class _RecordingUpstream:
                         "status": "running",
                         "createdAt": 1_797_000_000_000,
                         "eventsLogPath": (
-                            "/home/someone/.local/share/opendesign/runs/recorded-run/events.jsonl"
+                            "/srv/project/.local/share/opendesign/runs/recorded-run/events.jsonl"
                         ),
-                        "cwd": "/fast/scratch/opendesign",
+                        "cwd": "/srv/project/opendesign",
                     }
                 ]
             }
@@ -709,9 +709,9 @@ class _RecordingUpstream:
             return (
                 200,
                 {"content-type": "text/event-stream"},
-                b'id: 41\nevent: token\ndata: {"delta":"writing /home/someone/app/index.html"}\n\n'
-                b'id: 42\nevent: done\ndata: {"status":"ok","cwd":"/fast/scratch/opendesign",'
-                b'"apiKey":"sk-live-abc123","path":"/Users/alice/secret.txt"}\n\n',
+                b'id: 41\nevent: token\ndata: {"delta":"writing /srv/project/app/index.html"}\n\n'
+                b'id: 42\nevent: done\ndata: {"status":"ok","cwd":"/srv/project/opendesign",'
+                b'"apiKey":"not-a-real-credential","path":"/srv/project/secret.txt"}\n\n',
             )
         if path == "/api/runs/oversized-run/events":
             frame_a = b'id: 1\nevent: token\ndata: {"delta":"start"}\n\n'
@@ -1032,7 +1032,7 @@ def test_recorded_run_sse_is_scrubbed(recorded_gateway):
     assert b"id: 41" in body
     assert b"id: 42" in body
     assert b"[redacted]" in body
-    for leaked in (b"/home/someone", b"/Users/alice", b"/fast/scratch", b"sk-live-abc123"):
+    for leaked in (b"/srv/project", b"not-a-real-credential"):
         assert leaked not in body, leaked
     parsed = 0
     for line in body.splitlines():
