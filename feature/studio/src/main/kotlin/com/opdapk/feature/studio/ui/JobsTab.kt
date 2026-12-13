@@ -183,6 +183,15 @@ private fun JobDetail(
                             Text(text = message, style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    if (job.status.isActive) {
+                        state.pushNote?.let { note ->
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
                 }
             }
         }

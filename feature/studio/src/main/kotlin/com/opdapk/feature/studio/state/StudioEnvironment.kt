@@ -12,6 +12,8 @@ interface StudioEnvironment {
     val api: GatewayApi?
     val connection: StateFlow<ConnectionSnapshot>
     val jobs: StateFlow<JobsState>
+
+    /** Asks the gateway to stop waiting for a job; throws when the request is not accepted. */
     suspend fun cancelJob(id: String)
 }
 

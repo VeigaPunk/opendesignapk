@@ -156,6 +156,7 @@ internal fun ProjectMediaScreen(projectId: String, nav: NavHostController) {
         ConfirmCostSheet(
             confirmation = confirmation,
             budget = state.budget,
+            enabled = !state.submitting,
             onConfirm = viewModel::confirmSubmit,
             onDismiss = viewModel::dismissConfirm,
         )

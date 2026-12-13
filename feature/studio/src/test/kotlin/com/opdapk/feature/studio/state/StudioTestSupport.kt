@@ -212,6 +212,10 @@ internal class StudioGateway(
     var onImage: suspend (AmrImageRequest) -> Job = { request -> quoteOrJob(request.confirm) },
 ) : FakeGatewayApi() {
     val imageRequests = mutableListOf<AmrImageRequest>()
+    val draftRequests = mutableListOf<DraftRequest>()
+    var onDraft: suspend (DraftRequest) -> DraftResponse = { DraftResponse(model = "text-1", text = "a drafted prompt") }
+    val assetLookups = mutableListOf<String>()
+    var onAsset: suspend (String) -> Asset = { id -> throw notFound(id) }
     var catalogueCalls = 0
         private set
     var statusCalls = 0
@@ -240,7 +244,23 @@ internal class StudioGateway(
         imageRequests += request
         return onImage(request)
     }
+
+    override suspend fun draft(request: DraftRequest): DraftResponse {
+        draftRequests += request
+        return onDraft(request)
+    }
+
+    override suspend fun asset(id: String): Asset {
+        assetLookups += id
+        return onAsset(id)
+    }
 }
+
+internal fun notFound(id: String): GatewayException = GatewayException(
+    code = "not_found",
+    message = "No asset $id.",
+    httpStatus = 404,
+)
 
 /** Studio's app seam, with the paired gateway and the shared flows under the test's control. */
 internal class FakeStudioEnvironment(
@@ -249,6 +269,7 @@ internal class FakeStudioEnvironment(
     val jobsFlow: MutableStateFlow<JobsState> = MutableStateFlow(JobsState()),
 ) : StudioEnvironment {
     val canceled = mutableListOf<String>()
+    var cancelFailure: Exception? = null
 
     override val connection: StateFlow<ConnectionSnapshot> get() = connectionFlow
 
@@ -256,6 +277,7 @@ internal class FakeStudioEnvironment(
 
     override suspend fun cancelJob(id: String) {
         canceled += id
+        cancelFailure?.let { throw it }
     }
 
     /** Pairs another gateway (or none) the way the app does: a new client, then a new snapshot. */

@@ -143,6 +143,7 @@ internal fun StudioScreen(
         ConfirmCostSheet(
             confirmation = confirmation,
             budget = state.budget,
+            enabled = !state.submitting,
             onConfirm = viewModel::confirmSubmit,
             onDismiss = viewModel::dismissConfirm,
         )

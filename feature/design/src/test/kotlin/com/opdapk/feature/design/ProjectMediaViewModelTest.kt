@@ -14,7 +14,9 @@ import com.opdapk.core.model.OdMediaTaskSnapshot
 import com.opdapk.core.model.OdMediaTasks
 import com.opdapk.core.model.Status
 import com.opdapk.core.model.parseObject
+import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.GatewayException
+import java.lang.reflect.Proxy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -329,6 +332,48 @@ class ProjectMediaViewModelTest {
     }
 
     @Test
+    fun aQuoteFromAnotherGatewayIsNeverConfirmed() = runTest(dispatcher) {
+        val first = FakeMediaApi()
+        first.staticResult = Result.success(staticCatalogue())
+        val firstRequests = mutableListOf<OdMediaGenerateRequest>()
+        first.generate = { request ->
+            firstRequests += request
+            throw GatewayException(
+                code = ErrorCodes.CONFIRMATION_REQUIRED,
+                message = "Confirm the provider cost.",
+                retryable = false,
+                httpStatus = 409,
+                detail = parseObject("""{"model":"img-default","kind":"image"}"""),
+            )
+        }
+        val second = FakeMediaApi()
+        var paired: ProjectMediaApi = first
+        val viewModel = ProjectMediaViewModel(projectId = PROJECT, api = { paired }, jobsState = jobsState)
+        advanceUntilIdle()
+        viewModel.setPrompt("a red door")
+        viewModel.submit()
+        advanceUntilIdle()
+        assertNotNull(viewModel.state.value.confirm)
+
+        paired = second
+        viewModel.confirmSubmit()
+        advanceUntilIdle()
+
+        assertEquals(listOf<Boolean?>(null), firstRequests.map { it.confirm })
+        assertNull(viewModel.state.value.confirm)
+        assertTrue(viewModel.state.value.submitError.orEmpty().contains("gateway changed"))
+    }
+
+    @Test
+    fun theGatewayAdapterMatchesOnlyTheClientItWraps() {
+        val one = gatewayStub()
+        val other = gatewayStub()
+
+        assertEquals(one.asProjectMediaApi(), one.asProjectMediaApi())
+        assertNotEquals(one.asProjectMediaApi(), other.asProjectMediaApi())
+    }
+
+    @Test
     fun dismissingTheConfirmationSendsNothingElse() = runTest(dispatcher) {
         val api = FakeMediaApi()
         api.staticResult = Result.success(staticCatalogue())
@@ -561,6 +606,19 @@ class ProjectMediaViewModelTest {
             api = { api },
             jobsState = jobsState,
         )
+
+    /** A client with no routes; only its identity matters to the adapter's equality. */
+    private fun gatewayStub(): GatewayApi = Proxy.newProxyInstance(
+        GatewayApi::class.java.classLoader,
+        arrayOf(GatewayApi::class.java),
+    ) { proxy, method, args ->
+        when (method.name) {
+            "equals" -> proxy === args?.firstOrNull()
+            "hashCode" -> System.identityHashCode(proxy)
+            "toString" -> "GatewayApi stub"
+            else -> throw UnsupportedOperationException(method.name)
+        }
+    } as GatewayApi
 
     private fun queuedJob(): String =
         """{"id":"job-1","kind":"od.media","status":"queued","providerTaskId":"task-1",
