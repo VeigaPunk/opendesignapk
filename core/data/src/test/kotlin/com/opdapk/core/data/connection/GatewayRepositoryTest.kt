@@ -171,6 +171,79 @@ class GatewayRepositoryTest {
         assertNull(store.tokenValue)
     }
 
+    @Test
+    fun plainHttpOnTheNetworkIsRefusedBeforeAnyClientExists() = runTest {
+        val store = FakePairingStore()
+        var clients = 0
+        val repository = GatewayRepository(store, { _, _ -> clients++; HealthyApi() }, repositoryScope())
+
+        val result = repository.pair("http://192.168.1.20:8790", "12345678", "Pixel 9")
+
+        assertEquals(GatewayException.CLEARTEXT_REFUSED, (result.exceptionOrNull() as GatewayException).code)
+        assertEquals("no client may carry the code", 0, clients)
+        assertNull(store.lastSavedPairing)
+        assertEquals(ConnectionState.UNPAIRED, repository.state.value.state)
+    }
+
+    @Test
+    fun plainHttpStillPairsOverUsbAndTheEmulatorHost() = runTest {
+        for (address in listOf("http://127.0.0.1:8790", "http://localhost:8790", "http://10.0.2.2:8790")) {
+            val store = FakePairingStore()
+            val repository = GatewayRepository(store, { _, _ -> HealthyApi() }, repositoryScope())
+
+            val result = repository.pair(address, "12345678", "Pixel 9", "none")
+
+            assertTrue(address, result.isSuccess)
+            assertEquals(address, store.lastSavedPairing?.endpoint?.baseUrl)
+        }
+    }
+
+    @Test
+    fun aStoredPlainHttpPairingOnTheNetworkNeverGetsAClient() = runTest {
+        val store = FakePairingStore(initialPairing = pairing("http://192.168.1.20:8790"), initialToken = "secret-token")
+        val tokensSeen = mutableListOf<String?>()
+        var clients = 0
+        val repository = GatewayRepository(
+            store,
+            { _, token ->
+                clients++
+                object : FakeGatewayApi() {
+                    override suspend fun health(): Health = Health(ok = true).also { tokensSeen += token() }
+
+                    override suspend fun status(): Status = Status().also { tokensSeen += token() }
+                }
+            },
+            repositoryScope(),
+        )
+
+        advanceUntilIdle()
+        repository.refresh()
+        advanceUntilIdle()
+
+        assertEquals("no client may carry the token", 0, clients)
+        assertTrue(tokensSeen.isEmpty())
+        assertNull(repository.api)
+        val snapshot = repository.state.value
+        assertEquals(ConnectionState.UNAUTHORIZED, snapshot.state)
+        assertEquals("http://192.168.1.20:8790", snapshot.pairing?.endpoint?.baseUrl)
+        assertTrue(snapshot.error, snapshot.error!!.contains("https://"))
+    }
+
+    @Test
+    fun pairingAgainOverHttpsReplacesAStoredPlainHttpPairing() = runTest {
+        val store = FakePairingStore(initialPairing = pairing("http://192.168.1.20:8790"), initialToken = "old-token")
+        val repository = GatewayRepository(store, { _, _ -> HealthyApi() }, repositoryScope())
+        advanceUntilIdle()
+
+        val result = repository.pair("https://192.168.1.20:8790", "12345678", "Pixel 9")
+        advanceUntilIdle()
+
+        assertTrue(result.isSuccess)
+        assertEquals(ConnectionState.ONLINE, repository.state.value.state)
+        assertNotNull(repository.api)
+        assertEquals("secret-token", store.tokenValue)
+    }
+
     private class HealthyApi : FakeGatewayApi() {
         override suspend fun health(): Health = Health(ok = true, name = "opdgw", version = "1.0.0", tls = true)
 

@@ -51,7 +51,9 @@ data class ConnectionSnapshot(
  * - [refresh] → CONNECTING → ONLINE when health reports `ok` and `/v1/status` answers;
  *   OFFLINE with the failure message on a transport or server error; UNAUTHORIZED on a 401, with
  *   the pairing kept so the user can scan a new code;
- * - [noteUnauthorized] flips any paired state to UNAUTHORIZED when another caller sees a 401.
+ * - [noteUnauthorized] flips any paired state to UNAUTHORIZED when another caller sees a 401;
+ * - a stored pairing to a plain-http address on the network (accepted by older builds) is
+ *   UNAUTHORIZED with no client at all, so its token is never sent; pairing again replaces it.
  */
 class GatewayRepository(
     private val pairingStore: PairingStore,
@@ -101,6 +103,9 @@ class GatewayRepository(
      * [pinSha256] is the lowercase hex SHA-256 of the gateway's leaf certificate, as carried by the
      * pairing QR (`none` for a loopback HTTP gateway). It is validated and stored with the endpoint
      * so every later client pins the same certificate.
+     *
+     * Plain http is only accepted for loopback and the emulator's host: anything else fails with
+     * [GatewayException.CLEARTEXT_REFUSED] before a client exists, so the code never leaves the phone.
      */
     suspend fun pair(
         baseUrl: String,
@@ -113,6 +118,15 @@ class GatewayRepository(
         } catch (e: IllegalArgumentException) {
             _state.update { it.copy(error = e.message) }
             return Result.failure(e)
+        }
+        if (endpoint.isCleartextOverNetwork) {
+            val refused = GatewayException.transport(
+                GatewayException.CLEARTEXT_REFUSED,
+                "Plain http:// is only for a gateway reached over USB. Use the https:// address the gateway shows.",
+                retryable = false,
+            )
+            _state.update { it.copy(error = refused.message) }
+            return Result.failure(refused)
         }
         val previous = _state.value
         val startedAt = epoch.get()
@@ -173,6 +187,10 @@ class GatewayRepository(
         if (token == null) {
             pairingStore.clear()
             onPairingCleared()
+            return
+        }
+        if (pairing.endpoint.isCleartextOverNetwork) {
+            refuseCleartext(pairing)
             return
         }
         tokenCache = token
@@ -286,6 +304,11 @@ class GatewayRepository(
             onPairingCleared()
             return
         }
+        if (pairing.endpoint.isCleartextOverNetwork) {
+            epoch.incrementAndGet()
+            refuseCleartext(pairing)
+            return
+        }
         tokenCache = token
         ensureApi(pairing)
         val current = _state.value.pairing
@@ -328,6 +351,28 @@ class GatewayRepository(
                 )
             }
         }
+    }
+
+    /**
+     * A pairing whose bearer would travel unencrypted is kept, so the shell can say why, but it gets
+     * no client: the only way forward is pairing again over https.
+     */
+    private fun refuseCleartext(pairing: Pairing) {
+        tokenCache = null
+        synchronized(this) {
+            cachedApi = null
+            cachedEndpoint = null
+        }
+        _state.value = ConnectionSnapshot(
+            state = ConnectionState.UNAUTHORIZED,
+            pairing = pairing,
+            health = null,
+            status = null,
+            error = "This gateway was paired over plain http://, which would send this device's key " +
+                "unencrypted. Pair again with the https:// address the gateway shows.",
+            checkedAt = now(),
+            loaded = true,
+        )
     }
 
     private fun ensureApi(pairing: Pairing): GatewayApi {

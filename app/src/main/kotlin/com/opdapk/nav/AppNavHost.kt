@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -59,7 +60,8 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    // The share uploads outlive this activity instance, so they may only hold the application.
+    val appContext = LocalContext.current.applicationContext
     val connection by graph.gateway.state.collectAsStateWithLifecycle()
     // The jobs flow feeds the shell's badge and the Activity sheet; both collect it themselves so
     // an open sheet observes a job inserted while it is showing.
@@ -69,6 +71,18 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
     // replace what it opened while the stored pairing is still being read. The gate reads this
     // lazily, because its own effect can be launched in the same frame as the request's.
     val openedFromOutside = remember { mutableStateOf(false) }
+    val sharing: SharedMediaViewModel = viewModel(
+        initializer = {
+            SharedMediaViewModel(
+                open = { uri -> UriUploadSource.from(appContext, uri) },
+                upload = { source -> graph.jobs.upload(source) },
+            )
+        },
+    )
+
+    LaunchedEffect(sharing) {
+        sharing.messages.collect { message -> snackbar.showMessage(message) }
+    }
 
     LaunchedEffect(launch) {
         val request = launch ?: return@LaunchedEffect
@@ -113,7 +127,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                     nav.toOnboarding()
                 } else {
                     nav.toLibrary()
-                    shareMedia(request, nav, snackbar, graph, context, api)
+                    sharing.share(request.uris)
                 }
             }
         }
@@ -240,47 +254,6 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
             }
         }
     }
-}
-
-
-/** Shared media is uploaded into the library; every item is reported, including the ones that fail. */
-private suspend fun shareMedia(
-    request: LaunchRequest.SharedMedia,
-    nav: NavHostController,
-    snackbar: SnackbarHostState,
-    graph: com.opdapk.core.data.AppGraph,
-    context: android.content.Context,
-    api: com.opdapk.core.network.GatewayApi,
-) {
-    var uploaded = 0
-    var failed = 0
-    var lastError: String? = null
-    request.uris.forEach { uri ->
-        val source = runCatching { UriUploadSource.from(context, uri) }.getOrNull()
-        if (source == null) {
-            failed++
-            lastError = "That file could not be read."
-        } else {
-            graph.jobs.upload(source).fold(
-                onSuccess = { uploaded++ },
-                onFailure = { error ->
-                    failed++
-                    lastError = error.message
-                },
-            )
-        }
-    }
-    val message = when {
-        uploaded == 0 && failed == 0 -> "Nothing was shared."
-        uploaded == 0 -> lastError ?: "Nothing was uploaded."
-        failed == 0 -> if (uploaded == 1) "1 file added to Library" else "$uploaded files added to Library"
-        // A mixed share keeps the reason: "1 added · 1 failed" alone never says why one failed.
-        else -> buildString {
-            append(uploaded).append(" added to Library · ").append(failed).append(" failed")
-            lastError?.let { append(": ").append(it) }
-        }
-    }
-    snackbar.showMessage(message)
 }
 
 /**

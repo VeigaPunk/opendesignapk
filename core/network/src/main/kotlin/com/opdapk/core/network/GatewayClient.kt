@@ -808,8 +808,7 @@ class GatewayClient(
         if (e.isTlsFailure()) {
             return GatewayException.transport(
                 GatewayException.TLS_REJECTED,
-                "The gateway's certificate does not match the fingerprint saved when pairing. " +
-                    "Pair with the gateway again to accept its current certificate.",
+                if (endpoint.hasPin) PIN_MISMATCH else CERTIFICATE_NOT_TRUSTED,
                 retryable = false,
                 cause = e,
             )
@@ -1079,6 +1078,17 @@ class GatewayClient(
         const val BUFFER_SIZE = 8 * 1024
         const val MIN_BUFFER = 1024
         const val MAX_CAUSE_DEPTH = 8
+
+        /** The fingerprint always comes from the gateway's pairing QR, just scanned or scanned before. */
+        const val PIN_MISMATCH =
+            "The gateway's certificate does not match the fingerprint from its pairing QR code. Scan the " +
+                "code the gateway shows now; if this keeps happening, something between this phone and " +
+                "the gateway may be intercepting the connection."
+
+        /** No pin, so the system trust store judged the certificate, and a self-signed gateway fails it. */
+        const val CERTIFICATE_NOT_TRUSTED =
+            "The gateway's certificate is not trusted by this phone. Pair by scanning the QR code the " +
+                "gateway shows, so its certificate can be pinned."
 
         const val REASON_CLOSED = "The gateway closed the event stream."
         const val REASON_ENDED = "The run reported completion."

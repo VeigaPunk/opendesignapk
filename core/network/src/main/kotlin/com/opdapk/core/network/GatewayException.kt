@@ -50,6 +50,9 @@ class GatewayException(
         const val PAYLOAD_TOO_LARGE = "payload_too_large"
         const val STREAM_ENDED = "stream_ended"
 
+        /** Local code: the address is plain http on the network, so nothing was sent to it. */
+        const val CLEARTEXT_REFUSED = "cleartext_refused"
+
         fun transport(code: String, message: String, retryable: Boolean = true, cause: Throwable? = null) =
             GatewayException(code = code, message = message, retryable = retryable, httpStatus = 0, cause = cause)
 
