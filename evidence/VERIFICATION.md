@@ -13,7 +13,7 @@ produced during the pass; nothing here is inferred.
 | Gateway suite | `uv run pytest -q` → 216 passed; `uv run ruff check .` → clean |
 | Gateway from a clean-room clone | `git archive` of the branch plus a sibling `trndsttr-media` checkout → `uv sync --locked` ok, 216 passed, ruff clean |
 | Gateway install | `uv tool install .` → `opdgw 0.1.0` |
-| Live gateway harness | `gateway/scripts/e2e.py`: free run 207 passed / 0 failed, paid run 214 passed / 0 failed; the one stub-daemon test passes when run with `OPDGW_OD_RUNTIME` set |
+| Live gateway harness | `gateway/scripts/e2e.py`: free run 207 passed / 0 failed; paid run 214 passed / 0 failed (one data-dependent skip when no design run exists to stream); the stub-daemon test passes when run with `OPDGW_OD_RUNTIME` set |
 | Route coverage | harness route table: every gateway route called for real at least once; 61 explicit Open Design registrations pinned by a test |
 | Android | `:app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 284 unit tests, 0 failures, 0 errors |
 | Release APK contents | `META-INF/LICENSE.txt` (checker-qual MIT, 1,126 B) and `META-INF/NOTICE.md` (jakarta.inject, 1,074 B) present, plus `assets/licenses/{apache-2.0,bsd-3-clause,checker-framework-mit,jakarta-inject-notice}` and `PublicSuffixDatabase.list` |
