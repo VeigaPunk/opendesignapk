@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -180,6 +181,25 @@ internal class LibraryViewModel(
     init {
         reloadAssets()
         reloadJobs()
+        watchConnection()
+    }
+
+    /**
+     * The gateway contract's "(re)connect" rule: once the link is back, re-read both lists, so a
+     * screen that failed while the gateway was unreachable repairs itself instead of waiting for a
+     * manual retry. A transition into ONLINE is the only trigger; nothing reloads while offline.
+     */
+    private fun watchConnection() {
+        viewModelScope.launch {
+            var previous = connection.value.state
+            connection.map { it.state }.distinctUntilChanged().collect { state ->
+                if (state == ConnectionState.ONLINE && previous != ConnectionState.ONLINE) {
+                    reloadAssets()
+                    reloadJobs()
+                }
+                previous = state
+            }
+        }
     }
 
     // --- selections ---------------------------------------------------------------------------------

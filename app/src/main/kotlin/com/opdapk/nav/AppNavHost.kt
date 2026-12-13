@@ -72,6 +72,9 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
         onLaunchHandled()
         openedFromOutside.value = true
         when (request) {
+            // A second link replaces the open form: launchSingleTop alone would keep the entry (and
+            // its view model) alive with the previous code and fingerprint, so the new link could
+            // never pair even though the screen still looked current.
             is LaunchRequest.PairWith -> nav.navigate(
                 PairingRoute(
                     url = request.link.url,
@@ -80,10 +83,16 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                     scan = request.link.code.isNullOrBlank(),
                     fromLink = true,
                 ),
-            ) { launchSingleTop = true }
+            ) {
+                popUpTo<PairingRoute> { inclusive = true }
+                launchSingleTop = true
+            }
 
             // A shared link opens Design's clip screen prefilled; nothing is sent until the user clips it.
-            is LaunchRequest.SharedLink -> {
+            // The work runs in the screen's scope rather than in this effect: consuming the request
+            // changes the effect's key, and its cancellation would otherwise drop the navigation (a
+            // cold start still reading the pairing) or abandon an upload that had just started.
+            is LaunchRequest.SharedLink -> scope.launch {
                 val api = graph.gateway.awaitApi()
                 if (api == null) {
                     snackbar.showMessage("Pair a gateway before sending links.")
@@ -94,7 +103,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                 }
             }
 
-            is LaunchRequest.SharedMedia -> {
+            is LaunchRequest.SharedMedia -> scope.launch {
                 val api = graph.gateway.awaitApi()
                 if (api == null) {
                     snackbar.showMessage("Pair a gateway before sharing media.")
