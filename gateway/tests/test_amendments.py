@@ -1132,6 +1132,42 @@ def test_api_dry_run_reports_the_platform_token_when_configured(
     assert "selected-account" not in str(job)
 
 
+def test_upload_failure_text_never_carries_a_platform_token(
+    app, client: TestClient, headers: dict, tmp_path: Path, monkeypatch
+):
+    monkeypatch.setenv("VIMEO_ACCESS_TOKEN", "vimeo-token-under-test")
+    monkeypatch.setenv("YOUTUBE_ACCESS_TOKEN", "youtube-token-under-test")
+
+    def rejected(arguments, deps):
+        return {
+            "success": False,
+            "code": "api_error",
+            "message": "rejected Authorization: bearer vimeo-token-under-test",
+            "reason": "echoed youtube-token-under-test",
+            "platform": arguments.platform,
+        }
+
+    monkeypatch.setattr(pipeline_module.upload, "execute_upload", rejected)
+    source = tmp_path / "upload.png"
+    source.write_bytes(PNG_1X1)
+    asset = app.state.assets.add(source, name="upload.png", origin="upload")
+    response = client.post(
+        "/v1/media/upload",
+        headers=headers,
+        json={
+            "surface": "api", "action": "upload", "platform": "vimeo", "assetId": asset["id"],
+            "title": "Dry run", "execute": False,
+        },
+    )
+    assert response.status_code == 202, response.text
+    job = wait_job(client, headers, response.json()["id"])
+    assert job["status"] == "failed", job
+    text = json.dumps(job)
+    assert "vimeo-token-under-test" not in text and "youtube-token-under-test" not in text
+    assert job["error"]["message"] == "rejected Authorization: bearer [redacted]"
+    assert job["error"]["detail"]["upload"]["reason"] == "echoed [redacted]"
+
+
 def test_upload_webbridge_requires_an_action(client: TestClient, headers: dict):
     response = client.post(
         "/v1/media/upload",

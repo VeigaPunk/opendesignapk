@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from opdgw.amr import (
+    AMRError,
     _duration_seconds,
+    _gateway_error,
     _image_suffix,
     _merge_catalog,
     _normalize_fields,
@@ -138,3 +142,12 @@ def test_platform_limits_are_read_from_profile():
     profile = {"metadata": {"title_max_chars": 100, "description_max_chars": None, "tags_max_chars": 500}}
     assert _platform_limits(profile) == {"title": 100, "description": None, "tags": 500}
     assert _platform_limits(None) == {"title": None, "description": None, "tags": None}
+
+
+def test_gateway_error_redacts_the_key_inside_detail(monkeypatch):
+    monkeypatch.setenv("AMR_API_KEY", "amr-key-under-test")
+    exc = AMRError("api_error", "provider refused")
+    exc.detail = {"providerRaw": {"echo": ["Authorization: amr-key-under-test"]}, "requiredCredits": 2}
+    error = _gateway_error(exc)
+    assert "amr-key-under-test" not in json.dumps(error.body)
+    assert error.body["detail"] == {"providerRaw": {"echo": ["Authorization: [redacted]"]}, "requiredCredits": 2}

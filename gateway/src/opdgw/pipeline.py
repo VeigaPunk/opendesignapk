@@ -143,6 +143,12 @@ def _scrub(value: Any, replacements: dict[str, str]) -> Any:
     return value
 
 
+def _token_replacements() -> dict[str, str]:
+    """Map each configured platform upload token value to a redaction marker."""
+    values = (os.environ.get(name, "").strip() for name in upload.DEFAULT_TOKEN_ENV.values())
+    return {value: "[redacted]" for value in values if value}
+
+
 def _scrubbed_failure(exc: GatewayError, replacements: dict[str, str]) -> GatewayError:
     """Rebuild a job failure with host paths replaced by stable placeholders."""
     detail = _scrub(exc.detail, replacements) if exc.detail is not None else None
@@ -1331,7 +1337,9 @@ async def media_upload_route(request: Request) -> JSONResponse:
             raise _storage_failure(exc) from None
         if not isinstance(result, dict):
             raise GatewayError("upstream_error", "the upload surface returned an unexpected reply", status=502)
-        clean = _scrub(result, work_rep)
+        # The library's messages and reasons come back into the job record; never let a
+        # platform token value travel with them.
+        clean = _scrub(result, {**work_rep, **_token_replacements()})
         if clean.get("success") is not True:
             raise _upload_failure(clean)
         if synthetic_asset:

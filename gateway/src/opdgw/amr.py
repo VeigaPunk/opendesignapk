@@ -977,13 +977,24 @@ def _task_failure(data: dict) -> AMRError:
     return exc
 
 
+def _scrub_detail(value: Any) -> Any:
+    """Apply :func:`_scrub` to every string inside an error detail."""
+    if isinstance(value, str):
+        return _scrub(value)
+    if isinstance(value, dict):
+        return {key: _scrub_detail(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_scrub_detail(item) for item in value]
+    return value
+
+
 def _gateway_error(exc: AMRError) -> GatewayError:
     code = exc.code if exc.code in _AMR_STATUS else "upstream_error"
     detail = getattr(exc, "detail", None)
     return GatewayError(
         code,
         _scrub(str(exc)),
-        detail=detail if isinstance(detail, dict) and detail else None,
+        detail=_scrub_detail(detail) if isinstance(detail, dict) and detail else None,
         retryable=code in ("timeout", "network_error", "rate_limited"),
         status=_AMR_STATUS.get(code, 502),
     )

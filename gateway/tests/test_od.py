@@ -290,6 +290,7 @@ class _Daemon:
                     },
                     "done_key": {"key": "session-like-secret"},
                     "authorization": "Bearer daemon-token",
+                    "log": "ran with od-secret and Basic b2Qtc2VjcmV0",
                     "accessToken": "secret-token",
                     "fileName": "plugin.json",
                     "artifact": {
@@ -1543,6 +1544,31 @@ def test_proxied_json_is_scrubbed_of_host_paths_and_secrets(
         "secret-token",
     ):
         assert leaked not in text
+
+
+def test_daemon_token_is_redacted_from_proxied_json_and_sse_values(
+    daemon: Any, tmp_path: Path
+) -> None:
+    _state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path, token="od-secret")
+    with TestClient(app) as http:
+        response = http.get("/v1/od/plugins/leaky")
+    assert response.status_code == 200
+    assert "od-secret" not in response.text
+    assert response.json()["log"] == "ran with [redacted] and Basic [redacted]"
+
+    async def chunks():
+        yield b'id: 7\ndata: {"message":"Bearer od-secret","note":"od-secret"}\n\n'
+
+    async def consume():
+        return b"".join([frame async for frame in od._scrubbed_sse(chunks(), None, "od-secret")])
+
+    result = asyncio.run(consume())
+    assert b"od-secret" not in result
+    assert json.loads(result.split(b"data: ", 1)[1]) == {
+        "message": "Bearer [redacted]",
+        "note": "[redacted]",
+    }
 
 
 def test_template_details_and_examples_are_explicit(daemon: Any, tmp_path: Path) -> None:
