@@ -30,8 +30,10 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
 
 ## App shell
 
-`:app` owns the frame and the navigation spine; each feature publishes only
-`NavGraphBuilder.<feature>Graph(nav)`.
+`:app` owns the frame and the navigation spine; it composes each feature through
+`NavGraphBuilder.<feature>Graph(nav)` alone. Design also leaves `previewDestinations`,
+`catalogDestinations` and `brandRoutineClipDestinations` public, though `designGraph` already
+registers them.
 
 - **Frame.** `OpdShell` hosts Studio, Design, Pipeline and Library in one
   `NavigationSuiteScaffold` under a single top bar. `CONNECTING` draws a thin progress line;
@@ -75,16 +77,20 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
   (BSD-3-Clause); that notice is carried in the app. Project links go through `openWebLink`.
 - **Shared helpers.** `Snackbar.kt` holds the one `showMessage` path: whitespace is collapsed, the
   text is capped at 160 characters, and an action is offered only when a handler exists.
-  `ExternalLinks.kt` holds `openWebLink` / `isWebLink`: only an `http`/`https` URI with a host and
-  no embedded credentials is opened, in a Custom Tab whose intent carries
-  `CATEGORY_BROWSABLE` and pins no browser; anything else is refused. `Timestamps.kt` holds
-  `formatTimestamp`, which turns a gateway UTC ISO-8601 timestamp into the device's local date and
-  time (or a fallback, never a raw server string).
+  `ExternalLinks.kt` holds `openWebLink`: only an `http`/`https` URI with a host and no embedded
+  credentials is opened, in a Custom Tab whose intent carries `CATEGORY_BROWSABLE` and pins no
+  browser; anything else is refused. It is the only Custom Tab path: Design (`externalWebLink`)
+  and Pipeline (`safeExternalUrl`) validate their links to the same rule and open them with a
+  plain `ACTION_VIEW` intent. `Timestamps.kt` holds `formatTimestamp`, which turns a gateway UTC
+  ISO-8601 timestamp into the device's local date and time (or a fallback, never a raw server
+  string).
 - **Share targets.** A shared `text/plain` URL opens the clip screen with the address and title
   filled in; nothing reaches the gateway or the daemon until the reader confirms the clip, which
-  then opens the resulting project. Shared `image/*` / `video/*` media is uploaded into the
-  library, at most 10 items from one intent. Both report through the shell snackbar, count an
-  unreadable or refused item instead of crashing, and send nothing while the app has no gateway API.
+  then opens the resulting project; a failed clip is reported inline on the clip screen. Shared
+  `image/*` / `video/*` media is uploaded into the library, at most 10 items from one intent, and
+  its result goes to the shell snackbar, counting an unreadable or refused item instead of
+  crashing. Neither sends anything while the app has no gateway API; the snackbar says so and
+  pairing opens.
 
 ## Conventions
 
@@ -112,14 +118,17 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
   client trusts exactly that leaf and no other, and never follows a redirect.
 - The device token is AES-GCM sealed by a key that never leaves the Android Keystore, stored
   base64 in DataStore. A lost key means the device must pair again.
-- SSE frames, JSON bodies and asset downloads are size-capped; previews load in a sandboxed
-  WebView without `allow-same-origin`, and their document requests are fetched through the pinned
-  client rather than the WebView's own TLS stack.
+- SSE frames, JSON bodies and asset downloads are size-capped. A capability preview loads in a
+  WebView sandboxed by the gateway's CSP, without `allow-same-origin`; its requests to the gateway's
+  own origin are fetched through the pinned client rather than the WebView's own TLS stack, and
+  requests to any other origin are left to the WebView. A fetched HTML preview is read through the
+  pinned client and rendered with every network load blocked.
 - The disclosure rule is enforced in the app as well as the gateway: uploading or sharing a
   synthetic asset requires an explicit acknowledgement of the platform's AI-generated step.
 - External links are opened only for plain `http`/`https` URIs with a host and no embedded
-  credentials; the intent carries `CATEGORY_BROWSABLE` and pins no browser. `file:`, `tel:`,
-  `intent:` and `javascript:` URIs are refused, and the caller can say so.
+  credentials; the intent carries `CATEGORY_BROWSABLE` and pins no browser. Licence links open in a
+  Custom Tab; Design and Pipeline links open in the browser. `file:`, `tel:`, `intent:` and
+  `javascript:` URIs are refused, and the caller can say so.
 - A launch request is cleared before it navigates, and the activity restores its one-read flag from
   the saved instance state, so a configuration change does not replay an attached intent; a new
   intent from `onNewIntent` replaces the pending request.
