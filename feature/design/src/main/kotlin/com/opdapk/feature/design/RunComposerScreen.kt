@@ -26,7 +26,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,10 +37,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.theme.OpdSpacing
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -64,7 +64,12 @@ internal fun RunComposerScreen(
         }
         return
     }
-    val scope = rememberCoroutineScope()
+    val graph = LocalAppGraph.current
+    val starter: RunStartViewModel = viewModel(key = "run-start:$projectId") {
+        RunStartViewModel(api = { graph.gateway.api?.asDesignRunApi() })
+    }
+    val startState by starter.state.collectAsStateWithLifecycle()
+    val starting = startState.starting
     var message by rememberSaveable { mutableStateOf("") }
     var agentId by rememberSaveable { mutableStateOf<String?>(null) }
     var modelId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -73,9 +78,14 @@ internal fun RunComposerScreen(
     var followUp by rememberSaveable { mutableStateOf(true) }
     var prefilled by rememberSaveable { mutableStateOf(false) }
     var agentReady by remember { mutableStateOf(false) }
-    var starting by remember { mutableStateOf(false) }
-    var startError by remember { mutableStateOf<String?>(null) }
     val bottomBar = rememberBottomBarPadding()
+
+    LaunchedEffect(startState.startedRunId) {
+        val runId = startState.startedRunId ?: return@LaunchedEffect
+        nav.navigate(RunDetailRoute(runId = runId, projectId = projectId)) {
+            popUpTo<RunComposerRoute> { inclusive = true }
+        }
+    }
 
     val projectLoad = rememberOdCachedLoad("project:$projectId", projectId) { client -> client.odProject(projectId).project }
     val project = projectLoad.value
@@ -197,42 +207,24 @@ internal fun RunComposerScreen(
                 }
             }
 
-            startError?.let { error -> InlineNotice(text = error) }
+            startState.error?.let { error -> InlineNotice(text = error) }
 
             Button(
                 onClick = {
                     val chosenAgent = agentId ?: return@Button
-                    startError = null
-                    starting = true
-                    scope.launch {
-                        try {
-                            val body = buildJsonObject {
-                                put("projectId", projectId)
-                                put("message", message.trim())
-                                put("agentId", chosenAgent)
-                                modelId?.takeIf { it.isNotBlank() }?.let { put("model", it) }
-                                if (followUp) {
-                                    conversationId?.let { put("conversationId", it) }
-                                }
-                                designSystemId?.let { put("designSystemId", it) }
-                                skillId?.let { put("skillId", it) }
+                    starter.start(
+                        buildJsonObject {
+                            put("projectId", projectId)
+                            put("message", message.trim())
+                            put("agentId", chosenAgent)
+                            modelId?.takeIf { it.isNotBlank() }?.let { put("model", it) }
+                            if (followUp) {
+                                conversationId?.let { put("conversationId", it) }
                             }
-                            val created = OdRunCreated(api.odStartRun(body))
-                            if (created.runId.isBlank()) {
-                                startError = "The run started but the service did not return its id."
-                            } else {
-                                nav.navigate(RunDetailRoute(runId = created.runId, projectId = projectId)) {
-                                    popUpTo<RunComposerRoute> { inclusive = true }
-                                }
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Throwable) {
-                            startError = describe(e)
-                        } finally {
-                            starting = false
-                        }
-                    }
+                            designSystemId?.let { put("designSystemId", it) }
+                            skillId?.let { put("skillId", it) }
+                        },
+                    )
                 },
                 enabled = canStart,
                 modifier = Modifier

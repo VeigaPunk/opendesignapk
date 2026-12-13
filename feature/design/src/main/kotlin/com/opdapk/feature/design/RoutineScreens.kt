@@ -17,21 +17,21 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.obj
 import com.opdapk.core.model.string
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonObject
 
 /** Scheduled routines, as the design service keeps them. */
 @Composable
@@ -124,42 +124,33 @@ internal fun RoutineDetailScreen(id: String, nav: NavHostController) {
         client.odGet(OdPaths.ROUTINES).routines()
     }
     val routine = load.value?.firstOrNull { it.id == id }
-    val scope = rememberCoroutineScope()
+    val graph = LocalAppGraph.current
+    val starter: RunStartViewModel = viewModel(key = "routine-run:$id") {
+        RunStartViewModel(api = { graph.gateway.api?.asDesignRunApi() })
+    }
+    val startState by starter.state.collectAsStateWithLifecycle()
+    val starting = startState.starting
+    val actionError = startState.error
     var confirming by remember { mutableStateOf(false) }
-    var starting by remember { mutableStateOf(false) }
-    var actionError by remember { mutableStateOf<String?>(null) }
     var started by rememberSaveable { mutableStateOf(false) }
     var startedRunId by rememberSaveable { mutableStateOf<String?>(null) }
     var startedProjectId by rememberSaveable { mutableStateOf<String?>(null) }
     var startedConversationId by rememberSaveable { mutableStateOf<String?>(null) }
     var startedAgentRunId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    fun startRun() {
-        val client = api ?: return
-        if (starting) return
-        starting = true
-        actionError = null
-        scope.launch {
-            try {
-                val answer = client.odPost(OdPaths.routineRun(id)) as? JsonObject
-                val run = answer?.obj("run")
-                startedRunId = run?.string("id")
-                    ?: run?.string("runId")
-                    ?: answer?.string("run")?.takeIf { it.isNotBlank() }
-                    ?: answer?.string("runId")
-                startedProjectId = answer?.string("projectId")
-                    ?: routine?.projectId
-                startedConversationId = answer?.string("conversationId")
-                startedAgentRunId = answer?.string("agentRunId")
-                started = true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                actionError = describe(e)
-            } finally {
-                starting = false
-            }
-        }
+    LaunchedEffect(startState.started) {
+        val answer = startState.started ?: return@LaunchedEffect
+        val run = answer.obj("run")
+        startedRunId = run?.string("id")
+            ?: run?.string("runId")
+            ?: answer.string("run")?.takeIf { it.isNotBlank() }
+            ?: answer.string("runId")
+        startedProjectId = answer.string("projectId")
+            ?: routine?.projectId
+        startedConversationId = answer.string("conversationId")
+        startedAgentRunId = answer.string("agentRunId")
+        started = true
+        starter.opened()
     }
 
     DesignScaffold(
@@ -265,7 +256,7 @@ internal fun RoutineDetailScreen(id: String, nav: NavHostController) {
             confirmLabel = "Run now",
             onConfirm = {
                 confirming = false
-                startRun()
+                starter.runRoutine(id)
             },
             onDismiss = { confirming = false },
         )
