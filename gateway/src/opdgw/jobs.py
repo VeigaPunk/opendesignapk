@@ -470,11 +470,10 @@ class Job:
                 return self._dto_locked()
             self._stop_locked()
             self._status = "canceled"
-            if self.kind in PAID_KINDS:
-                self._result = {
-                    "message": "Gateway stopped waiting; any provider task was not canceled and may incur charges.",
-                    "providerCanceled": False,
-                }
+            self._result = {
+                "cancelNote": "Gateway stopped waiting. Any provider task was not canceled and may incur charges.",
+                "providerCanceled": False,
+            }
             self._progress = None
             self._updated_at = now()
             dto = self._dto_locked()
@@ -489,6 +488,8 @@ class Jobs:
         self.data_dir = Path(data_dir)
         self._jobs_root = self.data_dir / "jobs"
         self._jobs_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self._jobs_root.is_symlink():
+            raise ValueError("job storage must not be a symlink")
         self._paid_per_day = max(0, int(paid_per_day))
         self._lock = threading.RLock()
         self._active: dict[str, Job] = {}

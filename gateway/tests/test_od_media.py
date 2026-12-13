@@ -48,6 +48,14 @@ class MediaDaemon:
 
     async def handle(self, request):
         self.requests.append(request)
+        if request.url.path == "/api/media/models":
+            return httpx.Response(200, json={"image": [{"id": "vela/m", "baseDir": "/home/private"}]})
+        if request.url.path == "/api/projects/p1/media/tasks":
+            return httpx.Response(200, json={"tasks": [{
+                "taskId": "t1", "status": "done", "progressCount": 3,
+                "progress": ["created /home/user/private", "token=secret"],
+                "file": {**FILE, "usedStubFallback": True, "providerError": "private"},
+            }]})
         if request.url.path == "/api/projects/p1/media/generate":
             return self.receipt
         if request.url.path == "/api/media/tasks/t1/wait":
@@ -111,12 +119,46 @@ def test_auth_before_body_and_json_cap(gateway, route):
     {"surface": "music"}, {"model": ""}, {"image": "../private.png"}, {"output": "x%2fy.png"},
     {"compositionDir": "C:/host"}, {"images": ["a.webp"] * 16}, {"images": ["a.txt"]},
     {"loop": 1}, {"duration": True}, {"projectId": "wrong"}, {"audioKind": "bad"},
+    {"model": "https://example.org/m"}, {"image": "file:secret.png"}, {"output": "~host/file.png"},
 ])
 def test_invalid_media_request_cannot_spend(gateway, patch):
     client, headers, daemon = gateway
     assert client.post(GENERATE, json={**PAID, **patch}, headers=headers).status_code == 400
     assert client.app.state.jobs.budget()["usedToday"] == 0
     assert not daemon.requests
+
+
+def test_media_lists_keep_project_metadata_without_credentials(gateway):
+    client, headers, daemon = gateway
+    models = client.get("/v1/od/media/models?cloud=true&projectId=p1", headers=headers)
+    assert models.json() == {"image": [{"id": "vela/m"}]}
+    tasks = client.get("/v1/od/projects/p1/media/tasks?includeDone=1", headers=headers)
+    assert "private" not in tasks.text and "secret" not in tasks.text
+    task, = tasks.json()["tasks"]
+    assert task["file"] == {**FILE, "usedStubFallback": True}
+    assert task["progressCount"] == 3
+    assert [r.url.raw_path for r in daemon.requests] == [
+        b"/api/media/models?cloud=true&projectId=p1", b"/api/projects/p1/media/tasks?includeDone=1"
+    ]
+
+
+def test_wait_missing_task_and_empty_body(gateway):
+    client, headers, daemon = gateway
+    daemon.snapshots = [httpx.Response(404, json={"error": "task not found"})]
+    response = client.post(WAIT, headers=headers)
+    assert response.status_code == 404 and response.json()["error"]["code"] == "not_found"
+    request, = daemon.requests
+    assert json.loads(request.content) == {"since": 0, "timeoutMs": 25000}
+
+
+@pytest.mark.parametrize("bad", [{"taskId": "wrong"}, {"status": "unknown"}, {"nextSince": -1}, {"progress": {}}])
+def test_invalid_wait_snapshot_fails_job_instead_of_polling(gateway, bad):
+    client, headers, daemon = gateway
+    daemon.snapshots[0].update(bad)
+    receipt = client.post(GENERATE, headers=headers, json=PAID).json()
+    job = wait_job(client, headers, receipt["job"]["id"])
+    assert job["status"] == "failed" and job["error"]["code"] == "upstream_error"
+    assert len(daemon.requests) == 2
 
 
 def test_project_not_found_releases_reservation(gateway):

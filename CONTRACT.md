@@ -34,13 +34,14 @@ live only in the gateway's environment. The device holds one per-device bearer t
 
 ## Gateway (`gateway/`, Python ≥3.11, uv project, package `opdgw`, console script `opdgw`)
 
-- Depends on `trndsttr-media` (the ytchan checkout) as a uv path source
-  (`[tool.uv.sources] trndsttr-media = { path = "/home/vgpnk/Projects/ytchan", editable = true }`) and
+- Depends on `trndsttr-media` in a sibling checkout as a uv path source
+  (`[tool.uv.sources] trndsttr-media = { path = "../../trndsttr-media", editable = true }`) and
   calls its library functions; it does not shell out to the `media` CLI and does not re-implement AMR,
   compose, or pipeline logic that already exists there.
 - Runtime deps allowed: `starlette`, `uvicorn`, `httpx`, `cryptography`, `segno` (terminal QR),
   `python-multipart` (streamed multipart; the 4 GiB cap is enforced while spooling). Anything else needs the parent.
-- Install: `uv tool install --with-editable /home/vgpnk/Projects/ytchan ./gateway` (uv tool ignores path sources).
+- Install from the repository root: `uv tool install --with-editable ../trndsttr-media ./gateway`
+  (uv tool ignores path sources).
 - `opdgw serve [--host 127.0.0.1] [--port 8790] [--data-dir ~/.local/share/opdgw] [--tls auto|off] [--od-url URL]`.
   `--tls auto` (default whenever host is not loopback) generates a self-signed cert once into the data dir.
   Loopback binds serve plain HTTP (used with `adb reverse tcp:8790 tcp:8790`).
@@ -212,6 +213,13 @@ and `model` are required. Optional fields are `prompt`, `output`, `aspect`, `qua
 The static model list is not an entitlement check. For cloud image/video availability use
 `?cloud=true&projectId=…`; an unavailable model may fail with the daemon's `error.nextStep`.
 
+Open Design cloud media needs an **entitled, funded OD workspace**. On the reference account the image
+list was empty (`tier_request_kind_not_entitled`); the listed `vela/magi-2` video returned
+`invalid_request` (HTTP 400) via the daemon with Vela 0.1.8, while a separate CLI-only probe with
+`--generate-audio` returned `insufficient_balance` (HTTP 402). Neither is a successful paid output.
+A test daemon with `OD_MEDIA_ALLOW_STUBS=1` can exercise import with a non-cloud placeholder; a
+labelled stub does not establish entitlement, and Vela failures do not fall back to stubs.
+
 Unlike the omp proxy, the gateway returns `409 confirmation_required` with `detail:{model, kind, estimate}`
 for missing, false or non-boolean confirmation, with **no** daemon request. Here `kind` is `surface`;
 the catalog does not publish USD prices, so `estimate` is `{kind:"unknown", currency:"USD", basis}`.
@@ -294,7 +302,8 @@ Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `r
    from the models' published price prose; `unknown` is never rendered as 0. `confirmation_required` and
    `/v1/amr/models` both carry it.
 6. **Cancellation.** `POST /v1/jobs/{id}/cancel` stops the gateway's work and polling only; the provider
-   task is not cancelled (AMR exposes no cancel route). Result/error say so.
+   task is not cancelled. A newly canceled Job has `result:{cancelNote:string,providerCanceled:false}`.
+   A terminal Job is returned unchanged.
 7. **OD capabilities and queries.** `/v1/status.openDesign.renderer ∈ {"desktop","headless","none"}`;
    headless export delivers `html`, `zip`, `mp4` (existing file only); `pdf`, `pptx`, `image` need the
    desktop renderer and answer `not_configured` without it. `/v1/od/runs` accepts `projectId`,

@@ -229,7 +229,9 @@ def test_cancel_running_stops_work_and_ignores_late_updates(store):
     time.sleep(0.05)
     current = store.get(created["id"])
     assert current["status"] == "canceled"
-    assert current["result"] is None
+    assert current["result"]["providerCanceled"] is False
+    assert "not canceled" in current["result"]["cancelNote"]
+    assert current["result"] == canceled["result"]
     assert current["progress"] is None
 
 
@@ -255,6 +257,17 @@ def test_cancel_queued_job_never_runs(tmp_path):
     finally:
         release.set()
         store.close()
+
+
+def test_recovery_will_not_clear_a_linked_directory(tmp_path):
+    unrelated = tmp_path / "unrelated"
+    unrelated.mkdir()
+    important = unrelated / "important.txt"
+    important.write_text("important")
+    (tmp_path / "jobs").symlink_to(unrelated)
+    with pytest.raises(ValueError, match="symlink"):
+        Jobs(tmp_path)
+    assert important.read_text() == "important"
 
 
 def test_restart_fails_interrupted_jobs_and_clears_scratch(tmp_path):

@@ -987,6 +987,69 @@ def test_push_job_uploads_the_asset_multipart(daemon: Any, tmp_path: Path) -> No
     assert b"asset-bytes" in body
 
 
+def test_proxy_allowlist_matches_contract():
+    # Appendix A (54 omp method/path pairs), then the two preview capabilities,
+    # asset push and the four additional template reads. No wildcard proxy.
+    expected = {
+        "GET": """
+            /status /agents /projects /projects/{id} /projects/{id}/files
+            /projects/{id}/files/{name:path}/preview /projects/{id}/conversations
+            /projects/{id}/preview-url /runs /runs/{id} /runs/{id}/events
+            /projects/{id}/export/manifest /projects/{id}/deployments
+            /design-systems /design-systems/{id} /design-systems/{id}/preview
+            /design-systems/{id}/showcase /skills /skills/{id} /skills/{id}/example
+            /plugins /plugins/{id} /templates /design-templates /prompt-templates
+            /brands /brands/{id} /live-artifacts /live-artifacts/{id}/preview
+            /media/models /projects/{id}/media/tasks /critique/conformance /routines
+            /preview/{scope}/{path:path} /design-templates/{id} /design-templates/{id}/example
+            /prompt-templates/{id} /prompt-templates/{id}/example
+        """,
+        "POST": """
+            /projects /projects/{id}/duplicate /runs /runs/{id}/cancel
+            /projects/{id}/export /projects/{id}/deploy/preflight /projects/{id}/deploy
+            /design-systems/import /plugins/install /plugins/{id}/apply /plugins/{id}/uninstall
+            /brands/extract /live-artifacts/{id}/refresh /projects/{id}/media/generate
+            /media/tasks/{id}/wait /import/claude-design /import/folder
+            /projects/{id}/critique /routines/{id}/run /clip
+            /projects/{id}/preview-scope /projects/{id}/push
+        """,
+        "DELETE": "/projects/{id}",
+    }
+    actual = [(method, route.path) for route in od.routes for method in route.methods if method != "HEAD"]
+    assert len(actual) == 61
+    assert set(actual) == {
+        (method, "/v1/od" + name) for method, names in expected.items() for name in names.split()
+    }
+
+
+def test_sse_scrubs_text_and_resumes_only_after_complete_events(monkeypatch):
+    async def chunks():
+        yield b"id: 3\r\nevent: agent\r"
+        yield b"\ndata: loading /home/user/private key token=secret\rdata: Bearer leak\r\r"
+        yield b"id: 4\ndata: finishing daemon-password\n\nid: 5\ndata: incomplete"
+
+    async def consume():
+        return b"".join([frame async for frame in od._scrubbed_sse(chunks(), None, "daemon-password")])
+
+    result = asyncio.run(consume())
+    assert result.startswith(b"id: 3\nevent: agent\ndata: loading ")
+    assert b"id: 4\ndata: finishing [redacted]\n\n" in result
+    for private in (b"/home/user", b"private", b"secret", b"leak", b"daemon-password", b"id: 5"):
+        assert private not in result
+    monkeypatch.setattr(od, "_MAX_SSE_BYTES", 20)
+    assert asyncio.run(consume()) == b""
+
+
+def test_run_events_rejects_invalid_resume_id_before_dispatch(daemon: Any, tmp_path: Path):
+    state, url = daemon
+    app, *_ = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        for cursor in ("-1", "1.5", "abc", "9007199254740992"):
+            response = http.get("/v1/od/runs/r1/events", headers={"Last-Event-ID": cursor})
+            assert response.status_code == 400
+    assert not state.requests
+
+
 def test_run_events_stream_and_last_event_id(daemon: Any, tmp_path: Path) -> None:
     state, url = daemon
     app, _client, _assets, _jobs = _build_app(url, tmp_path)

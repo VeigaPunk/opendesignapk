@@ -28,10 +28,10 @@ authorization and the phone-facing contract.
 From this directory (`gateway/`):
 
 ```sh
-uv tool install --with-editable /home/vgpnk/Projects/ytchan .
+uv tool install --with-editable ../../trndsttr-media .
 ```
 
-`--with-editable` links the `trndsttr-media` checkout named by `[tool.uv.sources]` in
+`--with-editable` links the sibling `trndsttr-media` checkout named by `[tool.uv.sources]` in
 `pyproject.toml`, so library fixes are picked up without reinstalling the gateway. A plain
 `uv tool install .` also works when that checkout already provides the installed
 `trndsttr-media` version.
@@ -143,6 +143,20 @@ catalog. Check `GET /v1/od/media/models?cloud=true&projectId=…` for cloud imag
 available to this account and workspace. A listed static model can still be unavailable. The
 daemon uses **its own** provider credentials, not the gateway's `AMR_API_KEY`.
 
+Cloud generation needs an **entitled, funded Open Design workspace**. The reference account
+illustrates three different refusals:
+
+| Request | Observed response |
+| --- | --- |
+| Cloud image, no image entitlement | `tier_request_kind_not_entitled` |
+| Listed `vela/magi-2` video through the daemon with Vela 0.1.8 | `invalid_request` (HTTP 400) |
+| Separate Vela CLI diagnostic with `--generate-audio` | `insufficient_balance` (HTTP 402) |
+
+For testing without an entitled account, an **isolated** daemon with `OD_MEDIA_ALLOW_STUBS=1`
+can produce a labelled placeholder for an unconfigured non-cloud model such as `custom-image`
+(`usedStubFallback:true`). This exercises the import, not a paid generation. The daemon does
+not turn Vela failures into placeholders.
+
 Send `POST /v1/od/projects/{id}/media/generate` with the daemon request, for example
 `{"surface":"image","model":"vela/nano-banana-2-lite","prompt":"Paper boat","output":"assets/boat.png"}`.
 Without literal `confirm:true`, this returns `409 confirmation_required` without contacting the
@@ -157,7 +171,8 @@ metadata and both stub flags in its provenance. The result has `assetIds`, `file
 `placeholder` — **true means a placeholder, not genuine generated media**. If generation failed,
 check `error.detail.nextStep`, including when a model is not entitled. Never retry automatically.
 
-Stopping the wait does not cancel the provider or rule out charges. After a restart an unfinished
+Stopping the wait does not cancel the provider or rule out charges (`result.cancelNote` and
+`result.providerCanceled:false` on canceled Jobs). After a restart an unfinished
 Job is marked failed; its `providerTaskId` remains available. Inspect the project with
 `GET /v1/od/projects/{id}/media/tasks?includeDone=true`, or poll a task with
 `POST /v1/od/media/tasks/{taskId}/wait` and `{"since":0,"timeoutMs":25000}`. Use `nextSince`

@@ -77,6 +77,22 @@ def error_of(response) -> dict:
     return body["error"]
 
 
+def test_linked_asset_directory_cannot_serve_other_content(client, store, tmp_path):
+    asset = client.post("/v1/assets", files={"file": ("tiny.png", PNG_1X1)}).json()
+    directory = store.path(asset["id"]).parent
+    directory.rename(tmp_path / "original")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "content").write_bytes(b"private")
+    (outside / "thumbnail.jpg").write_bytes(b"private")
+    directory.symlink_to(outside)
+    for suffix in ("content", "thumbnail"):
+        response = client.get(f"/v1/assets/{asset['id']}/{suffix}")
+        assert response.status_code == 404 and b"private" not in response.content
+    assert client.delete(f"/v1/assets/{asset['id']}").status_code == 404
+    assert (outside / "content").read_bytes() == b"private"
+
+
 def test_upload_metadata_content_range_and_delete(client: TestClient, store: Assets, events):
     response = client.post(
         "/v1/assets",
