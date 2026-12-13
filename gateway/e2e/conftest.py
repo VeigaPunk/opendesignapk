@@ -26,11 +26,6 @@ from .live import (
     route_name,
 )
 
-INDEX_HTML = b"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Live contract</title></head>
-<body><h1 id="title">Open Design live test</h1></body></html>
-"""
-
 
 def pytest_addoption(parser):
     group = parser.getgroup("live")
@@ -54,24 +49,13 @@ def pytest_addoption(parser):
     group.addoption(
         "--od-media",
         action="store_true",
-        help="Submit an Open Design media task (needs --paid)",
+        help="Allow tests that may create paid cloud work on the daemon's account (needs --paid)",
     )
     group.addoption(
         "--backend-source",
         type=Path,
         default=Path(os.environ["OPDGW_BACKEND_SOURCE"]) if os.environ.get("OPDGW_BACKEND_SOURCE") else None,
         help="Gateway checkout carrying the OD-media routes (default: this checkout)",
-    )
-    group.addoption(
-        "--od-gateway",
-        default=os.environ.get("E2E_OD_BASE_URL"),
-        help="Gateway whose --od-url points at a disposable Open Design daemon",
-    )
-    group.addoption(
-        "--od-gateway-data-dir",
-        type=Path,
-        default=Path(os.environ["E2E_OD_DATA_DIR"]) if os.environ.get("E2E_OD_DATA_DIR") else None,
-        help="Data directory of the disposable Open Design gateway",
     )
     group.addoption(
         "--report", type=Path, help="Write the per-route PASS/FAIL table as Markdown here"
@@ -151,8 +135,8 @@ def pytest_report_header(config):
     return [
         f"live gateway: {config.getoption('--base-url')} (data {config.getoption('--data-dir')})",
         f"open design: {config.getoption('--od-url') or 'auto'}",
-        f"design gateway: {config.getoption('--od-gateway') or 'absent'}",
         f"paid calls: {'ENABLED' if config.getoption('--paid') else 'disabled'}",
+        f"paid media: {'ENABLED' if config.getoption('--od-media') else 'disabled'}",
     ]
 
 
@@ -193,16 +177,12 @@ def paid(pytestconfig):
 
 
 @pytest.fixture(scope="session")
-def od_gw(pytestconfig):
-    url = pytestconfig.getoption("--od-gateway")
-    root = pytestconfig.getoption("--od-gateway-data-dir")
-    if not url:
-        pytest.skip("stateful Open Design tests need --od-gateway and --od-gateway-data-dir")
-    gateway = _paired(url, root)
-    try:
-        yield gateway
-    finally:
-        _teardown(gateway)
+def od_media(pytestconfig):
+    """Tests that submit media work may create paid cloud work on the daemon."""
+    if not pytestconfig.getoption("--od-media"):
+        pytest.skip("media submissions may create paid cloud work; requires --od-media")
+    if not pytestconfig.getoption("--paid"):
+        pytest.fail("--od-media creates paid cloud work and must be combined with --paid")
 
 
 @pytest.fixture(scope="session")
@@ -215,17 +195,6 @@ def od_url(gw, pytestconfig):
         if expected:
             pytest.fail("the configured Open Design daemon is unreachable")
         pytest.skip("Open Design is not reachable")
-    return status["daemonUrl"]
-
-
-@pytest.fixture(scope="session")
-def daemon_url(od_gw, pytestconfig):
-    status = od_gw.get("/od/status")
-    expected = pytestconfig.getoption("--od-url")
-    if expected:
-        assert status["daemonUrl"] == expected.rstrip("/"), status
-    if not status["reachable"]:
-        pytest.fail("the disposable Open Design daemon is unreachable")
     return status["daemonUrl"]
 
 
@@ -262,14 +231,6 @@ def png():
 
 
 @pytest.fixture(scope="session")
-def png_9x16():
-    return ffmpeg(
-        "-f", "lavfi", "-i", "testsrc=size=360x640", "-frames:v", "1",
-        "-f", "image2pipe", "-c:v", "png",
-    )
-
-
-@pytest.fixture(scope="session")
 def movie():
     return ffmpeg(
         "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=2",
@@ -280,69 +241,8 @@ def movie():
 
 
 @pytest.fixture(scope="session")
-def movie_1080p():
-    """A real 1080p upload for platform plans that require a minimum."""
-    return ffmpeg(
-        "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30:duration=2",
-        "-f", "lavfi", "-i", "sine=duration=2:sample_rate=48000",
-        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4",
-    )
-
-
-@pytest.fixture(scope="session")
-def movie_source():
-    """Six seconds of 1080p with audio: long enough for every platform profile."""
-    return ffmpeg(
-        "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30:duration=6",
-        "-f", "lavfi", "-i", "sine=frequency=440:duration=6:sample_rate=48000",
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "96k", "-shortest",
-        "-movflags", "frag_keyframe+empty_moov", "-f", "mp4",
-    )
-
-
-@pytest.fixture(scope="session")
-def movie_short():
-    """A clip too short to be mistaken for a complete upload."""
-    return ffmpeg(
-        "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=0.4",
-        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-        "-movflags", "frag_keyframe+empty_moov", "-f", "mp4",
-    )
-
-
-@pytest.fixture(scope="session")
 def audio_mp3():
     return ffmpeg("-f", "lavfi", "-i", "sine=duration=1", "-f", "mp3")
-
-
-@pytest.fixture(scope="session")
-def project(od_gw, daemon_url):
-    result = od_gw.request(
-        "POST", "/od/projects", (200, 201), json={"name": "Live contract project"}
-    ).json()
-    project_id = result["project"]["id"] if isinstance(result.get("project"), dict) else result["id"]
-    try:
-        yield project_id
-    finally:
-        od_gw.request("DELETE", f"/od/projects/{project_id}", (200, 204, 404))
-
-
-@pytest.fixture(scope="session")
-def project_with_file(od_gw, project, png):
-    """A project that owns ``index.html`` and ``screenshot.png``."""
-    html = od_gw.upload("index.html", INDEX_HTML, "text/html")
-    image = od_gw.upload("screenshot.png", png, "image/png")
-    for asset_id, name in ((html["id"], "index.html"), (image["id"], "screenshot.png")):
-        job = od_gw.request(
-            "POST",
-            f"/od/projects/{project}/push",
-            202,
-            json={"assetId": asset_id, "name": name},
-        ).json()
-        od_gw.wait(job["id"])
-    return project
 
 
 def fetch_leaf_fingerprint(host: str, port: int) -> str:
@@ -361,4 +261,4 @@ def json_body(response: httpx.Response) -> dict:
     return json.loads(response.content)
 
 
-__all__ = ["INDEX_HTML", "fetch_leaf_fingerprint", "free_port", "json_body"]
+__all__ = ["fetch_leaf_fingerprint", "free_port", "json_body"]

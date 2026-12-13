@@ -1,19 +1,15 @@
 """Run the live contract tests against a disposable gateway and Open Design.
 
-From the checkout root:
+``--paid`` allows real AMR generation (money) and one real design run; without
+it those tests skip. ``--od-media`` allows the tests that may create paid cloud
+work on the Open Design daemon's account; ``--paid`` does not imply it, and
+without it those tests skip.
 
-    uv run python gateway/scripts/e2e.py \
-        --data-dir "$HOME/.local/share/opdgw-e2e" --paid \
-        --od-url http://127.0.0.1:17600 \
-        --od-isolated-url http://127.0.0.1:17620
+Every upload test stays a dry run: nothing is published. The harness does
+create and delete projects, jobs and assets on the gateway it is pointed at and
+on the daemon behind ``--od-url``: never aim it at a production library.
 
-``--paid`` allows real AMR generation (money) and a real design run; without it
-every paid test is skipped. ``--od-isolated-url`` starts a second gateway for
-the stateful Open Design tests, so the daemon named by ``--od-url`` is only read.
-Every upload test stays a dry run: nothing is published.
-
-The harness creates projects, jobs and assets in the gateway it is pointed at:
-never aim it at a production library.
+``--help`` lists the exact free and paid invocations and the prerequisites.
 """
 
 from __future__ import annotations
@@ -32,6 +28,44 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 GATEWAY = Path(__file__).resolve().parents[1]
+EPILOG = """
+Two invocations, both from the checkout root.
+
+Free run: no provider spending. The tests that need --paid and the tests that
+may create paid cloud work skip; everything else runs.
+
+    uv sync --project gateway
+    uv run --project gateway python gateway/scripts/e2e.py \\
+        --data-dir "$HOME/.local/share/opdgw-e2e" \\
+        --od-url http://127.0.0.1:7476
+
+Paid run: real AMR calls and one real design run. Money is spent.
+
+    uv run --project gateway python gateway/scripts/e2e.py \\
+        --data-dir "$HOME/.local/share/opdgw-e2e" --paid \\
+        --od-url http://127.0.0.1:7476
+
+One test: append --pytest-arg=-k --pytest-arg=stub_media.
+
+Prerequisites:
+  * an Open Design daemon at --od-url. Without one every Open Design test
+    skips. The gateway default is 127.0.0.1:7456, the retired smoke daemon, so
+    pass --od-url explicitly.
+  * the stub media test needs a built Open Design checkout named by
+    OPDGW_OD_RUNTIME (with apps/daemon/dist/cli.js) and node from fnm
+    (~/.local/share/fnm/aliases/default/bin); without either it skips.
+  * ffmpeg on PATH, and a sibling trndsttr-media checkout for the pipeline and
+    upload tests.
+
+Environment read by the tests: OPDGW_OD_RUNTIME, OPDGW_E2E_SCRATCH,
+OPDGW_BACKEND_SOURCE, E2E_OD_URL. E2E_BASE_URL and E2E_DATA_DIR are ignored
+here, because this script always passes both explicitly.
+
+Safety: the harness creates and deletes projects, jobs and assets, and the
+gated media test submits image and video work to the daemon's cloud account
+when --od-media is given. Uploads stay execute:false; deploy is only posted
+when the daemon reports itself unconfigured.
+"""
 
 
 def _ensure_environment() -> None:
@@ -190,18 +224,20 @@ def _write_summary(artifacts: Path, rows: list[tuple[str, str, float]], exit_cod
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        prog="gateway/scripts/e2e.py", description=__doc__.splitlines()[0]
+        prog="gateway/scripts/e2e.py",
+        description=__doc__.splitlines()[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=EPILOG,
     )
     parser.add_argument("--base-url", help="Use an already running disposable gateway")
     parser.add_argument("--data-dir", type=Path, required=True,
                         help="Data directory for the gateway (created when managed)")
-    parser.add_argument("--paid", action="store_true", help="Allow real provider spending")
-    parser.add_argument("--od-url", help="Open Design daemon the main gateway points at")
-    parser.add_argument("--od-isolated-url",
-                        help="Disposable Open Design daemon for the stateful proxy tests")
+    parser.add_argument("--paid", action="store_true",
+                        help="Allow real provider spending and one real design run")
+    parser.add_argument("--od-media", action="store_true",
+                        help="Allow tests that may create paid cloud work (needs --paid)")
+    parser.add_argument("--od-url", help="Open Design daemon the gateway points at")
     parser.add_argument("--port", type=int, default=18810, help="Managed gateway port")
-    parser.add_argument("--od-port", type=int, default=18811,
-                        help="Managed isolated-Open-Design gateway port")
     parser.add_argument("--gateway-dir", type=Path, default=GATEWAY,
                         help="Gateway checkout used for managed listeners")
     parser.add_argument("--artifacts", type=Path,
@@ -209,6 +245,14 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--pytest-arg", action="append", default=[],
                         help="Extra pytest argument (repeatable)")
     args = parser.parse_args(argv)
+    if args.od_media and not args.paid:
+        parser.error("--od-media creates paid cloud work; add --paid as well")
+    if not args.od_url:
+        print(
+            "warning: no --od-url given; the Open Design tests only run when the gateway "
+            "can reach a daemon (its default is 127.0.0.1:7456)",
+            file=sys.stderr,
+        )
 
     gateway_dir = args.gateway_dir.resolve()
     if not (gateway_dir / "src" / "opdgw").is_dir():
@@ -219,8 +263,6 @@ def main(argv: list[str]) -> int:
 
     listeners: list[Listener] = []
     base_url = args.base_url
-    od_gateway_url: str | None = None
-    od_gateway_data: Path | None = None
     try:
         if not base_url:
             listener = Listener(
@@ -229,15 +271,6 @@ def main(argv: list[str]) -> int:
             ).ready()
             listeners.append(listener)
             base_url = listener.url
-        if args.od_isolated_url:
-            od_gateway_data = args.data_dir.parent / f"{args.data_dir.name}-od"
-            listener = Listener(
-                gateway_dir, args.od_port, od_gateway_data, args.od_isolated_url,
-                artifacts / f"gateway-{args.od_port}.log",
-            ).ready()
-            listeners.append(listener)
-            od_gateway_url = listener.url
-
         junit = artifacts / "junit.xml"
         routes = artifacts / "routes.md"
         arguments = [
@@ -256,13 +289,10 @@ def main(argv: list[str]) -> int:
         ]
         if args.paid:
             arguments.append("--paid")
+        if args.od_media:
+            arguments.append("--od-media")
         if args.od_url:
             arguments += ["--od-url", args.od_url]
-        if od_gateway_url and od_gateway_data:
-            arguments += [
-                "--od-gateway", od_gateway_url,
-                "--od-gateway-data-dir", str(od_gateway_data),
-            ]
         arguments += args.pytest_arg
 
         exit_code = _run_pytest(arguments, artifacts / "run.log")
