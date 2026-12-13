@@ -110,11 +110,13 @@ internal data class MediaForm(
     val withinReferenceLimit: Boolean get() = imageRefs.size <= OdMediaLimits.MAX_IMAGE_REFERENCES
 }
 
-/** The media screen's state: the catalogue, the form, the confirmation gate and this project's jobs. */
+/** The media screen's state: the catalogues, the form, the confirmation gate and this project's jobs. */
 internal data class ProjectMediaUiState(
     val loading: Boolean = true,
-    val catalogue: OdMediaModelList? = null,
-    val cloudCatalogue: Boolean = false,
+    /** Models the design service's account confirms it can place, when that catalogue was readable. */
+    val accountCatalogue: OdMediaModelList? = null,
+    /** Every model the daemon's own registry lists, including ones that need a provider key. */
+    val fullCatalogue: OdMediaModelList? = null,
     val catalogueNote: String? = null,
     val catalogueError: String? = null,
     val status: Status? = null,
@@ -133,14 +135,55 @@ internal data class ProjectMediaUiState(
     /** The daemon-side task this screen is long-polling, if any. */
     val wait: MediaWaitState? = null,
 ) {
-    /** The models of the chosen surface, split by audio kind for audio. */
+    val hasCatalogue: Boolean get() = accountCatalogue != null || fullCatalogue != null
+
+    /** True when the account catalogue answered but names no model at all. */
+    val accountCatalogueEmpty: Boolean get() = accountCatalogue?.isEmpty() != false
+
+    /** Models the account itself confirms for the chosen surface (and audio kind). */
+    val accountModelsForSurface: List<OdMediaModel>
+        get() = accountCatalogue.modelsFor(form.surface, form.audioKind)
+
+    private val fullModelsForSurface: List<OdMediaModel>
+        get() = fullCatalogue.modelsFor(form.surface, form.audioKind)
+
+    /**
+     * The models of the chosen surface. A surface the account does not list falls back to the
+     * service's full list, per surface, so an account with video entitlement can still use the
+     * operator's own image keys without pretending the account confirmed them.
+     */
     val models: List<OdMediaModel>
-        get() {
-            val catalogue = catalogue ?: return emptyList()
-            return when (form.surface) {
-                OdMediaSurfaces.AUDIO -> catalogue.audioModels(form.audioKind)
-                else -> catalogue.models(form.surface)
-            }
+        get() = accountModelsForSurface.ifEmpty { fullModelsForSurface }
+
+    /** True when this surface's models come from the full list because the account lists none. */
+    val usingFullForSurface: Boolean
+        get() = accountModelsForSurface.isEmpty() && fullModelsForSurface.isNotEmpty()
+
+    /** True when the models on screen are the ones the account itself confirms. */
+    val surfaceSourceIsAccount: Boolean get() = accountModelsForSurface.isNotEmpty()
+
+    /** The catalogue whose published parameters belong to the models on screen. */
+    val activeCatalogue: OdMediaModelList?
+        get() = if (surfaceSourceIsAccount) accountCatalogue else fullCatalogue
+
+    val aspects: List<String> get() = activeCatalogue?.aspects.orEmpty()
+
+    val videoLengths: List<Int> get() = activeCatalogue?.videoLengthsSec.orEmpty()
+
+    val audioDurations: List<Int> get() = activeCatalogue?.audioDurationsSec.orEmpty()
+
+    /**
+     * The honest note for a per-surface fallback. Null when the account has no catalogue at all
+     * (the screen-wide `catalogueNote` already explains that) or when the account confirms this
+     * surface.
+     */
+    val surfaceFallbackNote: String?
+        get() = if (usingFullForSurface && !accountCatalogueEmpty) {
+            "The account catalogue has no ${surfaceWord(form.surface, form.audioKind)} model, so this " +
+                "list comes from the service's full catalogue. A model here may need a provider key on " +
+                "the design service."
+        } else {
+            null
         }
 
     val model: OdMediaModel? get() = models.firstOrNull { it.id == form.modelId }
@@ -213,41 +256,41 @@ internal class ProjectMediaViewModel(
             return
         }
         viewModelScope.launch {
-            _state.update { it.copy(loading = it.catalogue == null, catalogueError = null) }
-            var note: String? = null
-            var failure: Throwable? = null
+            _state.update { it.copy(loading = !it.hasCatalogue, catalogueError = null) }
             val cloud = runCatching { client.models(projectId, cloud = true) }
-            val catalogue = when {
-                cloud.isSuccess && !cloud.getOrThrow().isEmpty() -> cloud.getOrThrow()
-                else -> {
-                    failure = cloud.exceptionOrNull()
-                    if (cloud.isSuccess) {
-                        note = "The account catalogue lists no media model; showing the daemon's full list, " +
-                            "which may include models that need a provider key."
-                    } else {
-                        note = "The account catalogue could not be verified; showing the daemon's full list, " +
-                            "which may include models that need a provider key."
-                    }
-                    val fallback = runCatching { client.models(projectId, cloud = false) }
-                    if (fallback.isFailure) failure = failure ?: fallback.exceptionOrNull()
-                    fallback.getOrNull()
-                }
+            val full = runCatching { client.models(projectId, cloud = false) }
+            val account = cloud.getOrNull()?.takeIf { !it.isEmpty() }
+            val fullList = full.getOrNull()?.takeIf { !it.isEmpty() }
+            val note = when {
+                cloud.isFailure -> "The account catalogue could not be verified; each kind without an " +
+                    "account model uses the service's full list, and those models may need a provider key."
+                account == null -> "The account catalogue lists no media model; each kind uses the " +
+                    "service's full list, and those models may need a provider key."
+                full.isFailure -> "The service's full catalogue could not be loaded; only models the " +
+                    "account confirms are shown."
+                else -> null
+            }
+            val failure = if (account == null && fullList == null) {
+                cloud.exceptionOrNull() ?: full.exceptionOrNull()
+            } else {
+                null
             }
             val status = runCatching { client.status() }.getOrNull()
             _state.update { current ->
-                val form = catalogue?.let { answered -> current.form.withCatalogue(answered) } ?: current.form
+                val nextAccount = account ?: current.accountCatalogue
+                val nextFull = fullList ?: current.fullCatalogue
                 current.copy(
                     loading = false,
-                    catalogue = catalogue ?: current.catalogue,
-                    cloudCatalogue = catalogue?.isCloudCatalogue == true,
-                    catalogueNote = if (catalogue != null) note else null,
-                    catalogueError = if (catalogue == null) {
+                    accountCatalogue = nextAccount,
+                    fullCatalogue = nextFull,
+                    catalogueNote = if (nextAccount != null || nextFull != null) note else null,
+                    catalogueError = if (nextAccount == null && nextFull == null) {
                         failure?.let(::describe) ?: "The media catalogue did not load."
                     } else {
                         null
                     },
                     status = status ?: current.status,
-                    form = form,
+                    form = current.form.withCatalogues(nextAccount, nextFull),
                 )
             }
             refreshTasks(client)
@@ -284,7 +327,7 @@ internal class ProjectMediaViewModel(
                 imageRefs = if (surface == OdMediaSurfaces.AUDIO) emptyList() else state.form.imageRefs,
             )
             state.copy(
-                form = state.catalogue?.let { next.withCatalogue(it) } ?: next,
+                form = next.withCatalogues(state.accountCatalogue, state.fullCatalogue),
                 submitError = null,
                 notice = null,
             )
@@ -319,7 +362,7 @@ internal class ProjectMediaViewModel(
         if (kind !in OdAudioKinds.all) return
         _state.update { state ->
             val next = state.form.copy(audioKind = kind, modelId = null)
-            state.copy(form = state.catalogue?.let { next.withCatalogue(it) } ?: next)
+            state.copy(form = next.withCatalogues(state.accountCatalogue, state.fullCatalogue))
         }
     }
 
@@ -576,18 +619,45 @@ internal class ProjectMediaViewModel(
     }
 }
 
-/** Applies a freshly read catalogue to the form: real models, real aspects, real durations only. */
-private fun MediaForm.withCatalogue(catalogue: OdMediaModelList): MediaForm {
-    val models = when (surface) {
-        OdMediaSurfaces.AUDIO -> catalogue.audioModels(audioKind)
-        else -> catalogue.models(surface)
+/** Models for one surface, split by audio kind for audio. A missing catalogue lists none. */
+private fun OdMediaModelList?.modelsFor(surface: String, audioKind: String): List<OdMediaModel> =
+    this?.let { catalogue ->
+        when (surface) {
+            OdMediaSurfaces.AUDIO -> catalogue.audioModels(audioKind)
+            else -> catalogue.models(surface)
+        }
+    }.orEmpty()
+
+/** `image`, `video`, or the audio kind's own word, for a note that names the surface it explains. */
+private fun surfaceWord(surface: String, audioKind: String): String = when (surface) {
+    OdMediaSurfaces.IMAGE -> "image"
+    OdMediaSurfaces.VIDEO -> "video"
+    OdMediaSurfaces.AUDIO -> when (audioKind) {
+        OdAudioKinds.MUSIC -> "music"
+        OdAudioKinds.SPEECH -> "speech"
+        OdAudioKinds.SFX -> "sound-effect"
+        else -> "audio"
     }
+
+    else -> surface
+}
+
+/**
+ * Applies freshly read catalogues to the form: the surface's own source decides the models and the
+ * parameters that belong to them, so a fallback list never borrows another surface's aspects.
+ */
+private fun MediaForm.withCatalogues(
+    account: OdMediaModelList?,
+    full: OdMediaModelList?,
+): MediaForm {
+    val source = if (account.modelsFor(surface, audioKind).isNotEmpty()) account else full
+    val models = source.modelsFor(surface, audioKind)
     val chosen = models.firstOrNull { it.id == modelId }
         ?: models.firstOrNull { it.isDefault }
         ?: models.firstOrNull()
-    val aspects = catalogue.aspects
-    val lengths = catalogue.videoLengthsSec
-    val durations = catalogue.audioDurationsSec
+    val aspects = source?.aspects.orEmpty()
+    val lengths = source?.videoLengthsSec.orEmpty()
+    val durations = source?.audioDurationsSec.orEmpty()
     return copy(
         modelId = chosen?.id,
         // A parameter is sent only when the person chose one the daemon publishes; its absence
