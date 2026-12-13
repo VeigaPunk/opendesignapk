@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -37,36 +39,32 @@ import com.opdapk.core.model.JobStatus
 import com.opdapk.core.model.LibraryRoute
 import com.opdapk.core.model.long
 import com.opdapk.core.model.string
-import kotlinx.serialization.json.JsonObject
+
+private const val EXPORT_SHEET_HEIGHT_FRACTION = 0.9f
 
 /**
  * Export formats for one project, with the reason each unavailable one cannot run.
  *
- * The sheet reads the renderer from the gateway status and the project's MP4 files from its export
- * manifest, then starts one export at a time and follows its job. A finished export is an asset in
- * Library, so the sheet says which file landed there and offers to open it.
+ * The formats come from the gateway's renderer and the project's MP4 files ([ExportViewModel] keeps
+ * them, so a rotation does not reload them under the sheet); the sheet starts one export at a time
+ * and follows its job. A finished export is an asset in Library, so the sheet says which file landed
+ * there and offers to open it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ExportSheet(projectId: String, nav: NavHostController, onDismiss: () -> Unit) {
     val api = rememberGatewayApi()
-    val statusLoad = rememberOdLoad(projectId) { client -> client.status() }
-    val manifestLoad = rememberOdLoad(projectId) { client ->
-        client.odGet(OdPaths.projectExportManifest(projectId)) as? JsonObject
-    }
     val graph = LocalAppGraph.current
     val exporter: ExportViewModel = viewModel(key = "export:$projectId") {
         ExportViewModel(projectId = projectId, api = { graph.gateway.api?.asProjectExportApi() })
     }
+    LaunchedEffect(exporter, api) { exporter.loadOptions() }
     val exportState by exporter.state.collectAsStateWithLifecycle()
     val exportingFormat = exportState.format
     val failure = exportState.failure
     val job = exportState.job
 
-    val renderer = statusLoad.value?.openDesign?.renderer
-    val manifest = manifestLoad.value?.let(::OdExportManifest)
-    val ready = statusLoad.value != null && manifestLoad.value != null
-    val options = if (ready) exportOptions(renderer, manifest?.mp4Files.orEmpty()) else emptyList()
+    val options = exportState.options
     val running = exportState.running
     val currentLabel = options.firstOrNull { it.format == exportingFormat }?.label
         ?: exportingFormat?.uppercase()
@@ -81,9 +79,16 @@ internal fun ExportSheet(projectId: String, nav: NavHostController, onDismiss: (
         onDismissRequest = dismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
+        // The sheet's height is a fixed share of the window, not its content's, so its expanded
+        // position never moves as the options load or an export's progress and result appear; the
+        // list scrolls instead, and the scrim above stays tappable. Material's sheet re-anchors
+        // when its height changes; if that happens while a restored sheet is still settling, the
+        // sheet can stop off its expanded position and the next change of height hides it without
+        // dismissing it, leaving only its scrim.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(EXPORT_SHEET_HEIGHT_FRACTION)
                 .padding(horizontal = OpdSpacing.lg)
                 .padding(bottom = OpdSpacing.xl),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
@@ -104,7 +109,7 @@ internal fun ExportSheet(projectId: String, nav: NavHostController, onDismiss: (
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                val optionsError = statusLoad.error ?: manifestLoad.error
+                val optionsError = exportState.optionsError
                 when {
                     api == null -> Text(
                         text = "Pair this device with a gateway to export a project.",
@@ -114,10 +119,7 @@ internal fun ExportSheet(projectId: String, nav: NavHostController, onDismiss: (
                     optionsError != null && options.isEmpty() -> ErrorState(
                         title = "Export options did not load",
                         message = optionsError,
-                        onRetry = {
-                            statusLoad.reload()
-                            manifestLoad.reload()
-                        },
+                        onRetry = exporter::loadOptions,
                         modifier = Modifier.fillMaxWidth(),
                     )
 

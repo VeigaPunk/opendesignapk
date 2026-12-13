@@ -109,6 +109,48 @@ class ExportViewModelTest {
         assertEquals(listOf("html"), api.exports)
     }
 
+    @Test
+    fun theFormatsLoadOnceAndStayThroughARebuiltSheetAndAFinishedExport() = runTest(dispatcher) {
+        val api = FakeExportApi()
+        api.exportAnswer = { job(JobStatus.SUCCEEDED) }
+        val viewModel = ExportViewModel("p1") { api }
+
+        viewModel.loadOptions()
+        viewModel.loadOptions()
+        advanceUntilIdle()
+        val loaded = viewModel.state.value.options
+        assertEquals(listOf("html", "zip", "mp4", "pdf", "pptx", "image"), loaded.map { it.format })
+
+        // A sheet rebuilt by a rotation asks again; what it shows must not change under it.
+        viewModel.loadOptions()
+        viewModel.start("html")
+        advanceUntilIdle()
+        assertEquals(loaded, viewModel.state.value.options)
+        viewModel.reset()
+        assertEquals(loaded, viewModel.state.value.options)
+        assertNull(viewModel.state.value.format)
+        assertEquals(1, api.optionLoads)
+    }
+
+    @Test
+    fun formatsThatDidNotLoadSaySoAndLoadOnRetry() = runTest(dispatcher) {
+        val api = FakeExportApi()
+        api.optionsAnswer = { throw GatewayException("od_unreachable", "The design service is down.") }
+        val viewModel = ExportViewModel("p1") { api }
+
+        viewModel.loadOptions()
+        advanceUntilIdle()
+        assertEquals("The design service is down.", viewModel.state.value.optionsError)
+        assertTrue(viewModel.state.value.options.isEmpty())
+
+        api.optionsAnswer = { exportOptions("headless", emptyList()) }
+        viewModel.loadOptions()
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.optionsError)
+        assertEquals(2, api.optionLoads)
+        assertTrue(viewModel.state.value.options.first { it.format == "html" }.isAvailable)
+    }
+
     private fun job(status: JobStatus) = Job(id = "j1", kind = JobKinds.OD_EXPORT, status = status)
 
     private class FakeExportApi : ProjectExportApi {
@@ -116,6 +158,13 @@ class ExportViewModelTest {
         val polls = mutableListOf<String>()
         val jobAnswers = ArrayDeque<Job>()
         var exportAnswer: suspend () -> Job = { error("no export answer") }
+        var optionsAnswer: suspend () -> List<ExportOption> = { exportOptions("headless", emptyList()) }
+        var optionLoads = 0
+
+        override suspend fun options(projectId: String): List<ExportOption> {
+            optionLoads++
+            return optionsAnswer()
+        }
 
         override suspend fun export(projectId: String, format: String): Job {
             exports += format

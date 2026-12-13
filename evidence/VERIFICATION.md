@@ -298,8 +298,8 @@ and do show. [INFERENCE from the code, not run] `LibraryScreen`'s `LaunchedEffec
 changes the effect's key, which cancels the coroutine before the snackbar is shown. The fix collects the
 notice flow instead of keying the effect on it.
 
-**F2 — the export sheet can turn invisible and swallow a tap.** Seen once in the first pass; reproduced
-3 times in 5 in the re-verification. Steps: Design → a project → Export project → "HTML page", rotate to
+**F2 — the export sheet could turn invisible and swallow a tap (fixed, re-verified below).** Seen once in
+the first pass; reproduced 3 times in 5 in the re-verification. Steps: Design → a project → Export project → "HTML page", rotate to
 landscape within a second, wait for the export to finish, scroll the sheet in landscape, rotate back to
 portrait. The sheet then sits part-way up the screen (its drag handle at y≈403 px instead of 121 px) with
 the finished result below. Tapping "HTML page" there starts one more export (it succeeds; one job per
@@ -308,6 +308,26 @@ tap) and the sheet disappears, while its full-screen "Close sheet" layer stays a
 `avd-design-export-sheet-invisible.xml`). The next tap anywhere, or Back, only dismisses that layer. In
 the two attempts that did not reproduce it, the sheet came back fully expanded and the tap missed the row.
 No log line accompanies it.
+
+Cause: the sheet's height followed its content, and after a rotation the rebuilt sheet fetched its
+formats again, so its height changed while Material's restored sheet was still settling; the sheet could
+stop off its expanded position (logged at 345 px with the expanded anchor at 0, target already "hidden"),
+and the next change of height, choosing a format, snapped it to hidden without dismissing it. The defect
+predates the commit that moved the export into a view model: the sheet code is the same and the formats
+were refetched the same way. The fix keeps the formats in the export view model, so a rebuilt sheet shows
+them at once, and gives the sheet a fixed share (90 %) of the window's height, so loading, progress and
+the result scroll inside it and never move its anchor. On the build before the fix the stuck sheet came
+back in 2 of 7 attempts. After the fix, the repro above ran 22 times, 12 with "HTML page" and 10 with
+"ZIP archive" as the second tap, 2 of them at font scale 2.0: the drag handle stayed at 279 px after
+each rotation and after each tap, the sheet stayed visible with its result, and each tap added exactly
+one export job on the gateway (checked per tap; 64 jobs over the whole run). Also checked:
+an export in portrait; an export, then a rotation to landscape and back; Back and a scrim tap, each
+during and after an export, closed the sheet with no layer left behind and the next tap reached the
+screen; a sheet closed and reopened while its export was still being followed showed that export
+("Queued", the other formats "Another export is running"); and the sheet at font scale 2.0
+(`avd-design-export-sheet-fixed-after-tap.png`, `avd-design-export-sheet-fixed-reopen-running.png`,
+`avd-design-export-sheet-fixed-font-scale-2.png`). A swipe down of 300 px in landscape dismissed the
+sheet normally, as a drag should.
 
 Notes, not defects of today's changes: Probe labels the 1:1 sample aspect of a 16:9 clip "Aspect 1:1";
 the Vimeo dry run lists the file as "content" rather than its asset name.
