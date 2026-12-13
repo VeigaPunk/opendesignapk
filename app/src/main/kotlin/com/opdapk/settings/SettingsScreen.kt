@@ -133,6 +133,7 @@ fun SettingsScreen(
                     when {
                         endpoint == null -> "Not paired"
                         endpoint.hasPin -> "Pinned certificate"
+                        endpoint.isEmulatorHost -> "No certificate pin — emulator host alias"
                         endpoint.isLoopback -> "No certificate pin — loopback only"
                         else -> "No certificate pin"
                     },

@@ -46,6 +46,7 @@ import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.Platform
 import com.opdapk.core.model.string
+import java.net.URI
 
 /**
  * Step 0: choose what to publish and where. The asset row is the gateway's own library, so nothing
@@ -348,11 +349,26 @@ internal fun SectionTitle(text: String) {
     )
 }
 
+/**
+ * The [raw] link when it is an uncredentialed http(s) URL, else null.
+ *
+ * User info (`https://user:pw@host/`, even the empty `https://@host/`) is refused because the system
+ * browser accepts it and the address bar can hide it, so a gateway- or profile-supplied link could
+ * pass a login page off as another host. A documentation or uploader link never needs credentials.
+ */
+internal fun safeExternalUrl(raw: String): String? {
+    if (!raw.startsWith("https://") && !raw.startsWith("http://")) return null
+    val uri = runCatching { URI(raw) }.getOrNull() ?: return null
+    if (uri.host.isNullOrBlank()) return null
+    if (uri.userInfo != null) return null
+    return raw
+}
+
 /** An http(s) link that opens in a browser, never a WebView and never a custom scheme. */
 @Composable
 internal fun ExternalLink(text: String, url: String) {
     val context = LocalContext.current
-    val safe = url.takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: return
+    val safe = safeExternalUrl(url) ?: return
     TextButton(
         onClick = {
             runCatching {

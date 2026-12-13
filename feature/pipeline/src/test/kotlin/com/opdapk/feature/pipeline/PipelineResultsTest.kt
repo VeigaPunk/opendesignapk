@@ -111,6 +111,34 @@ class PipelineResultsTest {
     }
 
     @Test
+    fun `failed verify keeps its error checks`() {
+        val job = failed(
+            "media.verify",
+            """
+            {
+              "code": "verification_failed",
+              "message": "Checks that failed: 2",
+              "detail": {
+                "checks": [
+                  { "name": "max_duration", "ok": false, "detail": "601.0s <= 600s" },
+                  { "name": "video_codec", "ok": true, "detail": "h264" }
+                ]
+              }
+            }
+            """.trimIndent(),
+        )
+
+        val outcome = PipelineResults.verify(job)
+
+        assertTrue(outcome.failed)
+        assertEquals("Verify did not finish: Checks that failed: 2", outcome.headline)
+        assertEquals(1, outcome.failedChecks.size)
+        assertEquals("max_duration", outcome.failedChecks.single().name)
+        assertEquals("601.0s <= 600s", outcome.failedChecks.single().detail)
+        assertFalse(outcome.failedChecks.single().ok)
+    }
+
+    @Test
     fun `verify with a false verdict is not a failed job`() {
         val job = succeeded(
             "media.verify",

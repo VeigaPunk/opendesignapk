@@ -4,9 +4,13 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.nio.ByteBuffer
+import javax.imageio.ImageIO
+
+private const val PAIRING_QR = "/pairing-qr.png"
 
 /**
  * Round trip: a generated QR code becomes a luma plane, and the decoder that runs on camera frames
@@ -14,8 +18,23 @@ import java.nio.ByteBuffer
  */
 class QrDecoderTest {
 
+    /** A fixture image flattened to one byte per pixel, plus the dimensions it was read at. */
+    private class Fixture(val pixels: ByteArray, val width: Int, val height: Int)
+
     private val pairingLink =
         "opdapk://pair?url=https%3A%2F%2Fstudio.local%3A8790&code=12345678&fp=none"
+
+    private fun fixtureImage(): Fixture {
+        val stream = javaClass.getResourceAsStream(PAIRING_QR)
+        assertNotNull("test fixture $PAIRING_QR is missing from src/test/resources", stream)
+        val image = requireNotNull(ImageIO.read(stream)) { "test fixture $PAIRING_QR is not a readable PNG" }
+        val raster = image.raster
+        val pixels = ByteArray(image.width * image.height) { index ->
+            val sample = raster.getSample(index % image.width, index / image.width, 0)
+            if (sample == 0) 0x00 else 0xFF.toByte()
+        }
+        return Fixture(pixels, image.width, image.height)
+    }
 
     private fun qr(size: Int = 360, text: String = pairingLink): BitMatrix =
         QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
@@ -78,6 +97,29 @@ class QrDecoderTest {
         assertEquals(
             pairingLink,
             decodeQrFrame(buffer, width, height, rowStride, pixelStride),
+        )
+    }
+
+    @Test
+    fun `decodes the gateway's segno fixture`() {
+        val fixture = fixtureImage()
+        assertEquals(
+            pairingLink,
+            decodeQrLuma(fixture.pixels, fixture.width, fixture.height),
+        )
+    }
+
+    @Test
+    fun `decodes an inverted frame`() {
+        val fixture = fixtureImage()
+        // A light terminal theme prints light modules dark and dark modules light; without
+        // DecodeHintType.ALSO_INVERTED this polarity decodes to null.
+        val inverted = ByteArray(fixture.pixels.size) { index ->
+            (0xFF - (fixture.pixels[index].toInt() and 0xFF)).toByte()
+        }
+        assertEquals(
+            pairingLink,
+            decodeQrLuma(inverted, fixture.width, fixture.height),
         )
     }
 

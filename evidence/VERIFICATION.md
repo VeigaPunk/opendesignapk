@@ -16,6 +16,7 @@ produced during the pass; nothing here is inferred.
 | Live gateway harness | `gateway/scripts/e2e.py`: free run 207 passed / 0 failed; paid run 214 passed / 0 failed (one data-dependent skip when no design run exists to stream); the stub-daemon test passes when run with `OPDGW_OD_RUNTIME` set |
 | Route coverage | harness route table: every gateway route called for real at least once; 61 explicit Open Design registrations pinned by a test |
 | Android | `:app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 284 unit tests, 0 failures, 0 errors |
+| Android, share intake and upload fixes | `:app:assembleDebug testDebugUnitTest :app:lintDebug` → BUILD SUCCESSFUL; 336 unit tests, 0 failures, 0 errors, 0 skipped; lint reports no errors |
 | Release APK contents | `META-INF/LICENSE.txt` (checker-qual MIT, 1,126 B) and `META-INF/NOTICE.md` (jakarta.inject, 1,074 B) present, plus `assets/licenses/{apache-2.0,bsd-3-clause,checker-framework-mit,jakarta-inject-notice}` and `PublicSuffixDatabase.list` |
 | Open Design daemon | shared `b71d8cfad`; fixed `4d7ffdb8f` of `tower/e2e/od` (magi-2 audio flag + failure verdict): `vitest tests/media/vela.test.ts` 46/46 |
 
@@ -124,10 +125,59 @@ the same report (a YouTube API dry run naming `VIMEO_ACCESS_TOKEN`) is fixed sep
   open, six rapid inserts all arrive without restarting the sheet, cancelling a row that arrived while the
   sheet was open opens the right confirmation, and the badge behaves as before.
 
+### Share intake, unreadable files and the upload crash (guest, Android 16)
+
+A shared `content://` URI the app may not read used to kill the process. The stream was opened inside
+the request body, `ContentResolver.openInputStream` throws `SecurityException`, and OkHttp rethrows a
+non-`IOException` on its dispatcher thread, so the app died with `FATAL EXCEPTION: OkHttp Dispatcher`.
+Such a failure is now an `IOException` reported as `source_unreadable`: not retryable, not treated as
+evidence about the gateway, and answered with "That file could not be read."
+
+- Reproduction on the previous build — one share of a MediaStore URI the app holds no permission for:
+  `adb shell am start -n com.opdapk/.MainActivity -a android.intent.action.SEND -t image/png --eu
+  android.intent.extra.STREAM content://media/external/images/media/131` →
+  `adb logcat -b crash -d` showed `FATAL EXCEPTION: OkHttp Dispatcher`, `java.lang.SecurityException:
+  com.opdapk has no access to content://media/external/images/media/131`, with the stack
+  `UriUploadSource.openStream` → `ProgressRequestBody.writeTo` → `MultipartBody.writeTo` →
+  `CallServerInterceptor` → `RealCall$AsyncCall.run`.
+- The same command on the fixed build opens Library with the snackbar "That file could not be read."
+  (`uiautomator` dump text), `logcat -b crash` stays empty, the process is still running, and no
+  offline banner appears — the local read failure no longer marks the gateway unreachable. Running it a
+  second time gives the same message.
+- Two-item multi-share, in the string form many senders and `am` use, with both files in the app's own
+  upload path so no external grant is involved:
+  `adb shell am start -n com.opdapk/.MainActivity -a android.intent.action.SEND_MULTIPLE -t image/png
+  --esa android.intent.extra.STREAM
+  'content://com.opdapk.files/shared/a.png,content://com.opdapk.files/shared/b.png'` →
+  `uiautomator` text "2 files added to Library", and the gateway's library holds both as separate
+  uploads, `a.png` 446 B and `b.png` 48,404 B, both `image/png` with origin upload. Before the change
+  this intent produced no upload at all, because a string array was not read.
+- Intake now merges `ClipData` and `EXTRA_STREAM` instead of letting one suppress the other, accepts a
+  single `Uri` and the string array/list forms, de-duplicates, caps at ten, and refuses `file://` so
+  only `content://` reaches the upload path. `LaunchRequestTest` pins each of those cases.
+- A multi-item share now also reports why an item failed ("… 1 failed: <reason>") instead of a bare
+  count.
+- The publish step's share button is pinned by a Compose test: with a synthetic asset and no
+  acknowledgement the tap opens the disclosure sheet instead of starting the share, and an
+  acknowledged asset shares straight away.
+
+### Pairing QR polarity (decoder tests, no camera)
+
+- The gateway prints its pairing QR through a terminal renderer that paints the light modules in the
+  terminal's own foreground colour, so a light terminal theme yields a polarity-inverted symbol, which
+  decoded to nothing. `ALSO_INVERTED` is now one of the decoder hints; ZXing consults it only after an
+  upright read fails, so normal frames decode exactly as before.
+- Two tests in `QrDecoderTest` pin it: a PNG made by the gateway's own encoder decodes to its link, and
+  the same frame with every luma byte inverted decodes to the same link — the inverted case returned
+  nothing before the hint.
+- `android.hardware.camera` is now declared optional explicitly, so the feature implied by the camera
+  permission stops filtering camera-less devices out of installs.
+
 ### Still open
 
-`SEND_MULTIPLE` with two items, an unreadable shared URI, a failing Verify carrying
-`error.detail.checks`, and the Design media screen inside the release build were not exercised.
+The Design media screen inside the release build was not exercised. The other items this line used to
+carry are closed: the two-item multi-share and the unreadable shared URI were run on the guest (above),
+and a failing Verify carrying `error.detail.checks` is pinned by a unit test.
 
 ## Not verified, and why
 
@@ -140,7 +190,8 @@ the same report (a YouTube API dry run naming `VIMEO_ACCESS_TOKEN`) is fixed sep
   in the final device pass failed on the provider side ("The video generation task did not complete
   successfully") without producing an asset — a provider outcome, not an app defect, and recorded as
   such.
-- QR camera pairing: the guest has no camera to point at a code.
+- QR camera pairing: the guest has no camera to point at a code. The inverted-terminal fix is covered by
+  the fixture tests above, but a terminal on a light theme was not held in front of a real camera.
 - Open Design's `pdf`, `pptx` and `image` exports: they need the desktop renderer.
 
 ## Earlier passes

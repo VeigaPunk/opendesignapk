@@ -5,6 +5,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
 
 /**
@@ -18,6 +20,13 @@ interface UploadSource {
 
     fun openStream(): InputStream
 }
+
+/**
+ * A local upload source could not be read. It is an [IOException] so OkHttp reports it as a request
+ * failure instead of rethrowing it on its dispatcher thread, and the client maps it to
+ * [GatewayException.SOURCE_UNREADABLE].
+ */
+class UploadSourceException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 class BytesUploadSource(
     private val bytes: ByteArray,
@@ -34,7 +43,11 @@ class FileUploadSource(
     override val mimeType: String = "application/octet-stream",
 ) : UploadSource {
     override val sizeBytes: Long get() = file.length()
-    override fun openStream(): InputStream = file.inputStream()
+    override fun openStream(): InputStream = try {
+        file.inputStream()
+    } catch (e: FileNotFoundException) {
+        throw UploadSourceException("That file could not be read.", e)
+    }
 }
 
 /**
@@ -49,12 +62,14 @@ class UriUploadSource private constructor(
     override val sizeBytes: Long,
 ) : UploadSource {
 
-    override fun openStream(): InputStream =
-        context.contentResolver.openInputStream(uri) ?: throw GatewayException(
-            code = GatewayException.UNREACHABLE,
-            message = "That file could not be opened.",
-            httpStatus = 0,
-        )
+    override fun openStream(): InputStream = try {
+        context.contentResolver.openInputStream(uri)
+            ?: throw UploadSourceException("That file could not be read.")
+    } catch (e: UploadSourceException) {
+        throw e
+    } catch (e: Exception) {
+        throw UploadSourceException("That file could not be read.", e)
+    }
 
     companion object {
         fun from(context: Context, uri: Uri, fallbackName: String = "upload"): UriUploadSource {
@@ -72,7 +87,7 @@ class UriUploadSource private constructor(
                         }
                     }
             }
-            val mime = resolver.getType(uri) ?: "application/octet-stream"
+            val mime = runCatching { resolver.getType(uri) }.getOrNull() ?: "application/octet-stream"
             return UriUploadSource(
                 context = context.applicationContext,
                 uri = uri,

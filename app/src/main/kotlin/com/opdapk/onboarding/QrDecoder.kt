@@ -19,6 +19,10 @@ import java.nio.ByteBuffer
 private val qrHints = mapOf(
     DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
     DecodeHintType.TRY_HARDER to true,
+    // The gateway prints its pairing code through a terminal renderer that paints light modules in
+    // the terminal's own foreground colour, so a light theme inverts the symbol's polarity. ZXing
+    // consults this hint only after the normal readers have failed, so upright frames are unaffected.
+    DecodeHintType.ALSO_INVERTED to true,
 )
 
 /**

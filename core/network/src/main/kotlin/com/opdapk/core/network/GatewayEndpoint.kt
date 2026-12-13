@@ -22,9 +22,16 @@ data class GatewayEndpoint(
      * Loopback or the emulator's host alias — the only cleartext allowed. The set matches
      * `network_security_config.xml` exactly; an address the platform would refuse cleartext for
      * must not be labelled loopback here.
+     *
+     * `10.0.2.2` is not loopback in the networking sense: it is the alias an emulator gives to the
+     * machine running it. It stays in this set because it reaches the same trusted local gateway,
+     * and [isEmulatorHost] lets a surface say so instead of calling it loopback.
      */
     val isLoopback: Boolean
         get() = host == "127.0.0.1" || host == "localhost" || host == "10.0.2.2"
+
+    /** The emulator's alias for the host machine: local, reachable without TLS, but not loopback. */
+    val isEmulatorHost: Boolean get() = host == "10.0.2.2"
 
     val hasPin: Boolean get() = !pinSha256.isNullOrBlank()
 
