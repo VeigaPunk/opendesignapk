@@ -10,10 +10,11 @@ it.
 
 ## Android app
 
-The release runtime classpath resolves to the component families below, checked against the
-resolved artifacts rather than the declared dependencies. The app's **Settings → Licences** screen
-shows the same rows, the same texts and each project page; `LicensesTest` derives the rows from
-the resolved classpath so a new dependency cannot ship without a row.
+The rows below are the components the app's runtime classpath resolves to, checked against the
+resolved artifacts rather than against the declared dependencies. They describe both build types;
+the two rows that exist only in the debug build say so. The app's **Settings → Licences** screen
+shows the same rows, the same texts and each project page, and `LicensesTest` checks every row
+against the resolved classpath, so a new dependency cannot ship without a row.
 
 ### Kotlin
 
@@ -103,7 +104,7 @@ the resolved classpath so a new dependency cannot ship without a row.
 | --- | --- | --- | --- |
 | Media3 ExoPlayer, UI and data sources | 1.11.1 | Apache-2.0 | APK classes |
 | Coil image loading | 3.5.0 | Apache-2.0 | APK classes |
-| Media3 UI font resources | 1.11.1 | Apache-2.0 | `res/font/roboto_medium_numbers.ttf`; debug build only |
+| Media3 UI font resources | 1.11.1 | Apache-2.0 | `res/font/roboto_medium_numbers.ttf`; both builds |
 
 ### Networking
 
@@ -134,22 +135,29 @@ the resolved classpath so a new dependency cannot ship without a row.
 
 Three `Compose Multiplatform` rows are JetBrains alias modules: their Android variants carry no
 classes and forward to the AndroidX Compose artifacts above; they are kept because the licence
-screen lists what the runtime classpath resolves to. Three rows ship only in the debug build
-(Media3 UI's Roboto numerals and the Compose UI tooling and test-manifest artifacts): the optimized
-release drops resources no application layout references, and the release artifact was inspected
-for that.
+screen lists what the runtime classpath resolves to. Two rows ship only in the debug build, the
+Compose UI tooling and the Compose UI test manifest, and the release artifact contains neither.
+Media3 UI's font and its ten `exo_*` layouts ship in both builds: the release build renames
+resources, so the font lands at `res/RV.ttf` with bytes identical to the debug build's
+`res/font/roboto_medium_numbers.ttf`, and the layouts keep their resource names under renamed
+files. The release artifact was checked with `aapt2 dump resources` for both claims.
 
 ## Licence texts
 
-The APK carries these four texts twice: merged into `META-INF/` for the archive reader, and
-verbatim under `assets/licenses/` for the licence screen. `app/build.gradle.kts` merges the
-differing `META-INF/LICENSE.txt` files instead of keeping the first one, keeps `NOTICE.md`, and
-drops only the duplicate metadata that carries no licence.
+The APK carries these four texts twice, byte-identical: once under `META-INF/` for the archive
+reader, and verbatim under `assets/licenses/` for the licence screen. Nothing is merged into a
+single `META-INF/LICENSE.txt`. That file holds the Checker Framework MIT text and nothing else:
+AGP drops the path from every dependency jar, so the app contributes the same bytes itself as one
+of its own Java resources and lifts the path out of the packaging excludes. The Jakarta notice
+arrives as `META-INF/NOTICE.md`. Each AndroidX artifact keeps its own
+`META-INF/androidx/<group>/<artifact>/LICENSE.txt`, and the current release artifact carries nine
+of them: eight Apache-2.0 copies and the BSD-3-Clause protobuf text.
 
 ### Apache License 2.0
 
 ```text
-Apache License
+
+                                 Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
 
@@ -325,6 +333,7 @@ Apache License
       of your accepting any such warranty or additional liability.
 
    END OF TERMS AND CONDITIONS
+
 ```
 
 ### MIT License (Checker Framework qualifiers)
@@ -468,7 +477,7 @@ statement and an unmodified-file notice.
 Copyright in each component remains with its authors. The texts above carry the copyright lines
 those projects publish (the Checker Framework, Protocol Buffers and Eclipse Jakarta ones); the
 AndroidX, Kotlin, Square, Coil, ZXing, Guava, Dagger, AutoValue, Error Prone, JSpecify,
-Accompanist, androidx.test and javax.inject components are distributed under Apache-2.0, whose
+Accompanist and javax.inject components are distributed under Apache-2.0, whose
 `LICENSE` and any `NOTICE` travel with the artifact, and each component's project page (linked
 from the app's licence screen) is the authoritative pointer to its authors.
 
