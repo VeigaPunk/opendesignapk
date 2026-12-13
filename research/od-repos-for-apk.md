@@ -78,7 +78,7 @@ re-audit those AMR contracts; it audits reusable design artifacts and presets.
    `trndsttr_media/templates/covers/` unchanged. `[documented]`
    `design-templates/html-ppt/README.md:1-12,219-233`;
    `[environment_observed]` `design-templates/html-ppt/assets/{base.css,fonts.css,runtime.js}`;
-   compose CSP at `ytchan/src/trndsttr_media/compose.py:39-42`.
+   compose CSP at `trndsttr-media/src/trndsttr_media/compose.py:39-42`.
 
 4. **PPTX export from `html-ppt` is not an app-local capability.** Open Design exports PPTX by rendering
    each slide to an image and inserting it into PptxGenJS, one full-bleed image per slide; editable PPTX
@@ -173,8 +173,8 @@ The existing cover composer is not a generic web screenshotter. It expects one H
 - a background passed as a `data:image/...;base64,…` URI;
 - a platform cover target that supplies exact width/height.
 
-`[documented]` `ytchan/src/trndsttr_media/compose.py:36-42,88-113,243-263,299-306,344-348`;
-bundled examples `ytchan/src/trndsttr_media/templates/covers/title-band.html` and `lower-third.html`.
+`[documented]` `trndsttr-media/src/trndsttr_media/compose.py:36-42,88-113,243-263,299-306,344-348`;
+bundled examples `trndsttr-media/src/trndsttr_media/templates/covers/title-band.html` and `lower-third.html`.
 
 The target sizes currently come from the platform profiles:
 
@@ -186,7 +186,7 @@ The target sizes currently come from the platform profiles:
 | X | 1080×1920 (9:16; dimensions marked as inference in the profile) |
 | Pornhub | 640×360 |
 
-`[documented]` `ytchan/platforms/{youtube,vimeo,tiktok,x,pornhub}.json` (cover targets);
+`[documented]` `trndsttr-media/platforms/{youtube,vimeo,tiktok,x,pornhub}.json` (cover targets);
 `[environment_observed]` values read from those profiles.
 
 Consequences for reuse:
@@ -431,7 +431,7 @@ Runtime behavior:
   are not available under the compose CSP. Keep them for preview, not for server-side cover rendering.
 - **CSP: mismatch.** `html-ppt` is not a compose template as-is: it needs `script-src` for runtime/animations
   and `font-src` for Google Fonts; compose uses `script-src 'none'` and `font-src 'none'`. `[documented]`
-  `design-templates/html-ppt/templates/deck.html`; `ytchan/src/trndsttr_media/compose.py:39-42`.
+  `design-templates/html-ppt/templates/deck.html`; `trndsttr-media/src/trndsttr_media/compose.py:39-42`.
 
 ### 5.3 Export paths and implications
 
@@ -670,7 +670,7 @@ prompt library for this app. `[documented]` organization inventory
 ### 9.1 Gateway
 
 1. **Cover templates:** adapt `magazine-poster` first into
-   `ytchan/src/trndsttr_media/templates/covers/editorial-band.html`; add the required
+   `trndsttr-media/src/trndsttr_media/templates/covers/editorial-band.html`; add the required
    `media-compose` meta and fixed canvas. Add a vertical variant from `poster-hero` only after extracting
    its CSS. `GET /v1/compose/templates` will list them automatically via
    `available_templates()`. `[documented]` `compose.py:63-66`.
@@ -725,9 +725,9 @@ These are listed as `operator_required`; this note does not modify `CONTRACT.md`
 
 ### 10.1 Primary paths
 
-- Cover composer and templates: `ytchan/src/trndsttr_media/compose.py`;
-  `ytchan/src/trndsttr_media/templates/covers/{title-band,lower-third}.html`;
-  `ytchan/platforms/{youtube,vimeo,tiktok,x,pornhub}.json`.
+- Cover composer and templates: `trndsttr-media/src/trndsttr_media/compose.py`;
+  `trndsttr-media/src/trndsttr_media/templates/covers/{title-band,lower-third}.html`;
+  `trndsttr-media/platforms/{youtube,vimeo,tiktok,x,pornhub}.json`.
 - Open Design templates: `design-templates/html-ppt/`, `design-templates/html-ppt-zhangzara-*/`,
   `design-templates/magazine-poster/`, `design-templates/social-carousel/`,
   `design-templates/image-poster/`, `skills/poster-hero/`, `skills/card-xiaohongshu/`,

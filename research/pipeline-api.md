@@ -21,7 +21,7 @@ means the claim is read directly from the cited source lines; that is the strong
 | --- | --- |
 | `documented (code)` | Read from the cited repository source line range. |
 | `documented (upstream)` | Official platform/provider documentation, as recorded in the repository. |
-| `documented (ytchan docs)` | Stated by `README.md`, `docs/*.md`, `OD-RECON/*.md`. |
+| `documented (trndsttr-media docs)` | Stated by `README.md`, `docs/*.md`, `OD-RECON/*.md`. |
 | `environment_observed` | Recorded observation of a local file, command, or read-only request. |
 | `empirically_tested` | A recorded test or authorized live probe backed it. Not rerun for this mapping. |
 | `unavailable` | No implementation or documented capability was found. |
@@ -199,7 +199,7 @@ Native catalog:
 - `{native}` is `base_url.removesuffix("/v1") + "/api/v1/media"` (`amr.py:114`). For the default base
   this is `https://amr-link.open-design.ai/api/v1/media`. The route placement is documented by the
   repository's recorded probes: `/v1/models` is the broad list, `/api/v1/media/models?expand=schema`
-  is the native catalog, and `/v1/media/models` returned 404. `documented (ytchan docs)`;
+  is the native catalog, and `/v1/media/models` returned 404. `documented (trndsttr-media docs)`;
   `environment_observed` (recorded, not rerun)
 - Recorded counts: 67 models on `/v1/models`, 17 with image/video output; 22 native catalog entries,
   10 image and 5 video generation entries (`docs/GENERATION.md:18-19`;
@@ -325,7 +325,7 @@ Argument mapping:
 - `references` are local paths, validated like image references. One reference becomes role
   `first_frame`; several become role `reference` (`clients/amr.py:313-315`).
 - `seed` is forwarded if given, although the recorded native video schemas do not publish `seed`
-  (`docs/GENERATION.md:162-163`). `documented (ytchan docs)`; forwarding `documented (code)`
+  (`docs/GENERATION.md:162-163`). `documented (trndsttr-media docs)`; forwarding `documented (code)`
 - `params?` has no destination. The client chooses the smallest published resolution and does not
   expose `generate_audio`, `ratio` overrides, or other schema fields (`amr.py:303-318`). See M4.
 
@@ -352,7 +352,7 @@ Side files: `<out>` and `<out>.generation.json`; temp raw file removed. `documen
 Errors: as for images. A provider entitlement rejection such as `tier_limit_exceeded` maps to
 `quota_exceeded` (`amr.py:65-80`; `docs/GENERATION.md:31`). The recorded live video submits were
 rejected before a task existed and are `operator_required` for this workspace
-(`docs/GENERATION.md:160-161`). `documented (ytchan docs)`; `empirically_tested` + `operator_required`
+(`docs/GENERATION.md:160-161`). `documented (trndsttr-media docs)`; `empirically_tested` + `operator_required`
 (recorded, not rerun)
 
 Platform duration note: `generate_video` does not enforce `platform.generation.targets.clip.max_seconds`;
@@ -378,7 +378,7 @@ What does exist:
   families (`gemini-4-*`, `gemini-3.x-flash`, `kimi-k3*`, `mimo-v2.6-*`, `qwen4-max`,
   `glm-5.3-flash*`, `muse-ember-1.0`) and states they are for optional research, metadata drafting,
   caption QA, and visual/video QA; per-model video-input support must be checked from
-  `architecture.input_modalities`. `environment_observed` (catalog file); `documented (ytchan docs)`
+  `architecture.input_modalities`. `environment_observed` (catalog file); `documented (trndsttr-media docs)`
   (`docs/GENERATION.md:52`)
 - `media.build_metadata` can validate title/description/tags/chapters against a platform profile, but
   it does not call a model and it raises on over-limit fields instead of trimming (`media.py:859-908`).
@@ -800,7 +800,7 @@ Surface behaviour:
   placeholder (`POST /me/videos`), and transfers the file (`PATCH`, one resume via `HEAD`), then
   verifies `Upload-Offset` equals the file size with a final `HEAD` (`vimeo.py:222-311`).
   `documented (code)`; protocol `empirically_tested` against a loopback fake only
-  (`docs/FALLBACKS.md:10`). `documented (ytchan docs)`
+  (`docs/FALLBACKS.md:10`). `documented (trndsttr-media docs)`
 - Success returns `code:"transfer_verified"`, `video_uri`, bytes, transfer details, granted scopes,
   privacy view, `evidence:"transfer_verified_by_upload_offset"`, `publication:"not_asserted"`, and the
   request log (`upload.py:254-259`). Optional `--check-status` adds `native_status` (`upload.py:262-266`).
@@ -862,7 +862,7 @@ Return envelope: `{"success": bool, "code": str, "message": str, ...}`; transpor
 Error/exit codes: `invalid_arguments` → 2; `operator_required`, `selector_required`, `unavailable`,
 `auth_failed`, `insufficient_scope`, `rate_limited`, `quota_exceeded`, `disclosure_unacknowledged` → 3;
 others → 1 (`common.py:23-32`, `79-87`; `docs/FALLBACKS.md:25-31`). `documented (code)` /
-`documented (ytchan docs)`
+`documented (trndsttr-media docs)`
 
 Important gate boundary: the library's disclosure gate is driven by the **metadata file's**
 `synthetic_media` declaration, not by the asset's provenance. A synthetic asset with no
@@ -1130,7 +1130,7 @@ URLs, no token values), but `VimeoClient` error details include documented JSON 
 (`vimeo.py:113-141`). `AMRError` messages are designed to be safe to display and never include upstream
 bodies, signed URLs, or headers (`clients/amr.py:34-35`). The gateway should still strip absolute home
 paths from any `detail` it forwards to the device. `documented (code)`; sanitization requirement
-`documented (ytchan docs)` (`docs/GENERATION.md:121`).
+`documented (trndsttr-media docs)` (`docs/GENERATION.md:121`).
 
 ## 6. Blocking, subprocess, network and file side effects
 
@@ -1470,7 +1470,7 @@ metadata declaration. `documented (code)` (`upload.py:176-202`, `217-452`).
 - No Vimeo/WebBridge/agent-browser/ADB upload was executed.
 - Recorded live facts reused from the repository (image generation, reference upload, native catalog
   counts, failed video submits) are labelled `empirically_tested`/`environment_observed` and were not
-  rerun. `documented (ytchan docs)` + `empirically_tested` (recorded).
+  rerun. `documented (trndsttr-media docs)` + `empirically_tested` (recorded).
 
 ## Appendix A — related status probes (not mapped routes)
 

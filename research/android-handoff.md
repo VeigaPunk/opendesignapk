@@ -9,7 +9,7 @@ synthetic/AI disclosure appears so `DisclosureAckSheet` can name it without inve
 Date: 2026-12-11. All web sources were read on that date.
 
 **No device test was run for this note.** No emulator was attached during this work. Items marked
-`[environment_observed]` are quoted from runs already recorded in the ytchan repository and were not
+`[environment_observed]` are quoted from runs already recorded in the trndsttr-media repository and were not
 re-executed here. `[empirically_tested]` is therefore empty. Any claim that a specific app version
 accepts a share, or that a specific disclosure control exists in the Android app, remains
 `[operator_required]` until checked on a signed-in device.
@@ -116,9 +116,9 @@ The ADB path is different. `am start --grant-read-uri-permission` only adds
 `FLAG_GRANT_READ_URI_PERMISSION` to the intent (`Intent.parseCommandArgs` handles the option). The
 shell command is not a `Context.startActivity` call, so the documented extra-to-ClipData migration
 is not invoked by the sender. A target that holds `READ_MEDIA_VIDEO` can still read the MediaStore
-URI; a target that relies only on the grant may not. The ytchan repository already records this as
+URI; a target that relies only on the grant may not. The trndsttr-media repository already records this as
 untested: "Whether the receiving app reads the MediaStore URI granted from the shell user has not
-been tested" (`ytchan/docs/FALLBACKS.md:320-322`). `[unavailable]` for the test result; `[INFERENCE]`
+been tested" (`trndsttr-media/docs/FALLBACKS.md:320-322`). `[unavailable]` for the test result; `[INFERENCE]`
 for the grant reasoning.
 
 For the APK, the safe conclusion is: use `FileProvider`/`MediaStore`, set `ClipData` explicitly,
@@ -197,8 +197,8 @@ plus MIME is the contract; the component is the app's private implementation.
 ### 2.6 What the sender cannot know
 
 - **No completion signal.** `am start -W`/`startActivity` only means the activity was launched.
-  The ytchan client correctly records `share_started` and `publication: "not_asserted"`
-  (`ytchan/src/trndsttr_media/upload.py:449-452`).
+  The trndsttr-media client correctly records `share_started` and `publication: "not_asserted"`
+  (`trndsttr-media/src/trndsttr_media/upload.py:449-452`).
 - **No metadata prefill guarantee.** `EXTRA_TEXT`/`EXTRA_TITLE` are best-effort at most. The
   platform app's own editor is where title, caption, privacy and disclosure are set.
 - **No platform-disclosure verification.** The APK cannot read whether the user turned on
@@ -215,10 +215,10 @@ plus MIME is the contract; the component is the app's private implementation.
 
 | Item | Value | Evidence |
 | --- | --- | --- |
-| Package | `com.google.android.youtube` | `[documented]` Google Play listing; local source constant `ytchan/src/trndsttr_media/clients/android.py:34` |
+| Package | `com.google.android.youtube` | `[documented]` Google Play listing; local source constant `trndsttr-media/src/trndsttr_media/clients/android.py:34` |
 | App label | YouTube | `[documented]` Play listing |
 | Target MIME in the public manifest | `video/*` | `[unavailable]` official; non-official manifest evidence below |
-| Default in the host CLI | `com.google.android.youtube` | local source `ytchan/src/trndsttr_media/upload.py:149`; `ytchan/src/trndsttr_media/clients/android.py:34` |
+| Default in the host CLI | `com.google.android.youtube` | local source `trndsttr-media/src/trndsttr_media/upload.py:149`; `trndsttr-media/src/trndsttr_media/clients/android.py:34` |
 
 #### Share target
 
@@ -246,7 +246,7 @@ the same intent resolves nowhere.
 
 The recorded emulator observation points the other way:
 
-> `[environment_observed]` (recorded in `ytchan/docs/FALLBACKS.md:324-326`; not re-run for this
+> `[environment_observed]` (recorded in `trndsttr-media/docs/FALLBACKS.md:324-326`; not re-run for this
 > note): emulator-5590, Android SDK 36, YouTube 20.10.41 installed but
 > `package_accepts_send: false`; the `video/mp4` SEND handlers were Maps, Bluetooth and Nearby Share
 > only. The share command stopped with `unavailable` before pushing anything.
@@ -255,7 +255,7 @@ The recorded emulator observation points the other way:
 build/region variant, a disabled shell activity, or a feature gate. The recorded run does not
 distinguish them.
 
-`ytchan/docs/TOPOLOGY.md:85` repeats the conclusion: "YouTube 20.10.41 on the emulator does not
+`trndsttr-media/docs/TOPOLOGY.md:85` repeats the conclusion: "YouTube 20.10.41 on the emulator does not
 accept a shared video." The same repository's `docs/platforms/youtube.md:74` says the upload flow
 was not exercised.
 
@@ -315,7 +315,7 @@ wording is "AI use" under Attributes in Studio. `[unavailable]` for the exact ma
 
 The API field is `status.containsSyntheticMedia`; it is writable in `videos.insert`/`videos.update`
 but not returned by `videos.list`, so it cannot be read back. `[documented]` The local profile
-encodes it at `ytchan/platforms/youtube.json:47-55`.
+encodes it at `trndsttr-media/platforms/youtube.json:47-55`.
 
 Do not conflate the AI disclosure with:
 
@@ -417,7 +417,7 @@ an automatic label cannot be removed. `[documented]`
 
 The API field is `post_info.is_aigc` on Direct Post; the upload-to-inbox init has no `post_info`, so
 the app toggle is the only path there. `[documented]` Local encoding:
-`ytchan/platforms/tiktok.json:44-52`, `ytchan/docs/platforms/tiktok.md:117-121`.
+`trndsttr-media/platforms/tiktok.json:44-52`, `trndsttr-media/docs/platforms/tiktok.md:117-121`.
 
 Do not conflate the AI toggle with:
 
@@ -488,7 +488,7 @@ The X API documents `made_with_ai` in `CreatePostsRequest`:
 > "Disclose that the tweet contains AI-generated media."
 
 `[documented]` It is per Post, not per media; the media metadata endpoint has no AI field. Local
-encoding: `ytchan/platforms/x.json:39-47`, `ytchan/docs/platforms/x.md:95-99`.
+encoding: `trndsttr-media/platforms/x.json:39-47`, `trndsttr-media/docs/platforms/x.md:95-99`.
 
 The Android app's UI is **not documented by X Help**. A secondary report with screenshots (roboin.io,
 2026-03-03, updated 2026-06-09) describes:
@@ -554,7 +554,7 @@ Therefore: **do not assert a Vimeo share target.** The app may or may not regist
 safe statement is "query at runtime." If a handler is present, use the standard `EXTRA_STREAM` +
 grant shape; if not, fall back to the in-app upload instructions or `https://vimeo.com/upload` in a
 browser (the upload page redirects to sign-in/uploader when logged out; the repository records a
-308 to `/video-uploader` for anonymous requests, `ytchan/docs/platforms/vimeo.md:59-61`).
+308 to `/video-uploader` for anonymous requests, `trndsttr-media/docs/platforms/vimeo.md:59-61`).
 
 #### What happens to a shared video
 
@@ -576,7 +576,7 @@ it does not show in an embed if the creator hides the title. Vimeo may auto-labe
 its own AI tools. The API exposes the result read-only as
 `metadata.ai_content.{audio,visual,audio_auto,visual_auto}`; the Edit-a-video PATCH body has no AI
 field, so there is no documented API write. `[documented]` Local encoding:
-`ytchan/platforms/vimeo.json:41-49`, `ytchan/docs/platforms/vimeo.md:92-96`.
+`trndsttr-media/platforms/vimeo.json:41-49`, `trndsttr-media/docs/platforms/vimeo.md:92-96`.
 
 The Android app path is not documented. Treat it as `[operator_required]`: if the app's upload
 settings show the Content section, use it; otherwise do the disclosure on the web settings page
@@ -603,12 +603,12 @@ Do not conflate the AI checkbox with:
 
 #### Identity and target
 
-No official Android upload app or share target is asserted. The ytchan platform page says:
-"no official upload app was found; Andypip is not applicable" (`ytchan/docs/platforms/pornhub.md:77`).
+No official Android upload app or share target is asserted. The trndsttr-media platform page says:
+"no official upload app was found; Andypip is not applicable" (`trndsttr-media/docs/platforms/pornhub.md:77`).
 The official route is the logged-in web uploader:
 
 - Upload URL: `https://www.pornhub.com/upload` (redirects to `/login` when logged out; recorded in
-  `ytchan/docs/platforms/pornhub.md:76`).
+  `trndsttr-media/docs/platforms/pornhub.md:76`).
 - Verified creators only; identity, age, consent and business verification are operator steps.
 - No public official upload API; do not use unofficial wrappers or private endpoints.
 
@@ -624,7 +624,7 @@ or partially AI-generated; a disclosure then shows below the video, and accounts
 content must carry an "AI" badge. `[documented]` The exact upload-form label and option values are
 not published; the Help Center's only AI article is the title-suggestion tool. The platform profile
 therefore paraphrases the official wording and says to read the live label in the logged-in uploader
-(`ytchan/platforms/pornhub.json:49-57`). The exact control is `[operator_required]`.
+(`trndsttr-media/platforms/pornhub.json:49-57`). The exact control is `[operator_required]`.
 
 Do not conflate the AI self-declaration with:
 
@@ -730,7 +730,7 @@ Rules:
 - **Do not** use `EXTRA_INITIAL_INTENTS` to bypass the system sheet with OPD Studio's own custom
   targets. Android's guide discourages custom target lists.
 - **Do not** push the file to `/sdcard/Download` as a generic fallback. That is a host/ADB workflow
-  (`ytchan/src/trndsttr_media/clients/android.py:124-138`), not a native APK behavior, and it does
+  (`trndsttr-media/src/trndsttr_media/clients/android.py:124-138`), not a native APK behavior, and it does
   not make the app accept the share.
 - **Do** handle both TikTok package variants explicitly and let the user choose if both are
   installed.
@@ -811,8 +811,8 @@ the receiving UI, not to create a public post.
 
 ## 7. Local source map
 
-Paths are relative to the repository roots (`CONTRACT.md` at the opdapk root; `ytchan/...` in the
-ytchan checkout). No absolute host path is used in this note.
+Paths are relative to the repository roots (`CONTRACT.md` at the opdapk root; `trndsttr-media/...` in the
+trndsttr-media checkout). No absolute host path is used in this note.
 
 | Claim | Local source |
 | --- | --- |
@@ -820,26 +820,26 @@ ytchan checkout). No absolute host path is used in this note.
 | `GET /v1/platforms` returns `disclosure:{field,operatorStep}` | `CONTRACT.md:99` |
 | `/v1/media/upload` gates a synthetic asset on `ackDisclosure` | `CONTRACT.md:105` |
 | Shared disclosure rule; APK enforces before `ACTION_SEND` | `CONTRACT.md:113-118` |
-| Constants: remote dir, MediaStore video URI, SEND, EXTRA_STREAM, YouTube package | `ytchan/src/trndsttr_media/clients/android.py:29-34` |
-| Host CLI only accepts a video file/MIME | `ytchan/src/trndsttr_media/clients/android.py:49-53` |
-| `query-activities` target discovery | `ytchan/src/trndsttr_media/clients/android.py:116-122` |
-| `adb push`, size check, remote dir | `ytchan/src/trndsttr_media/clients/android.py:124-138` |
-| MediaStore scan + content URI resolution | `ytchan/src/trndsttr_media/clients/android.py:140-152` |
-| `am start` with `EXTRA_STREAM` and `--grant-read-uri-permission` | `ytchan/src/trndsttr_media/clients/android.py:154-162` |
-| CLI surface: `status`/`share`, `--package`, `--any-app` | `ytchan/src/trndsttr_media/upload.py:143-150` |
-| Android handler: query, dry-run, push, share, `share_started` | `ytchan/src/trndsttr_media/upload.py:401-452` |
-| Android handoff documentation; shell URI grant untested; emulator observation | `ytchan/docs/FALLBACKS.md:299-326` |
-| Transport table: YouTube emulator result, Vimeo/TikTok/X not installed, Pornhub n/a | `ytchan/docs/TOPOLOGY.md:83-89` |
-| YouTube disclosure field/profile | `ytchan/platforms/youtube.json:47-55` |
-| TikTok disclosure field/profile | `ytchan/platforms/tiktok.json:44-52` |
-| X disclosure field/profile | `ytchan/platforms/x.json:39-47` |
-| Vimeo disclosure field/profile | `ytchan/platforms/vimeo.json:41-49` |
-| Pornhub disclosure field/profile | `ytchan/platforms/pornhub.json:49-57` |
-| YouTube Android observation, disclosure notes | `ytchan/docs/platforms/youtube.md:74`, `110-114` |
-| TikTok Android not installed, disclosure notes | `ytchan/docs/platforms/tiktok.md:85`, `117-121` |
-| X disclosure notes | `ytchan/docs/platforms/x.md:95-99` |
-| Vimeo Android flow, disclosure notes | `ytchan/docs/platforms/vimeo.md:61`, `92-96` |
-| Pornhub web-only Android note, disclosure notes | `ytchan/docs/platforms/pornhub.md:77`, `91-95` |
+| Constants: remote dir, MediaStore video URI, SEND, EXTRA_STREAM, YouTube package | `trndsttr-media/src/trndsttr_media/clients/android.py:29-34` |
+| Host CLI only accepts a video file/MIME | `trndsttr-media/src/trndsttr_media/clients/android.py:49-53` |
+| `query-activities` target discovery | `trndsttr-media/src/trndsttr_media/clients/android.py:116-122` |
+| `adb push`, size check, remote dir | `trndsttr-media/src/trndsttr_media/clients/android.py:124-138` |
+| MediaStore scan + content URI resolution | `trndsttr-media/src/trndsttr_media/clients/android.py:140-152` |
+| `am start` with `EXTRA_STREAM` and `--grant-read-uri-permission` | `trndsttr-media/src/trndsttr_media/clients/android.py:154-162` |
+| CLI surface: `status`/`share`, `--package`, `--any-app` | `trndsttr-media/src/trndsttr_media/upload.py:143-150` |
+| Android handler: query, dry-run, push, share, `share_started` | `trndsttr-media/src/trndsttr_media/upload.py:401-452` |
+| Android handoff documentation; shell URI grant untested; emulator observation | `trndsttr-media/docs/FALLBACKS.md:299-326` |
+| Transport table: YouTube emulator result, Vimeo/TikTok/X not installed, Pornhub n/a | `trndsttr-media/docs/TOPOLOGY.md:83-89` |
+| YouTube disclosure field/profile | `trndsttr-media/platforms/youtube.json:47-55` |
+| TikTok disclosure field/profile | `trndsttr-media/platforms/tiktok.json:44-52` |
+| X disclosure field/profile | `trndsttr-media/platforms/x.json:39-47` |
+| Vimeo disclosure field/profile | `trndsttr-media/platforms/vimeo.json:41-49` |
+| Pornhub disclosure field/profile | `trndsttr-media/platforms/pornhub.json:49-57` |
+| YouTube Android observation, disclosure notes | `trndsttr-media/docs/platforms/youtube.md:74`, `110-114` |
+| TikTok Android not installed, disclosure notes | `trndsttr-media/docs/platforms/tiktok.md:85`, `117-121` |
+| X disclosure notes | `trndsttr-media/docs/platforms/x.md:95-99` |
+| Vimeo Android flow, disclosure notes | `trndsttr-media/docs/platforms/vimeo.md:61`, `92-96` |
+| Pornhub web-only Android note, disclosure notes | `trndsttr-media/docs/platforms/pornhub.md:77`, `91-95` |
 
 ## 8. Sources
 
