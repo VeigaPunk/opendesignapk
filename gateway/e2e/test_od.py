@@ -38,6 +38,9 @@ OD = "/v1/od"
 #: The same prefix without ``/v1``: the Gateway helpers prepend it themselves.
 ODP = "/od"
 ABSENT = "e2e-absent-id"
+#: The sandbox every previewed design document is served under: scripts run, and only
+#: HTTP(S) may leave the frame, because a WebSocket never reaches the app's pinned client.
+SANDBOX_CSP = "sandbox allow-scripts; connect-src http: https:"
 INDEX_HTML = (
     b'<!doctype html><html><body><h1>contract preview</h1>'
     b'<script>document.title = "preview"</script></body></html>'
@@ -358,6 +361,25 @@ def _first_id(items: Any) -> str:
     return ABSENT
 
 
+def _first_run(gw: Gateway) -> str:
+    """The first run the daemon lists, finished runs of a restarted daemon included.
+
+    The unfiltered list holds only the runs this daemon process started; a run that
+    finished before a restart is still listed under its project.
+    """
+    run_id = _first_id(gw.get(f"{ODP}/runs").get("runs") or [])
+    if run_id != ABSENT:
+        return run_id
+    for project in gw.get(f"{ODP}/projects").get("projects") or []:
+        project_id = project.get("id") if isinstance(project, dict) else None
+        if isinstance(project_id, str) and project_id:
+            query = urllib.parse.urlencode({"projectId": project_id})
+            run_id = _first_id(gw.get(f"{ODP}/runs?{query}").get("runs") or [])
+            if run_id != ABSENT:
+                return run_id
+    return ABSENT
+
+
 def _gateway_path(path: str) -> str:
     return path.removeprefix("/v1")
 
@@ -441,14 +463,13 @@ def od_ids(gw, od_url):
     plugins = gw.get(f"{ODP}/plugins?summary=1").get("items") or []
     design_templates = gw.get(f"{ODP}/design-templates").get("designTemplates") or []
     prompt_templates = gw.get(f"{ODP}/prompt-templates").get("promptTemplates") or []
-    runs = gw.get(f"{ODP}/runs").get("runs") or []
     return {
         "design_system": _first_id(systems),
         "skill": _first_id(skills),
         "plugin": _first_id(plugins),
         "design_template": _first_id(design_templates),
         "prompt_template": _first_id(prompt_templates),
-        "run": _first_id(runs),
+        "run": _first_run(gw),
     }
 
 
@@ -513,7 +534,7 @@ def _perform(gw: Gateway, case: RouteCase, state: SweepState) -> Result:
         result = _simple(gw, case, state)
         if result.status == 200:
             assert result.headers["content-type"].startswith("text/html")
-            assert result.headers["content-security-policy"] == "sandbox allow-scripts"
+            assert result.headers["content-security-policy"] == SANDBOX_CSP
             assert result.headers["referrer-policy"] == "no-referrer"
         return result
 
@@ -533,7 +554,7 @@ def _perform(gw: Gateway, case: RouteCase, state: SweepState) -> Result:
         response = gw.http.get(minted["url"])
         assert response.status_code == 200, "preview capability did not serve the entry file"
         assert response.content == INDEX_HTML, "preview capability served different bytes"
-        assert response.headers["content-security-policy"] == "sandbox allow-scripts"
+        assert response.headers["content-security-policy"] == SANDBOX_CSP
         assert response.headers["referrer-policy"] == "no-referrer"
         return _result(response)
 
@@ -845,7 +866,7 @@ def test_inbound_and_upstream_headers_do_not_cross(recorded_gateway):
     response = client.call("GET", "/od/design-systems/ds1/preview", headers=leak_headers)
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-    assert response.headers["content-security-policy"] == "sandbox allow-scripts"
+    assert response.headers["content-security-policy"] == SANDBOX_CSP
     assert response.headers["referrer-policy"] == "no-referrer"
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-content-type-options"] == "nosniff"
@@ -859,7 +880,7 @@ def test_inbound_and_upstream_headers_do_not_cross(recorded_gateway):
     response = client.call("GET", "/od/projects/p1/files/index.html/preview", headers=leak_headers)
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-    assert response.headers["content-security-policy"] == "sandbox allow-scripts"
+    assert response.headers["content-security-policy"] == SANDBOX_CSP
     assert response.headers["referrer-policy"] == "no-referrer"
     assert response.headers["cache-control"] == "no-store"
     assert "set-cookie" not in response.headers
@@ -974,13 +995,12 @@ def test_proxied_json_is_scrubbed_of_paths_and_secrets(gw, od_project, od_ids):
 
 def test_proxied_sse_is_scrubbed(gw, od_url, pytestconfig):
     # ``od_url`` gates on a reachable daemon before the list call below runs.
-    runs = gw.get(f"{ODP}/runs").get("runs") or []
-    run_id = _first_id(runs)
+    run_id = _first_run(gw)
     if run_id == ABSENT:
         od_gate(pytestconfig, "no Open Design run exists to stream; one real design run needs --paid")
     status, content_type, data_lines = _read_run_events(gw, run_id)
     if status == 404:
-        retry_id = _first_id(gw.get(f"{ODP}/runs").get("runs") or [])
+        retry_id = _first_run(gw)
         if retry_id == ABSENT:
             od_gate(pytestconfig, f"run {run_id} disappeared between listing and opening its stream")
         status, content_type, data_lines = _read_run_events(gw, retry_id)
@@ -1085,7 +1105,7 @@ def test_preview_scope_serves_without_bearer_and_denies_siblings(gw, od_project,
     served = gw.http.get(minted["url"])
     assert served.status_code == 200, "preview capability did not serve without a bearer"
     assert served.content == INDEX_HTML
-    assert served.headers["content-security-policy"] == "sandbox allow-scripts"
+    assert served.headers["content-security-policy"] == SANDBOX_CSP
     assert served.headers["referrer-policy"] == "no-referrer"
     assert served.headers["cache-control"] == "no-store"
     assert served.headers["x-content-type-options"] == "nosniff"
@@ -1127,7 +1147,7 @@ def test_preview_scope_expires_after_its_ttl(tmp_path, od_project, od_url):
         assert _valid_scope_payload(client, minted), "preview-scope payload is incomplete"
         served = client.http.get(minted["url"])
         assert served.status_code == 200, "the short-lived scope did not serve before its TTL"
-        assert served.headers["content-security-policy"] == "sandbox allow-scripts"
+        assert served.headers["content-security-policy"] == SANDBOX_CSP
         time.sleep(2.5)
         expired = client.http.get(minted["url"])
         assert expired.status_code == 404, "the preview scope outlived its TTL"
@@ -1147,4 +1167,4 @@ def test_preview_scope_cap_evicts_the_oldest(gw, od_project):
     live = gw.http.get(last["url"])
     assert live.status_code == 200, "the newest scope was not usable after the cap"
     assert live.content == INDEX_HTML
-    assert live.headers["content-security-policy"] == "sandbox allow-scripts"
+    assert live.headers["content-security-policy"] == SANDBOX_CSP
