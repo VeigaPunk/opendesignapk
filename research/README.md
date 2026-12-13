@@ -34,11 +34,15 @@ not obtainable). A claim without a label is narrative context, not evidence.
 The fixtures and notes are sanitized for publication:
 
 - No credential, bearer token, cookie, pairing code, session key or signed URL.
-- Disposable project, run and task IDs only (`opd-recon-*`, `opd-recon-run`); a private host path
+- IDs belong to disposable test objects only: the `opd-recon-*` names this project chose, and the
+  UUIDs (project, run, conversation, snapshot, message) and `odnext_…` task execution IDs the local
+  daemon generated for those objects; none names an account or a real project. A private host path
   appears as `<local-path>` and a user-supplied prompt as `<short static HTML brief>` or
   `<redacted-content>`.
-- No host paths, usernames, emails, device serials, MAC addresses or public IPs. Where a document
-  cites the private recon notes that are not part of this repository, it calls them `OD-RECON`.
+- No host paths, usernames, emails, physical device serials, MAC addresses or public IPs; the one
+  device label is an emulator's adb name (`emulator-5590`) inside a quoted recorded observation.
+  Where a document cites the private recon notes that are not part of this repository, it calls
+  them `OD-RECON`.
 - Event streams keep the event schema and IDs; prompts, tool output and stderr were removed.
 
 `amr-fixtures/models.json` is the vendor's own catalogue: descriptions and prices are theirs,

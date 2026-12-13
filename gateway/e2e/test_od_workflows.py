@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import threading
 import time
 import uuid
@@ -418,12 +419,18 @@ def test_deploy_preflight_and_unconfigured_refusal(
 
     # Never publish from a test: only post /deploy once the daemon itself says
     # the provider has no credentials. A configured provider is gated, never
-    # published to.
+    # published to. The probe goes to the daemon directly, so it carries the
+    # same OD_API_TOKEN the managed gateway inherits from this environment.
+    daemon_token = (os.environ.get("OD_API_TOKEN") or "").strip()
+    probe_headers = {"authorization": f"Bearer {daemon_token}"} if daemon_token else {}
     last_error: httpx.HTTPError | None = None
     for attempt in (0, 1):
         try:
             config_response = httpx.get(
-                f"{od_url}/api/deploy/config", timeout=5, trust_env=False
+                f"{od_url}/api/deploy/config",
+                headers=probe_headers,
+                timeout=5,
+                trust_env=False,
             )
         except httpx.HTTPError as exc:
             last_error = exc
@@ -435,6 +442,12 @@ def test_deploy_preflight_and_unconfigured_refusal(
         od_gate(
             pytestconfig,
             f"cannot reach {od_url}/api/deploy/config: {last_error}",
+        )
+    if config_response.status_code in (401, 403) and not daemon_token:
+        od_gate(
+            pytestconfig,
+            "the daemon requires a token for /api/deploy/config; set OD_API_TOKEN "
+            "for the harness",
         )
     if config_response.status_code == 404:
         od_gate(
