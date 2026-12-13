@@ -49,28 +49,30 @@ internal interface ProjectMediaApi {
     suspend fun status(): Status
 }
 
-/** The production adapter: every call lands on the paired gateway's own route. */
-internal fun GatewayApi.asProjectMediaApi(): ProjectMediaApi {
-    val gateway = this
-    return object : ProjectMediaApi {
-        override suspend fun models(projectId: String, cloud: Boolean): OdMediaModelList =
-            gateway.odMediaModels(projectId, cloud)
+/**
+ * The production adapter: every call lands on the paired gateway's own route. Two adapters are equal
+ * when they wrap the same client, so a cost quote can be tied to the gateway that gave it.
+ */
+internal fun GatewayApi.asProjectMediaApi(): ProjectMediaApi = GatewayMediaApi(this)
 
-        override suspend fun tasks(projectId: String, includeDone: Boolean): OdMediaTasks =
-            gateway.odMediaTasks(projectId, includeDone)
+private data class GatewayMediaApi(private val gateway: GatewayApi) : ProjectMediaApi {
+    override suspend fun models(projectId: String, cloud: Boolean): OdMediaModelList =
+        gateway.odMediaModels(projectId, cloud)
 
-        override suspend fun generate(
-            projectId: String,
-            request: OdMediaGenerateRequest,
-        ): OdMediaGenerateResponse = gateway.odGenerateMedia(projectId, request)
+    override suspend fun tasks(projectId: String, includeDone: Boolean): OdMediaTasks =
+        gateway.odMediaTasks(projectId, includeDone)
 
-        override suspend fun waitMediaTask(taskId: String, since: Long): OdMediaTaskSnapshot =
-            gateway.odWaitMediaTask(taskId, since, WAIT_TIMEOUT_MS)
+    override suspend fun generate(
+        projectId: String,
+        request: OdMediaGenerateRequest,
+    ): OdMediaGenerateResponse = gateway.odGenerateMedia(projectId, request)
 
-        override suspend fun cancelJob(id: String): Job = gateway.cancelJob(id)
+    override suspend fun waitMediaTask(taskId: String, since: Long): OdMediaTaskSnapshot =
+        gateway.odWaitMediaTask(taskId, since, WAIT_TIMEOUT_MS)
 
-        override suspend fun status(): Status = gateway.status()
-    }
+    override suspend fun cancelJob(id: String): Job = gateway.cancelJob(id)
+
+    override suspend fun status(): Status = gateway.status()
 }
 
 /** One daemon wait snapshot as the screen shows it: status, new progress lines and the cursor. */
@@ -231,8 +233,8 @@ internal class ProjectMediaViewModel(
     private val _state = MutableStateFlow(ProjectMediaUiState())
     val state: StateFlow<ProjectMediaUiState> = _state.asStateFlow()
 
-    /** The refused request waiting for a cost confirmation; never persisted. */
-    private var pending: OdMediaGenerateRequest? = null
+    /** The refused request waiting for a cost confirmation, with the gateway that quoted it; never persisted. */
+    private var pending: Pair<OdMediaGenerateRequest, ProjectMediaApi>? = null
 
     private var watchJob: CoroutineJob? = null
 
@@ -395,15 +397,28 @@ internal class ProjectMediaViewModel(
         if (!current.canSubmit) return
         stopWatching()
         _state.update { it.copy(wait = null) }
-        send(requestFor(current, confirm = null))
+        send(api(), requestFor(current, confirm = null))
     }
 
-    /** The person accepted the provider charge; the kept request goes out once, with `confirm:true`. */
+    /**
+     * The person accepted the provider charge; the kept request goes out once, with `confirm:true`,
+     * and only to the gateway that quoted it.
+     */
     fun confirmSubmit() {
-        val request = pending ?: return
+        val (request, quotedBy) = pending ?: return
         pending = null
         _state.update { it.copy(confirm = null) }
-        send(request.copy(confirm = true))
+        val client = api()
+        if (client != null && client != quotedBy) {
+            _state.update {
+                it.copy(
+                    submitError = "The gateway changed after this cost was quoted, so nothing was sent. " +
+                        "Generate again to see this gateway's estimate.",
+                )
+            }
+            return
+        }
+        send(client, request.copy(confirm = true))
     }
 
     fun dismissConfirm() {
@@ -416,8 +431,7 @@ internal class ProjectMediaViewModel(
     }
 
 
-    private fun send(request: OdMediaGenerateRequest) {
-        val client = api()
+    private fun send(client: ProjectMediaApi?, request: OdMediaGenerateRequest) {
         if (client == null) {
             _state.update { it.copy(submitError = "No gateway is paired, so nothing was sent.") }
             return
@@ -450,7 +464,7 @@ internal class ProjectMediaViewModel(
                 throw e
             } catch (e: GatewayException) {
                 if (e.isConfirmationRequired) {
-                    pending = request
+                    pending = request to client
                     _state.update {
                         it.copy(
                             submitting = false,
