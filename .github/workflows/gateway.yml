@@ -20,10 +20,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The gateway declares requires-python >= 3.11; CI runs one older interpreter so the floor stays
+  # The gateway declares requires-python >= 3.11; CI runs that floor interpreter so the floor stays
   # honest. Set TRNDSTTR_MEDIA_REF (repository variable) to test against a trndsttr-media branch
   # before it lands on main.
-  UV_PYTHON: "3.13"
+  UV_PYTHON: "3.11"
   TRNDSTTR_MEDIA_REPO: https://github.com/VeigaPunk/trndsttr-media.git
   TRNDSTTR_MEDIA_REF: ${{ vars.TRNDSTTR_MEDIA_REF || 'main' }}
 
@@ -40,14 +40,27 @@ jobs:
       - name: Check out trndsttr-media beside the repository
         run: |
           git clone --depth 1 --branch "$TRNDSTTR_MEDIA_REF" "$TRNDSTTR_MEDIA_REPO" ../trndsttr-media
-          # The gateway imports modules that the first public trndsttr-media main lacked; fail with
-          # an actionable message instead of a bare ImportError.
-          if [ ! -f ../trndsttr-media/src/trndsttr_media/generate.py ]; then
-            echo "::error title=trndsttr-media is too old::../trndsttr-media has no src/trndsttr_media/generate.py. The gateway needs the media-generation modules (generate.py, compose.py, clients/amr.py). Push the current trndsttr-media checkout, or set the TRNDSTTR_MEDIA_REF repository variable to a branch that has them."
+          # The gateway imports modules, and reads upload.DEFAULT_TOKEN_ENV, that the first public
+          # trndsttr-media main lacked; fail with an actionable message instead of a bare ImportError
+          # or AttributeError during test collection.
+          media_src=../trndsttr-media/src/trndsttr_media
+          modules=(generate.py compose.py clients/amr.py clients/vimeo.py clients/webbridge.py)
+          missing=()
+          for module in "${modules[@]}"; do
+            if [ ! -f "$media_src/$module" ]; then
+              missing+=("$module")
+            fi
+          done
+          if [ "${#missing[@]}" -ne 0 ]; then
+            echo "::error title=trndsttr-media is too old::$media_src is missing ${missing[*]}. The gateway needs all of these modules: ${modules[*]}. Push the current trndsttr-media checkout, or set the TRNDSTTR_MEDIA_REF repository variable to a branch that has them."
+            exit 1
+          fi
+          if ! grep -qE '^DEFAULT_TOKEN_ENV[[:space:]]*[:=]' "$media_src/upload.py"; then
+            echo "::error title=trndsttr-media is too old::$media_src/upload.py has no DEFAULT_TOKEN_ENV. The gateway routes upload tokens through it and the gateway tests assert the token variables. Push the current trndsttr-media checkout, or set the TRNDSTTR_MEDIA_REF repository variable to a branch that has it."
             exit 1
           fi
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: gateway/uv.lock
