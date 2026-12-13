@@ -211,6 +211,10 @@ internal fun HtmlPreviewScreen(title: String, path: String, nav: NavHostControll
 /**
  * The one WebView of this feature. [url] is loaded directly; [html] is loaded without a base URL.
  * Both run with scripts and nothing else.
+ *
+ * A capability document is a project's own page, and a multi-file preview is exactly a page plus its
+ * sibling images, so images load there. A fetched body has an opaque origin and no trusted siblings,
+ * so it stays image-blocked: otherwise any catalogue text could pull remote trackers.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -224,7 +228,8 @@ private fun ScopedWebView(
 ) {
     val context = LocalContext.current
     var loading by remember(url, html) { mutableStateOf(true) }
-    val webView = remember(context) {
+    val scopedDocument = url != null
+    val webView = remember(context, scopedDocument) {
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = false
@@ -234,7 +239,7 @@ private fun ScopedWebView(
             settings.allowUniversalAccessFromFileURLs = false
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.setSupportMultipleWindows(false)
-            settings.blockNetworkImage = true
+            settings.blockNetworkImage = !scopedDocument
             settings.mediaPlaybackRequiresUserGesture = true
             settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
             isVerticalScrollBarEnabled = true

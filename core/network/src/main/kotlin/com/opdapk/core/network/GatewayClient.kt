@@ -19,7 +19,14 @@ import com.opdapk.core.model.Job
 import com.opdapk.core.model.LoudnessRequest
 import com.opdapk.core.model.MetadataRequest
 import com.opdapk.core.model.OdCatalog
+import com.opdapk.core.model.OdEvent
 import com.opdapk.core.model.OdExportRequest
+import com.opdapk.core.model.OdMediaGenerateRequest
+import com.opdapk.core.model.OdMediaGenerateResponse
+import com.opdapk.core.model.OdMediaModelList
+import com.opdapk.core.model.OdMediaTaskSnapshot
+import com.opdapk.core.model.OdMediaTasks
+import com.opdapk.core.model.OdMediaWaitRequest
 import com.opdapk.core.model.OdPreviewScope
 import com.opdapk.core.model.OdProjectDetail
 import com.opdapk.core.model.OdProjects
@@ -35,9 +42,11 @@ import com.opdapk.core.model.ProbeRequest
 import com.opdapk.core.model.Status
 import com.opdapk.core.model.UploadRequest
 import com.opdapk.core.model.VerifyRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -73,6 +82,7 @@ import okhttp3.sse.EventSources
 import okio.BufferedSink
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -577,6 +587,94 @@ class GatewayClient(
         }
     }
 
+    /**
+     * One frame per SSE record of a single `POST` answer. The sseClient's unbounded timeouts keep a
+     * slow install alive; the request is never replayed, because a second install is a second write.
+     */
+    override fun odPostEvents(path: String, body: JsonElement?): Flow<OdEvent> = callbackFlow {
+        val current = AtomicReference<Call?>(null)
+        val worker = launch(Dispatchers.IO) {
+            try {
+                val request = requestBuilder(odRouteUrl(path))
+                    .header("Accept", "text/event-stream")
+                    .header("Content-Type", "application/json")
+                    .post((body ?: JsonObject(emptyMap())).toString().toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+                val call = sseClient.newCall(request)
+                current.set(call)
+                if (!isActive) {
+                    // The collector cancelled before the call was registered; never post the write.
+                    call.cancel()
+                    return@launch
+                }
+                call.execute().use { response ->
+                    if (!response.isSuccessful) throw errorFrom(response)
+                    readOdEventFrames(response.body.byteStream()) { frame ->
+                        trySendBlocking(frame).isSuccess
+                    }
+                }
+                close()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GatewayException) {
+                if (isActive) close(e)
+            } catch (e: IOException) {
+                if (isActive) close(mapTransportFailure(e))
+            } catch (e: Throwable) {
+                if (isActive) close(e)
+            } finally {
+                current.getAndSet(null)?.cancel()
+            }
+        }
+        awaitClose {
+            worker.cancel()
+            current.getAndSet(null)?.cancel()
+        }
+    }
+
+    override suspend fun odMediaModels(projectId: String?, cloud: Boolean): OdMediaModelList {
+        val query = buildMap {
+            if (cloud) put("cloud", "true")
+            projectId?.takeIf { it.isNotBlank() }?.let { put("projectId", it) }
+        }
+        return OdMediaModelList(objectAt(odGet("/media/models", query)))
+    }
+
+    override suspend fun odMediaTasks(projectId: String, includeDone: Boolean): OdMediaTasks =
+        OdMediaTasks(
+            odGet(
+                "/projects/$projectId/media/tasks",
+                if (includeDone) mapOf("includeDone" to "true") else emptyMap(),
+            ),
+        )
+
+    override suspend fun odGenerateMedia(
+        projectId: String,
+        request: OdMediaGenerateRequest,
+    ): OdMediaGenerateResponse =
+        OdMediaGenerateResponse(
+            objectAt(
+                elementOf(
+                    callJson(
+                        "POST",
+                        odRouteUrl("/projects/$projectId/media/generate"),
+                        body = requestJson.encodeToString(request),
+                    ),
+                ),
+            ),
+        )
+
+    override suspend fun odWaitMediaTask(taskId: String, since: Long?, timeoutMs: Int?): OdMediaTaskSnapshot {
+        val body = requestJson.encodeToString(OdMediaWaitRequest(since = since, timeoutMs = timeoutMs))
+        return OdMediaTaskSnapshot(
+            objectAt(
+                elementOf(
+                    callJson("POST", odRouteUrl("/media/tasks/$taskId/wait"), body = body),
+                ),
+            ),
+        )
+    }
+
     override fun odUrl(path: String): String = odBuilder(path).build().toString()
 
     // --- lifecycle -------------------------------------------------------------------------------
@@ -855,6 +953,56 @@ class GatewayClient(
     private fun reasonFor(response: Response?): String =
         if (response != null) "The gateway answered HTTP ${response.code}." else REASON_UNREACHABLE
 
+    /**
+     * Reads SSE frames from [input] until it ends or [onFrame] returns false. `event:`, `data:` and
+     * `id:` are kept, multi-line data is joined with `\n`, comments and frames without data are
+     * skipped, and an unterminated last frame with data is still delivered. A frame above the
+     * per-event budget fails with [GatewayException.PAYLOAD_TOO_LARGE].
+     */
+    private fun readOdEventFrames(input: InputStream, onFrame: (OdEvent) -> Boolean) {
+        val reader = input.bufferedReader(Charsets.UTF_8)
+        var event: String? = null
+        var id: String? = null
+        var data = StringBuilder()
+        var hasData = false
+
+        fun dispatch(): Boolean {
+            val frame = OdEvent(event = event, data = data.toString(), id = id)
+            event = null
+            id = null
+            data = StringBuilder()
+            val deliver = hasData
+            hasData = false
+            if (!deliver) return true
+            if (isOversizedEventData(frame.data)) throw tooLarge()
+            return onFrame(frame)
+        }
+
+        while (true) {
+            val line = reader.readLine() ?: break
+            if (line.isEmpty()) {
+                if (!dispatch()) return
+                continue
+            }
+            if (line.startsWith(':')) continue
+            val colon = line.indexOf(':')
+            val field = if (colon < 0) line else line.substring(0, colon)
+            val raw = if (colon < 0) "" else line.substring(colon + 1)
+            val value = if (raw.startsWith(' ')) raw.substring(1) else raw
+            when (field) {
+                "event" -> event = value
+                "data" -> {
+                    if (hasData) data.append('\n')
+                    data.append(value)
+                    hasData = true
+                }
+                "id" -> if ('\u0000' !in value) id = value
+                else -> Unit // `retry` and unknown fields are ignored.
+            }
+        }
+        dispatch()
+    }
+
     /** True when [data] would exceed the 256 KiB per-event budget as UTF-8. */
     private fun isOversizedEventData(data: String): Boolean {
         if (data.length > MAX_EVENT_DATA_BYTES) return true
@@ -897,6 +1045,7 @@ class GatewayClient(
         AssetOrigin.RENDER -> "render"
         AssetOrigin.METADATA -> "metadata"
         AssetOrigin.OD_EXPORT -> "od-export"
+        AssetOrigin.OD_MEDIA -> "od-media"
         AssetOrigin.UNKNOWN -> "unknown"
     }
 

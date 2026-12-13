@@ -51,6 +51,7 @@ internal fun NewProjectScreen(nav: NavHostController, initialName: String?) {
     var name by rememberSaveable(initialName) { mutableStateOf(initialName.orEmpty()) }
     var designSystemId by rememberSaveable { mutableStateOf<String?>(null) }
     var skillId by rememberSaveable { mutableStateOf<String?>(null) }
+    var templateId by rememberSaveable { mutableStateOf<String?>(null) }
     var attempted by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -58,6 +59,7 @@ internal fun NewProjectScreen(nav: NavHostController, initialName: String?) {
 
     PickedIdEffect(nav, PickerKeys.DESIGN_SYSTEM_ID) { designSystemId = it }
     PickedIdEffect(nav, PickerKeys.SKILL_ID) { skillId = it }
+    PickedIdEffect(nav, PickerKeys.TEMPLATE_ID) { templateId = it }
 
     fun create() {
         val client = api ?: return
@@ -75,6 +77,7 @@ internal fun NewProjectScreen(nav: NavHostController, initialName: String?) {
                     put("name", trimmed)
                     designSystemId?.let { put("designSystemId", it) }
                     skillId?.let { put("skillId", it) }
+                    templateId?.let { put("templateId", it) }
                 }
                 val created = client.odCreateProject(body).project
                 val id = created?.id.orEmpty()
@@ -158,6 +161,19 @@ internal fun NewProjectScreen(nav: NavHostController, initialName: String?) {
                     clearDescription = "Clear skill",
                     onChoose = { nav.navigate(SkillsRoute(pick = true)) },
                     onClear = { skillId = null },
+                )
+            }
+
+            SectionCard(
+                title = "Template",
+                subtitle = "Optional. Starts the project from a design template on the service.",
+            ) {
+                ChosenIdRow(
+                    value = templateId,
+                    chooseLabel = "Choose a template",
+                    clearDescription = "Clear template",
+                    onChoose = { nav.navigate(TemplatesRoute(pick = true)) },
+                    onClear = { templateId = null },
                 )
             }
 

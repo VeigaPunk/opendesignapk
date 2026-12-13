@@ -44,7 +44,10 @@ import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.model.bool
 import com.opdapk.core.model.obj
+import com.opdapk.core.model.strings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -187,7 +190,8 @@ private fun PluginCard(info: OdPluginInfo, onClick: () -> Unit) {
 
 /**
  * One plugin's record: what it does, who made it, how the service rates it and which access it has
- * or asks for. Installing belongs to the management screen, so this screen only points there.
+ * or asks for. Installing belongs to the management screen; applying renders this plugin's brief
+ * and project patch without persisting anything.
  */
 @Composable
 internal fun PluginDetailScreen(id: String, nav: NavHostController) {
@@ -259,6 +263,12 @@ private fun PluginDetailContent(
         listOfNotNull(info.trust, info.marketplaceTrust).distinct().filter { it.isNotBlank() }
     }
     val homepage = info.homepage?.trim().orEmpty()
+    val api = rememberGatewayApi()
+    val scope = rememberCoroutineScope()
+    var applyPromptOpen by remember { mutableStateOf(false) }
+    var applying by remember { mutableStateOf(false) }
+    var applyError by remember { mutableStateOf<String?>(null) }
+    var applyResult by remember { mutableStateOf<PluginApplySummary?>(null) }
 
     val bottomBar = rememberBottomBarPadding()
     Column(
@@ -335,6 +345,108 @@ private fun PluginDetailContent(
             ) {
                 Text("Manage plugins")
             }
+        }
+
+        SectionCard(title = "Apply this plugin") {
+            Text(
+                text = "Applying renders the plugin's brief and project patch on the design service. It computes the apply package and saves nothing: no project is pinned and no run starts.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            applyError?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            applyResult?.let { summary -> PluginApplySummaryCard(summary) }
+            Button(
+                onClick = { applyPromptOpen = true },
+                enabled = api != null && !applying && info.id.isNotBlank(),
+                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+            ) {
+                Text(if (applying) "Applying…" else "Apply plugin")
+            }
+        }
+    }
+
+    if (applyPromptOpen) {
+        ConfirmDialog(
+            title = "Apply ${info.title}?",
+            message = "The design service computes this plugin's apply package: its brief and project patch. Nothing is saved and no run starts.",
+            confirmLabel = "Apply",
+            onDismiss = { applyPromptOpen = false },
+            onConfirm = {
+                applyPromptOpen = false
+                val client = api
+                if (client != null) {
+                    scope.launch {
+                        applying = true
+                        applyError = null
+                        applyResult = null
+                        try {
+                            val answer = client.odPost(
+                                OdPaths.pluginApply(info.id),
+                                JsonObject(emptyMap()),
+                            )
+                            applyResult = PluginApplySummary.of(answer)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            applyError = describe(e)
+                        } finally {
+                            applying = false
+                        }
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** The short, person-readable parts of an apply answer; the rest of the package stays unread. */
+private class PluginApplySummary(
+    val ok: Boolean?,
+    val warnings: List<String>,
+    val capabilitiesGranted: List<String>,
+) {
+    companion object {
+        fun of(element: JsonElement): PluginApplySummary {
+            val body = element as? JsonObject
+            return PluginApplySummary(
+                ok = body?.bool("ok"),
+                warnings = body?.strings("warnings").orEmpty().take(MAX_WARNINGS),
+                capabilitiesGranted = body?.strings("capabilitiesGranted").orEmpty().take(MAX_CAPABILITIES),
+            )
+        }
+
+        private const val MAX_WARNINGS = 3
+        private const val MAX_CAPABILITIES = 5
+    }
+}
+
+@Composable
+private fun PluginApplySummaryCard(summary: PluginApplySummary) {
+    Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
+        val (text, color) = when (summary.ok) {
+            true -> "The design service computed the apply package." to MaterialTheme.colorScheme.onSurface
+            false -> "The design service could not apply this plugin." to MaterialTheme.colorScheme.error
+            null -> "The design service answered without a result." to MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        Text(text = text, style = MaterialTheme.typography.bodyMedium, color = color)
+        if (summary.warnings.isNotEmpty()) {
+            Text(text = "Warnings", style = MaterialTheme.typography.labelLarge)
+            summary.warnings.forEach { warning ->
+                Text(text = "• $warning", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (summary.capabilitiesGranted.isNotEmpty()) {
+            Text(text = "Access granted", style = MaterialTheme.typography.labelLarge)
+            BadgeFlow(
+                values = summary.capabilitiesGranted,
+                container = MaterialTheme.colorScheme.secondaryContainer,
+                content = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
         }
     }
 }

@@ -35,6 +35,17 @@ internal class OdFile(val raw: JsonObject) {
         get() = name.endsWith(".html", ignoreCase = true) || name.endsWith(".htm", ignoreCase = true)
 
     val isVideo: Boolean get() = name.endsWith(".mp4", ignoreCase = true) || kind == "video"
+
+    /**
+     * True for a file a WebView can show as its main document. A preview capability serves the
+     * file with its own content type, so an image loads directly instead of being decoded as text.
+     */
+    val isImage: Boolean
+        get() = name.lowercase().let { lower ->
+            lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
+                lower.endsWith(".webp") || lower.endsWith(".gif") || lower.endsWith(".avif") ||
+                lower.endsWith(".svg")
+        }
 }
 
 internal fun JsonElement?.files(): List<OdFile> =

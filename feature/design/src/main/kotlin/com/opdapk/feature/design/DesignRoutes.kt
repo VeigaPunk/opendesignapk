@@ -20,6 +20,10 @@ object PickerKeys {
 @Serializable
 data class ProjectDetailRoute(val projectId: String)
 
+/** Project media: models, one generation behind the cost gate, and the daemon's task rows. */
+@Serializable
+data class ProjectMediaRoute(val projectId: String)
+
 /** Sandboxed preview of one project file through a minted preview capability. */
 @Serializable
 data class PreviewRoute(val projectId: String, val entry: String? = null)

@@ -18,11 +18,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
@@ -55,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -74,6 +73,7 @@ import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.model.string
 import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.GatewayException
 import kotlinx.coroutines.CancellationException
@@ -318,11 +318,12 @@ internal fun SwatchRow(colors: List<String>, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
     ) {
         colors.take(8).forEach { hex ->
-            val parsed = parseColor(hex)
+            val parsed = swatchColor(hex)
             Box(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
+                    .semantics { contentDescription = hex }
                     .then(if (parsed != null) Modifier.background(parsed) else Modifier),
             ) {
                 if (parsed == null) {
@@ -339,14 +340,25 @@ internal fun SwatchRow(colors: List<String>, modifier: Modifier = Modifier) {
     }
 }
 
-private fun parseColor(hex: String): Color? = runCatching {
+/**
+ * A palette entry as the design system writes it: `#RRGGBB` is opaque and `#RRGGBBAA` carries its
+ * own alpha. Anything that is not exactly six or eight hex digits has no colour.
+ */
+internal fun swatchColor(hex: String): Color? {
     val text = hex.trim().removePrefix("#")
-    when (text.length) {
-        6 -> Color(0xFF000000L or text.toLong(16))
-        8 -> Color(text.toLong(16))
-        else -> null
+    if (text.length != 6 && text.length != 8) return null
+    if (text.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) return null
+    val value = text.toLong(16)
+    return when (text.length) {
+        6 -> Color(0xFF000000L or value)
+        else -> Color(
+            red = ((value shr 24) and 0xFFL) / 255f,
+            green = ((value shr 16) and 0xFFL) / 255f,
+            blue = ((value shr 8) and 0xFFL) / 255f,
+            alpha = (value and 0xFFL) / 255f,
+        )
     }
-}.getOrNull()
+}
 
 /** `label: value` on one line, wrapping instead of clipping at large font scales. */
 @Composable
@@ -435,12 +447,12 @@ internal fun MarkdownBlock(text: String, modifier: Modifier = Modifier) {
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     shape = RoundedCornerShape(8.dp),
                 ) {
+                    // No scroll inside this block: a detail screen is itself a vertical scroll, and
+                    // a nested one is measured with an unbounded height and crashes the screen.
                     Text(
                         text = block.text,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        modifier = Modifier
-                            .padding(OpdSpacing.sm)
-                            .verticalScroll(rememberScrollState()),
+                        modifier = Modifier.padding(OpdSpacing.sm),
                     )
                 }
 
@@ -668,7 +680,7 @@ private fun markdownBlocks(text: String): List<MarkdownPart> {
 /** A message a person can act on, from any failure a gateway call can produce. */
 internal fun describe(error: Throwable): String {
     val gateway = error as? GatewayException ?: return error.message ?: "Something went wrong."
-    return when {
+    val base = when {
         gateway.isUnauthorized -> "This device's token was refused. Pair with the gateway again."
         gateway.code == GatewayException.TLS_REJECTED -> gateway.message
         gateway.code == GatewayException.PAYLOAD_TOO_LARGE -> "That answer is larger than this app can load."
@@ -676,6 +688,8 @@ internal fun describe(error: Throwable): String {
         gateway.message.isBlank() -> "The gateway could not complete that."
         else -> gateway.message
     }
+    val nextStep = gateway.detail?.string("nextStep")?.takeIf { it.isNotBlank() }
+    return if (nextStep == null) base else "$base Next step: $nextStep."
 }
 
 /** True when a failure means "this item does not exist", which some screens treat as a state. */

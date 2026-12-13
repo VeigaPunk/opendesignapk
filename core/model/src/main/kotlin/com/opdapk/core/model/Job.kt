@@ -60,6 +60,7 @@ object JobKinds {
     const val AMR_AUDIO = "amr.audio"
     const val OD_EXPORT = "od.export"
     const val OD_PUSH = "od.push"
+    const val OD_MEDIA = "od.media"
 
     /** Human label for a kind, with a readable fallback for kinds added later. */
     fun label(kind: String): String = when (kind) {
@@ -76,6 +77,7 @@ object JobKinds {
         MEDIA_UPLOAD -> "Upload"
         OD_EXPORT -> "Design export"
         OD_PUSH -> "Send to project"
+        OD_MEDIA -> "Design media"
         else -> kind.substringAfterLast('.').replaceFirstChar { it.uppercase() }.ifEmpty { "Job" }
     }
 }

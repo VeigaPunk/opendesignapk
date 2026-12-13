@@ -81,7 +81,9 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
     var liveUpdatesStopped by remember(runId) { mutableStateOf(false) }
     var streamToken by remember(runId) { mutableIntStateOf(0) }
 
-    var cancelRequested by rememberSaveable(runId) { mutableStateOf(false) }
+    // The server's own currentRun.cancelRequested stays authoritative; a request that was in flight
+    // when the screen rotated must not survive as a flag that keeps the button disabled forever.
+    var cancelRequested by remember(runId) { mutableStateOf(false) }
     var cancelling by remember(runId) { mutableStateOf(false) }
     var cancelError by remember(runId) { mutableStateOf<String?>(null) }
     var reasoningExpanded by rememberSaveable(runId) { mutableStateOf(false) }

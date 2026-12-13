@@ -18,7 +18,13 @@ import com.opdapk.core.model.Job
 import com.opdapk.core.model.LoudnessRequest
 import com.opdapk.core.model.MetadataRequest
 import com.opdapk.core.model.OdCatalog
+import com.opdapk.core.model.OdEvent
 import com.opdapk.core.model.OdExportRequest
+import com.opdapk.core.model.OdMediaGenerateRequest
+import com.opdapk.core.model.OdMediaGenerateResponse
+import com.opdapk.core.model.OdMediaModelList
+import com.opdapk.core.model.OdMediaTaskSnapshot
+import com.opdapk.core.model.OdMediaTasks
 import com.opdapk.core.model.OdPreviewScope
 import com.opdapk.core.model.OdProjectDetail
 import com.opdapk.core.model.OdProjects
@@ -200,10 +206,40 @@ interface GatewayApi {
     suspend fun odPush(projectId: String, assetId: String, name: String? = null): Job
 
     /**
+     * `GET /v1/od/media/models` — the daemon's media catalogue. `cloud=true` with a project asks
+     * the account catalogue the daemon can actually place; without it the static registry comes
+     * back, which also lists providers that need a key on the daemon.
+     */
+    suspend fun odMediaModels(projectId: String? = null, cloud: Boolean = false): OdMediaModelList
+
+    /** `GET /v1/od/projects/{id}/media/tasks` — task rows, newest first as the daemon returns them. */
+    suspend fun odMediaTasks(projectId: String, includeDone: Boolean = true): OdMediaTasks
+
+    /**
+     * `POST /v1/od/projects/{id}/media/generate` — answers 202 with a `od.media` job. Without the
+     * literal `confirm:true` in [request] the gateway refuses with `409 confirmation_required` and
+     * sends nothing to the daemon. Never retried here: a retry could place a second paid request.
+     */
+    suspend fun odGenerateMedia(projectId: String, request: OdMediaGenerateRequest): OdMediaGenerateResponse
+
+    /**
+     * `POST /v1/od/media/tasks/{id}/wait` — one snapshot. Pass its `nextSince` back as [since].
+     * Stopping to wait does not cancel the daemon's task.
+     */
+    suspend fun odWaitMediaTask(taskId: String, since: Long? = null, timeoutMs: Int? = null): OdMediaTaskSnapshot
+
+    /**
      * Raw `data:` payloads of `GET /v1/od/runs/{id}/events`. The stream resumes with
      * `Last-Event-ID` after a drop, and completes on the terminal `end` event.
      */
     fun odRunEvents(runId: String): Flow<String>
+
+    /**
+     * A `POST /v1/od/...` route that answers an SSE stream (plugin install). Emits one [OdEvent]
+     * per frame, ignores comments and keepalives, fails with [GatewayException] for a non-2xx answer
+     * and never reconnects or retries: installing is a write, and a replay could install twice.
+     */
+    fun odPostEvents(path: String, body: JsonElement? = null): Flow<OdEvent>
 
     /** Absolute URL for an `od` route, for WebView loads that cannot send a bearer. */
     fun odUrl(path: String): String

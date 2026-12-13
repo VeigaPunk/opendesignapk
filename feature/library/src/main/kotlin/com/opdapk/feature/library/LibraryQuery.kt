@@ -147,4 +147,5 @@ internal val KNOWN_JOB_KINDS: List<String> = listOf(
     JobKinds.MEDIA_UPLOAD,
     JobKinds.OD_EXPORT,
     JobKinds.OD_PUSH,
+    JobKinds.OD_MEDIA,
 )
