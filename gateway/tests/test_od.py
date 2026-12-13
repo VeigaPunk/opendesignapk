@@ -38,6 +38,7 @@ class _Daemon:
         self.packaged: bool | None = None
         self.screenshot_export = True
         self.empty_export = False
+        self.manifest_files: list[dict[str, Any]] | None = None
         self.url = ""
 
     def respond(
@@ -138,15 +139,13 @@ class _Daemon:
                 }
             )
         if path == "/api/projects/p1/export/manifest":
-            return json_response(
-                {
-                    "entryFile": "index.html",
-                    "files": [
-                        {"name": "index.html", "type": "file"},
-                        {"name": "demo.mp4", "type": "file"},
-                    ],
-                }
-            )
+            files = self.manifest_files
+            if files is None:
+                files = [
+                    {"name": "index.html", "type": "file"},
+                    {"name": "demo.mp4", "type": "file"},
+                ]
+            return json_response({"entryFile": "index.html", "files": files})
         if path == "/api/projects/p1/export" and method == "POST":
             export = json.loads(body or b"{}")
             format_name = export.get("format")
@@ -764,6 +763,9 @@ def test_preview_scope_lifecycle_expiry_and_traversal(
             "/absolute/secret",
             "nested%2fsecret",
             "nested%252fsecret",
+            "C:/Windows/win.ini",
+            "c:foo",
+            "Z:/etc/passwd",
             "a\\b",
             "a\x00b",
             "",
@@ -773,6 +775,7 @@ def test_preview_scope_lifecycle_expiry_and_traversal(
         for traversal in (
             f"/v1/od/preview/{payload['scope']}/..%2Fsecret",
             f"/v1/od/preview/{payload['scope']}/%2e%2e%2fsecret",
+            f"/v1/od/preview/{payload['scope']}/C%3A/Windows/win.ini",
             "/v1/od/preview/short/index.html",
             f"/v1/od/preview/{'a' * 43}/index.html",
         ):
@@ -937,6 +940,45 @@ def test_headless_export_delivers_html_zip_and_mp4(
         "deck.zip",
         "demo.mp4",
     ]
+
+
+def test_mp4_export_skips_unsafe_manifest_file_names(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    state.manifest_files = [
+        {"name": "C:/Windows/evil.mp4", "type": "file"},
+        {"name": "../escape.mp4", "type": "file"},
+        {"name": "demo.mp4", "type": "file"},
+    ]
+    app, _client, assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        exported = http.post("/v1/od/projects/p1/export", json={"format": "mp4"})
+    assert exported.status_code == 202
+    job = exported.json()
+    assert job["status"] == "succeeded"
+    assert job["result"]["fileName"] == "demo.mp4"
+    assert [entry["name"] for entry in assets.added] == ["demo.mp4"]
+    raw_paths = [
+        request["path"] for request in state.requests if "/raw/" in request["path"]
+    ]
+    assert raw_paths == ["/api/projects/p1/raw/demo.mp4"]
+
+
+def test_mp4_export_without_a_safe_manifest_name_fails_closed(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    state.manifest_files = [{"name": "C:/Windows/evil.mp4", "type": "file"}]
+    app, _client, assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        exported = http.post("/v1/od/projects/p1/export", json={"format": "mp4"})
+    assert exported.status_code == 202
+    job = exported.json()
+    assert job["status"] == "failed"
+    assert job["error"]["code"] == "not_found"
+    assert assets.added == []
+    assert not any("/raw/" in request["path"] for request in state.requests)
 
 
 def test_empty_export_never_registers_an_asset(daemon: Any, tmp_path: Path) -> None:
@@ -1381,6 +1423,62 @@ def test_unconfigured_daemon_url_is_reported_without_throwing(tmp_path: Path) ->
     assert status.json()["renderer"] == "none"
     assert projects.status_code == 503
     assert projects.json()["error"]["code"] == "not_configured"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    (
+        "http://192.0.2.10:7456",
+        "http://10.0.0.1:7456",
+        "http://0.0.0.0:7456",
+        "http://daemon.example:7456",
+        "http://[2001:db8::1]:7456",
+    ),
+)
+def test_plain_http_daemon_url_is_refused_off_loopback(raw: str) -> None:
+    base, error = od._normalize_daemon_url(raw)
+    assert error is not None, raw
+    assert "https" in error
+    assert "loopback" in error
+    assert base == raw
+
+
+@pytest.mark.parametrize(
+    "raw",
+    (
+        "http://127.0.0.1:7456",
+        "http://127.1.2.3:7456",
+        "http://localhost:7456",
+        "http://[::1]:7456",
+        "https://192.0.2.10:7456",
+        "https://daemon.example:7456",
+    ),
+)
+def test_daemon_url_accepts_loopback_http_and_any_https(raw: str) -> None:
+    base, error = od._normalize_daemon_url(raw)
+    assert error is None, raw
+    assert base == raw
+
+
+def test_remote_plain_http_daemon_is_refused_before_any_request(
+    daemon: Any, tmp_path: Path
+) -> None:
+    state, url = daemon
+    port = urllib.parse.urlsplit(url).port
+    # 0.0.0.0 is not loopback, but a request to it would still reach the local daemon, so
+    # nothing arriving at the daemon can only mean the configuration check refused it.
+    app, _client, _assets, _jobs = _build_app(f"http://0.0.0.0:{port}", tmp_path)
+    with TestClient(app) as http:
+        projects = http.get("/v1/od/projects")
+        status = http.get("/v1/od/status")
+    assert projects.status_code == 503
+    error = projects.json()["error"]
+    assert error["code"] == "not_configured"
+    assert error["retryable"] is False
+    assert "https" in error["message"]
+    assert status.status_code == 200
+    assert status.json()["reachable"] is False
+    assert state.requests == []
 
 
 def test_proxied_json_is_scrubbed_of_host_paths_and_secrets(
