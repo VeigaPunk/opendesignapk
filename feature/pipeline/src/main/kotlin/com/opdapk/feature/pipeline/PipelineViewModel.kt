@@ -229,6 +229,7 @@ class PipelineViewModel(
             current.copy(
                 platformId = platformId,
                 frame = platform?.profile?.string("default_frame"),
+                surface = platform?.surfaceFor(current.surface) ?: current.surface,
             )
         }
         // A platform change invalidates every derived result.

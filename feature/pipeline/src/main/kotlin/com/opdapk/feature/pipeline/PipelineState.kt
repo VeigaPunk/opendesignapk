@@ -122,6 +122,19 @@ fun tagsLimitState(tags: List<String>, limit: Int?): LimitState =
 /** Whether a platform can take an upload through any transport at all. */
 fun Platform.hasAnyTransport(): Boolean = transports.any { it.available }
 
+/**
+ * The transport to keep when this platform is chosen. A surface the new platform does not offer
+ * would send the upload down a path the gateway rejects (only Vimeo has a native API client), so
+ * the first usable transport wins instead; with none usable the current choice is left alone and
+ * the publish step explains why the action is unavailable.
+ */
+fun Platform.surfaceFor(current: String): String =
+    if (transports.any { it.available && it.id == current }) {
+        current
+    } else {
+        transports.firstOrNull { it.available }?.id ?: current
+    }
+
 /** The transport rows a picker shows, with a readable label for each id. */
 fun Platform.transportRows(): List<TransportRow> = transports.map { transport ->
     TransportRow(
