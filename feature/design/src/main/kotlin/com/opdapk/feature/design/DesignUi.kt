@@ -703,8 +703,7 @@ internal fun Throwable.isNotFound(): Boolean =
 
 /** Hands an http(s) link to the browser; anything else is refused. */
 internal fun openExternal(context: Context, url: String): Boolean {
-    val target = url.trim()
-    if (!isExternalWebLink(target)) return false
+    val target = externalWebLink(url) ?: return false
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).addCategory(Intent.CATEGORY_BROWSABLE)
     return try {
         context.startActivity(intent)

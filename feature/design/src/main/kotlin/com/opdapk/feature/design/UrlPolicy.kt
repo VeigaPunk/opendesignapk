@@ -25,13 +25,19 @@ private fun absoluteWebUrl(raw: String): HttpUrl? {
 internal fun isOnGatewayOrigin(url: String, baseUrl: String): Boolean {
     val target = absoluteWebUrl(url) ?: return false
     val base = absoluteWebUrl(baseUrl) ?: return false
-    return target.scheme == base.scheme && target.host == base.host && target.port == base.port
+    // `gw.example.` is the same host as `gw.example`; nothing else is folded here, so a name the
+    // pairing never mentioned stays a different origin.
+    return target.scheme == base.scheme &&
+        target.host.trimEnd('.') == base.host.trimEnd('.') &&
+        target.port == base.port
 }
 
 /**
- * True for an http(s) link a browser may be asked to open: a host, and no embedded credentials.
+ * The canonical form of an http(s) link a browser may be asked to open, or null.
  *
- * This is the stricter rule the app shell applies to the links it opens itself; an address with a
- * user name or password in it is refused instead of being handed to another app.
+ * The rule is the stricter one the app shell applies to the links it opens itself: a host, and no
+ * embedded credentials. The caller hands this returned string to the browser, so the decision and
+ * the payload come from one parse — a URL that one parser reads as `host/a` and another as
+ * `user@host` cannot slip past the credential check.
  */
-internal fun isExternalWebLink(url: String): Boolean = absoluteWebUrl(url) != null
+internal fun externalWebLink(url: String): String? = absoluteWebUrl(url)?.toString()

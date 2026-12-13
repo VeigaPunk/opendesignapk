@@ -391,7 +391,9 @@ private class CapabilityLoader(
         }
         return try {
             fetch(target)
-        } catch (_: IOException) {
+        } catch (_: Exception) {
+            // Answer in place: a null would be the WebView's cue to fetch the same URL itself, and
+            // an exception escaping this callback can end the same way.
             failure(502, "The preview could not be loaded.")
         }
     }
@@ -399,6 +401,12 @@ private class CapabilityLoader(
     private fun fetch(url: String): WebResourceResponse {
         val call = Request.Builder().url(url).header("Accept", "*/*").build()
         val response = client.newCall(call).execute()
+        // A WebResourceResponse cannot express a redirect — it would make the WebView follow the
+        // location over its own stack — so an unexpected one is reported instead of followed.
+        if (response.code in 300..399) {
+            response.close()
+            return failure(502, "The preview could not be loaded.")
+        }
         val headers = buildMap {
             for (index in 0 until response.headers.size) {
                 val name = response.headers.name(index)
@@ -413,7 +421,7 @@ private class CapabilityLoader(
             mime,
             charset,
             response.code,
-            "",
+            statusPhrase(response.code),
             headers,
             response.body.byteStream(),
         )
@@ -425,10 +433,18 @@ private class CapabilityLoader(
             "text/plain",
             "utf-8",
             status,
-            "",
+            statusPhrase(status),
             emptyMap(),
             message.toByteArray().inputStream(),
         )
+
+    /** A reason phrase of its own: the platform refuses an empty one and any 3xx status. */
+    private fun statusPhrase(status: Int): String = when {
+        status in 200..299 -> "OK"
+        status in 400..499 -> "Request failed"
+        status in 500..599 -> "Gateway error"
+        else -> "Error"
+    }
 
     private fun charsetOf(contentType: String): String? =
         contentType.split(';')
