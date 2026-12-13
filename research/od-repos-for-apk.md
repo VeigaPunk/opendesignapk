@@ -5,6 +5,8 @@ Scope: what the Android app (`com.opdapk`) and its host-side gateway can reuse f
 `nexu-io` repositories, with emphasis on cover/image templates, prompt presets, `html-ppt`, web/mobile
 client components, and brand/design-system tokens.
 
+`OD-RECON` refers to the Open Design reconnaissance notes kept in the `trndsttr-media` repository; that folder is not part of this repository.
+
 ## 0. Evidence method and labels
 
 The audit used a local checkout of `open-design` pinned at commit
@@ -37,7 +39,7 @@ Pinned sources used for exact citations:
 | `nexu-io/banana3-live` | `8be2b211b9c46e62e7d63b894014f5dd141592d2` | GitHub tree; license check |
 | `nexu-io/design` | `90d3d16ccc48cadbffea4258a263192945bbc8f7` | GitHub tree + token package metadata |
 
-The organization inventory itself is in `ytchan/research/opendesign/org-repos.md` (26 public repositories;
+The organization inventory itself is in `OD-RECON/org-repos.md` (26 public repositories;
 `open-design` is the only repository already adopted there for AMR/daemon contracts). This note does not
 re-audit those AMR contracts; it audits reusable design artifacts and presets.
 
@@ -383,7 +385,7 @@ license link. Exclude the 2 "Original X post" entries until permission is docume
 
 | Item | Observed value |
 | --- | --- |
-| License | MIT, © 2026 lewis `<sudolewis@gmail.com>`; own `LICENSE`; upstream `lewislulu/html-ppt-skill` |
+| License | MIT, © 2026 lewis; own `LICENSE`; upstream `lewislulu/html-ppt-skill` |
 | Themes | 36 CSS files under `assets/themes/` |
 | Full decks | 15 folders under `templates/full-decks/` (README says 15; its showcase text says 14) |
 | Layouts / animations | README documents 31 layouts and 47 animations (27 CSS + 20 canvas FX) |
@@ -618,7 +620,7 @@ not advisable.
 All are Apache-2.0 per the organization inventory. They are game publishing, an experimental platform
 shell, CI governance, and an MCP plugin distribution respectively; none provides cover templates or a
 prompt library for this app. `[documented]` organization inventory
-`ytchan/research/opendesign/org-repos.md`; skip for this scope.
+`OD-RECON/org-repos.md`; skip for this scope.
 
 ---
 

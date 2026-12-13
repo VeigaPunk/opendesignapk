@@ -1,25 +1,27 @@
 # Pipeline API mapping: gateway routes to `trndsttr_media`
 
 Research for the host-side gateway described in `CONTRACT.md`. It answers one question per route:
-which Python function in the `trndsttr_media` package (repository `~/Projects/ytchan`, distribution
+which Python function in the `trndsttr_media` package (repository `trndsttr-media`, distribution
 `trndsttr-media` 0.1.0) implements it, what it accepts, what it returns, how it fails, and what it
 writes or runs.
 
+`OD-RECON` refers to the Open Design reconnaissance notes kept in the `trndsttr-media` repository; that folder is not part of this repository.
+
 - Source read: 2026-12-11. Code is authoritative; `docs/` and `research/` only support it.
 - No paid generation call was made for this mapping. No source file was modified.
-- Paths below are repository-relative to `~/Projects/ytchan` unless prefixed. No credential values,
+- Paths below are repository-relative to the `trndsttr-media` repository unless prefixed. No credential values,
   signed URLs, host account names, or absolute home paths are reproduced.
 
 ## Evidence labels
 
-The five labels are the repository's own vocabulary (`docs/POSTURE.md:12-20`). `documented (code)`
+The five labels are the repository's own vocabulary (`trndsttr-media/docs/POSTURE.md:12-20`). `documented (code)`
 means the claim is read directly from the cited source lines; that is the strongest evidence here.
 
 | Label | Meaning in this document |
 | --- | --- |
 | `documented (code)` | Read from the cited repository source line range. |
 | `documented (upstream)` | Official platform/provider documentation, as recorded in the repository. |
-| `documented (ytchan docs)` | Stated by `README.md`, `docs/*.md`, `research/opendesign/*.md`. |
+| `documented (ytchan docs)` | Stated by `README.md`, `docs/*.md`, `OD-RECON/*.md`. |
 | `environment_observed` | Recorded observation of a local file, command, or read-only request. |
 | `empirically_tested` | A recorded test or authorized live probe backed it. Not rerun for this mapping. |
 | `unavailable` | No implementation or documented capability was found. |
@@ -103,7 +105,7 @@ Behaviour:
   contains `youtube.json`, `vimeo.json`, `tiktok.json`, `x.json`, `pornhub.json`.
   `documented (code)`; file list `environment_observed`
 - `platforms_dir()` honours `TRNDSTTR_MEDIA_PLATFORMS`; otherwise it points two directory levels
-  above the module at the repository's `platforms/` directory, i.e. `~/Projects/ytchan/platforms`.
+  above the module at the repository's `platforms/` directory, i.e. `platforms/` in that repository.
   `documented (code)`
 - `load_platform` raises `PlatformError` (`ValueError`) for an unknown id, invalid JSON, or a schema
   violation. The unknown-id message lists the available ids. `documented (code)`
@@ -200,8 +202,8 @@ Native catalog:
   is the native catalog, and `/v1/media/models` returned 404. `documented (ytchan docs)`;
   `environment_observed` (recorded, not rerun)
 - Recorded counts: 67 models on `/v1/models`, 17 with image/video output; 22 native catalog entries,
-  10 image and 5 video generation entries (`docs/GENERATION.md:18-19`; `research/opendesign/
-  synthesis.md:20-25`). `environment_observed` (recorded)
+  10 image and 5 video generation entries (`docs/GENERATION.md:18-19`;
+  `OD-RECON/synthesis.md:20-25`). `environment_observed` (recorded)
 
 `catalog/generation.json`:
 
@@ -1456,10 +1458,10 @@ metadata declaration. `documented (code)` (`upload.py:176-202`, `217-452`).
 - `docs/TOPOLOGY.md:5-33`, `37-52`, `57-79`, `81-89` — pipeline stages, components, transports.
 - `docs/FALLBACKS.md:8-17`, `19-34`, `36-50`, `52-79`, `81-139` — upload surfaces, exit codes,
   stop triggers, disclosure gate, Vimeo flow.
-- `research/opendesign/synthesis.md:16-31`, `33-51`, `69-126` — recorded native wire, live probes,
+- `OD-RECON/synthesis.md:16-31`, `33-51`, `69-126` — recorded native wire, live probes,
   model notes, platform matrix.
-- `research/opendesign/wire.md:1-90` — native image/upload wire and reference-upload sequence.
-- `docs/POSTURE.md:12-20` — evidence labels.
+- `OD-RECON/wire.md:1-90` — native image/upload wire and reference-upload sequence.
+- `trndsttr-media/docs/POSTURE.md:12-20` — evidence labels.
 
 ### 9.3 What was not run
 

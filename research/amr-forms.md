@@ -5,6 +5,8 @@ video generation, which native audio entries exist, which text models are suitab
 prompt drafting, whether prices are machine-readable, and how each request field should become a
 mobile control.
 
+`OD-RECON` refers to the Open Design reconnaissance notes kept in the `trndsttr-media` repository; that folder is not part of this repository.
+
 Evidence labels follow `docs/POSTURE.md` in the trndsttr-media repository: `documented`,
 `environment_observed`, `empirically_tested`, `unavailable`, `operator_required`. Facts observed
 through the two read-only catalog requests below are `environment_observed`; prior live generation
@@ -16,9 +18,9 @@ carry one of the observed labels.
 
 Only the two read-only catalog endpoints were queried. No image or video was generated, no upload
 was performed, no paid call was issued, and no video task was submitted. The bearer credential was
-read from the AMR provider entry on the host and supplied only inside the request; it was never
-printed, logged, written to a file, or placed in the fixture. Raw response bodies stayed in a scratch
-directory outside this repository.
+developer-held and supplied only inside the request; it was never printed, logged, written to a
+file, or placed in the fixture, and it is not part of this repository. Raw response bodies stayed in
+a scratch directory outside this repository.
 
 | # | Request | Started (UTC) | Response `Date` (UTC) | Status | Body bytes | `Content-Type` | `Cache-Control` |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -31,7 +33,7 @@ directory outside this repository.
 - Retrieval timestamp for the fixture: **2026-12-11T23:07:47Z**; the second response arrived at
   **2026-12-11T23:07:48Z** (`environment_observed`).
 - The catalog is returned for a bearer credential and should be treated as account-scoped
-  (`[INFERENCE]`); this note describes the catalog returned for the host's primary AMR credential at
+  (`[INFERENCE]`); this note describes the catalog returned for a developer-held AMR credential at
   the time above. A different credential or account may see a different model set.
 
 ## 2. Catalog shape
@@ -169,6 +171,8 @@ image models with `n`, cost scales with `n`; for per-second video, cost scales w
 Token-billed video has no published token-count formula, so it cannot be converted to a per-second
 estimate from catalog data (`unavailable`).
 
+Prices above are the vendor's own prose captured on 2026-12-11; they are the amounts the catalogue publishes to a developer-held credential, not a quote, and the vendor's page remains authoritative.
+
 ### 3.3 Consequence for the app
 
 - The APK must not compute an authoritative price from the catalog. The gateway should own a parsed
@@ -302,7 +306,7 @@ Notes:
 
 - The live schema and capabilities expose `quality=high|low|medium` with default `low`
   (`environment_observed`); the wider quality prose conflict recorded in
-  `research/opendesign/synthesis.md` §2.3 applies to the two GPT-2.6 models, not to this one.
+  `OD-RECON/synthesis.md` §2.3 applies to the two GPT-2.6 models, not to this one.
 - The description says up to 5 reference images; the edit schema and capabilities allow 10
   (`environment_observed`). Use the schema maximum.
 - `output` and legacy `size` are mutually exclusive per the official guide; the schema does not encode
@@ -332,7 +336,7 @@ Notes:
 
 - Live-proven path: 1:1/1K, quality low, complexity low, PNG, `n=1` succeeded; submit 202, polled to
   `succeeded`, 1024×1024 PNG, 782,132 bytes (`empirically_tested`; captured in
-  `research/opendesign/evidence/native-image-gpt-image-flare-2026-12-11.json`). This note did not
+  `OD-RECON/evidence/native-image-gpt-image-flare-2026-12-11.json`). This note did not
   repeat the paid generation.
 - 16:9 and 9:16 exist only at 2K and 4K, so a platform cover needs 2K followed by local scaling
   (`environment_observed`).
@@ -505,7 +509,7 @@ Summary (`environment_observed`):
 
 None of the native video schemas publishes `seed`; there is no video seed control
 (`environment_observed`). `ratio` should be omitted or set to `adaptive` when a first frame controls
-the shape, where `adaptive` is published (`documented` in `research/opendesign/wire.md`; schema
+the shape, where `adaptive` is published (`documented` in `OD-RECON/wire.md`; schema
 description).
 
 ### 6.1 `doubao-seedance-2-5-260628`
@@ -741,7 +745,7 @@ Design rules (`[INFERENCE]`):
 
 These are the model-specific conflicts to encode in the schema form; each is also present in
 `research/amr-fixtures/models.json` under the model's `conflicts` array. The earlier synthesis in
-`research/opendesign/synthesis.md` §2.3 already flagged the GPT-2.6 quality prose/schema gap, the MAGI
+`OD-RECON/synthesis.md` §2.3 already flagged the GPT-2.6 quality prose/schema gap, the MAGI
 and HappyWan duration defaults, the `wan-2.7` resolution default, the non-universal seed field and the
 two missing native entries; this retrieval rechecks each against the current catalog and adds the
 reference-count and edit-only gates observed here.
