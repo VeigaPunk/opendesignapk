@@ -73,7 +73,12 @@ import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.data.connection.GatewayRepository
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.model.ErrorCodes
+import com.opdapk.core.model.int
+import com.opdapk.core.network.GatewayEndpoint
+import com.opdapk.core.network.GatewayException
 import com.opdapk.nav.PairingLink
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -156,7 +161,7 @@ fun PairingScreen(
         link.fingerprint?.let { fingerprint = it }
         scanning = false
         notice = pairingLinkProblem(url, code)
-        pairing.clearError()
+        pairing.detailsChanged()
     }
 
     LaunchedEffect(pairing.paired) {
@@ -255,7 +260,7 @@ fun PairingScreen(
                     onValueChange = { value ->
                         url = value
                         notice = null
-                        pairing.clearError()
+                        pairing.detailsChanged()
                     },
                     label = { Text("Gateway address") },
                     placeholder = { Text("https://studio.local:8790") },
@@ -272,7 +277,7 @@ fun PairingScreen(
                     onValueChange = { value ->
                         code = value.filter(Char::isDigit).take(8)
                         notice = null
-                        pairing.clearError()
+                        pairing.detailsChanged()
                     },
                     label = { Text("Pairing code") },
                     placeholder = { Text("8 digits") },
@@ -331,6 +336,9 @@ fun PairingScreen(
  * Pairing state that outlives the screen: a rotation during the exchange keeps the button in its
  * "Pairing…" state, and the result still lands when the reply arrives. All of it dies with the
  * screen; a fresh visit starts idle instead of inheriting a spinner that can never finish.
+ *
+ * An exchange belongs to the details it was started with: editing them, or leaving the screen,
+ * cancels it, so a late reply can never pair a gateway the person has already moved away from.
  */
 internal class PairingViewModel(
     private val gateway: GatewayRepository,
@@ -346,29 +354,41 @@ internal class PairingViewModel(
     var error by mutableStateOf<String?>(null)
         private set
 
+    private var exchange: Job? = null
+
     fun pair(url: String, code: String, pinSha256: String?) {
         if (pairing || paired) return
+        val pin = pinSha256?.trim()?.takeIf { it.isNotEmpty() }
+        if (isPlainHttpOverNetwork(url, pin)) {
+            // The code would cross the network in the clear, and Android refuses that connection
+            // anyway with an error that only says the gateway is unreachable.
+            error = PLAIN_HTTP_OVER_NETWORK
+            return
+        }
         pairing = true
         error = null
-        viewModelScope.launch {
+        exchange = viewModelScope.launch {
             val result = gateway.pair(
                 baseUrl = url.trim(),
                 code = code.trim(),
                 deviceName = deviceName,
-                pinSha256 = pinSha256?.trim()?.takeIf { it.isNotEmpty() },
+                pinSha256 = pin,
             )
             pairing = false
             result.fold(
                 onSuccess = { paired = true },
                 onFailure = { throwable ->
-                    error = throwable.message?.takeIf { it.isNotBlank() }
-                        ?: "The gateway refused the pairing."
+                    error = pairingFailureMessage(throwable, pinned = pin?.equals("none", ignoreCase = true) == false)
                 },
             )
         }
     }
 
-    fun clearError() {
+    /** The address, the code or the pin changed: any answer still on its way is for other details. */
+    fun detailsChanged() {
+        exchange?.cancel()
+        exchange = null
+        pairing = false
         error = null
     }
 
@@ -376,6 +396,51 @@ internal class PairingViewModel(
     fun consumePaired() {
         paired = false
     }
+}
+
+private const val PLAIN_HTTP_OVER_NETWORK =
+    "Plain http:// is only for a gateway reached over USB. Use the https:// address the gateway shows."
+
+private const val PIN_MISMATCH =
+    "The gateway's certificate does not match the QR code. Scan the code the gateway shows now; " +
+        "if this keeps happening, something between this phone and the gateway may be intercepting it."
+
+private const val CERTIFICATE_NOT_TRUSTED =
+    "The gateway's certificate is not trusted. Scan the QR code in the gateway terminal so its " +
+        "certificate can be pinned."
+
+/** True for an `http://` address that is neither this phone's loopback nor the emulator's host. */
+private fun isPlainHttpOverNetwork(url: String, pin: String?): Boolean {
+    val endpoint = try {
+        GatewayEndpoint.parse(url, pin)
+    } catch (e: IllegalArgumentException) {
+        // The repository explains an unusable address; nothing is sent for it either way.
+        return false
+    }
+    return !endpoint.isHttps && !endpoint.isLoopback
+}
+
+/**
+ * What a failed exchange tells the person. The client's certificate message speaks of a fingerprint
+ * saved when pairing, which does not exist yet here, and a rate limit names its wait.
+ */
+private fun pairingFailureMessage(throwable: Throwable, pinned: Boolean): String {
+    val failure = throwable as? GatewayException
+    return when (failure?.code) {
+        GatewayException.TLS_REJECTED -> if (pinned) PIN_MISMATCH else CERTIFICATE_NOT_TRUSTED
+        ErrorCodes.RATE_LIMITED -> rateLimitedMessage(failure.detail?.int("retryAfterSec"))
+        else -> throwable.message?.takeIf { it.isNotBlank() } ?: "The gateway refused the pairing."
+    }
+}
+
+private fun rateLimitedMessage(retryAfterSec: Int?): String {
+    val wait = when {
+        retryAfterSec == null || retryAfterSec <= 0 -> return "Too many pairing attempts. Wait a minute, then try again."
+        retryAfterSec == 1 -> "1 second"
+        retryAfterSec < 120 -> "$retryAfterSec seconds"
+        else -> "${(retryAfterSec + 59) / 60} minutes"
+    }
+    return "Too many pairing attempts. Try again in $wait."
 }
 
 /**
