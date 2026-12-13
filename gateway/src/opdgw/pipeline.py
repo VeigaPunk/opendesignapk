@@ -57,7 +57,6 @@ UPLOAD_ACTIONS = {
 }
 LIBRARY_UPLOAD_ACTIONS = {"upload": "attach"}
 UPLOAD_SESSION = "opdgw"
-VIMEO_TOKEN_ENV = "VIMEO_ACCESS_TOKEN"
 VIDEO_MIME = {"mp4": "video/mp4", "mov": "video/quicktime"}
 METADATA_MAX_BYTES = 1 << 20
 MAX_TITLE = 4000
@@ -1312,7 +1311,7 @@ async def media_upload_route(request: Request) -> JSONResponse:
             description=description,
             privacy=privacy,
             metadata_json=None,
-            token_env=VIMEO_TOKEN_ENV,
+            token_env=upload.DEFAULT_TOKEN_ENV.get(platform_id) if surface == "api" else None,
             check_status=False,
             metadata_file=str(metadata_snapshot) if metadata_snapshot is not None else None,
             ack_disclosure=acknowledged,
