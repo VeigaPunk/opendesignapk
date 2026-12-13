@@ -25,6 +25,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,15 +35,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 /**
  * Installing and uninstalling plugins on the paired design service. An install is one `POST` whose
@@ -62,10 +63,14 @@ internal fun PluginManageScreen(nav: NavHostController) {
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
     var uninstalling by remember { mutableStateOf(false) }
     var installSource by rememberSaveable { mutableStateOf("") }
-    var installing by remember { mutableStateOf(false) }
-    var installProgress by remember { mutableStateOf<String?>(null) }
-    var installError by remember { mutableStateOf<String?>(null) }
-    var installJob by remember { mutableStateOf<Job?>(null) }
+    val graph = LocalAppGraph.current
+    val installer: PluginInstallViewModel = viewModel(key = "plugin-install") {
+        PluginInstallViewModel(api = { graph.gateway.api?.asPluginInstallApi() })
+    }
+    val installState by installer.state.collectAsStateWithLifecycle()
+    val installing = installState.installing
+    val installProgress = installState.progress
+    val installError = installState.error
     val installed = remember(load.value) {
         load.value?.items?.map(::OdPluginInfo)?.filter { it.installed }.orEmpty()
     }
@@ -73,41 +78,12 @@ internal fun PluginManageScreen(nav: NavHostController) {
     val pending = installed.firstOrNull { it.id == pendingId }
     val bottomBar = rememberBottomBarPadding()
 
-    val startInstall: () -> Unit = {
-        val client = api
-        val source = installSource.trim()
-        if (client != null && source.isNotEmpty()) {
-            installJob = scope.launch {
-                installing = true
-                installProgress = null
-                installError = null
-                try {
-                    client.odPostEvents(
-                        OdPaths.PLUGINS_INSTALL,
-                        buildJsonObject { put("source", source) },
-                    ).pluginInstallFrames().collect { frame ->
-                        when (frame) {
-                            is PluginInstallFrame.Progress -> installProgress = frame.message
-                            is PluginInstallFrame.Success -> {
-                                installSource = ""
-                                snackbar.showSnackbar("${frame.pluginId} was installed.")
-                                load.reload()
-                            }
-
-                            is PluginInstallFrame.Failed -> installError = frame.message
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    installError = describe(e)
-                } finally {
-                    installing = false
-                    installProgress = null
-                    installJob = null
-                }
-            }
-        }
+    LaunchedEffect(installState.installedId) {
+        val pluginId = installState.installedId ?: return@LaunchedEffect
+        installer.installedShown()
+        installSource = ""
+        load.reload()
+        snackbar.showSnackbar("$pluginId was installed.")
     }
 
     DesignScaffold(
@@ -241,7 +217,7 @@ internal fun PluginManageScreen(nav: NavHostController) {
                     )
                 }
                 Button(
-                    onClick = startInstall,
+                    onClick = { installer.install(installSource) },
                     enabled = installSource.isNotBlank() && !installing,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -256,7 +232,7 @@ internal fun PluginManageScreen(nav: NavHostController) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OutlinedButton(
-                        onClick = { installJob?.cancel() },
+                        onClick = installer::stopWaiting,
                         modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
                     ) {
                         Text("Stop waiting")
@@ -282,10 +258,10 @@ internal fun PluginManageScreen(nav: NavHostController) {
                     scope.launch {
                         uninstalling = true
                         try {
-                            client.odPost(OdPaths.pluginUninstall(pending.id))
+                            val answer = client.odPost(OdPaths.pluginUninstall(pending.id))
                             selectedId = null
-                            snackbar.showSnackbar("${pending.title} was uninstalled.")
                             load.reload()
+                            snackbar.showSnackbar(pluginUninstallMessage(pending.title, answer))
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Throwable) {
