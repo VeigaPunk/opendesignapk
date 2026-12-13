@@ -75,7 +75,6 @@ import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ErrorCodes
 import com.opdapk.core.model.int
-import com.opdapk.core.network.GatewayEndpoint
 import com.opdapk.core.network.GatewayException
 import com.opdapk.nav.PairingLink
 import kotlinx.coroutines.Job
@@ -359,12 +358,6 @@ internal class PairingViewModel(
     fun pair(url: String, code: String, pinSha256: String?) {
         if (pairing || paired) return
         val pin = pinSha256?.trim()?.takeIf { it.isNotEmpty() }
-        if (isPlainHttpOverNetwork(url, pin)) {
-            // The code would cross the network in the clear, and Android refuses that connection
-            // anyway with an error that only says the gateway is unreachable.
-            error = PLAIN_HTTP_OVER_NETWORK
-            return
-        }
         pairing = true
         error = null
         exchange = viewModelScope.launch {
@@ -377,9 +370,7 @@ internal class PairingViewModel(
             pairing = false
             result.fold(
                 onSuccess = { paired = true },
-                onFailure = { throwable ->
-                    error = pairingFailureMessage(throwable, pinned = pin?.equals("none", ignoreCase = true) == false)
-                },
+                onFailure = { throwable -> error = pairingFailureMessage(throwable) },
             )
         }
     }
@@ -398,36 +389,14 @@ internal class PairingViewModel(
     }
 }
 
-private const val PLAIN_HTTP_OVER_NETWORK =
-    "Plain http:// is only for a gateway reached over USB. Use the https:// address the gateway shows."
-
-private const val PIN_MISMATCH =
-    "The gateway's certificate does not match the QR code. Scan the code the gateway shows now; " +
-        "if this keeps happening, something between this phone and the gateway may be intercepting it."
-
-private const val CERTIFICATE_NOT_TRUSTED =
-    "The gateway's certificate is not trusted. Scan the QR code in the gateway terminal so its " +
-        "certificate can be pinned."
-
-/** True for an `http://` address that is neither this phone's loopback nor the emulator's host. */
-private fun isPlainHttpOverNetwork(url: String, pin: String?): Boolean {
-    val endpoint = try {
-        GatewayEndpoint.parse(url, pin)
-    } catch (e: IllegalArgumentException) {
-        // The repository explains an unusable address; nothing is sent for it either way.
-        return false
-    }
-    return !endpoint.isHttps && !endpoint.isLoopback
-}
-
 /**
- * What a failed exchange tells the person. The client's certificate message speaks of a fingerprint
- * saved when pairing, which does not exist yet here, and a rate limit names its wait.
+ * What a failed exchange tells the person: the failure's own message (the repository and the client
+ * already word plain-http refusals and certificate failures for this screen), except that a rate
+ * limit names its wait.
  */
-private fun pairingFailureMessage(throwable: Throwable, pinned: Boolean): String {
+private fun pairingFailureMessage(throwable: Throwable): String {
     val failure = throwable as? GatewayException
     return when (failure?.code) {
-        GatewayException.TLS_REJECTED -> if (pinned) PIN_MISMATCH else CERTIFICATE_NOT_TRUSTED
         ErrorCodes.RATE_LIMITED -> rateLimitedMessage(failure.detail?.int("retryAfterSec"))
         else -> throwable.message?.takeIf { it.isNotBlank() } ?: "The gateway refused the pairing."
     }

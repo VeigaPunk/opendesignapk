@@ -199,42 +199,17 @@ class PairingViewModelTest {
     }
 
     @Test
-    fun `a certificate that does not match the QR is refused and nothing is stored`() = pairingTest { repository ->
-        // What the client throws when the pinned trust manager rejects the gateway's leaf.
-        api.onPair = {
-            throw GatewayException.transport(
-                GatewayException.TLS_REJECTED,
-                "The gateway's certificate does not match the fingerprint saved when pairing. " +
-                    "Pair with the gateway again to accept its current certificate.",
-                retryable = false,
-            )
-        }
+    fun `a rejected certificate shows the client's explanation and nothing is stored`() = pairingTest { repository ->
+        val explanation = "The gateway's certificate does not match the fingerprint from its pairing QR code."
+        api.onPair = { throw GatewayException.transport(GatewayException.TLS_REJECTED, explanation, retryable = false) }
         val vm = PairingViewModel(repository, "Test phone")
 
         vm.pair("https://studio.local:8790", "12345678", GATEWAY_PIN)
         advanceUntilIdle()
 
         assertFalse(vm.paired)
-        val error = vm.error
-        assertNotNull(error)
-        assertTrue(error, error!!.contains("does not match the QR code"))
-        assertFalse("nothing was saved yet, so the message may not say so", error.contains("saved"))
-        assertNothingStored(repository)
-    }
-
-    @Test
-    fun `an untrusted certificate on a typed address asks for the QR`() = pairingTest { repository ->
-        api.onPair = {
-            throw GatewayException.transport(GatewayException.TLS_REJECTED, "handshake failed", retryable = false)
-        }
-        val vm = PairingViewModel(repository, "Test phone")
-
-        vm.pair("https://studio.local:8790", "12345678", null)
-        advanceUntilIdle()
-
-        val error = vm.error
-        assertNotNull(error)
-        assertTrue(error, error!!.contains("Scan the QR code"))
+        assertFalse(vm.pairing)
+        assertEquals(explanation, vm.error)
         assertNothingStored(repository)
     }
 
