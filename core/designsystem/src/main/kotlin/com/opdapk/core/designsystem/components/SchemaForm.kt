@@ -5,7 +5,6 @@
 package com.opdapk.core.designsystem.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -34,9 +32,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -282,29 +277,14 @@ private fun ChoiceRow(
     if (field.segmented) {
         Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
             FieldTitle(field.title, field.required)
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-            ) {
-                field.options.forEachIndexed { index, option ->
-                    SegmentedButton(
-                        selected = selected?.value == option.value,
-                        onClick = {
-                            if (enabled) {
-                                onChange(SchemaValues.set(values, field.key, option.value))
-                            }
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = field.options.size,
-                        ),
-                        enabled = enabled,
-                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                        label = { Text(option.label) },
-                    )
-                }
-            }
+            OpdSegmentedChoice(
+                options = field.options.map { it.label },
+                selectedIndex = field.options.indexOfFirst { it.value == selected?.value },
+                onSelect = { index ->
+                    onChange(SchemaValues.set(values, field.key, field.options[index].value))
+                },
+                enabled = enabled,
+            )
             FieldSupport(error, field.description)
         }
     } else {
@@ -566,32 +546,17 @@ private fun TriStateRow(
     val selected = (values[field.key] as? JsonPrimitive)?.booleanOrNull
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
         FieldTitle(field.title, field.required)
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-        ) {
-            TriStateOption.entries.forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = selected == option.value,
-                    onClick = {
-                        if (enabled) {
-                            when (val next = option.value) {
-                                null -> onChange(SchemaValues.remove(values, field.key))
-                                else -> onChange(SchemaValues.setBoolean(values, field.key, next))
-                            }
-                        }
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = TriStateOption.entries.size,
-                    ),
-                    enabled = enabled,
-                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                    label = { Text(option.label) },
-                )
-            }
-        }
+        OpdSegmentedChoice(
+            options = TriStateOption.entries.map { it.label },
+            selectedIndex = TriStateOption.entries.indexOfFirst { it.value == selected },
+            onSelect = { index ->
+                when (val next = TriStateOption.entries[index].value) {
+                    null -> onChange(SchemaValues.remove(values, field.key))
+                    else -> onChange(SchemaValues.setBoolean(values, field.key, next))
+                }
+            },
+            enabled = enabled,
+        )
         FieldSupport(error, field.description)
     }
 }

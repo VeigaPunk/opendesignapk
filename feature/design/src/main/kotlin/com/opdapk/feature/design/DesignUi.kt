@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -72,6 +73,7 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.SkeletonCardList
+import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.string
 import com.opdapk.core.network.GatewayApi
@@ -102,10 +104,13 @@ internal fun DesignScaffold(
         val owner = LocalLifecycleOwner.current
         dropUnlessResumed { action() }
     }
+    // At font scale 2.0 a two-line title is 112 dp; the default 64 dp bar would draw it over the
+    // first card. The bar grows with the text instead, and the title stays inside its surface.
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
+                expandedHeight = opdTopBarExpandedHeight(),
                 title = {
                     Text(
                         text = title,

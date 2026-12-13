@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -65,21 +66,34 @@ internal fun UploadFab(vm: LibraryViewModel, onShowStatus: () -> Unit) {
         }
     }
 
-    ExtendedFloatingActionButton(
-        onClick = { picker.launch(arrayOf("image/*", "video/*", "audio/*")) },
-        icon = { Icon(imageVector = Icons.Outlined.UploadFile, contentDescription = null) },
-        text = { Text("Upload") },
-        modifier = Modifier.semantics {
-            contentDescription = "Upload files"
-            if (activeCount > 0) {
-                stateDescription = if (activeCount == 1) {
-                    "Uploading 1 file"
-                } else {
-                    "Uploading $activeCount files"
-                }
+    val onClick = { picker.launch(arrayOf("image/*", "video/*", "audio/*")) }
+    val semantics = Modifier.semantics {
+        contentDescription = "Upload files"
+        if (activeCount > 0) {
+            stateDescription = if (activeCount == 1) {
+                "Uploading 1 file"
+            } else {
+                "Uploading $activeCount files"
             }
-        },
-    )
+        }
+    }
+    // The wide "Upload" label at font scale 2.0 makes the action cover the filter chips it floats
+    // over. A small icon-only action keeps the same touch target and spoken name without the label.
+    if (LocalDensity.current.fontScale > 1.3f) {
+        SmallFloatingActionButton(
+            onClick = onClick,
+            modifier = semantics,
+        ) {
+            Icon(imageVector = Icons.Outlined.UploadFile, contentDescription = null)
+        }
+    } else {
+        ExtendedFloatingActionButton(
+            onClick = onClick,
+            icon = { Icon(imageVector = Icons.Outlined.UploadFile, contentDescription = null) },
+            text = { Text("Upload") },
+            modifier = semantics,
+        )
+    }
 }
 
 /** The upload queue: progress, cancel and the outcome of each file. */

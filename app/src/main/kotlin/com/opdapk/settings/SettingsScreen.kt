@@ -28,9 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +51,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.data.settings.Settings
 import com.opdapk.core.data.settings.ThemeMode
+import com.opdapk.core.designsystem.components.OpdSegmentedChoice
+import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.OpenDesignStatus
@@ -102,7 +101,8 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { Text("Settings", maxLines = 2) },
+                expandedHeight = opdTopBarExpandedHeight(),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
@@ -207,16 +207,13 @@ fun SettingsScreen(
 
             Section("Appearance") {
                 Text("Theme", style = MaterialTheme.typography.titleSmall)
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    ThemeMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = settings.themeMode == mode,
-                            onClick = { scope.launch { graph.settings.setThemeMode(mode) } },
-                            shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
-                            modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                        ) { Text(mode.label) }
-                    }
-                }
+                OpdSegmentedChoice(
+                    options = ThemeMode.entries.map { it.label },
+                    selectedIndex = ThemeMode.entries.indexOf(settings.themeMode),
+                    onSelect = { index ->
+                        scope.launch { graph.settings.setThemeMode(ThemeMode.entries[index]) }
+                    },
+                )
                 val dynamicSupported = android.os.Build.VERSION.SDK_INT >= 31
                 SwitchRow(
                     title = "Match the wallpaper",
