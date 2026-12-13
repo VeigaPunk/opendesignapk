@@ -33,6 +33,7 @@ import com.opdapk.core.model.LibraryRoute
 import com.opdapk.core.model.PipelineRoute
 import com.opdapk.core.model.StudioRoute
 import com.opdapk.core.network.GatewayApi
+import com.opdapk.feature.studio.state.GraphStudioEnvironment
 import com.opdapk.feature.studio.state.StudioTab
 import com.opdapk.feature.studio.state.StudioUiState
 import com.opdapk.feature.studio.state.StudioViewModel
@@ -63,7 +64,9 @@ internal fun StudioScreen(
     onOpenLibrary: () -> Unit,
 ) {
     val graph = LocalAppGraph.current
-    val viewModel: StudioViewModel = viewModel { StudioViewModel(graph, createSavedStateHandle()) }
+    val viewModel: StudioViewModel = viewModel {
+        StudioViewModel(GraphStudioEnvironment(graph), createSavedStateHandle())
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val api = graph.gateway.api
 
