@@ -82,7 +82,9 @@ fun LicensesScreen(onBack: () -> Unit) {
         ) {
             item(key = "intro") {
                 Text(
-                    text = "OPD Studio is built on these components. Every one is listed with its licence and version.",
+                    text = "OPD Studio is built on these components. Every one is listed with its licence and " +
+                        "version; a row whose Android artifact carries no code says so, and a row that ships " +
+                        "as an asset or a resource names the APK entry it lands in.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -107,25 +109,61 @@ fun LicensesScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            item(key = "bsd-notice") {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(OpdSpacing.lg),
-                        verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-                    ) {
-                        Text(
-                            text = "BSD-3-Clause notice",
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                        Text(
-                            text = "${Licenses.protobufEntry.name} · ${Licenses.protobufEntry.version}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(Licenses.protobufNotice, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+            item(key = "licence-texts-header") {
+                Text(
+                    text = "Licence texts",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier
+                        .padding(top = OpdSpacing.md, bottom = OpdSpacing.xs)
+                        .semantics { heading() },
+                )
+            }
+            item(key = "licence-texts-intro") {
+                Text(
+                    text = "The full texts the APK carries, byte for byte as the upstream projects ship them.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            items(Licenses.licenceTexts, key = { "text-${it.assetPath}" }) { text ->
+                LicenceTextCard(text)
+            }
+        }
+    }
+}
+
+/**
+ * One licence text, read from the copy bundled under `assets/licenses/`. The card starts collapsed
+ * so the list stays scannable; expanded it shows the whole text, which the list scrolls, so nothing
+ * is clipped at any font scale.
+ */
+@Composable
+private fun LicenceTextCard(text: LicenseText) {
+    val context = LocalContext.current
+    var expanded by rememberSaveable(text.assetPath) { mutableStateOf(false) }
+    val body = remember(text.assetPath) {
+        runCatching {
+            context.assets.open(text.assetPath).bufferedReader().use { it.readText() }
+        }.getOrElse { "The bundled text could not be read." }
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(OpdSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+        ) {
+            Text(
+                text = text.title,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.semantics { heading() },
+            )
+            TextButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+            ) {
+                Text(if (expanded) "Hide full text" else "Show full text")
+            }
+            if (expanded) {
+                Text(text = body, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -159,6 +197,27 @@ private fun LicenseRow(entry: LicenseEntry, refused: Boolean, onOpen: () -> Unit
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    entry.shipsIn?.let { path ->
+                        Text(
+                            text = "Shipped in $path",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (entry.aliasOnly) {
+                        Text(
+                            text = "Alias module: Gradle uses it for version alignment, no Android code ships from it.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    entry.note?.let { note ->
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 TextButton(
                     onClick = onOpen,
