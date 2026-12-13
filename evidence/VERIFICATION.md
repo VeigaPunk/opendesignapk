@@ -116,12 +116,18 @@ the same report (a YouTube API dry run naming `VIMEO_ACCESS_TOKEN`) is fixed sep
   `ackDisclosure: true, execute: false`. A job created from the host while the app is untouched moves the
   Activity badge within a second — a live SSE push, not a reconnect refetch.
 
+- Activity sheet: the open sheet used to show a frozen list because the bottom sheet's dialog keeps the
+  value it captured when it opened. It now collects the shared job flow inside its own composition,
+  follows the newest row while the list is at the top, and leaves the view still when the reader has
+  scrolled down; rows stay keyed, so an insert never disturbs positions. Verified on the release build:
+  a render started from the host appears at the top within a second and turns Done while the sheet stays
+  open, six rapid inserts all arrive without restarting the sheet, cancelling a row that arrived while the
+  sheet was open opens the right confirmation, and the badge behaves as before.
+
 ### Still open
 
 `SEND_MULTIPLE` with two items, an unreadable shared URI, a failing Verify carrying
-`error.detail.checks`, and the Design media screen inside the release build were not exercised. The
-Activity sheet not recomposing while open was found in this pass and is fixed next; its row is added
-when the fix is verified.
+`error.detail.checks`, and the Design media screen inside the release build were not exercised.
 
 ## Not verified, and why
 
