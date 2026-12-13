@@ -33,6 +33,7 @@ import com.opdapk.core.model.Asset
 import com.opdapk.core.model.LibraryRoute
 import com.opdapk.core.model.PipelineRoute
 import com.opdapk.core.model.StudioRoute
+import kotlinx.coroutines.flow.filterNotNull
 
 /** Everything the gateway holds, and where any of it can go next. */
 fun NavGraphBuilder.libraryGraph(nav: NavHostController) {
@@ -57,7 +58,6 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
     val tab by vm.tab.collectAsStateWithLifecycle()
     val openAssetId by vm.openAssetId.collectAsStateWithLifecycle()
     val openJobId by vm.openJobId.collectAsStateWithLifecycle()
-    val notice by vm.notice.collectAsStateWithLifecycle()
 
     val snackbar = remember { SnackbarHostState() }
     val assetDetail by vm.assetDetail.collectAsStateWithLifecycle()
@@ -76,11 +76,14 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
         }
     }
 
-    LaunchedEffect(notice?.id) {
-        val current = notice ?: return@LaunchedEffect
-        // Cleared first, so a notice is never shown again when the Library is reopened later.
-        vm.dismissNotice()
-        snackbar.showSnackbar(current.text)
+    // Collected, not keyed on the notice: clearing it would restart a keyed effect and cancel the
+    // snackbar before it shows.
+    LaunchedEffect(vm) {
+        vm.notice.filterNotNull().collect { current ->
+            // Cleared first, so a notice is never shown again when the Library is reopened later.
+            vm.dismissNotice()
+            snackbar.showSnackbar(current.text)
+        }
     }
 
     val closeViewer = dropUnlessResumed {
