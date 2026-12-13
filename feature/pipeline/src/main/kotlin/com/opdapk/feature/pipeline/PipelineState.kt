@@ -58,6 +58,8 @@ data class StepState(
     val message: String? = null,
     /** True while the gateway call that starts the step is still in flight. */
     val submitting: Boolean = false,
+    /** The asset the step's request named; a result says nothing about any other file. */
+    val assetId: String? = null,
 ) {
     val isActive: Boolean get() = submitting || (job?.status?.isActive == true)
     val isSettled: Boolean get() = job?.status?.isTerminal == true

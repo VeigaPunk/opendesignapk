@@ -124,13 +124,31 @@ class PipelineViewModel(
 
     private val api: GatewayApi? get() = env.api
 
+    /**
+     * Bumped whenever the asset, the platform or the gateway changes. A request carries the value it
+     * was sent under, and an answer that comes back under another one belongs to the old choice.
+     */
+    private var generation = 0
+
+    /** The gateway the step results on screen came from. */
+    private var gatewayFor: GatewayApi? = env.api
+
+    private var platformsLoad: CoroutineJob? = null
+    private var platformsFor: GatewayApi? = null
+
     init {
         loadPlatforms()
         // The pairing can become readable after this screen was composed (a fresh install, a
         // re-pair); the picker must not stay empty because it asked once, too early.
         viewModelScope.launch {
             env.connection.collect { snapshot ->
-                if (snapshot.pairing != null && _state.value.platforms.isEmpty() && !_state.value.loadingPlatforms) {
+                val gateway = api
+                if (gateway !== gatewayFor) {
+                    // Jobs and platforms belong to the gateway that listed them; another one starts over.
+                    gatewayFor = gateway
+                    resetDerived()
+                    loadPlatforms()
+                } else if (snapshot.pairing != null && _state.value.platforms.isEmpty() && !_state.value.loadingPlatforms) {
                     loadPlatforms()
                 }
             }
@@ -156,45 +174,54 @@ class PipelineViewModel(
         viewModelScope.launch { env.refreshJobs() }
     }
 
-    private fun loadPlatforms(attempt: Int = 0) {
-        if (api == null) {
+    private fun loadPlatforms() {
+        val gateway = api
+        if (gateway == null) {
             _state.update { it.copy(loadingPlatforms = false, platformsError = "Pair this device with a gateway first.") }
             return
         }
-        viewModelScope.launch {
+        // A second tap while this gateway's list is on its way would only ask again.
+        if (platformsLoad?.isActive == true && platformsFor === gateway) return
+        platformsLoad?.cancel()
+        platformsFor = gateway
+        platformsLoad = viewModelScope.launch {
             _state.update { it.copy(loadingPlatforms = true, platformsError = null) }
-            try {
-                // The pairing may have become readable while this screen was already composed.
-                val gateway = api ?: throw GatewayException.transport(
-                    GatewayException.UNREACHABLE,
-                    "The gateway is not connected yet.",
-                )
-                val platforms = gateway.platforms()
-                _state.update { current ->
-                    val platform = platforms.firstOrNull { it.id == current.selection.platformId }
-                    current.copy(
-                        loadingPlatforms = false,
-                        platforms = platforms,
-                        platformsError = null,
-                        selection = current.selection.copy(
-                            platformId = current.selection.platformId ?: platforms.firstOrNull()?.id,
-                            frame = current.selection.frame ?: platform?.profile?.string("default_frame"),
-                        ),
-                    )
-                }
-                handle.saveSelection(_state.value.selection)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // A link that is still coming up answers the first call with a transport failure; one
-                // retry after a short pause keeps the picker from showing a dead end.
-                if (e is GatewayException && e.isTransport && attempt < 2) {
-                    delay(PLATFORM_RETRY_MS)
-                    loadPlatforms(attempt + 1)
+            var attempt = 0
+            while (true) {
+                try {
+                    val platforms = gateway.platforms()
+                    _state.update { current ->
+                        val platformId = current.selection.platformId ?: platforms.firstOrNull()?.id
+                        val platform = platforms.firstOrNull { it.id == platformId }
+                        current.copy(
+                            loadingPlatforms = false,
+                            platforms = platforms,
+                            platformsError = null,
+                            selection = current.selection.copy(
+                                platformId = platformId,
+                                frame = current.selection.frame ?: platform?.profile?.string("default_frame"),
+                                // A restored or default transport the platform does not offer would
+                                // send the upload down a path the gateway refuses.
+                                surface = platform?.surfaceFor(current.selection.surface) ?: current.selection.surface,
+                            ),
+                        )
+                    }
+                    handle.saveSelection(_state.value.selection)
                     return@launch
-                }
-                _state.update {
-                    it.copy(loadingPlatforms = false, platformsError = e.message ?: "The platforms did not load.")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A link that is still coming up answers the first call with a transport failure;
+                    // a retry after a short pause keeps the picker from showing a dead end.
+                    if (e is GatewayException && e.isTransport && attempt < 2) {
+                        delay(PLATFORM_RETRY_MS)
+                        attempt++
+                        continue
+                    }
+                    _state.update {
+                        it.copy(loadingPlatforms = false, platformsError = e.message ?: "The platforms did not load.")
+                    }
+                    return@launch
                 }
             }
         }
@@ -209,24 +236,7 @@ class PipelineViewModel(
         if (assetId == _state.value.selection.assetId) return
         updateSelection { it.copy(assetId = assetId) }
         // Every derived result belongs to the previous asset; none of it may be read as this one's.
-        _state.update {
-            it.copy(
-                probe = StepState(),
-                plan = StepState(),
-                render = StepState(),
-                verify = StepState(),
-                loudness = StepState(),
-                metadata = StepState(),
-                upload = StepState(),
-                metadataAssetId = null,
-                renderedAsset = null,
-                acknowledged = false,
-                disclosureRequired = null,
-                draft = DraftState(),
-                shareMessage = null,
-                banner = null,
-            )
-        }
+        resetDerived()
     }
 
     fun selectPlatform(platformId: String) {
@@ -239,6 +249,14 @@ class PipelineViewModel(
             )
         }
         // A platform change invalidates every derived result.
+        resetDerived()
+    }
+
+    /** Drops every result derived from the previous asset, platform or gateway, and any answer still on its way. */
+    private fun resetDerived() {
+        generation++
+        pollers.values.forEach { it.cancel() }
+        pollers.clear()
         _state.update {
             it.copy(
                 probe = StepState(),
@@ -314,12 +332,12 @@ class PipelineViewModel(
     }
 
     fun runPlan() {
-        if (refuseNonVideo(PipelineStep.PLAN)) return
+        if (isBusy(PipelineStep.PLAN) || refuseNonVideo(PipelineStep.PLAN)) return
         submit(PipelineStep.PLAN) { gateway, assetId -> gateway.mediaPlan(planRequest(assetId)) }
     }
 
     fun runRender() {
-        if (refuseNonVideo(PipelineStep.RENDER)) return
+        if (isBusy(PipelineStep.RENDER) || refuseNonVideo(PipelineStep.RENDER)) return
         submit(PipelineStep.RENDER) { gateway, assetId -> gateway.mediaRender(planRequest(assetId)) }
     }
 
@@ -333,6 +351,7 @@ class PipelineViewModel(
     }
 
     fun runMetadata() {
+        if (isBusy(PipelineStep.METADATA)) return
         val selection = _state.value.selection
         val title = selection.title.trim()
         if (title.isEmpty()) {
@@ -361,12 +380,34 @@ class PipelineViewModel(
         }
     }
 
-    /** A dry run by default; a live run only after [confirmExecute]. */
+    /**
+     * A dry run unless [execute], which the screen passes only after the person confirmed a real
+     * upload. Nothing is sent for a synthetic asset before the disclosure step is acknowledged, and
+     * a real upload also needs a passing Verify of the very file it sends.
+     */
     fun runUpload(execute: Boolean) {
+        if (isBusy(PipelineStep.PUBLISH)) return
         val selection = _state.value.selection
         val assetId = publishAssetId()
         if (assetId == null) {
             _state.update { it.copy(upload = StepState(message = "Pick an asset first.")) }
+            return
+        }
+        if (_state.value.disclosurePending) {
+            setStep(
+                PipelineStep.PUBLISH,
+                StepState(message = "This asset is AI-generated. Acknowledge the platform's disclosure step first; nothing was sent."),
+            )
+            return
+        }
+        if (execute && !verifiedForUpload(assetId)) {
+            setStep(
+                PipelineStep.PUBLISH,
+                StepState(
+                    message = "A real upload needs a passing Verify of this file for this platform. " +
+                        "Run Verify, then upload; nothing was sent.",
+                ),
+            )
             return
         }
         val surface = selection.surface
@@ -404,6 +445,12 @@ class PipelineViewModel(
         }
     }
 
+    /** True when Verify passed on [assetId] for the selected platform (a platform change clears it). */
+    private fun verifiedForUpload(assetId: String): Boolean {
+        val verify = _state.value.verify
+        return verify.assetId == assetId && verify.succeeded && verify.job?.resultOk() == true
+    }
+
     /** Cuts [title] to the platform's limit as the gateway counts it (Unicode code points). */
     private fun titleWithinLimit(title: String): String {
         val limit = _state.value.platform?.limits?.titleMaxChars?.takeIf { it > 0 } ?: return title
@@ -429,6 +476,7 @@ class PipelineViewModel(
 
     /** Draft title, description and tags with the text model; the user edits what comes back. */
     fun draftMetadata() {
+        if (_state.value.draft.running) return
         val gateway = api
         if (gateway == null) {
             _state.update {
@@ -439,8 +487,9 @@ class PipelineViewModel(
         val selection = _state.value.selection
         val platformId = selection.platformId
         val assetId = effectiveAssetId(selection, _state.value.renderedAsset)
+        val issued = generation
+        _state.update { it.copy(draft = DraftState(running = true)) }
         viewModelScope.launch {
-            _state.update { it.copy(draft = DraftState(running = true)) }
             try {
                 val request = DraftRequest(
                     task = DraftTask.METADATA,
@@ -454,6 +503,8 @@ class PipelineViewModel(
                 // A hung call must not leave the button saying "Drafting…" forever.
                 val response = withTimeoutOrNull(DRAFT_TIMEOUT_MS) { gateway.draft(request) }
                     ?: throw IllegalStateException("The draft did not come back in time. Try again.")
+                // Fields drafted for the previous asset or platform must not land on this one.
+                if (isStale(issued, gateway)) return@launch
                 val fields = response.fields
                 val bareFields = fields == null || (
                     fields.title.isNullOrBlank() &&
@@ -483,6 +534,7 @@ class PipelineViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (isStale(issued, gateway)) return@launch
                 _state.update { it.copy(draft = DraftState(error = e.message ?: "The draft did not come back.")) }
             }
         }
@@ -505,6 +557,7 @@ class PipelineViewModel(
         assetIdOverride: String? = null,
         start: suspend (GatewayApi, String) -> Job,
     ) {
+        if (isBusy(step)) return
         val gateway = api
         val assetId = assetIdOverride ?: _state.value.selection.assetId
         if (gateway == null || assetId == null) {
@@ -515,17 +568,21 @@ class PipelineViewModel(
             setStep(step, StepState(message = "Pick a platform first."))
             return
         }
-        setStep(step, StepState(submitting = true))
+        setStep(step, StepState(submitting = true, assetId = assetId))
+        val issued = generation
         viewModelScope.launch {
             try {
                 val job = start(gateway, assetId)
+                // An answer for the previous asset, platform or gateway must not land on this one.
+                if (isStale(issued, gateway)) return@launch
                 // A step the gateway already finished must settle at once; the stream may have
                 // delivered the terminal job before this call returned.
                 applyJob(step, job)
-                if (!job.status.isTerminal) poll(step, job.id)
+                if (!job.status.isTerminal) poll(step, job.id, gateway, issued)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GatewayException) {
+                if (isStale(issued, gateway)) return@launch
                 val refusal = notAVideoMessage(e)
                 if (refusal != null) {
                     setStep(step, StepState(message = refusal))
@@ -537,16 +594,22 @@ class PipelineViewModel(
                     setStep(step, StepState(message = e.message))
                 }
             } catch (e: Exception) {
+                if (isStale(issued, gateway)) return@launch
                 setStep(step, StepState(message = e.message ?: "The gateway request failed."))
             }
         }
     }
 
-    private fun poll(step: PipelineStep, jobId: String) {
+    /** True while [step]'s request or job is still running; a second tap must not start another. */
+    private fun isBusy(step: PipelineStep): Boolean = _state.value.stepState(step).isActive
+
+    private fun isStale(issued: Int, gateway: GatewayApi): Boolean = issued != generation || api !== gateway
+
+    private fun poll(step: PipelineStep, jobId: String, gateway: GatewayApi, issued: Int) {
         pollers.put(jobId, viewModelScope.launch {
             var attempt = 0
             while (attempt < MAX_POLLS) {
-                val gateway = api ?: return@launch
+                if (isStale(issued, gateway)) return@launch
                 val job = try {
                     gateway.job(jobId)
                 } catch (e: CancellationException) {
@@ -557,6 +620,7 @@ class PipelineViewModel(
                     attempt++
                     continue
                 }
+                if (isStale(issued, gateway)) return@launch
                 applyJob(step, job)
                 if (job.status.isTerminal) return@launch
                 delay(POLL_DELAY_MS)
@@ -610,7 +674,7 @@ class PipelineViewModel(
         if (existing.jobId != null && existing.jobId != job.id) return
         // A terminal answer replaces a transient message; an active one never replaces a terminal one.
         if (existing.job?.status?.isTerminal == true && !job.status.isTerminal) return
-        setStep(step, StepState(jobId = job.id, job = job))
+        setStep(step, StepState(jobId = job.id, job = job, assetId = existing.assetId))
         if (job.status.isTerminal) onSettled(step, job)
     }
 
