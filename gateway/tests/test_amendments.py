@@ -1168,6 +1168,46 @@ def test_upload_failure_text_never_carries_a_platform_token(
     assert job["error"]["detail"]["upload"]["reason"] == "echoed [redacted]"
 
 
+def test_compose_templates_list_unique_described_entries(client: TestClient, headers: dict):
+    response = client.get("/v1/compose/templates", headers=headers)
+    assert response.status_code == 200, response.text
+    templates = response.json()
+    assert isinstance(templates, list) and templates
+    for entry in templates:
+        assert set(entry) == {"id", "name", "description"}
+        assert all(isinstance(entry[key], str) and entry[key] for key in entry)
+    ids = [entry["id"] for entry in templates]
+    assert len(ids) == len(set(ids))
+
+
+@pytest.mark.parametrize(
+    ("change", "fragment"),
+    [
+        ({"template": "no-such-template"}, "template must be one of"),
+        ({"platform": "no-such-platform"}, "no-such-platform"),
+        ({"title": ""}, "title"),
+        ({"video": True}, "backgroundAssetId must name an image asset"),
+    ],
+)
+def test_compose_cover_refuses_bad_input_before_a_job(
+    app, client: TestClient, headers: dict, tmp_path: Path, change: dict, fragment: str
+):
+    source = tmp_path / "background.png"
+    source.write_bytes(PNG_1X1)
+    video = change.pop("video", False)
+    asset = app.state.assets.add(
+        source, name="background.png", origin="upload", mime="video/mp4" if video else None
+    )
+    body = {"backgroundAssetId": asset["id"], "title": "Cover", "platform": "youtube", **change}
+    response = client.post("/v1/compose/cover", json=body, headers=headers)
+    assert response.status_code == 400, response.text
+    error = response.json()["error"]
+    assert error["code"] == "invalid_request"
+    assert fragment in error["message"]
+    jobs = client.get("/v1/jobs", headers=headers).json()
+    assert not [job for job in jobs["items"] if job["kind"] == "compose.cover"]
+
+
 def test_upload_webbridge_requires_an_action(client: TestClient, headers: dict):
     response = client.post(
         "/v1/media/upload",
