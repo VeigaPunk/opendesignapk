@@ -185,12 +185,12 @@ class RecordingDaemon:
 
 
 @pytest.fixture(scope="session")
-def media_source(backup_source):
-    """Skip when the checkout has not grown the OD-media routes yet."""
+def media_source(backup_source, pytestconfig):
+    """Skip (fail under ``--require-od``) when the checkout lacks the OD-media routes."""
     module = backup_source / "src" / "opdgw" / "od.py"
     text = module.read_text(encoding="utf-8") if module.is_file() else ""
     if '"/v1/od/projects/{id}/media/generate"' not in text:
-        pytest.skip(f"OD-media routes are not in {backup_source} yet")
+        od_gate(pytestconfig, f"OD-media routes are not in {backup_source} yet")
     return backup_source
 
 
@@ -286,8 +286,8 @@ def stub_daemon(media_source, scratch, stub_source, pytestconfig):
             process.wait(timeout=10)
 
 
-def _skip_or_raise(response: httpx.Response, label: str) -> None:
-    """Skip only a documented daemon refusal; everything else is a failure."""
+def _gate_or_raise(config: pytest.Config, response: httpx.Response, label: str) -> None:
+    """Gate only a documented daemon refusal; everything else is a failure."""
     if response.status_code < 400:
         return
     try:
@@ -295,7 +295,7 @@ def _skip_or_raise(response: httpx.Response, label: str) -> None:
     except (json.JSONDecodeError, KeyError, TypeError):
         error = {}
     if error.get("code") in {"upstream_error", "not_configured"}:
-        pytest.skip(f"{label}: the daemon refused ({error.get('code')}): {error.get('message')}")
+        od_gate(config, f"{label}: the daemon refused ({error.get('code')}): {error.get('message')}")
     raise AssertionError(f"{label}: {response.status_code} {error or response.text[:500]}")
 
 
@@ -565,9 +565,9 @@ def test_stub_media_imports_a_labelled_placeholder_asset(media_source, stub_daem
             gw.request("DELETE", f"/od/projects/{project_id}", (200, 204, 404))
 
 
-def test_media_models_and_project_tasks_exist_on_the_gateway(gw):
+def test_media_models_and_project_tasks_exist_on_the_gateway(gw, pytestconfig):
     models_response = gw.call("GET", "/od/media/models")
-    _skip_or_raise(models_response, "media models")
+    _gate_or_raise(pytestconfig, models_response, "media models")
     models = models_response.json()
     assert isinstance(models["providers"], list) and models["providers"]
     for kind in ("image", "video"):
@@ -578,14 +578,14 @@ def test_media_models_and_project_tasks_exist_on_the_gateway(gw):
             assert isinstance(item["provider"], str) and item["provider"]
 
     created = gw.call("POST", "/od/projects", json={"name": "OD media lists"})
-    _skip_or_raise(created, "project creation")
+    _gate_or_raise(pytestconfig, created, "project creation")
     project_id = created.json()["project"]["id"]
     try:
         listed = gw.call("GET", f"/od/projects/{project_id}/media/tasks")
-        _skip_or_raise(listed, "media tasks")
+        _gate_or_raise(pytestconfig, listed, "media tasks")
         assert isinstance(listed.json()["tasks"], list)
         included = gw.call("GET", f"/od/projects/{project_id}/media/tasks?includeDone=true")
-        _skip_or_raise(included, "media tasks with includeDone")
+        _gate_or_raise(pytestconfig, included, "media tasks with includeDone")
         for row in included.json()["tasks"]:
             assert isinstance(row["taskId"], str) and row["taskId"]
             assert row["status"] in {"queued", "running", "done", "failed", "interrupted"}

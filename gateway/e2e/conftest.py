@@ -184,6 +184,18 @@ def paid(pytestconfig):
 
 
 @pytest.fixture(scope="session")
+def amr_catalogue(gw):
+    """Tests that read the AMR catalogue need a key on the gateway; the read itself is free.
+
+    Without ``AMR_API_KEY`` every catalogue-backed route answers ``not_configured`` 503,
+    which is the documented behaviour, so the test is checked here and then skipped.
+    """
+    if not gw.get("/status")["amr"]["configured"]:
+        gw.error("GET", "/amr/models?kind=image", 503, "not_configured")
+        pytest.skip("the AMR catalogue needs AMR_API_KEY on the gateway (a free read)")
+
+
+@pytest.fixture(scope="session")
 def od_media(pytestconfig):
     """Tests that submit media work may create paid cloud work on the daemon."""
     if not pytestconfig.getoption("--od-media"):
@@ -211,7 +223,7 @@ def backup_source(pytestconfig):
     if source is None:
         source = Path(__file__).resolve().parents[1]
     if not (source / "src" / "opdgw").is_dir():
-        pytest.skip(f"OD-media routes need a gateway checkout; {source} is not one")
+        od_gate(pytestconfig, f"OD-media routes need a gateway checkout; {source} is not one")
     return source
 
 

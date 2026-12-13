@@ -60,12 +60,19 @@ Prerequisites:
   * the stub media test needs a built Open Design checkout named by
     OPDGW_OD_RUNTIME (with apps/daemon/dist/cli.js) and node from fnm
     (~/.local/share/fnm/aliases/default/bin); without either it skips.
+  * a design run for the SSE test: one the daemon started, or a finished run
+    kept in its data directory (listed under its project after a restart).
+  * AMR_API_KEY in the gateway's environment for the two catalogue tests.
+    Reading the catalogue is free; without a key they check the
+    not_configured refusal and skip.
   * ffmpeg on PATH, and a sibling trndsttr-media checkout for the pipeline and
     upload tests.
 
 Environment read by the tests: OPDGW_OD_RUNTIME, OPDGW_E2E_SCRATCH,
 OPDGW_BACKEND_SOURCE, E2E_OD_URL. E2E_BASE_URL and E2E_DATA_DIR are ignored
-here, because this script always passes both explicitly.
+here, because this script always passes both explicitly. The managed gateway
+inherits AMR_API_KEY, AMR_BASE_URL, OD_API_TOKEN and, without --od-url,
+OD_DAEMON_URL.
 
 Safety: the harness creates and deletes projects, jobs and assets, and the
 gated media test submits image and video work to the daemon's cloud account
