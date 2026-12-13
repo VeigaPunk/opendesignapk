@@ -30,6 +30,7 @@ produced during the pass; nothing here is inferred.
 | Open Design proxy: allowlist, header stripping, CSP/nosniff/no-store, preview capabilities, JSON and SSE scrubbing, exports, push, clip | harness Open Design tests, including a recursive scan of live JSON and SSE for host paths and secrets, and preview scopes that work without a bearer, stay project-bound, expire and cap at 256 |
 | Open Design project media through the gateway | 409 without `confirm`, 202 with it, job tracked over SSE, terminal failure carrying the daemon's verdict and `nextStep`, and a labelled placeholder import (`placeholder: true`, `origin: od-media`, `synthetic: true`) against an isolated stub daemon; per-surface catalogue fallback with an honest note |
 | Gateway TLS | harness TLS test: the fingerprint in the pairing QR equals the served leaf, plain HTTP on that listener is refused, the certificate is reused across restarts |
+| Upload transport per platform | live `execute:false` calls on the integrated tree: a YouTube API dry run names `YOUTUBE_ACCESS_TOKEN` (it named `VIMEO_ACCESS_TOKEN` before the fix), Vimeo's names its own token and succeeds as a dry run, and TikTok's API path refuses with its own diagnostic; nothing was sent |
 | Android share targets, Activity sheet, connection states, theme and font scale, licences | device passes below |
 
 ## Device verification
