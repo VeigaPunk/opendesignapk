@@ -124,4 +124,7 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
   its pairing locally after the gateway confirms; a token revoked elsewhere surfaces as
   `UNAUTHORIZED` and offers pairing again.
 - The licence list is checked against the resolved artifact list of `:app`, not the declared
-  dependencies, so a transitive component cannot ship without a row and its notice.
+  dependencies, so a transitive component cannot ship without a row. The texts that must accompany
+  a distribution live in `NOTICE`; the APK's packaging rules still exclude the generic
+  `META-INF/LICENSE*` and `META-INF/NOTICE*` entries, so the MIT and Apache `NOTICE` texts reach a
+  reader through `NOTICE` rather than through the archive.
