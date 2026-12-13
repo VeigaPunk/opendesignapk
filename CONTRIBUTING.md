@@ -27,9 +27,12 @@ host-side Python service (`gateway/`), joined by `CONTRACT.md`.
 
   An existing checkout elsewhere is fine through a link: `ln -s /path/to/trndsttr-media ../trndsttr-media`.
   The published `trndsttr-media` `main` is behind the checkout the gateway is developed against: it
-  lacks `generate.py`, `compose.py` and the `clients/` modules the gateway imports, so a fresh clone
-  of that branch cannot run the gateway. Use a checkout that has them; the gateway workflow reads
-  the `TRNDSTTR_MEDIA_REF` variable to pick the branch it checks out.
+  lacks `generate.py`, `compose.py`, `clients/amr.py` and `upload.py`'s `DEFAULT_TOKEN_ENV`, so a
+  fresh clone of that branch cannot run the gateway. Use a checkout that has every module the
+  gateway workflow checks (`generate.py`, `compose.py`, `clients/{amr,vimeo,webbridge}.py`,
+  `upload.py`) and `DEFAULT_TOKEN_ENV` in `upload.py`; the workflow reads the `TRNDSTTR_MEDIA_REF`
+  variable to pick the branch it checks out, and a manual run can override it for that run with
+  `gh workflow run gateway.yml -f trndsttr_media_ref=<branch>`.
 
 ## Build and test
 

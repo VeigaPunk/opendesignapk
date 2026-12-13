@@ -9,10 +9,12 @@ a checklist, not a policy: each item names the command that proves it.
    reserved, `CONTRIBUTING.md` says so, and nothing else may imply otherwise. Adding a licence is an
    owner decision; `NOTICE` is not a licence and must not be read as one.
 2. **Publish the dependency.** `gateway/pyproject.toml` sources `trndsttr-media` from
-   `../../trndsttr-media`, and the gateway imports `generate.py`, `compose.py` and
-   `clients/{amr,vimeo,webbridge}.py`. The public `trndsttr-media` `main` is older than that, so the
-   gateway workflow fails with an explicit message until the current checkout is pushed (or
-   `TRNDSTTR_MEDIA_REF` names a branch that has it).
+   `../../trndsttr-media`, and the gateway imports `generate.py`, `compose.py`,
+   `clients/{amr,vimeo,webbridge}.py` and `upload.py`, and reads `upload.DEFAULT_TOKEN_ENV`. The
+   public `trndsttr-media` `main` is older than that, so the gateway workflow fails with an
+   explicit message until the current checkout is pushed (or `TRNDSTTR_MEDIA_REF` names a branch
+   that has it). To try a branch for one run without setting the variable, dispatch the workflow
+   with `gh workflow run gateway.yml -f trndsttr_media_ref=<branch>`.
 3. **Scan the tree and the history.**
 
    ```sh
