@@ -187,7 +187,8 @@ Not verified here: uploading to any platform (only dry runs were executed), the 
 
 ## Known limits
 
-- Video, image and audio generation are paid; the account's tier decides which models answer. The gateway stops at the first refusal instead of falling back to another model.
+- Video, image and audio generation are paid; the account's tier decides which models answer. The gateway stops at the first refusal instead of falling back to another model, and reports the provider's own code and message — `insufficient_balance` when the media wallet is empty, `tier_request_kind_not_entitled` when the account may not use that model — rather than a generic job failure. Text models and the paid cap are independent of that balance.
+- The Open Design Cloud (Vela) models need a funded workspace wallet and an entitled image tier; an empty wallet answers `402 insufficient_balance` and an unentitled model `tier_request_kind_not_entitled`, which the gateway forwards unchanged.
 - Platform uploads are dry-run by default. Vimeo has a native upload client; the other platforms go through a browser surface or the Android share sheet. Pornhub has no upload API.
 - Open Design's `pdf`, `pptx` and `image` exports need its desktop runtime.
 - A job can be cancelled in the app, which stops waiting for it; AMR has no route to cancel a provider task.
