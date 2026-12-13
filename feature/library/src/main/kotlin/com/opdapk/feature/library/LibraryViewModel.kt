@@ -423,8 +423,7 @@ internal class LibraryViewModel(
         _assetDetail.update { it.copy(deleting = true, error = null) }
         viewModelScope.launch {
             try {
-                val client = api ?: throw unpaired()
-                client.deleteAsset(id)
+                env.deleteAsset(id)
                 assetPager.remove(id)
                 deletedAssetIds += id
                 if (openedAssetId == id) closeAsset()
@@ -828,6 +827,12 @@ internal interface LibraryEnvironment {
     val connection: StateFlow<ConnectionSnapshot>
     val liveAssets: StateFlow<List<Asset>>
     val liveJobs: StateFlow<List<Job>>
+
+    /**
+     * Deletes asset [id] on the gateway and drops it from the live rows every screen reads; throws
+     * when the gateway refuses or no gateway is paired.
+     */
+    suspend fun deleteAsset(id: String)
 }
 
 /** The app graph as a [LibraryEnvironment]: the client, the connection snapshot and the live cache. */
@@ -846,6 +851,8 @@ internal class GraphEnvironment(private val graph: AppGraph) : LibraryEnvironmen
 
     override val liveJobs: StateFlow<List<Job>> =
         cache.map { it.jobs }.stateIn(scope, SharingStarted.Eagerly, cache.value.jobs)
+
+    override suspend fun deleteAsset(id: String) = graph.jobs.deleteAsset(id)
 }
 
 private fun ConnectionState.isOffline(): Boolean =

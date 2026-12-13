@@ -9,6 +9,7 @@ import com.opdapk.core.model.JobKinds
 import com.opdapk.core.model.JobStatus
 import com.opdapk.core.model.Page
 import com.opdapk.core.network.GatewayApi
+import com.opdapk.core.network.GatewayException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -134,6 +135,43 @@ class LibraryStaleAnswerTest {
         assertNull("the viewer of a deleted asset closes", vm.openAssetId.value)
         assertNull(vm.assetDetail.value.error)
         assertEquals("Deleted from the gateway.", vm.notice.value?.text)
+    }
+
+    @Test
+    fun aDeleteGoesThroughTheSharedCacheOnceAndARefusedOneKeepsTheAsset() = libraryTest {
+        val gateway = TestGateway()
+        gateway.onAsset = { id -> asset(id) }
+        val env = FakeLibraryEnvironment(gateway)
+        env.assetCache.value = listOf(asset("a1"), asset("b1"))
+        val vm = LibraryViewModel(env, SavedStateHandle())
+        startCollecting(vm)
+        advanceUntilIdle()
+
+        gateway.onDeleteAsset = {
+            throw GatewayException(code = "conflict", message = "A job is still using this file.", httpStatus = 409)
+        }
+        vm.openAsset("b1")
+        advanceUntilIdle()
+        vm.deleteOpenAsset()
+        advanceUntilIdle()
+        assertEquals("A job is still using this file.", vm.assetDetail.value.error)
+        assertFalse(vm.assetDetail.value.deleting)
+        assertEquals("b1", vm.openAssetId.value)
+        assertTrue(env.assetCache.value.any { it.id == "b1" })
+        assertTrue(vm.assets.value.any { it.id == "b1" })
+
+        gateway.onDeleteAsset = {}
+        vm.closeAsset()
+        vm.openAsset("a1")
+        advanceUntilIdle()
+        vm.deleteOpenAsset()
+        vm.deleteOpenAsset()
+        advanceUntilIdle()
+
+        assertEquals(listOf("b1", "a1"), env.deleteRequests)
+        assertEquals(listOf("b1"), env.assetCache.value.map { it.id })
+        assertFalse(vm.assets.value.any { it.id == "a1" })
+        assertNull(vm.openAssetId.value)
     }
 
     @Test
