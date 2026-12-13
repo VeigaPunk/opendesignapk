@@ -36,7 +36,7 @@ feature/pipeline/    :feature:pipeline
 feature/library/     :feature:library
 gateway/             opdgw: the host service (Python, uv project) — see gateway/README.md
 research/            Reconnaissance that the design is based on, with sanitized fixtures
-docs/                ARCHITECTURE.md and the Open Design daemon route inventory
+docs/                ARCHITECTURE.md, the Open Design route inventory, the release checklist
 CONTRACT.md          The gateway API, DTOs and rules both sides implement
 SECURITY.md          How to report a vulnerability, and the threat model
 CONTRIBUTING.md      Build and test commands, module boundaries, change rules
