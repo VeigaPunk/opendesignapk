@@ -31,7 +31,7 @@ def seed_ledger(data_dir, used: int = 1) -> None:
                    (datetime.now(UTC).date().isoformat(), used))
 
 
-def test_models_cover_every_kind(gw):
+def test_models_cover_every_kind(gw, amr_catalogue):
     catalogue = {}
     for kind in ("image", "video", "audio", "text"):
         items = gw.get(f"/amr/models?kind={kind}")["items"]
@@ -81,9 +81,9 @@ def test_confirmation_required_never_submits(gw):
     assert job_ids(gw) == before
 
 
-def test_params_must_have_a_forwarding_path(gw):
-    # A confirmed submission is validated before any provider request, so each
-    # refusal below costs nothing and must not create a job.
+def test_params_must_have_a_forwarding_path(gw, amr_catalogue):
+    # A confirmed submission is validated against the catalogue before any paid
+    # provider request, so each refusal below costs nothing and must not create a job.
     before = job_ids(gw)
     detail = gw.error("POST", "/amr/images", 400, "invalid_request",
                       json={"model": IMAGE_MODEL, "prompt": "A lake", "confirm": True,
