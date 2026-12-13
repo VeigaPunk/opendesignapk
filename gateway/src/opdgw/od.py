@@ -97,9 +97,10 @@ _SECURITY_HEADERS = {
     "x-content-type-options": "nosniff",
 }
 
-#: Sandboxed design markup. ``connect-src`` names only HTTP(S) because a WebView hands those
-#: requests to the app, which runs them through its pinned client; a WebSocket handshake never
-#: reaches that layer, so it must not leave the sandbox at all.
+#: Sandboxed design markup. ``connect-src`` names only HTTP(S): a WebView hands those requests
+#: to the app, which runs the gateway's own origin through its pinned client and leaves other
+#: origins to the WebView; a WebSocket handshake reaches neither layer, so it must not leave the
+#: sandbox at all.
 _SANDBOX_CSP = "sandbox allow-scripts; connect-src http: https:"
 
 _PREVIEW_SECURITY_HEADERS = {

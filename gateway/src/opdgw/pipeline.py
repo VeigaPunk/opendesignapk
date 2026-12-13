@@ -603,7 +603,7 @@ def _transports(platform_id: str, profile: dict[str, Any]) -> list[dict[str, Any
         "id": "api",
         "available": api_available,
         "docs": docs if isinstance(docs, str) else None,
-        "note": None if api_available else "No native upload client is available for this platform.",
+        "note": None if api_available else "Native upload is not offered for this platform.",
     }]
     for transport_id in ("webbridge", "agent-browser"):
         transports.append({
