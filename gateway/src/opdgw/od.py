@@ -223,7 +223,6 @@ _HOST_PATH_RE = re.compile(
 )
 
 _REDACTED = "[redacted]"
-_AUTH_CREDENTIAL_RE = re.compile(r"\b(Bearer|Basic)\s+\S+", re.IGNORECASE)
 
 
 def _normalized_key(key: str) -> str:
@@ -242,14 +241,18 @@ def _host_url_pattern(host: str | None) -> re.Pattern[str] | None:
     )
 
 
-def _redact_credentials(text: str, token: str) -> str:
-    """Replace the daemon token and any ``Bearer``/``Basic`` credential in a text."""
-    text = text.replace(token, _REDACTED)
-    return _AUTH_CREDENTIAL_RE.sub(r"\1 " + _REDACTED, text)
+def _basic_credential(token: str) -> str:
+    """The ``Basic`` credential the gateway sends to the media-task wait route."""
+    return base64.b64encode(f"open-design:{token}".encode()).decode()
+
+
+def _token_secrets(token: str | None) -> tuple[str, ...]:
+    """Exact credential strings the gateway sends upstream for this token."""
+    return (_basic_credential(token), token) if token else ()
 
 
 def _scrub_value(
-    value: Any, url_pattern: re.Pattern[str] | None, token: str | None = None
+    value: Any, url_pattern: re.Pattern[str] | None, secrets: tuple[str, ...] = ()
 ) -> Any:
     if isinstance(value, dict):
         done_key_event = value.get("kind") == "done_key" or value.get("type") == "done_key"
@@ -268,37 +271,41 @@ def _scrub_value(
                 continue
             if key == "donekey":
                 if isinstance(item, dict):
-                    nested = _scrub_value(item, url_pattern, token)
+                    nested = _scrub_value(item, url_pattern, secrets)
                     if isinstance(nested, dict) and "key" in nested:
                         nested["key"] = _REDACTED
                     cleaned[raw_key] = nested
                 elif isinstance(item, str):
                     cleaned[raw_key] = _REDACTED
                 continue
-            cleaned[raw_key] = _scrub_value(item, url_pattern, token)
+            cleaned[raw_key] = _scrub_value(item, url_pattern, secrets)
         return cleaned
     if isinstance(value, list):
-        return [_scrub_value(item, url_pattern, token) for item in value]
+        return [_scrub_value(item, url_pattern, secrets) for item in value]
     if isinstance(value, str):
         text = value
-        if token:
-            text = _redact_credentials(text, token)
+        # Only the exact credentials the gateway sends: a pattern would also
+        # rewrite ordinary design text such as "Basic layout".
+        for secret in secrets:
+            text = text.replace(secret, _REDACTED)
         if url_pattern is not None:
             text = url_pattern.sub(_REDACTED, text)
         return _HOST_PATH_RE.sub(_REDACTED, text)
     return value
 
 
-def _scrub(payload: Any, host: str | None = None, token: str | None = None) -> Any:
+def _scrub(
+    payload: Any, host: str | None = None, secrets: tuple[str, ...] = ()
+) -> Any:
     """Strip host paths and credentials from one daemon JSON value.
 
     Ids, types, statuses, artifact names and relative file names are preserved;
     only the listed path keys, credential fields, ``done_key`` identities,
-    absolute host paths / daemon-host URLs and, when a daemon token is
-    configured, that token and ``Bearer``/``Basic`` credentials inside string
-    values are removed or redacted.
+    absolute host paths / daemon-host URLs and the exact daemon credentials in
+    ``secrets`` (see :func:`_token_secrets`) inside string values are removed or
+    redacted.
     """
-    return _scrub_value(payload, _host_url_pattern(host), token)
+    return _scrub_value(payload, _host_url_pattern(host), secrets)
 
 
 # ── Upstream errors ─────────────────────────────────────────────────────────
@@ -310,8 +317,8 @@ def _sanitize_message(
     """Remove credentials, control characters and host paths from an error text."""
     text = _CONTROL.sub(" ", message)
     if token:
-        text = text.replace(token, _REDACTED)
-    text = _AUTH_CREDENTIAL_RE.sub(r"\1 " + _REDACTED, text)
+        text = text.replace(token, "[redacted]")
+    text = re.sub(r"\b(Bearer|Basic)\s+\S+", r"\1 [redacted]", text, flags=re.IGNORECASE)
     text = re.sub(
         r"\b(token|api[_-]?key|secret|password)\b\s*[:=]\s*[^\s,;]+",
         r"\1=[redacted]",
@@ -456,7 +463,7 @@ def _scrubbed_json_bytes(data: bytes, od: OpenDesign) -> bytes:
     """Re-serialize a daemon JSON body with host paths and credentials removed."""
     if not data:
         return b""
-    return _json_bytes(_scrub(_decode_json_body(data), od.daemon_url, od._token))
+    return _json_bytes(_scrub(_decode_json_body(data), od.daemon_url, od._secrets))
 
 
 def _has_body(request: Request) -> bool:
@@ -521,7 +528,7 @@ def _json_response(
     payload: Any, *, status_code: int = 200, od: OpenDesign | None = None
 ) -> JSONResponse:
     if od is not None:
-        payload = _scrub(payload, od.daemon_url, od._token)
+        payload = _scrub(payload, od.daemon_url, od._secrets)
     return JSONResponse(payload, status_code=status_code, headers=_json_headers())
 
 
@@ -935,6 +942,7 @@ class OpenDesign:
             self._config_error = self._config_error or "Open Design token is invalid"
         else:
             self._token = candidate or None
+        self._secrets = _token_secrets(self._token)
         self.preview_scopes = preview_scopes or PreviewScopes()
 
     @property
@@ -998,8 +1006,7 @@ class OpenDesign:
         # Only this route reserves Bearer for run-scoped tool grants. Never
         # forward the phone's credentials or retry a rejected call anonymously.
         if self._token and re.fullmatch(r"/api/media/tasks/[^/]+/wait", path):
-            credential = base64.b64encode(f"open-design:{self._token}".encode()).decode()
-            headers["authorization"] = f"Basic {credential}"
+            headers["authorization"] = f"Basic {_basic_credential(self._token)}"
         content: bytes | None = None
         if body is not _UNSET and body is not None:
             try:
@@ -1048,7 +1055,7 @@ class OpenDesign:
         ):
             raise _upstream_invalid("Open Design returned an invalid media task snapshot")
         self._scrub_media_task(snapshot)
-        return _scrub(snapshot, self.daemon_url, self._token)
+        return _scrub(snapshot, self.daemon_url, self._secrets)
 
     def _scrub_media_task(self, task: dict) -> None:
         file = task.get("file")
@@ -1430,7 +1437,12 @@ async def _raw_response(stream: UpstreamStream, *, sandbox: bool) -> Response:
     return StreamingResponse(body(), status_code=stream.status_code, headers=headers)
 
 
-def _sse_event(lines: list[str], url_pattern: re.Pattern[str] | None, token: str | None) -> bytes:
+def _sse_event(
+    lines: list[str],
+    url_pattern: re.Pattern[str] | None,
+    token: str | None,
+    secrets: tuple[str, ...],
+) -> bytes:
     """Re-emit one SSE event, scrubbing its JSON data while keeping framing and ids."""
     data_indices = [
         index for index, line in enumerate(lines) if line.startswith("data:")
@@ -1448,14 +1460,14 @@ def _sse_event(lines: list[str], url_pattern: re.Pattern[str] | None, token: str
         # process diagnostic just because it was not a JSON document.
         for index, part in zip(data_indices, parts, strict=True):
             if part:
-                lines[index] = "data: " + _sanitize_message(_scrub_value(part, url_pattern, token), token)
+                lines[index] = "data: " + _sanitize_message(_scrub_value(part, url_pattern, secrets), token)
         return ("\n".join(lines) + "\n\n").encode("utf-8")
     first = data_indices[0]
     rendered: list[str] = []
     for index, line in enumerate(lines):
         if index == first:
             rendered.append(
-                "data: " + _json_bytes(_scrub_value(payload, url_pattern, token)).decode()
+                "data: " + _json_bytes(_scrub_value(payload, url_pattern, secrets)).decode()
             )
         elif index in data_indices:
             continue
@@ -1468,6 +1480,7 @@ async def _scrubbed_sse(
     chunks: AsyncIterator[bytes], url_pattern: re.Pattern[str] | None, token: str | None
 ) -> AsyncIterator[bytes]:
     """Bound each event and handle LF, CR and CRLF, including split delimiters."""
+    secrets = _token_secrets(token)
     buffer = bytearray()
     lines: list[str] = []
     size = 0
@@ -1488,7 +1501,7 @@ async def _scrubbed_sse(
                 buffer.clear()
             else:
                 if lines:
-                    yield _sse_event(lines, url_pattern, token)
+                    yield _sse_event(lines, url_pattern, token, secrets)
                     lines.clear()
                 size = 0
         size += len(chunk) - start
@@ -1717,7 +1730,7 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
             payload = _template_list(payload, list_key)
         elif action in _SUMMARY_CATALOGS and request.query_params.get("summary") == "1":
             payload = catalog_summary(payload, action)
-        data = _json_bytes(_scrub(payload, od.daemon_url, od._token))
+        data = _json_bytes(_scrub(payload, od.daemon_url, od._secrets))
     headers = _response_headers(upstream_headers)
     if "content-type" not in headers and data:
         headers["content-type"] = "application/json; charset=utf-8"
@@ -2093,7 +2106,7 @@ async def _handle_media_generate(request: Request) -> Response:
         return asyncio.run(job.wait_for_provider(lambda: _media_job(od, assets, job, task_id)))
 
     job = await jobs.submit_remote(
-        "od.media", _scrub({"projectId": project_id, **data}, od.daemon_url, od._token), dispatch, work
+        "od.media", _scrub({"projectId": project_id, **data}, od.daemon_url, od._secrets), dispatch, work
     )
     return _json_response({"job": job, "taskId": job["providerTaskId"]}, status_code=202)
 

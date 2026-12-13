@@ -290,7 +290,8 @@ class _Daemon:
                     },
                     "done_key": {"key": "session-like-secret"},
                     "authorization": "Bearer daemon-token",
-                    "log": "ran with od-secret and Basic b2Qtc2VjcmV0",
+                    "log": "ran with od-secret and Basic b3Blbi1kZXNpZ246b2Qtc2VjcmV0",
+                    "caption": "Basic layout, Bearer bonds",
                     "accessToken": "secret-token",
                     "fileName": "plugin.json",
                     "artifact": {
@@ -1556,9 +1557,11 @@ def test_daemon_token_is_redacted_from_proxied_json_and_sse_values(
     assert response.status_code == 200
     assert "od-secret" not in response.text
     assert response.json()["log"] == "ran with [redacted] and Basic [redacted]"
+    # Ordinary design text that merely looks like an auth scheme passes through.
+    assert response.json()["caption"] == "Basic layout, Bearer bonds"
 
     async def chunks():
-        yield b'id: 7\ndata: {"message":"Bearer od-secret","note":"od-secret"}\n\n'
+        yield b'id: 7\ndata: {"message":"Bearer od-secret","note":"od-secret","title":"Basic layout"}\n\n'
 
     async def consume():
         return b"".join([frame async for frame in od._scrubbed_sse(chunks(), None, "od-secret")])
@@ -1568,6 +1571,7 @@ def test_daemon_token_is_redacted_from_proxied_json_and_sse_values(
     assert json.loads(result.split(b"data: ", 1)[1]) == {
         "message": "Bearer [redacted]",
         "note": "[redacted]",
+        "title": "Basic layout",
     }
 
 
