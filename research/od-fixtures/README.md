@@ -17,12 +17,14 @@ below; nothing is hand-written except the `<…>` placeholders.
 
 ## Redactions
 
-- `<local-path>`, `<redacted-id>`, `<redacted-content>` replace host filesystem values, session IDs
-  and user-supplied text. `run-events.json` keeps event names, IDs and schema; prompts, tool input,
-  tool output, stderr and `done_key` were removed.
+- `<local-path>`, `<redacted-id>`, `<redacted-input>` and `<redacted-content>` replace host
+  filesystem values, tool-call IDs, tool input and user-supplied text. `run-events.json` keeps event
+  names, IDs and schema; prompts, tool input, tool output, stderr and `done_key` were removed.
 - No credential, bearer token, cookie or signed URL appears in any file. The captured daemon ran
   without authentication on loopback.
-- Project and run IDs are disposable test objects; none of them reached a real project.
+- Project, run, conversation, snapshot and task IDs (the `opd-recon-*` names, the daemon's UUIDs and
+  its `odnext_…` task execution IDs) are kept as the daemon issued them; they belong to disposable
+  test objects and none of them reached a real project.
 
 ## Third-party content
 
