@@ -1,4 +1,5 @@
 import java.util.Properties
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
     alias(libs.plugins.android.application)
@@ -63,6 +64,12 @@ android {
         buildConfig = true
     }
 
+    // AGP's JavaResCompressionTransform filters META-INF/LICENSE.txt out of every dependency with
+    // its built-in default excludes, and its parameters are fixed before this project's packaging
+    // options exist, so checker-qual's MIT text cannot arrive from its jar. The app contributes the
+    // same bytes itself, as a java resource; the file lives beside the other bundled licence texts.
+    sourceSets.getByName("main").resources.srcDir("src/main/assets/licenses/java-resources")
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -75,13 +82,12 @@ android {
 
     packaging {
         resources {
-            excludes += setOf(
-                "/META-INF/{AL2.0,LGPL2.1}",
-                "/META-INF/LICENSE*",
-                "/META-INF/NOTICE*",
-                "/META-INF/*.kotlin_module",
-                "/META-INF/versions/9/OSGI-INF/MANIFEST.MF",
-            )
+            // License and notice files travel with the binary: MIT requires its notice and
+            // Apache-2.0 §4(d) keeps the NOTICE. AGP seeds this set with its default excludes,
+            // META-INF/LICENSE.txt among them; removing the path is the only supported way to keep
+            // it, because AGP's java-resource transform has already dropped every jar-provided copy
+            // and only the app's own java resource is left to package.
+            excludes.remove("/META-INF/LICENSE.txt")
         }
     }
 
@@ -90,6 +96,58 @@ android {
         warningsAsErrors = false
         checkDependencies = false
     }
+}
+
+// LicensesTest checks the licence list against the coordinates :app really resolves, so the debug
+// variant's runtime classpath is written next to the other build outputs and the path is handed to
+// the test JVM. Only published modules are kept: project modules are this repository's own code,
+// and the filter runs before their variants would have to be selected.
+val licenceClasspathFile = layout.buildDirectory.file("licences/debug-runtime-classpath.txt")
+
+abstract class GenerateLicenceClasspath : DefaultTask() {
+    @get:Input
+    abstract val coordinates: ListProperty<String>
+
+    @get:OutputFile
+    abstract val output: RegularFileProperty
+
+    @TaskAction
+    fun write() {
+        val file = output.get().asFile
+        file.parentFile.mkdirs()
+        file.writeText(coordinates.get().joinToString(separator = "\n", postfix = "\n"))
+    }
+}
+
+val generateLicenceClasspath = tasks.register<GenerateLicenceClasspath>("generateLicenceClasspath") {
+    description = "Writes the resolved :app debug runtime classpath coordinates for LicensesTest."
+    output.set(licenceClasspathFile)
+}
+
+androidComponents {
+    onVariants { variant ->
+        if (variant.name != "debug") return@onVariants
+        val runtimeClasspath = variant.runtimeConfiguration
+        val coordinates = provider {
+            runtimeClasspath.incoming
+                .artifactView { componentFilter { it is ModuleComponentIdentifier } }
+                .artifacts
+                .artifacts
+                .map { it.id.componentIdentifier }
+                .filterIsInstance<ModuleComponentIdentifier>()
+                .map { "${it.group}:${it.module}:${it.version}" }
+                .distinct()
+                .sorted()
+        }
+        generateLicenceClasspath.configure {
+            this.coordinates.set(coordinates)
+        }
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    dependsOn(generateLicenceClasspath)
+    systemProperty("opdapk.licences.runtimeClasspath", licenceClasspathFile.get().asFile.absolutePath)
 }
 
 dependencies {
