@@ -77,17 +77,37 @@ Open Design stub daemon:
   Failed with "Checks that failed / Max duration / 601.0s <= 600s" — the app's `error.detail.checks`
   path.
 - Crash buffer: `logcat -b crash` held no `com.opdapk` entry after the run.
+- Share targets: a shared `text/plain` link opened the Design clip screen prefilled with the URL; a
+  shared PNG (33,510 B) and a shared MP4 (1,466,535 B) were uploaded into Library ("1 file added to
+  Library"); a warm share used to be silently dropped because its work was cancelled with the launch
+  request — fixed.
+- Disclosure gate: a synthetic asset's Dry run and Upload for real open the acknowledgement sheet with
+  Acknowledge disabled and send nothing until ticked (the upload count stayed unchanged); after ticking,
+  the dry run carried `ackDisclosure: true, execute: false`. Sharing a synthetic asset opens the same
+  sheet and the system chooser stays closed; after acknowledging, the chooser opens and nothing is sent.
+- Shell states: stopping the gateway shows the offline banner with Reconnect and keeps the cached list;
+  reconnect refetches both lists by itself (it used to stay on "Try again"); revoking this phone from
+  another client shows the unauthorized banner with Pair, pairing returns to onboarding and a fresh code
+  restores Studio; process death then relaunch keeps the pairing; rotating after Back does not replay the
+  attached intent.
+- Pairing and TLS: a consumed single-use code is refused with the app's own message; pairing over HTTPS
+  stores the QR fingerprint and a wrong fingerprint is refused without touching the existing pairing; the
+  camera scanner opens and renders frames (decoding a QR frame cannot be fed to the emulator camera).
+- Release build: the signed release APK installs, pairs by deep link and renders Studio's catalogue —
+  R8 kept kotlinx.serialization working.
+
 
 A defect found here — after switching platform, the publish step kept the previous platform's upload
 surface, so a YouTube dry run went through the Vimeo-only API path — is fixed: the step now picks a
 transport the platform offers and disables the action for a platform with none. The gateway side of
 the same report (a YouTube API dry run naming `VIMEO_ACCESS_TOKEN`) is fixed separately.
 
-### Still to record from the final device pass
+### Still to record from the closing pass
 
-The final pass covers the disclosure gate on upload and on the Android share sheet, the offline and
-unauthorized shell states, expired and pinned-TLS pairing, the share targets, font scale 2.0 and
-landscape, and a signed release smoke; its results are appended here when it finishes.
+At font scale 2.0 the bottom navigation broke "Pipeline" mid-word, Studio's Image/Video/Audio chips
+clipped "Audio" and the published-price line was clipped (release build, 540×960). The closing pass
+fixes that layout in the shared design system and re-checks every screen at 2.0 in light, dark and
+landscape, plus the release-build push path and `SEND_MULTIPLE`; its rows are appended here.
 
 ## Not verified, and why
 
