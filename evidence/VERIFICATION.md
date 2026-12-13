@@ -15,7 +15,7 @@ produced during the pass; nothing here is inferred.
 | Gateway install | `uv tool install .` → `opdgw 0.1.0` |
 | Live gateway harness | `gateway/scripts/e2e.py`: free run 207 passed / 0 failed, paid run 214 passed / 0 failed; the one stub-daemon test passes when run with `OPDGW_OD_RUNTIME` set |
 | Route coverage | harness route table: every gateway route called for real at least once; 61 explicit Open Design registrations pinned by a test |
-| Android | `:app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 281 unit tests, 0 failures, 0 errors |
+| Android | `:app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 284 unit tests, 0 failures, 0 errors |
 | Release APK contents | `META-INF/LICENSE.txt` (checker-qual MIT, 1,126 B) and `META-INF/NOTICE.md` (jakarta.inject, 1,074 B) present, plus `assets/licenses/{apache-2.0,bsd-3-clause,checker-framework-mit,jakarta-inject-notice}` and `PublicSuffixDatabase.list` |
 | Open Design daemon | shared `b71d8cfad`; fixed `4d7ffdb8f` of `tower/e2e/od` (magi-2 audio flag + failure verdict): `vitest tests/media/vela.test.ts` 46/46 |
 
@@ -63,12 +63,30 @@ Open Design stub daemon:
 - Settings: the gateway status, revocation of another device, light/dark and dynamic colour, the paid
   confirmation default, and the licences screen.
 - Activity: the badge, the cancel confirmation and "Keep running".
+- Pairing branches: first-run onboarding, a wrong code answered "Pairing code is invalid or expired.",
+  a cold-start `opdapk://pair` link with the code cut off opened the form with "That link is missing…",
+  and a complete deep link prefilled the form and paired.
+- Pipeline, on the guest, over a real four-second generated clip: probe ("2 streams · mp4 · 4.2 s"),
+  plan ("No re-encode needed · 1920 × 1080"), render ("vimeo-landscape.mp4 · 11 checks passed"),
+  verify ("All 7 checks passed"), loudness ("−46.8 LUFS / 0.7 LU / −30.2 dBFS"), a draft with AI
+  ("Drafted with deepseek-v4.1-flash"), an over-limit title ("16 characters over the limit"),
+  metadata ("1 field trimmed to the platform limit"), the Vimeo dry run ("nothing was sent · no
+  VIMEO_ACCESS_TOKEN") and the YouTube, TikTok and X browser dry runs ("Dry run: nothing was sent").
+- A deliberately failing render reported itself: 601 s against TikTok's 600 s limit ended the job
+  Failed with "Checks that failed / Max duration / 601.0s <= 600s" — the app's `error.detail.checks`
+  path.
+- Crash buffer: `logcat -b crash` held no `com.opdapk` entry after the run.
 
-### Still to record from the follow-up device pass
+A defect found here — after switching platform, the publish step kept the previous platform's upload
+surface, so a YouTube dry run went through the Vimeo-only API path — is fixed: the step now picks a
+transport the platform offers and disables the action for a platform with none. The gateway side of
+the same report (a YouTube API dry run naming `VIMEO_ACCESS_TOKEN`) is fixed separately.
 
-The follow-up pass covers the pipeline on the guest, the offline/unauthorized shell states, pairing
-error branches, share targets, font scale 2.0 and landscape, and a signed release smoke; its results
-are appended here when it finishes.
+### Still to record from the final device pass
+
+The final pass covers the disclosure gate on upload and on the Android share sheet, the offline and
+unauthorized shell states, expired and pinned-TLS pairing, the share targets, font scale 2.0 and
+landscape, and a signed release smoke; its results are appended here when it finishes.
 
 ## Not verified, and why
 
@@ -77,7 +95,10 @@ are appended here when it finishes.
   (`402 insufficient_balance`) and its image tier is not entitled (`tier_request_kind_not_entitled`);
   the fixed daemon reports exactly that, and the gateway forwards it with `nextStep`.
 - AMR image and audio outputs: the media wallet cannot cover them (`Required credits: 400` / `180`);
-  the gateway now reports the provider's reason instead of a generic failure.
+  the gateway now reports the provider's reason instead of a generic failure. One `magi-2` submission
+  in the final device pass failed on the provider side ("The video generation task did not complete
+  successfully") without producing an asset — a provider outcome, not an app defect, and recorded as
+  such.
 - QR camera pairing: the guest has no camera to point at a code.
 - Open Design's `pdf`, `pptx` and `image` exports: they need the desktop renderer.
 

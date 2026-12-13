@@ -168,22 +168,27 @@ Please report a vulnerability privately, not in a public issue: see [`SECURITY.m
 
 ## Verified on the reference host
 
-Checked against the live gateway and a local Open Design daemon 0.27.4:
+Checked against a live gateway (Python 3.13, `uv`), a local Open Design daemon 0.27.4, real AMR
+account calls, and Android 16: a rooted `andypip` guest at 540×960 and an API 36 emulator at
+1080×2400. Every row is backed by a test, a log or a screenshot from the pass.
 
 | What | Result |
 | --- | --- |
-| Gateway test suite | 149 tests pass; `ruff check` clean |
-| Image generation (`gpt-image-2.6-flare`) | 1024×1024 PNG, provenance and thumbnail verified |
-| Video generation (`doubao-seedance-2-5-flash-261115`, 4 s, 480p) | 854×480 H.264, 4.04 s; ffprobe and full decode clean |
-| Speech (`byteplus-tts-2`) and music (`elevenlabs-music-v2`, 10 s) | MP3 assets with matching provenance |
-| Open Design run | One design run streamed to completion (1,242 events, `end` terminal, resume by `Last-Event-ID`) |
-| Open Design export | `html`, `zip` and an existing `mp4` delivered; `pdf`/`pptx`/`image` refused as desktop-only |
-| App build | Debug and release builds, 225 unit tests and lint pass across all modules |
-| App on an API 36 emulator | Pairing, generation, cover compose, Design run/preview/export, Library playback/upload, and the full Pipeline through an acknowledged dry run |
-| Pipeline safeguards | A still image is refused as a video source; over-limit metadata is trimmed and reported; an unacknowledged synthetic upload opens the disclosure dialog and sends nothing |
-| Display modes | Library and Settings checked in light, dark and font scale 2.0; Studio, Design, Pipeline, Library and Settings checked in landscape |
+| Gateway suite | 216 tests pass; `ruff check` clean; the same suite passes from a clean clone with a sibling `trndsttr-media` checkout |
+| Gateway live harness (`gateway/scripts/e2e.py`) | Free run 207 pass / 0 fail; paid run 214 pass / 0 fail; every gateway route called for real; the 61-route Open Design allowlist pinned by a test |
+| AMR video through the gateway | Paid `magi-2` 4 s 1080p succeeded — 1920×1080 H.264, 4.24 s, SHA-256 and provenance verified; a later submission failed on the provider side and is recorded as such |
+| AMR image and audio refusal | `nano-banana-2-lite` and `seedream-5.0-flash` refused with the provider's `insufficient_balance` and required credits, now reported as `quota_exceeded` with the provider's own message |
+| Open Design run, export, proxy | A design run streamed to its `end` event and resumed by `Last-Event-ID`; `html` and `zip` exports delivered; `pdf`/`pptx`/`image` refused as desktop-only; every allowlisted route exercised with header stripping, sandbox CSP and host-path/secret scrubbing verified on live JSON and SSE |
+| Open Design project media | 409 without confirmation, 202 with it, job progress over SSE, the daemon's failure verdict with `nextStep`, and a labelled placeholder import (`origin: od-media`, `synthetic: true`, `placeholder: true`) against a stub daemon |
+| Gateway TLS | The pairing fingerprint equals the served leaf, plain HTTP on that listener is refused, the certificate survives a restart |
+| App build and tests | Debug and release builds, 284 unit tests, lint across all modules; the release APK carries the checker-qual MIT text and the jakarta.inject notice |
+| App on the Android 16 guest | Pairing (deep link and manual, wrong and malformed codes), Studio catalogue and schema forms, one real paid `magi-2` video, the full Pipeline over a generated clip (probe, plan, render, verify, loudness, draft, metadata trim, dry runs for Vimeo, YouTube, TikTok and X), and a deliberately failing render reporting `error.detail.checks` |
+| Design surfaces | Projects, files, conversations, runs, previews, exports, design systems, skills, plugins, templates, brands, live artifacts and the media screen, including the per-surface catalogue fallback and a placeholder generation saved to Library |
+| Display modes | Library and Settings in light, dark and font scale 2.0; Studio, Design, Pipeline, Library and Settings in landscape (earlier pass, unchanged here); the Design media screen at font scale 2.0 and landscape in the final pass |
 
-Not verified here: uploading to any platform (only dry runs were executed), the Android share handlers of YouTube, X and Vimeo on a signed-in device, and Open Design's desktop renderer.
+Not verified here: uploading to any platform (only dry runs were executed), the Android share
+handlers of YouTube, X and Vimeo on a signed-in device, Open Design's desktop renderer, and a
+successful Open Design Cloud render (the account has no credits and no image entitlement).
 
 ## Known limits
 
