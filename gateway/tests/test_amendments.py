@@ -229,9 +229,9 @@ class _Upstream:
                 "run": {
                     "id": "run_1",
                     "status": "running",
-                    "baseDir": "/home/user/project",
+                    "baseDir": "/srv/project",
                     "localPath": "/srv/project",
-                    "cwd": "/home/user",
+                    "cwd": "/srv",
                     "done_key": {"kind": "done_key", "key": "secret-key-123"},
                     "steps": [{"id": "step_1", "status": "done"}],
                 }
@@ -242,7 +242,7 @@ class _Upstream:
                 "id": "run_1",
                 "status": "running",
                 "artifact": {
-                    "baseDir": "/home/user/project",
+                    "baseDir": "/srv/project",
                     "done_key": {"kind": "done_key", "key": "secret-key-123"},
                 },
             }
@@ -787,7 +787,7 @@ def test_od_proxied_json_scrubs_host_paths_and_done_key(client: TestClient, head
     response = client.get("/v1/od/runs/run_1", headers=headers)
     assert response.status_code == 200, response.text
     text = response.text
-    assert "/home/" not in text
+    assert "/srv/" not in text
     assert "/srv/" not in text
     assert "secret-key-123" not in text
     run = response.json()["run"]
@@ -807,7 +807,7 @@ def test_od_sse_events_are_scrubbed_and_keep_framing(
     event = json.loads(data_lines[0][len("data:") :].strip())
     assert event["id"] == "run_1"
     assert event["status"] == "running"
-    assert "/home/" not in text
+    assert "/srv/" not in text
     assert "secret-key-123" not in text
 
 

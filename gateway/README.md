@@ -179,6 +179,18 @@ Job is marked failed; its `providerTaskId` remains available. Inspect the projec
 for the next wait. The timeout is clamped to 0–25000 ms. Neither form of wait sends the phone's
 credentials to the daemon or retries authentication anonymously.
 
+### When a provider refuses
+
+A failed AMR generation keeps the provider's own reason instead of a generic sentence. The Job's
+`error.code` is `quota_exceeded` when the provider says the account cannot pay
+(`insufficient_balance`, `insufficient_quota`, `quota_exceeded`, `tier_limit_exceeded`,
+`payment_required`) and `job_failed` otherwise. `error.detail` carries
+`{providerCode, providerMessage?, requiredCredits?}` with host paths and credentials scrubbed, for
+example `{"providerCode":"insufficient_balance","providerMessage":"Required credits: 400.","requiredCredits":400}`.
+A provider that reports only a code yields only `providerCode`; nothing is invented. A submit-time
+refusal keeps its HTTP mapping (`402` → `quota_exceeded`, `429` → `rate_limited`) and never echoes the
+provider's body. The gateway never resubmits a failed generation.
+
 ### Cost and disclosure gates
 
 Paid AMR submissions (`/v1/amr/images`, `/v1/amr/videos`, `/v1/amr/audio`) need

@@ -302,6 +302,14 @@ Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `r
 5. **Estimates.** `estimate = {kind:"fixed"|"range"|"unknown", currency:"USD", min?, max?, unit?, basis}`
    from the models' published price prose; `unknown` is never rendered as 0. `confirmation_required` and
    `/v1/amr/models` both carry it.
+5b. **Provider task failures.** A failed AMR task keeps what the provider said instead of a generic
+   text. `error.detail` carries `{providerCode, providerMessage?, requiredCredits?}` with the message
+   scrubbed of host paths and credentials. A provider code meaning the account cannot pay
+   (`insufficient_balance`, `insufficient_quota`, `quota_exceeded`, `tier_limit_exceeded`,
+   `payment_required`) becomes gateway `quota_exceeded`; any other provider code becomes `job_failed`.
+   A submit-time refusal keeps the HTTP mapping (`402` → `quota_exceeded`, `429` → `rate_limited`) and
+   does not echo the provider body. Jobs are never resubmitted automatically.
+
 6. **Cancellation.** `POST /v1/jobs/{id}/cancel` stops the gateway's work and polling only; the provider
    task is not cancelled. A newly canceled Job has `result:{cancelNote:string,providerCanceled:false}`.
    A terminal Job is returned unchanged.

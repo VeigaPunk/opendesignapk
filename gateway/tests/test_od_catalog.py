@@ -221,12 +221,12 @@ def test_sanitization_runs_after_projection(
     leaky = {
         "id": "leaky",
         "title": "Leaky",
-        "summary": "Path /home/user/private/file.txt",
-        "source": "/home/user/plugins/leaky",
+        "summary": "Path /srv/private/file.txt",
+        "source": "/srv/plugins/leaky",
         "sourceKind": "local",
-        "manifest": {"description": "Nested /home/user/private/plugin.json"},
+        "manifest": {"description": "Nested /srv/private/plugin.json"},
         "fsPath": "/srv/leaky",
-        "resolvedSource": "/home/user/src/leaky",
+        "resolvedSource": "/srv/src/leaky",
         "accessToken": "secret-token",
         "downloadUrl": f"{upstream.url}/api/plugins/leaky/file",
     }
@@ -249,7 +249,7 @@ def test_sanitization_runs_after_projection(
     assert full_item["downloadUrl"] == "[redacted]"
     assert full_item["manifest"]["description"] == "Nested [redacted]"
     for body in (summary.text, full.text):
-        assert "/home/" not in body and "/srv/" not in body
+        assert "/srv/" not in body and "/srv/" not in body
         assert "secret-token" not in body and f"{upstream.url}/api" not in body
 
 

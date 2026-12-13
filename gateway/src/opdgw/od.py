@@ -223,7 +223,7 @@ def _normalized_key(key: str) -> str:
 
 
 def _host_url_pattern(host: str | None) -> re.Pattern[str] | None:
-    """Match daemon-host URLs that expose the daemon's own ``/api`` or ``/home`` paths."""
+    """Match daemon-host URLs that expose the daemon's own API or static-file paths."""
     if not host:
         return None
     netloc = urllib.parse.urlsplit(host).netloc

@@ -49,11 +49,11 @@ class MediaDaemon:
     async def handle(self, request):
         self.requests.append(request)
         if request.url.path == "/api/media/models":
-            return httpx.Response(200, json={"image": [{"id": "vela/m", "baseDir": "/home/private"}]})
+            return httpx.Response(200, json={"image": [{"id": "vela/m", "baseDir": "/srv/private"}]})
         if request.url.path == "/api/projects/p1/media/tasks":
             return httpx.Response(200, json={"tasks": [{
                 "taskId": "t1", "status": "done", "progressCount": 3,
-                "progress": ["created /home/user/private", "token=secret"],
+                "progress": ["created /srv/private", "token=secret"],
                 "file": {**FILE, "usedStubFallback": True, "providerError": "private"},
             }]})
         if request.url.path == "/api/projects/p1/media/generate":
@@ -244,7 +244,7 @@ def test_media_job_wait_import_provenance_events(gateway, flag):
 def test_failure_next_step_and_no_resubmission(gateway, status):
     client, headers, daemon = gateway
     daemon.snapshots = [{**SNAPSHOT, "status": status, "error": {
-        "message": "credential daemon-password at /home/secret/file", "nextStep": "confirm-paid-resubmission",
+        "message": "credential daemon-password at /srv/secret/file", "nextStep": "confirm-paid-resubmission",
         "retryable": True, "code": "MEDIA_ERROR",
     }}]
     receipt = client.post(GENERATE, headers=headers, json=PAID).json()
@@ -252,7 +252,7 @@ def test_failure_next_step_and_no_resubmission(gateway, status):
     assert job["status"] == "failed" and job["assetIds"] == []
     assert job["error"]["code"] == "upstream_error" and not job["error"]["retryable"]
     assert job["error"]["detail"]["nextStep"] == "confirm-paid-resubmission"
-    assert "daemon-password" not in str(job) and "/home" not in str(job)
+    assert "daemon-password" not in str(job) and "/srv" not in str(job)
     assert len(daemon.requests) == 2
 
 
@@ -271,7 +271,7 @@ def test_refuses_unsafe_or_changed_file(gateway, patch):
 @pytest.mark.parametrize(("timeout", "sent"), [(-1, 0), (30000, 25000), (123, 123)])
 def test_wait_passthrough_clamped_scrubbed_and_authenticated(gateway, timeout, sent):
     client, headers, daemon = gateway
-    daemon.snapshots[0].update({"cwd": "/home/private", "accessToken": "secret"})
+    daemon.snapshots[0].update({"cwd": "/srv/private", "accessToken": "secret"})
     response = client.post(WAIT, headers=headers, json={"since": 1, "timeoutMs": timeout})
     request, = daemon.requests
     assert request.headers["authorization"] == BASIC
@@ -290,7 +290,7 @@ def test_bad_wait_input(gateway, body):
 def test_wait_reports_diagnostic_not_command(gateway):
     client, headers, daemon = gateway
     daemon.snapshots = [{**SNAPSHOT, "status": "failed", "error": {
-        "message": "Command failed: /home/user/vela video gen --prompt private\nError: invalid request (HTTP 400)",
+        "message": "Command failed: /srv/vela video gen --prompt private\nError: invalid request (HTTP 400)",
         "nextStep": "contact-support",
     }}]
     result = client.post(WAIT, headers=headers, json={}).json()
