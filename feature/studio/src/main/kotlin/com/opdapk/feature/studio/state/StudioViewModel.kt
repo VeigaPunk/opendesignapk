@@ -3,7 +3,6 @@ package com.opdapk.feature.studio.state
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.opdapk.core.data.AppGraph
 import com.opdapk.core.data.jobs.JobsState
 import com.opdapk.core.model.AmrAudioRequest
 import com.opdapk.core.model.AmrImageRequest
@@ -108,15 +107,23 @@ data class StudioUiState(
     val selectedProvenance: ProvenanceSummary? get() = provenanceOf(selectedAsset)
 }
 
-/** A paid submission waiting for the person to confirm the cost. */
-private data class PendingSubmit(val submission: GenerateSubmission, val model: AmrModel)
+/**
+ * One paid submission, from its first unconfirmed send to the confirmed one. It is compared by
+ * identity: a gateway response only changes the screen while its own submission is still pending,
+ * and a confirmation only goes to the gateway that quoted it.
+ */
+private class PendingSubmit(
+    val submission: GenerateSubmission,
+    val model: AmrModel,
+    val api: GatewayApi,
+)
 
 /**
  * Studio's state holder. Selections live in [SavedStateHandle], so a half-filled form survives
  * process death; server state comes from the shared job cache and the gateway's own lists.
  */
 class StudioViewModel(
-    private val graph: AppGraph,
+    private val env: StudioEnvironment,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -157,20 +164,22 @@ class StudioViewModel(
 
     init {
         viewModelScope.launch {
-            graph.jobs.state.collect { jobs -> _state.update { it.withJobs(jobs) } }
+            env.jobs.collect { jobs -> _state.update { it.withJobs(jobs) } }
         }
         viewModelScope.launch {
-            graph.gateway.state.collect { connection ->
-                val api = graph.gateway.api
+            env.connection.collect {
+                val api = env.api
+                // A quote from one gateway never confirms a submission on another.
+                if (pending != null && pending?.api !== api) dropPending()
                 if (api !== loadedFor && api != null) load(api)
             }
         }
-        graph.gateway.api?.let { load(it) }
+        env.api?.let { load(it) }
     }
 
     /** Loads the catalogue, platforms, templates and status in one pass. */
     fun refresh() {
-        val api = graph.gateway.api ?: return
+        val api = env.api ?: return
         load(api)
     }
 
@@ -179,19 +188,26 @@ class StudioViewModel(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, catalogueError = null) }
+            // A failed list keeps what the screen already has, so one dropped call does not wipe
+            // the catalogue or the chosen model.
             var failure: Throwable? = null
-            var models: List<AmrModel> = emptyList()
-            var platforms: List<Platform> = emptyList()
-            var templates: List<ComposeTemplate> = emptyList()
+            var fetchedModels: List<AmrModel>? = null
+            var fetchedPlatforms: List<Platform>? = null
+            var fetchedTemplates: List<ComposeTemplate>? = null
             var status: Status? = null
             runCatching { api.amrModels() }
-                .onSuccess { models = it.items.distinctBy(AmrModel::id) }
+                .onSuccess { fetchedModels = it.items.distinctBy(AmrModel::id) }
                 .onFailure { failure = it }
-            runCatching { api.platforms() }.onSuccess { platforms = it }.onFailure { failure = failure ?: it }
-            runCatching { api.composeTemplates() }.onSuccess { templates = it }.onFailure { failure = failure ?: it }
+            runCatching { api.platforms() }.onSuccess { fetchedPlatforms = it }.onFailure { failure = failure ?: it }
+            runCatching { api.composeTemplates() }
+                .onSuccess { fetchedTemplates = it }
+                .onFailure { failure = failure ?: it }
             runCatching { api.status() }.onSuccess { status = it }.onFailure { failure = failure ?: it }
             if (failure is CancellationException) throw failure
             _state.update { current ->
+                val models = fetchedModels ?: current.models
+                val platforms = fetchedPlatforms ?: current.platforms
+                val templates = fetchedTemplates ?: current.templates
                 val form = current.form
                 val options = StudioModels.options(models, form.kind)
                 val keepModel = options.firstOrNull { it.model.id == form.modelId }
@@ -363,8 +379,11 @@ class StudioViewModel(
             form.copy(referenceIds = (form.referenceIds + assetId).distinct())
         }
         handle[KEY_REFS] = ArrayList(_state.value.form.referenceIds)
-        _state.update { it.copy(tab = StudioTab.GENERATE, referencePickerOpen = false, pushNote = null) }
+        _state.update {
+            it.copy(tab = StudioTab.GENERATE, selectedJobId = null, referencePickerOpen = false, pushNote = null)
+        }
         handle[KEY_TAB] = StudioTab.GENERATE.name
+        handle[KEY_JOB] = null
     }
 
     fun dismissDraftNote() = _state.update { it.copy(draftNote = null) }
@@ -373,7 +392,7 @@ class StudioViewModel(
 
     /** Drafts a prompt with a text model; the result replaces the prompt only when it is usable. */
     fun improvePrompt() {
-        val api = graph.gateway.api ?: return
+        val api = env.api ?: return
         val current = _state.value
         val notes = current.form.prompt.trim()
         val assetId = current.form.referenceIds.firstOrNull()
@@ -424,36 +443,44 @@ class StudioViewModel(
     /** Sends the form without confirmation first, so the gateway states its own estimate. */
     fun submit() {
         val current = _state.value
+        if (current.submitting) return
         val model = current.model ?: return
         if (!current.issues.isClean) return
-        val submission = buildSubmission(current.form, model)
-        pending = PendingSubmit(submission, model)
-        send(api = graph.gateway.api, confirm = false)
-    }
-
-    fun confirmSubmit() {
-        if (pending == null) return
-        send(api = graph.gateway.api, confirm = true)
-    }
-
-    fun dismissConfirm() {
-        pending = null
-        _state.update { it.copy(confirm = null) }
-    }
-
-    private fun send(api: GatewayApi?, confirm: Boolean) {
-        val waiting = pending ?: return
+        val api = env.api
         if (api == null) {
-            _state.update {
-                it.copy(
-                    submitError = StudioMessage(
-                        title = "No gateway",
-                        body = "Pair this phone with a gateway before generating.",
-                    ),
-                )
-            }
+            dropPending(NO_GATEWAY)
             return
         }
+        val submission = buildSubmission(current.form, model)
+        val waiting = PendingSubmit(submission, model, api)
+        pending = waiting
+        send(waiting, confirm = false)
+    }
+
+    /** Confirms the quote on screen; there is nothing to confirm unless the cost sheet is showing. */
+    fun confirmSubmit() {
+        val waiting = pending ?: return
+        if (_state.value.confirm == null) return
+        val api = env.api
+        when {
+            api == null -> dropPending(NO_GATEWAY)
+            api !== waiting.api -> dropPending(GATEWAY_CHANGED)
+            else -> send(waiting, confirm = true)
+        }
+    }
+
+    fun dismissConfirm() = dropPending()
+
+    /** Forgets the pending submission and its cost sheet; a late response for it changes nothing. */
+    private fun dropPending(message: StudioMessage? = null) {
+        pending = null
+        _state.update {
+            it.copy(submitting = false, confirm = null, submitError = message ?: it.submitError)
+        }
+    }
+
+    private fun send(waiting: PendingSubmit, confirm: Boolean) {
+        val api = waiting.api
         _state.update { it.copy(submitting = true, submitError = null, confirm = null) }
         viewModelScope.launch {
             val s = waiting.submission
@@ -492,6 +519,7 @@ class StudioViewModel(
                         ),
                     )
                 }
+                if (pending !== waiting) return@launch
                 pending = null
                 _state.update {
                     it.copy(
@@ -507,6 +535,7 @@ class StudioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GatewayException) {
+                if (pending !== waiting) return@launch
                 val confirmation = e.confirmation
                 if (confirmation != null && !confirm) {
                     val fromGateway = confirmation.estimate?.takeIf { it.isKnown }
@@ -542,6 +571,7 @@ class StudioViewModel(
                     }
                 }
             } catch (e: Exception) {
+                if (pending !== waiting) return@launch
                 pending = null
                 _state.update { it.copy(submitting = false, submitError = StudioErrors.from(e, s.kind)) }
             }
@@ -549,7 +579,7 @@ class StudioViewModel(
     }
 
     fun cancelJob(jobId: String) {
-        viewModelScope.launch { runCatching { graph.jobs.cancelJob(jobId) } }
+        viewModelScope.launch { runCatching { env.cancelJob(jobId) } }
     }
 
     // --- cover -----------------------------------------------------------------------------------
@@ -598,7 +628,7 @@ class StudioViewModel(
     fun submitCover() {
         val current = _state.value
         if (!current.coverIssues.isClean) return
-        val api = graph.gateway.api
+        val api = env.api
         if (api == null) {
             _state.update {
                 it.copy(
@@ -643,7 +673,7 @@ class StudioViewModel(
     // --- design push -----------------------------------------------------------------------------
 
     fun loadDesignProjects() {
-        val api = graph.gateway.api ?: return
+        val api = env.api ?: return
         viewModelScope.launch {
             runCatching { api.odProjects() }
                 .onSuccess { projects ->
@@ -662,7 +692,7 @@ class StudioViewModel(
     }
 
     fun pushToProject(projectId: String, assetId: String) {
-        val api = graph.gateway.api ?: return
+        val api = env.api ?: return
         _state.update { it.copy(pushing = true, pushNote = null) }
         viewModelScope.launch {
             runCatching { api.odPush(projectId, assetId) }
@@ -681,7 +711,7 @@ class StudioViewModel(
     }
 
     private suspend fun awaitJob(jobId: String) {
-        val api = graph.gateway.api ?: return
+        val api = env.api ?: return
         repeat(PUSH_POLLS) {
             val job = runCatching { api.job(jobId) }.getOrNull() ?: return
             if (job.status.isTerminal) {
@@ -704,7 +734,7 @@ class StudioViewModel(
     fun dismissPushNote() = _state.update { it.copy(pushNote = null) }
 
     private fun refreshStatus() {
-        val api = graph.gateway.api ?: return
+        val api = env.api ?: return
         viewModelScope.launch {
             runCatching { api.status() }.onSuccess { status -> _state.update { it.copy(status = status) } }
         }
@@ -742,6 +772,16 @@ class StudioViewModel(
         const val KEY_HISTORY_STATUS = "studio.history.status"
         const val PUSH_POLLS = 20
         const val PUSH_POLL_MILLIS = 1_500L
+
+        val NO_GATEWAY = StudioMessage(
+            title = "No gateway",
+            body = "Pair this phone with a gateway before generating.",
+        )
+
+        val GATEWAY_CHANGED = StudioMessage(
+            title = "Gateway changed",
+            body = "The cost was quoted by another gateway. Generate again to see this one's estimate.",
+        )
 
         fun encodeParams(params: JsonObject): String? =
             if (params.isEmpty()) null else com.opdapk.core.model.OpdJson.encodeToString(JsonObject.serializer(), params)
