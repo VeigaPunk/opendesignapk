@@ -49,7 +49,6 @@ import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Device
 import com.opdapk.shell.formatTimestamp
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -185,29 +184,14 @@ fun DevicesScreen(
                     onClick = {
                         pendingRevokeId = null
                         scope.launch {
-                            viewModel.revoke(device.id).fold(
-                                onSuccess = {
-                                    if (thisDevice) {
-                                        try {
-                                            graph.gateway.unpair()
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            onMessage(
-                                                e.message?.takeIf { it.isNotBlank() }
-                                                    ?: "This phone's saved pairing could not be removed.",
-                                            )
-                                        }
-                                    }
-                                    onDeviceRevoked(thisDevice)
-                                },
-                                onFailure = { error ->
-                                    onMessage(
-                                        error.message?.takeIf { it.isNotBlank() }
-                                            ?: "That device could not be revoked.",
-                                    )
-                                },
-                            )
+                            when (val outcome = viewModel.revoke(device.id)) {
+                                is RevokeOutcome.Revoked -> {
+                                    outcome.localProblem?.let { onMessage(it) }
+                                    onDeviceRevoked(outcome.thisPhone)
+                                }
+                                is RevokeOutcome.Failed -> onMessage(outcome.message)
+                                RevokeOutcome.Busy -> Unit
+                            }
                         }
                     },
                 ) { Text("Revoke") }

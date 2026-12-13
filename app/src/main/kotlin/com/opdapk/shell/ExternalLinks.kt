@@ -40,10 +40,3 @@ fun openWebLink(context: Context, url: String): Boolean {
         false
     }
 }
-
-/** True when [url] is a plain http(s) address this app is willing to hand to a browser. */
-fun isWebLink(url: String): Boolean {
-    val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return false
-    val scheme = uri.scheme?.lowercase()
-    return (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank() && uri.userInfo == null
-}
