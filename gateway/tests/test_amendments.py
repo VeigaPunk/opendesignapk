@@ -957,6 +957,47 @@ def test_plan_and_render_refuse_a_still_image(
     assert client.get("/v1/jobs", headers=headers).json()["items"] == []
 
 
+# --------------------------------------------------------------------------- media verify
+
+
+def test_verify_settles_with_a_false_verdict_in_the_result(
+    app, client: TestClient, headers: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # Probe and checks are replaced below, so no ffmpeg, provider or network is involved.
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(PNG_1X1)
+    asset = app.state.assets.add(source, name="clip.mp4", origin="upload", mime="video/mp4")
+
+    def checks(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+        return [
+            {"name": "max_bytes", "ok": True, "detail": "87663 <= 1024 bytes"},
+            {"name": "max_duration", "ok": False, "detail": "601.0s <= 600s"},
+        ]
+
+    monkeypatch.setattr(pipeline_module.media, "probe", lambda *args, **kwargs: {"kind": "video"})
+    monkeypatch.setattr(pipeline_module.media, "verify_probe", checks)
+    response = client.post(
+        "/v1/media/verify",
+        json={"assetId": asset["id"], "platform": "tiktok"},
+        headers=headers,
+    )
+    assert response.status_code == 202, response.text
+    job = response.json()
+    assert job["kind"] == "media.verify"
+    detail = wait_job(client, headers, job["id"])
+    # A violated limit is a verdict, not a failed Job: the checks stay in the result.
+    assert detail["status"] == "succeeded", detail.get("error")
+    assert detail.get("error") is None
+    result = detail["result"]
+    assert result["kind"] == "media-verify"
+    assert result["schema_version"] == 1
+    assert result["platform"] == "tiktok"
+    assert result["ok"] is False
+    failed = [check for check in result["checks"] if check["ok"] is False]
+    assert [check["name"] for check in failed] == ["max_duration"]
+    assert failed[0]["detail"] == "601.0s <= 600s"
+
+
 # --------------------------------------------------------------------------- media metadata
 
 
@@ -1051,6 +1092,44 @@ def test_api_dry_run_isolates_platform_credentials(
     else:
         assert "tiktok API upload is not implemented" in error["message"]
         assert "video.publish" in detail["reason"]
+
+
+@pytest.mark.parametrize("platform", ["youtube", "vimeo"])
+def test_api_dry_run_reports_the_platform_token_when_configured(
+    app, client: TestClient, headers: dict, tmp_path: Path, monkeypatch, platform: str
+):
+    # The selected platform's own variable satisfies the dry run and comes back in the result.
+    target = f"{platform.upper()}_ACCESS_TOKEN"
+    other = "VIMEO_ACCESS_TOKEN" if platform == "youtube" else "YOUTUBE_ACCESS_TOKEN"
+    monkeypatch.delenv(other, raising=False)
+    monkeypatch.setenv(target, "selected-account")
+    source = tmp_path / "upload.png"
+    source.write_bytes(PNG_1X1)
+    # YouTube's API path only receives a containsSyntheticMedia declaration from synthetic provenance.
+    synthetic = platform == "youtube"
+    asset = app.state.assets.add(
+        source, name="upload.png", origin="amr" if synthetic else "upload", synthetic=synthetic
+    )
+    response = client.post(
+        "/v1/media/upload",
+        headers=headers,
+        json={
+            "surface": "api",
+            "action": "upload",
+            "platform": platform,
+            "assetId": asset["id"],
+            "title": "Dry run",
+            "execute": False,
+            "ackDisclosure": synthetic,
+        },
+    )
+    assert response.status_code == 202, response.text
+    job = wait_job(client, headers, response.json()["id"])
+    assert job["status"] == "succeeded", job.get("error")
+    assert job["result"]["code"] == "dry_run"
+    assert job["result"]["token_env"] == target
+    assert job["result"]["token_env_present"] is True
+    assert "selected-account" not in str(job)
 
 
 def test_upload_webbridge_requires_an_action(client: TestClient, headers: dict):
