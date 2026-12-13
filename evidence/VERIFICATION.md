@@ -94,7 +94,7 @@ Open Design stub daemon:
   attached intent.
 - Pairing and TLS: a consumed single-use code is refused with the app's own message; pairing over HTTPS
   stores the QR fingerprint and a wrong fingerprint is refused without touching the existing pairing; the
-  camera scanner opens and renders frames (decoding a QR frame cannot be fed to the emulator camera).
+  camera scanner decodes a pairing symbol fed to an emulator camera (below).
 - Release build: the signed release APK installs, pairs by deep link and renders Studio's catalogue —
   R8 kept kotlinx.serialization working.
 
@@ -125,6 +125,87 @@ the same report (a YouTube API dry run naming `VIMEO_ACCESS_TOKEN`) is fixed sep
   a render started from the host appears at the top within a second and turns Done while the sheet stays
   open, six rapid inserts all arrive without restarting the sheet, cancelling a row that arrived while the
   sheet was open opens the right confirmation, and the badge behaves as before.
+
+### Camera QR pairing (API 36 AVD, camera fed from an image file)
+
+The reference guest has no camera, but the emulator's back camera can be fed a file. The pairing link the
+gateway issues was rendered with segno (the gateway's own encoder) and passed as the camera image:
+
+```sh
+segno.make(link, micro=False).save("pairing.png", scale=8, border=4)   # link = opdapk://pair?url=…&code=…&fp=…
+emulator -avd <avd> -port 5580 -camera-back imagefile:<frame.png> -camera-front none \
+  -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+adb -s emulator-5580 install -r app-debug.apk
+adb -s emulator-5580 shell pm grant com.opdapk android.permission.CAMERA
+adb -s emulator-5580 shell am start -n com.opdapk/.MainActivity
+adb -s emulator-5580 shell input tap <x> <y>     # "Scan the pairing code"
+adb -s emulator-5580 shell uiautomator dump /sdcard/ui.xml
+```
+
+`uiautomator` read back the decoded link, with no "not a pairing code" notice:
+
+```text
+text="Use the camera"                       (the scanner had closed itself)
+text="http://10.0.2.2:8790"                 (Gateway address)
+text="<eight-digit code>"                   (Pairing code — redacted; single-use)
+text="Pair"
+```
+
+Tapping Pair opened Studio, and the gateway's device list grew from 0 to 1.
+`evidence/device/avd-qr-decoded.png` (code field redacted) and `avd-qr-paired.png`.
+
+Method note: the symbol was first rendered once at 720 px wide in the middle of a 1280×960 frame; the
+preview's fill-centre crop cut its right edge off in the visible frame and no frame decoded. Tiling a
+328×328 symbol six times on the same frame decodes on the first pass. The decoder under test is the app's
+own analyzer; the emulator only supplies frames.
+
+### Pinned-client preview over a self-signed TLS gateway
+
+The gateway was bound outside loopback so it serves its own certificate
+(`opdgw serve --host 0.0.0.0 --tls auto --port 8790 --data-dir <private> --od-url http://127.0.0.1:7456`);
+`curl -k https://127.0.0.1:8790/v1/health` answered `{"ok":true,…,"tls":true}`. The API 36 AVD (debug)
+and the reference guest (signed release) each paired over `https://10.0.2.2:8790` by a deep link carrying
+the served leaf's SHA-256, then opened Design → project → Preview:
+
+- The document rendered in the WebView on both devices
+  (`evidence/device/avd-tls-pinned-preview.png`, `guest-release-pinned-preview.png`): requests for the
+  gateway's origin are fetched through the paired client, so the WebView's own TLS stack never meets the
+  self-signed certificate, and the pin still applies. Before the change this path failed closed.
+- An off-origin mint is refused. A transparent TLS proxy in front of the gateway rewrote the mint's `url`
+  to `https://10.0.2.2:9999/…`; the screen answered "The preview link did not point at this gateway." and
+  loaded nothing (`evidence/device/avd-offorigin-refused.png`).
+
+### Signed release build on the reference guest
+
+A gitignored `keystore.properties` pointed the release signing configuration at the operator's keystore;
+`./gradlew --max-workers=2 :app:assembleRelease` produced `app-release.apk` and `apksigner verify
+--print-certs` reports the OPD Studio certificate. The guest's debug-signed install was removed, the
+release APK installed, and the phone re-paired over TLS by deep link:
+
+```sh
+adb -s emulator-5590 uninstall com.opdapk
+adb -s emulator-5590 install app/build/outputs/apk/release/app-release.apk
+adb -s emulator-5590 shell am start -a android.intent.action.VIEW \
+  -d 'opdapk://pair?url=https%3A%2F%2F10.0.2.2%3A8790&code=<code>&fp=<sha256>'
+```
+
+- Design media inside the release build: the project media screen listed the service's catalogue, the
+  confirmation sheet showed "Estimate unavailable" and the daily count, and Confirm started an `od.media`
+  job that finished Done with the Placeholder badge ("The design service wrote a stand-in file because no
+  model produced this output"), `image/png · 67 B`, and "Saved to Library"; the Library entry shows Origin
+  "Design media", AI generated "Yes", Model `midjourney-v7`. The daemon served that model from its stub
+  renderer, so nothing reached a provider (its log records the task done in 34 ms, 67 B); no cloud model
+  and no credits were used. `evidence/device/guest-release-media-confirm.png`,
+  `guest-release-media-done.png`, `guest-release-library-origin.png`.
+- Typed multi-share: a throwaway sender app built with the SDK tools
+  (`am start --user 0 -n com.example.sharemulti/.SendActivity`, then "OPD Studio" → "Just once" in the
+  resolver) dispatched `ACTION_SEND_MULTIPLE` with a real `ClipData` of two `content://` items plus
+  `EXTRA_STREAM`. The system logged the delivered
+  intent with `clip={text/uri-list … 2 items: {U(content)} {U(content)}}`, the app opened Library, and the
+  gateway held both `one.png` and `two.png` (image/png, origin upload); the Library grid shows both
+  (`evidence/device/guest-release-multishare-import.png`). `logcat -b crash` stayed empty.
+- A share delivered to a secondary user's unpaired instance opens onboarding instead of uploading; that is
+  the product's unpaired behaviour, and the run above was made in the paired instance.
 
 ### Share intake, unreadable files and the upload crash (guest, Android 16)
 
@@ -174,13 +255,15 @@ evidence about the gateway, and answered with "That file could not be read."
 - `android.hardware.camera` is now declared optional explicitly, so the feature implied by the camera
   permission stops filtering camera-less devices out of installs.
 
-### Still open
+### Closed this pass
 
-The Design media screen inside the release build was not exercised, and the pinned-client preview
-fetch was not proven against a self-signed gateway on a device. The other items this line used to
-carry are closed: the two-item multi-share and the unreadable shared URI were run on the guest (above),
-a verify verdict that fails a check is pinned by a gateway test (the checks travel in the succeeded
-job's `result`), and a share whose URI cannot be read is pinned by unit tests.
+Both items this section used to carry are closed: the Design media screen ran inside the signed release
+build on the reference guest (generate → confirm → `od.media` job → Library import), and the pinned-client
+preview was proven against a self-signed TLS gateway on both devices, including a refused off-origin mint.
+The two-item multi-share and the unreadable shared URI stay covered on the guest (above); a verify verdict
+that fails a check is pinned by a gateway test (the checks travel in the succeeded job's `result`), and a
+share whose URI cannot be read is pinned by unit tests. What remains unexercised on hardware is listed
+under "Not verified, and why".
 
 ## Not verified, and why
 
@@ -193,8 +276,9 @@ job's `result`), and a share whose URI cannot be read is pinned by unit tests.
   in the final device pass failed on the provider side ("The video generation task did not complete
   successfully") without producing an asset — a provider outcome, not an app defect, and recorded as
   such.
-- QR camera pairing: the guest has no camera to point at a code. The inverted-terminal fix is covered by
-  the fixture tests above, but a terminal on a light theme was not held in front of a real camera.
+- A physical camera pointed at a terminal: QR pairing is verified end to end on an emulator whose back
+  camera is fed the gateway's own rendered symbol, and the inverted-terminal case is covered by the fixture
+  tests, but no phone's camera has looked at a screen.
 - Open Design's `pdf`, `pptx` and `image` exports: they need the desktop renderer.
 
 ## Earlier passes
