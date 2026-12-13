@@ -197,7 +197,7 @@ Not verified here: uploading to any platform (only dry runs were executed), the 
 
 ## Licences
 
-The app's **Settings → Licences** screen lists every bundled component family with its licence and project page. The app ships Apache-2.0 AndroidX, Compose, Media3, Coil, OkHttp, kotlinx and ZXing components, with two exceptions: the Checker Framework qualifiers are MIT, and the Protocol Buffers runtime shaded into AndroidX DataStore is BSD-3-Clause. Two assets travel with it from dependencies — Roboto numerals from Media3 UI and the Public Suffix List from OkHttp.
+The app's **Settings → Licences** screen lists every bundled component family with its licence and project page. The app ships Apache-2.0 AndroidX, Compose, Media3, Coil, OkHttp, kotlinx and ZXing components, with two exceptions: the Checker Framework qualifiers are MIT, and the Protocol Buffers runtime shaded into AndroidX DataStore is BSD-3-Clause. One asset travels with it from a dependency — the Public Suffix List from OkHttp; the debug build also carries Media3 UI's Roboto numerals, which the optimized release drops.
 
 The gateway is a separate program and resolves Starlette, uvicorn, httpx, cryptography, segno and python-multipart with their transitive dependencies (BSD, MIT and Apache-2.0, plus `certifi` under MPL-2.0 and `cffi` under MIT-0), and the separate `trndsttr-media` checkout (MIT), which is not vendored. `NOTICE` lists every component, the gateway packages and the full licence texts. Open Design is Apache-2.0 and runs as a separate daemon; nothing from it is bundled in the APK. Generated media and third-party design assets carry their own terms.
 

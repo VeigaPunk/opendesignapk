@@ -135,13 +135,19 @@ licence screen lists what the runtime classpath resolves to.
 
 | Asset | Version | Licence | Origin |
 | --- | --- | --- | --- |
-| Roboto Medium numerals (`res/font/roboto_medium_numbers.ttf`) | via Media3 UI 1.11.1 | Apache-2.0 | Android Open Source Project |
 | Public Suffix List (`assets/PublicSuffixDatabase.list`) | via OkHttp Android 5.4.0 | Apache-2.0 for the OkHttp distribution; the list itself is published by the Public Suffix List project | OkHttp |
 
-The APK also embeds the licence file of every JAR-typed dependency under its own
-`META-INF/androidx/<group>/<artifact>/LICENSE.txt` path. `app/build.gradle.kts` excludes the
-generic `META-INF/LICENSE*` and `META-INF/NOTICE*` entries to avoid duplicate-file conflicts;
-that exclusion is why the texts below are reproduced here.
+The debug build additionally carries Media3 UI's `res/font/roboto_medium_numbers.ttf`
+(Apache-2.0, Android Open Source Project) and Media3 UI's layouts. The release build was inspected
+and carries neither: the app builds its player in code (`PlayerView(context)`), so no application
+layout references those resources and the optimized release drops them. The font is listed here
+because the debug artifact that developers install does ship it.
+
+Both builds embed a licence file for some dependencies under their own
+`META-INF/androidx/<group>/<artifact>/LICENSE.txt` path — nine files in the current release artifact,
+eight Apache-2.0 and the BSD-3-Clause protobuf one. `app/build.gradle.kts` excludes the generic
+`META-INF/LICENSE*` and `META-INF/NOTICE*` entries to avoid duplicate-file conflicts, which is why the
+texts below are reproduced here rather than relied on to be inside the archive.
 
 ## Gateway
 
