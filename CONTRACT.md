@@ -129,10 +129,10 @@ minSdk 29, JDK 21 shell default, Compose BOM 2026.06.01, OkHttp 5.4.0 + okhttp-s
 Coil 3.5.0, navigation-compose 2.9.8, DataStore 1.3.0). Also allowed: Media3 (exoplayer/ui), androidx.webkit,
 WorkManager, CameraX + `com.google.zxing:core` for QR (no Play Services: the app must build F-Droid clean).
 
-### Modules and ownership
+### Modules
 
 | Module | Exposes |
-| --- | --- | --- |
+| --- | --- |
 | `:app` | `MainActivity`, adaptive `NavigationSuiteScaffold` shell (Studio, Design, Pipeline, Library; Settings from the top bar), onboarding/pairing flow, deep link `opdapk://pair`, share target (`text/plain` URL → Design clip, `image/*`/`video/*` → upload to Library) |
 | `:core:model` | `@Serializable` DTOs for every route above (names = JSON names) |
 | `:core:network` | `GatewayClient` (one suspend fun per route, typed `GatewayException(code, message, retryable, httpStatus)`), `events(): Flow<GatewayEvent>` with backoff reconnect, upload with progress, pinned-cert `OkHttpClient` (SHA-256 of leaf DER from pairing; redirects off; no cleartext except loopback) |
@@ -332,9 +332,17 @@ Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `r
     `result.trimmed`; error `message`/`detail` are scrubbed of absolute paths; the disclosure gate reads
     asset provenance, not the metadata file. Gateway-owned display metadata: template `name`/`description`,
     platform `name`, `transports`, and a public `disclosure.operatorStep` (from the operator recon and
-    `trndsttr_media.clients.common`).
-12. **Upload.** `surface:"api"` accepts `action:null|"upload"` (the library dispatches on `platform`);
-    `webbridge`/`agent-browser` require `action ∈ {upload}` and their documented sub-fields.
+    `trndsttr_media.clients.common`). `media.verify` reports its verdict in a succeeded Job's
+    `result` as `{kind:"media-verify",schema_version:1,platform,input,ok,checks}`: a violated check
+    sets `ok:false` and does not fail the Job, which fails only when the probe or storage fails and
+    then carries no `checks`.
+12. **Upload.** `surface:"api"` accepts `action:null|"upload"` (the library dispatches on `platform`).
+    Vimeo uses `VIMEO_ACCESS_TOKEN` and supports a dry run without it. The optional YouTube API
+    client uses `YOUTUBE_ACCESS_TOKEN` and requires it even for a dry run; without it a YouTube API
+    request fails with a `not_configured` Job error. The gateway declares
+    `status.containsSyntheticMedia` only for assets whose provenance is synthetic, so a YouTube API
+    request for any other asset fails `disclosure_unacknowledged`. `webbridge`/`agent-browser`
+    require an action (`upload`, `status` or `inspect`); only uploads may execute.
 13. **Devices.** `GET /v1/devices` items are `{id, name, createdAt, lastSeenAt, current}` (`current` is true
     for the calling device). `POST /v1/pair` accepts an optional `pinSha256` (the leaf-cert SHA-256 the app
     read from the QR) and echoes it back in the response so a later session can re-pin.
