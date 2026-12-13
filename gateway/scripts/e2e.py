@@ -69,7 +69,8 @@ Prerequisites:
     upload tests.
 
 Environment read by the tests: OPDGW_OD_RUNTIME, OPDGW_E2E_SCRATCH,
-OPDGW_BACKEND_SOURCE, E2E_OD_URL. E2E_BASE_URL and E2E_DATA_DIR are ignored
+OPDGW_BACKEND_SOURCE, E2E_OD_URL, and OD_API_TOKEN (sent by the deploy probe,
+which reads the daemon directly). E2E_BASE_URL and E2E_DATA_DIR are ignored
 here, because this script always passes both explicitly. The managed gateway
 inherits AMR_API_KEY, AMR_BASE_URL, OD_API_TOKEN and, without --od-url,
 OD_DAEMON_URL.
