@@ -20,7 +20,7 @@ produced during the pass; nothing here is inferred.
 | Android (after this round's fixes) | `./gradlew testDebugUnitTest` (all nine modules) → BUILD SUCCESSFUL; 352 unit tests, 0 failures, 0 errors, 0 skipped; `:app:lintDebug` and `lintDebug` report no errors |
 | Android (Studio paid-confirmation and import-path tests added) | `./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 373 unit tests, 0 failures, 0 errors, 0 skipped |
 | Android (view-model tests for Pipeline, pairing, settings and the remaining Studio and Design paid paths; Gradle 9.9.4) | `./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 430 unit tests, 0 failures, 0 errors, 0 skipped |
-| Android (Library and Design screen audits, repository-level plain-http refusal, Pipeline restore) | `./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 487 unit tests, 0 failures, 0 errors, 0 skipped. Unit tests only: none of these changes has been exercised on a device |
+| Android (Library and Design screen audits, repository-level plain-http refusal, Pipeline restore) | `./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 487 unit tests, 0 failures, 0 errors, 0 skipped. Exercised on an API 36 AVD on 2026-12-13 (below); one Library defect found there |
 | Gateway hardening | A non-loopback daemon URL is refused with `not_configured` unless it is `https`; preview-scope and export-manifest paths reject drive letters and traversal; pair and devices responses carry `no-store`. Each has a unit test |
 | Release APK contents | `META-INF/LICENSE.txt` (checker-qual MIT, 1,126 B) and `META-INF/NOTICE.md` (jakarta.inject, 1,074 B) present, plus `assets/licenses/{apache-2.0,bsd-3-clause,checker-framework-mit,jakarta-inject-notice}` and `PublicSuffixDatabase.list` |
 | Open Design daemon | shared `b71d8cfad`; the local fix (magi-2 audio flag + failure verdict): `vitest tests/media/vela.test.ts` 46/46 |
@@ -268,6 +268,46 @@ evidence about the gateway, and answered with "That file could not be read."
 - `android.hardware.camera` is now declared optional explicitly, so the feature implied by the camera
   permission stops filtering camera-less devices out of installs.
 
+### Today's Library, Design, Pipeline and pairing changes (API 36 AVD, 2026-12-13)
+
+Environment: the `medium_phone` AVD (API 36, Google Play image, 1080×2400 at 420 dpi) booted
+read-only with no snapshot save, so its disk images were untouched; the debug APK built from `d16aa2b`;
+a scratch gateway on loopback plain http (reached from the emulator as `10.0.2.2:8790`) and a scratch
+Open Design daemon 0.27.4 on a copy of an earlier pass's data. No `AMR_API_KEY`, `OD_API_TOKEN`,
+`VIMEO_ACCESS_TOKEN` or `YOUTUBE_ACCESS_TOKEN` reached either process. The gateway has no access log,
+so "nothing was sent" below is a loopback packet capture (`tcpdump`) taken during the step.
+Code fields in pairing screenshots are blacked out.
+
+| # | Check | Result |
+| --- | --- | --- |
+| 1 | Pairing | PASS. A private-range `http://` address with a code → "Plain http:// is only for a gateway reached over USB. Use the https:// address the gateway shows."; the capture held no packet to that address (`avd-pair-cleartext-refused.png`). A wrong code at `10.0.2.2` → "Pairing code is invalid or expired." (`avd-pair-wrong-code.png`); the sixth → "Too many pairing attempts. Try again in 25 seconds." (`avd-pair-rate-limited.png`), and over the next 35 s the capture shows no new request from the app. Against a listener that never answers, the button read "Pairing…" (`avd-pair-in-progress.png`); deleting one character of the address returned it to "Pair" and no late error appeared in the following 25 s (`avd-pair-edit-cancels.png`). A fresh code from `opdgw pair` in an `opdapk://pair?url=…&code=…&fp=none` deep link prefilled the form and paired into Studio |
+| 2 | Settings → devices | PASS. With a second device paired through `POST /v1/pair`, the list showed both, this one marked "This device" (`avd-settings-devices-two.png`); revoking the other ("Revoke Second test device?", `avd-settings-revoke-other.png`) left only this device, and the revoked token then answered 401 on `/v1/devices` (`avd-settings-devices-after-revoke.png`). After Home, `am kill com.opdapk` (no process left) and relaunch, the app reopened on the device list with the list loaded (`avd-settings-devices-after-process-death.png`) |
+| 3 | Library | **FAIL (finding F1)**. Sharing one PNG from the Files app uploaded it ("1 file added to Library", `avd-library-share-one.png`). Three 16 MB PNGs shared together with the display rotated to landscape at 18:53:04.90, before the first of them was stored at :06.67, all arrived and "3 files added to Library" showed in landscape (`avd-library-multishare-rotated.png`). Delete → "Delete this asset?" → Delete closed the viewer and removed the asset from the grid and from the gateway (`avd-library-delete-confirm.png`, `avd-library-after-delete.png`), and "Download to this phone" wrote the file to Downloads (MediaStore logged the pending file moved into `Download/`), but **neither "Deleted from the gateway." nor "Saved to Downloads as …" ever appeared** (`avd-library-download-no-message.png`) |
+| 4 | Design | PASS. The project list loaded from the daemon (`avd-design-projects.png`). Import folder shows only the `/srv/project/landing-page` example (`avd-design-import.png`); `C:\designs` and `//server/share` were refused in the app with "That path is not absolute. Start it at the computer's disk root, for example /srv/project." (`avd-design-import-unc-refused.png`); the capture, running for the `//server/share` attempt, held no request for it; `/srv/project` was sent (`POST /v1/od/import/folder` → daemon `/api/import/folder`) and the daemon answered "folder not found" (`avd-design-import-posix-daemon-refusal.png`). Plugins → Manage → install `//server/share/plugin` → "A plugin folder is a plain path on the design service's computer, with no leading // and no backslashes.", no request in the capture (`avd-design-plugin-unc-refused.png`). Export → HTML page with the display rotated 0.2 s after the tap, twice: each tap made exactly one `od.export` job, which succeeded, and after rotation the sheet showed "Saved to Library · index.html · 945 B" (`avd-design-export-rotated.png`, `avd-design-export-result.png`). No run, critique or deploy was started |
+| 5 | Pipeline | PASS. A 3 s 1280×720 `testsrc` + sine clip shared in from the Files app, picked with Vimeo: Probe "2 streams probed · mp4 · 0:03 · 3.0 s", Plan "Re-encode planned · 1920 × 1080", Render "Rendered vimeo-landscape.mp4 · 11 checks passed", Verify "All 7 checks passed" (`avd-pipeline-probe.png`, `avd-pipeline-render.png`, `avd-pipeline-verify.png`). Before Verify, Publish showed "Upload for real needs a passing Verify of this file for Vimeo. Run Verify first; a dry run works without it." with the button disabled (`avd-pipeline-upload-disabled-before-verify.png`); after Verify it was enabled and was not tapped (`avd-pipeline-upload-enabled-after-verify.png`). The dry run first asked for a title; with one typed it answered "Dry run: nothing was sent · no token is configured for VIMEO_ACCESS_TOKEN", and the gateway's `media.upload` job records `"execute":false` (`avd-pipeline-dry-run.png`). After Home and `am kill`, Pipeline reopened on Set up with the clip and Vimeo kept, and Probe, Plan, Render, Verify and the dry run each showed their result again (`avd-pipeline-restored-verify.png`) |
+| 6 | Font scale 2.0 | PASS. Pairing form and its plain-http refusal (`avd-fs2-pair-form.png`, `avd-fs2-pair-refusal.png`), the Publish card with the needs-Verify line and its actions (`avd-fs2-pipeline-publish.png`, `avd-fs2-pipeline-publish-actions.png`; the privacy chips scroll sideways), and Import folder with its refusal (`avd-fs2-design-import.png`, `avd-fs2-design-import-refusal.png`): nothing clipped or overlapping. Reset afterwards and read back: `font_scale` 1.0, `accelerometer_rotation` 1, `user_rotation` 0, display at rotation 0 |
+| 7 | Crashes | PASS. `logcat` captured from boot to shutdown (≈180,000 lines) has no `FATAL EXCEPTION`, and `logcat -b crash` was empty |
+
+**F1 — Library notices are never shown.** Repro: open any asset in Library → "Download to this phone"
+(or "Delete from the gateway" → Delete). The action completes (file in Downloads; asset gone, viewer
+closed), but no snackbar appears; screenshots every ~0.4 s for 10 s after the tap and `uiautomator`
+dumps found no "Saved to Downloads" or "Deleted" text. Logcat holds nothing from the app for it: it fails
+silently. The share-intake snackbars ("1 file added to Library") are posted from a different view model
+and do show. [INFERENCE from the code, not run] `LibraryScreen`'s `LaunchedEffect(notice?.id)` calls
+`vm.dismissNotice()` before `snackbar.showSnackbar(...)` (commit `075de1c`); clearing the notice
+changes the effect's key, which cancels the coroutine before the snackbar is shown.
+
+Seen once, not reproduced in five attempts: after an HTML export finished and the display had been
+rotated to landscape and back, a second tap on "HTML page" started one more (successful) export and the
+sheet vanished from view while its full-screen dismiss layer stayed in the window list, so the project
+screen ignored taps until Back (`avd-design-export-sheet-invisible.png`). No log line accompanied it.
+
+Notes, not defects of today's changes: Probe labels the 1:1 sample aspect of a 16:9 clip "Aspect 1:1";
+the Vimeo dry run lists the file as "content" rather than its asset name.
+
+Not exercised: cost sheets and any paid confirmation, starting or stopping a design run, critique or
+routine, deploy, "Upload for real", signing in to a platform, and any physical device.
+
 ### Closed this pass
 
 Both items this section used to carry are closed: the Design media screen ran inside the signed release
@@ -293,6 +333,8 @@ under "Not verified, and why".
   camera is fed the gateway's own rendered symbol, and the inverted-terminal case is covered by the fixture
   tests, but no phone's camera has looked at a screen.
 - Open Design's `pdf`, `pptx` and `image` exports: they need the desktop renderer.
+- On a physical device: the 2026-12-13 Library, Design, Pipeline and pairing changes were exercised on
+  an API 36 AVD only.
 
 ## Earlier passes
 
