@@ -46,7 +46,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,7 +80,6 @@ import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.GatewayException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -259,7 +257,6 @@ private fun AssetDetailContent(
     onRequestDelete: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -290,31 +287,9 @@ private fun AssetDetailContent(
         ) {
             OutlinedButton(
                 onClick = {
-                    scope.launch {
-                        val client = api
-                        if (client == null) {
-                            vm.notify("Pair this phone with a gateway first.")
-                            return@launch
-                        }
-                        vm.setDownloading(true, null)
-                        try {
-                            val result = downloadAssetToDevice(context, client, asset) { fraction ->
-                                vm.setDownloading(true, fraction)
-                            }
-                            result.fold(
-                                onSuccess = { saved ->
-                                    vm.notify("Saved to Downloads as ${saved.ifBlank { asset.name }}")
-                                },
-                                onFailure = { error ->
-                                    vm.notify(
-                                        error.message?.takeIf { it.isNotBlank() }
-                                            ?: "The download did not finish. Try again.",
-                                    )
-                                },
-                            )
-                        } finally {
-                            vm.setDownloading(false)
-                        }
+                    val appContext = context.applicationContext
+                    vm.downloadOpenAsset { client, target, onProgress ->
+                        downloadAssetToDevice(appContext, client, target, onProgress)
                     }
                 },
                 enabled = !detail.downloading && !detail.deleting && !actionBusy,

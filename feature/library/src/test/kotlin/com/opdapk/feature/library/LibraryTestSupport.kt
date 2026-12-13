@@ -344,7 +344,7 @@ private fun stubbed(route: String): Nothing =
 
 /** The view model's app seam, with the live cache under the test's control. */
 internal class FakeLibraryEnvironment(
-    override val api: GatewayApi?,
+    override var api: GatewayApi?,
     val assetCache: MutableStateFlow<List<Asset>> = MutableStateFlow(emptyList()),
     val jobCache: MutableStateFlow<List<Job>> = MutableStateFlow(emptyList()),
     val connectionFlow: MutableStateFlow<ConnectionSnapshot> = MutableStateFlow(connectionSnapshot()),

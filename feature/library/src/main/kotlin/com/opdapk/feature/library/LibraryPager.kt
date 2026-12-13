@@ -7,7 +7,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Mutex
 
 /**
  * One cursor-paged gateway list as the UI sees it.
@@ -38,10 +37,11 @@ internal data class PageState<T>(
 /**
  * Cursor paging for one gateway list, single-flight.
  *
- * [reload] drops the old items first (the filters changed, so they no longer belong on screen);
- * [refresh] keeps them while the first page is fetched again; [loadMore] appends the next page.
- * A concurrent call is dropped instead of queued, so a pull-to-refresh storm cannot pile up
- * requests, and a cancelled load leaves no half-applied state behind.
+ * [reload] drops the old items first (the filters or the gateway changed, so they no longer belong
+ * on screen) and supersedes any load still in flight: that load's answer is dropped when it comes.
+ * [refresh] keeps the items while the first page is fetched again; [loadMore] appends the next page.
+ * Both are dropped instead of queued while another load runs, so a pull-to-refresh storm cannot pile
+ * up requests, and a cancelled load leaves no half-applied state behind. Call from one thread.
  */
 internal class Pager<T>(
     private val key: (T) -> String,
@@ -51,44 +51,46 @@ internal class Pager<T>(
     private val _state = MutableStateFlow(PageState<T>())
     val state: StateFlow<PageState<T>> = _state.asStateFlow()
 
-    private val lock = Mutex()
+    /** Bumped by every first-page load; an answer issued under an older value is dropped. */
+    private var generation = 0
 
     /** First page for a new filter set: the previous items go away at once. */
     suspend fun reload() = load(reset = true)
 
     /** First page again, keeping what is on screen until the answer arrives. */
-    suspend fun refresh() = load(reset = false)
+    suspend fun refresh() {
+        if (_state.value.busy) return
+        load(reset = false)
+    }
 
     /** Appends the next page; a no-op at the end of the list or while another load runs. */
     suspend fun loadMore() {
-        if (!lock.tryLock()) return
-        try {
-            val cursor = _state.value.nextCursor ?: return
-            if (_state.value.busy) return
-            _state.update { it.copy(loadingMore = true, error = null) }
-            val page = try {
-                fetch(cursor)
-            } catch (e: CancellationException) {
-                _state.update { it.copy(loadingMore = false) }
-                throw e
-            } catch (e: Throwable) {
-                _state.update {
-                    it.copy(loadingMore = false, error = failureMessage(e), errorIsTransport = e.isTransportFailure())
-                }
-                return
-            }
+        val cursor = _state.value.nextCursor ?: return
+        if (_state.value.busy) return
+        val issued = generation
+        _state.update { it.copy(loadingMore = true, error = null) }
+        val page = try {
+            fetch(cursor)
+        } catch (e: CancellationException) {
+            if (issued == generation) _state.update { it.copy(loadingMore = false) }
+            throw e
+        } catch (e: Throwable) {
+            if (issued != generation) return
             _state.update {
-                it.copy(
-                    items = it.items.merged(page.items),
-                    nextCursor = page.nextCursor,
-                    loaded = true,
-                    loadingMore = false,
-                    error = null,
-                    errorIsTransport = false,
-                )
+                it.copy(loadingMore = false, error = failureMessage(e), errorIsTransport = e.isTransportFailure())
             }
-        } finally {
-            lock.unlock()
+            return
+        }
+        if (issued != generation) return
+        _state.update {
+            it.copy(
+                items = it.items.merged(page.items),
+                nextCursor = page.nextCursor,
+                loaded = true,
+                loadingMore = false,
+                error = null,
+                errorIsTransport = false,
+            )
         }
     }
 
@@ -114,37 +116,35 @@ internal class Pager<T>(
     }
 
     private suspend fun load(reset: Boolean) {
-        if (!lock.tryLock()) return
-        try {
-            if (reset) {
-                _state.value = PageState(loading = true)
-            } else {
-                _state.update { it.copy(refreshing = true, error = null) }
-            }
-            val page = try {
-                fetch(null)
-            } catch (e: CancellationException) {
-                _state.update { it.copy(loading = false, refreshing = false) }
-                throw e
-            } catch (e: Throwable) {
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        refreshing = false,
-                        error = failureMessage(e),
-                        errorIsTransport = e.isTransportFailure(),
-                    )
-                }
-                return
-            }
-            _state.value = PageState(
-                items = page.items.distinctBy(key),
-                nextCursor = page.nextCursor,
-                loaded = true,
-            )
-        } finally {
-            lock.unlock()
+        val issued = ++generation
+        if (reset) {
+            _state.value = PageState(loading = true)
+        } else {
+            _state.update { it.copy(refreshing = true, error = null) }
         }
+        val page = try {
+            fetch(null)
+        } catch (e: CancellationException) {
+            if (issued == generation) _state.update { it.copy(loading = false, refreshing = false) }
+            throw e
+        } catch (e: Throwable) {
+            if (issued != generation) return
+            _state.update {
+                it.copy(
+                    loading = false,
+                    refreshing = false,
+                    error = failureMessage(e),
+                    errorIsTransport = e.isTransportFailure(),
+                )
+            }
+            return
+        }
+        if (issued != generation) return
+        _state.value = PageState(
+            items = page.items.distinctBy(key),
+            nextCursor = page.nextCursor,
+            loaded = true,
+        )
     }
 
     /** Keeps the loaded order, replaces items the gateway re-sent and appends the new page. */

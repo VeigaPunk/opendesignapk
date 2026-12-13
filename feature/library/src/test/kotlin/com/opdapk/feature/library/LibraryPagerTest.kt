@@ -178,6 +178,32 @@ class LibraryPagerTest {
     }
 
     @Test
+    fun aReloadDropsTheNextPageOfTheListItReplaced() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var generation = "old"
+        val pager = pager { cursor ->
+            if (cursor == "old-2") {
+                gate.await()
+                return@pager Page(items = listOf(Row("old-b")), nextCursor = "old-3")
+            }
+            Page(items = listOf(Row("$generation-a")), nextCursor = "$generation-2")
+        }
+        pager.reload()
+        val more = launch { pager.loadMore() }
+        runCurrent()
+
+        generation = "new"
+        pager.reload()
+        gate.complete(Unit)
+        more.join()
+
+        val state = pager.state.value
+        assertEquals(listOf("new-a"), state.items.map { it.id })
+        assertEquals("new-2", state.nextCursor)
+        assertFalse(state.busy)
+    }
+
+    @Test
     fun cancelledLoadLeavesNoBusyState() = runTest {
         val gate = CompletableDeferred<Unit>()
         val pager = pager {
