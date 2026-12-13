@@ -10,14 +10,15 @@ produced during the pass; nothing here is inferred.
 
 | Item | Result |
 | --- | --- |
-| Gateway suite | `uv run pytest -q` → 238 passed; `uv run ruff check .` → clean |
-| Gateway from a clean-room clone | `git archive` of the branch plus a sibling `trndsttr-media` checkout → `uv sync --locked` ok, 238 passed, ruff clean |
+| Gateway suite | `uv run pytest -q` → 247 passed; `uv run ruff check .` → clean |
+| Gateway from a clean-room clone | `git archive` of the branch plus a sibling `trndsttr-media` checkout → `uv sync --locked` ok, 238 passed (the suite before the pairing-cap and redaction tests), ruff clean; the same run on Python 3.11, the CI floor, also passed 238 |
 | Gateway install | `uv tool install .` → `opdgw 0.1.0` |
 | Live gateway harness | `gateway/scripts/e2e.py`, 2026-12-13, against a local Open Design daemon 0.27.4 with a finished design run in its data and `OPDGW_OD_RUNTIME` set, no `AMR_API_KEY`: free strict run (`--require-od`) 206 passed / 10 skipped / 0 failed of 216; the same run without `--require-od` gives the same 206 / 10 / 0. The 10 skips: 7 need `--paid` (6 AMR provider calls, 1 real design run), 1 needs `--od-media`, 2 read the AMR catalogue and need a key on the gateway (they check the `not_configured` refusal first); none is an Open Design prerequisite. Paid run, last run 2026-12-12 at 215 collected: 214 passed / 1 skipped / 0 failed. Submitting cloud media to the daemon is gated behind `--od-media` (which needs `--paid`); `--require-od` turns every missing Open Design prerequisite (daemon, runtime, design run, gateway checkout, a daemon media refusal) into a failure; the script's `--help` prints every invocation and its prerequisites |
 | Offline harness coverage | `pytest -q e2e --collect-only` → 216 collected; `test_recorded_run_sse_is_scrubbed` passes against a recorded upstream with no daemon and no credit, covering host-path/secret scrubbing, the 1 MiB event cap, framing ids and `Last-Event-ID`; the run-vanished 404 re-queries once and then names the race |
 | Route coverage | harness route table: every gateway route called for real at least once; 61 explicit Open Design registrations pinned by a test |
 | Android (start of the pass) | `:app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 284 unit tests, 0 failures, 0 errors |
 | Android (after this round's fixes) | `./gradlew testDebugUnitTest` (all nine modules) → BUILD SUCCESSFUL; 352 unit tests, 0 failures, 0 errors, 0 skipped; `:app:lintDebug` and `lintDebug` report no errors |
+| Android (Studio paid-confirmation and import-path tests added) | `./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 373 unit tests, 0 failures, 0 errors, 0 skipped |
 | Gateway hardening | A non-loopback daemon URL is refused with `not_configured` unless it is `https`; preview-scope and export-manifest paths reject drive letters and traversal; pair and devices responses carry `no-store`. Each has a unit test |
 | Release APK contents | `META-INF/LICENSE.txt` (checker-qual MIT, 1,126 B) and `META-INF/NOTICE.md` (jakarta.inject, 1,074 B) present, plus `assets/licenses/{apache-2.0,bsd-3-clause,checker-framework-mit,jakarta-inject-notice}` and `PublicSuffixDatabase.list` |
 | Open Design daemon | shared `b71d8cfad`; the local fix (magi-2 audio flag + failure verdict): `vitest tests/media/vela.test.ts` 46/46 |
