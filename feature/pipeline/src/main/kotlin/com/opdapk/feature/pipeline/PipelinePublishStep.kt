@@ -167,7 +167,7 @@ internal fun PublishStep(
                 ) {
                     Button(
                         onClick = onDryRun,
-                        enabled = !state.upload.isActive,
+                        enabled = !state.upload.isActive && platform.hasAnyTransport(),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = OpdSpacing.touchTarget),
