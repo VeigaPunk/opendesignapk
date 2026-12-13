@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CloudOff
@@ -54,6 +55,8 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +76,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.JobProgressCard
 import com.opdapk.core.designsystem.components.OpdNavigationLabels
@@ -103,10 +108,11 @@ fun OpdShell(
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     onPairAgain: () -> Unit,
-    jobs: List<Job> = emptyList(),
+    jobs: Flow<List<Job>> = emptyFlow(),
     onCancelJob: (String) -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val shellJobs by jobs.collectAsState(initial = emptyList())
     var activityOpen by rememberSaveable { mutableStateOf(false) }
     var jobToCancel by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -188,7 +194,7 @@ fun OpdShell(
                         )
                     },
                     actions = {
-                        val active = jobs.count { it.status.isActive }
+                        val active = shellJobs.count { it.status.isActive }
                         IconButton(onClick = { activityOpen = true }) {
                             BadgedBox(
                                 badge = {
@@ -246,12 +252,13 @@ fun OpdShell(
     if (activityOpen) {
         ActivitySheet(
             jobs = jobs,
+            initialJobs = shellJobs,
             onDismiss = { activityOpen = false },
             onCancel = { id -> jobToCancel = id },
         )
     }
 
-    val pendingCancel = jobs.firstOrNull { it.id == jobToCancel }
+    val pendingCancel = shellJobs.firstOrNull { it.id == jobToCancel }
     LaunchedEffect(jobToCancel, pendingCancel) {
         // A job that left the list (deleted, or the gateway no longer reports it) has nothing to confirm.
         if (jobToCancel != null && pendingCancel == null) jobToCancel = null
@@ -374,15 +381,34 @@ private fun ConnectionBanner(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ActivitySheet(
-    jobs: List<Job>,
+    jobs: Flow<List<Job>>,
+    initialJobs: List<Job>,
     onDismiss: () -> Unit,
     onCancel: (String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val ordered = jobs.sortedWith(
-        compareByDescending<Job> { it.status.isActive }.thenByDescending { it.createdAt.orEmpty() },
-    )
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        // Collect the same jobs flow the top bar uses, inside the sheet's own composition. A list
+        // captured in [OpdShell] is only refreshed when that composition recomposes, which a modal
+        // window does not guarantee; a collector here makes the sheet a direct observer, so a job
+        // inserted while the sheet is open appears without closing it.
+        val liveJobs by jobs.collectAsState(initial = initialJobs)
+        val ordered = activityRows(liveJobs)
+        val listState = rememberLazyListState()
+        // A keyed lazy list keeps the first visible row anchored when a job is inserted above it,
+        // so a row added while the sheet is open would land just outside the viewport. Follow the
+        // newest row while the reader is at the top; once they scroll down, leave their position
+        // alone. Only a real drag counts as scrolling, never the list's own anchor shift.
+        var followNewest by remember { mutableStateOf(true) }
+        LaunchedEffect(listState) {
+            snapshotFlow { listState.isScrollInProgress to listState.firstVisibleItemIndex }
+                .collect { (scrolling, index) ->
+                    if (scrolling) followNewest = index <= 1
+                }
+        }
+        LaunchedEffect(ordered.firstOrNull()?.id) {
+            if (followNewest) listState.scrollToItem(0)
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -408,12 +434,13 @@ private fun ActivitySheet(
                 )
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = ACTIVITY_SHEET_MAX_HEIGHT),
                     verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
                 ) {
-                    items(ordered.take(ACTIVITY_LIMIT), key = { it.id }) { job ->
+                    items(ordered, key = { it.id }) { job ->
                         Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
                             JobProgressCard(job = job)
                             if (job.status.isActive) {
@@ -452,7 +479,16 @@ private fun CancelJobDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     )
 }
 
-private const val ACTIVITY_LIMIT = 25
+/**
+ * The sheet's rows: running jobs first, then the newest first inside each group, capped at
+ * [ACTIVITY_LIMIT]. Inserting a new active job only adds a row at the head: the rows already on
+ * screen keep their identity through the lazy list's `key = { it.id }`.
+ */
+internal fun activityRows(jobs: List<Job>): List<Job> = jobs
+    .sortedWith(compareByDescending<Job> { it.status.isActive }.thenByDescending { it.createdAt.orEmpty() })
+    .take(ACTIVITY_LIMIT)
+
+internal const val ACTIVITY_LIMIT = 25
 private val ACTIVITY_SHEET_MAX_HEIGHT = 480.dp
 
 private val ShellArea.icon: ImageVector

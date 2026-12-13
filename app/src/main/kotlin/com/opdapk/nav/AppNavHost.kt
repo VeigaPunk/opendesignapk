@@ -46,6 +46,7 @@ import com.opdapk.settings.SettingsScreen
 import com.opdapk.shell.OpdShell
 import com.opdapk.shell.showMessage
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -60,7 +61,9 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val connection by graph.gateway.state.collectAsStateWithLifecycle()
-    val jobs by graph.jobs.state.collectAsStateWithLifecycle()
+    // The jobs flow feeds the shell's badge and the Activity sheet; both collect it themselves so
+    // an open sheet observes a job inserted while it is showing.
+    val jobsFlow = remember(graph) { graph.jobs.state.map { it.jobs } }
     val area = nav.currentArea()
     // An outside request (deep link, share) decides the first screen; the start gate must not
     // replace what it opened while the stored pairing is still being read. The gate reads this
@@ -125,7 +128,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
         onOpenSettings = { nav.navigate(SettingsAppRoute) { launchSingleTop = true } },
         onRetry = { scope.launch { graph.gateway.refresh() } },
         onPairAgain = { nav.toOnboarding() },
-        jobs = jobs.jobs,
+        jobs = jobsFlow,
         onCancelJob = { id ->
             scope.launch {
                 runCatching { graph.jobs.cancelJob(id) }
