@@ -26,10 +26,24 @@ from typing import Any
 from urllib.parse import urlencode
 
 import httpx
+import pytest
 import segno
 from starlette.routing import Route
 
 from opdgw import amr, assets, audio, auth, jobs, od, pipeline
+
+
+def od_gate(config: pytest.Config, message: str) -> None:
+    """Skip a missing Open Design prerequisite, or fail under ``--require-od``.
+
+    ``--require-od`` is the caller's assertion that a daemon and its fixtures
+    must be present: a verification run may not pass by not running. The same
+    condition that would skip there fails with the reason attached.
+    """
+    if config.getoption("--require-od"):
+        pytest.fail(f"--require-od: {message}")
+    pytest.skip(message)
+
 
 #: Every route the gateway serves, used to sweep auth and build the report table.
 ROUTES: list[Route] = [

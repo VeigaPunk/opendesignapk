@@ -31,7 +31,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from .live import allocate_port, await_ping, temporary_gateway, wait_event
+from .live import allocate_port, await_ping, od_gate, temporary_gateway, wait_event
 
 #: Ports the isolated daemon may bind; never the shared lanes' ports.
 STUB_PORTS = range(17620, 17630)
@@ -66,11 +66,15 @@ def scratch(pytestconfig) -> Path:
 
 
 @pytest.fixture(scope="session")
-def stub_source() -> Path:
+def stub_source(pytestconfig) -> Path:
     """An Open Design checkout whose daemon can write labelled media stubs."""
     configured = os.environ.get("OPDGW_OD_RUNTIME")
     if not configured:
-        pytest.skip("set OPDGW_OD_RUNTIME to an Open Design checkout with a built daemon")
+        od_gate(
+            pytestconfig,
+            "set OPDGW_OD_RUNTIME to a built Open Design checkout "
+            "(apps/daemon/dist/cli.js)",
+        )
     return Path(configured)
 
 
@@ -221,17 +225,17 @@ def _free_stub_port() -> int:
 
 
 @pytest.fixture(scope="session")
-def stub_daemon(media_source, scratch, stub_source):
+def stub_daemon(media_source, scratch, stub_source, pytestconfig):
     """An isolated Open Design daemon whose unintegrated providers write stubs."""
     cli = stub_source / "apps" / "daemon" / "dist" / "cli.js"
     if not cli.is_file():
-        pytest.skip(f"no built Open Design daemon under {stub_source}")
+        od_gate(pytestconfig, f"no built Open Design daemon under {stub_source}")
     fnm_bin = Path.home() / ".local" / "share" / "fnm" / "aliases" / "default" / "bin"
     env = {**os.environ}
     env["PATH"] = f"{fnm_bin}{os.pathsep}{env.get('PATH', '')}"
     node = shutil.which("node", path=env["PATH"])
     if node is None:
-        pytest.skip("node is not installed under fnm")
+        od_gate(pytestconfig, "node is not installed under fnm")
 
     stub_data = scratch / "odstub"
     shutil.rmtree(stub_data, ignore_errors=True)

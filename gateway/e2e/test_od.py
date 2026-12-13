@@ -4,11 +4,12 @@ The allowlist sweep reaches every route in ``opdgw.od.routes`` against the real
 daemon. Daemon-truthful refusals (400/404/409/422) count as reached; a 5xx or the
 gateway's own routing 404 is a contract failure.
 
-Header stripping, the security headers and the non-allowlist guarantee use a real
-temporary gateway in front of a local recording HTTP server. Scrubbing and the
-preview capabilities run against the real daemon; no paid provider call and no
-design run is ever submitted: the run-create case sends an invalid submission
-that the daemon rejects before a run exists.
+Header stripping, the security headers, the non-allowlist guarantee and the SSE
+framing/scrubbing contract use a real temporary gateway in front of a local
+recording HTTP server. Scrubbing of live payloads and the preview capabilities run
+against the real daemon; no paid provider call and no design run is ever submitted:
+the run-create case sends an invalid submission that the daemon rejects before a
+run exists.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ import pytest
 
 from opdgw import od
 
-from .live import Gateway, allocate_port, temporary_gateway
+from .live import Gateway, allocate_port, od_gate, temporary_gateway
 
 OD = "/v1/od"
 #: The same prefix without ``/v1``: the Gateway helpers prepend it themselves.
@@ -688,6 +689,39 @@ class _RecordingUpstream:
             leak.pop("content-type", None)
             leak["content-type"] = "text/html; charset=utf-8"
             return 200, leak, b"<!doctype html><html><body>recorded raw</body></html>"
+        if path == "/api/runs":
+            payload = {
+                "runs": [
+                    {
+                        "id": "recorded-run",
+                        "projectId": "recorded-project",
+                        "status": "running",
+                        "createdAt": 1_797_000_000_000,
+                        "eventsLogPath": (
+                            "/home/someone/.local/share/opendesign/runs/recorded-run/events.jsonl"
+                        ),
+                        "cwd": "/fast/scratch/opendesign",
+                    }
+                ]
+            }
+            return 200, {"content-type": "application/json"}, json.dumps(payload).encode()
+        if path == "/api/runs/recorded-run/events":
+            return (
+                200,
+                {"content-type": "text/event-stream"},
+                b'id: 41\nevent: token\ndata: {"delta":"writing /home/someone/app/index.html"}\n\n'
+                b'id: 42\nevent: done\ndata: {"status":"ok","cwd":"/fast/scratch/opendesign",'
+                b'"apiKey":"sk-live-abc123","path":"/Users/alice/secret.txt"}\n\n',
+            )
+        if path == "/api/runs/oversized-run/events":
+            frame_a = b'id: 1\nevent: token\ndata: {"delta":"start"}\n\n'
+            frame_b = (
+                b'id: 2\nevent: token\ndata: {"delta":"'
+                + b"a" * (1024 * 1024 + 4096)
+                + b'"}\n\n'
+            )
+            frame_c = b'id: 3\nevent: done\ndata: {"status":"ok"}\n\n'
+            return 200, {"content-type": "text/event-stream"}, frame_a + frame_b + frame_c
         return (
             404,
             {"content-type": "application/json"},
@@ -896,6 +930,27 @@ def _assert_no_host_root(text: str, label: str, gw) -> None:
     assert not re.search(r'"(?:/(?:home|fast|srv|var|opt|root|Users|tmp)/)', text), label
 
 
+def _read_run_events(gw: Gateway, run_id: str) -> tuple[int, str, list[str]]:
+    """Stream a run's events; status, content type and up to three data payloads."""
+    data_lines: list[str] = []
+    with gw.http.stream(
+        "GET", f"{OD}/runs/{run_id}/events", headers=gw.headers, timeout=httpx.Timeout(15, read=15)
+    ) as response:
+        content_type = response.headers.get("content-type", "")
+        if response.status_code != 200:
+            response.read()
+            return response.status_code, content_type, data_lines
+        try:
+            for line in response.iter_lines():
+                if line.startswith("data:"):
+                    data_lines.append(line[5:].strip())
+                    if len(data_lines) >= 3:
+                        break
+        except httpx.ReadTimeout:
+            pass
+        return response.status_code, content_type, data_lines
+
+
 def test_proxied_json_is_scrubbed_of_paths_and_secrets(gw, od_project, od_ids):
     payloads = {
         "projects": gw.get(f"{ODP}/projects"),
@@ -917,26 +972,26 @@ def test_proxied_json_is_scrubbed_of_paths_and_secrets(gw, od_project, od_ids):
         _assert_scrubbed(payload, label)
 
 
-def test_proxied_sse_is_scrubbed(gw, od_ids):
-    run_id = od_ids["run"]
+def test_proxied_sse_is_scrubbed(gw, od_url, pytestconfig):
+    # ``od_url`` gates on a reachable daemon before the list call below runs.
+    runs = gw.get(f"{ODP}/runs").get("runs") or []
+    run_id = _first_id(runs)
     if run_id == ABSENT:
-        pytest.skip("no Open Design run exists to stream")
-    data_lines: list[str] = []
-    with gw.http.stream(
-        "GET", f"{OD}/runs/{run_id}/events", headers=gw.headers, timeout=httpx.Timeout(15, read=15)
-    ) as response:
-        if response.status_code == 404:
-            pytest.skip("the discovered run disappeared before the stream")
-        assert response.status_code == 200
-        assert response.headers["content-type"].startswith("text/event-stream")
-        try:
-            for line in response.iter_lines():
-                if line.startswith("data:"):
-                    data_lines.append(line[5:].strip())
-                    if len(data_lines) >= 3:
-                        break
-        except httpx.ReadTimeout:
-            pass
+        od_gate(pytestconfig, "no Open Design run exists to stream; one real design run needs --paid")
+    status, content_type, data_lines = _read_run_events(gw, run_id)
+    if status == 404:
+        retry_id = _first_id(gw.get(f"{ODP}/runs").get("runs") or [])
+        if retry_id == ABSENT:
+            od_gate(pytestconfig, f"run {run_id} disappeared between listing and opening its stream")
+        status, content_type, data_lines = _read_run_events(gw, retry_id)
+        if status == 404:
+            label = f"run {run_id}" if retry_id == run_id else f"runs {run_id} and {retry_id}"
+            od_gate(
+                pytestconfig,
+                f"{label} disappeared between listing and opening the stream (race)",
+            )
+    assert status == 200, f"run events answered {status}, not 200"
+    assert content_type.startswith("text/event-stream"), content_type
     assert data_lines, "SSE stream carried no data frame"
     for index, frame in enumerate(data_lines):
         _assert_no_host_root(frame, f"sse frame {index}", gw)
@@ -953,6 +1008,66 @@ def test_proxied_sse_is_scrubbed(gw, od_ids):
         parsed += 1
         _assert_scrubbed(payload, "sse")
     assert parsed, "SSE data frames were not JSON"
+
+
+def test_recorded_run_sse_is_scrubbed(recorded_gateway):
+    client, upstream = recorded_gateway
+
+    runs = client.get(f"{ODP}/runs")
+    assert [run["id"] for run in runs["runs"]] == ["recorded-run"]
+    record = runs["runs"][0]
+    assert "eventsLogPath" not in record
+    assert "cwd" not in record
+    _assert_no_host_root(json.dumps(runs), "recorded runs", client)
+
+    with client.http.stream(
+        "GET",
+        f"/v1{ODP}/runs/recorded-run/events",
+        headers=client.headers | {"Last-Event-ID": "41"},
+        timeout=httpx.Timeout(15, read=15),
+    ) as response:
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/event-stream")
+        body = b"".join(response.iter_bytes())
+    assert b"id: 41" in body
+    assert b"id: 42" in body
+    assert b"[redacted]" in body
+    for leaked in (b"/home/someone", b"/Users/alice", b"/fast/scratch", b"sk-live-abc123"):
+        assert leaked not in body, leaked
+    parsed = 0
+    for line in body.splitlines():
+        if not line.startswith(b"data:"):
+            continue
+        try:
+            payload = json.loads(line[5:].strip())
+        except (ValueError, UnicodeError):
+            continue
+        parsed += 1
+        _assert_scrubbed(payload, "sse")
+    assert parsed >= 2, "recorded SSE data frames were not scrubbed JSON"
+
+    forwarded = [
+        request
+        for request in upstream.requests
+        if request["path"].startswith("/api/runs/recorded-run/events")
+    ]
+    assert forwarded
+    assert forwarded[-1]["headers"]["last-event-id"] == "41"
+
+    response = client.call("GET", f"{ODP}/runs/oversized-run/events")
+    assert response.status_code == 200
+    assert len(response.content) < 1024 * 1024
+    assert b"id: 1" in response.content
+    assert b"id: 2" not in response.content
+    assert b"id: 3" not in response.content
+
+    before = len(upstream.requests)
+    bad = client.call(
+        "GET", f"{ODP}/runs/recorded-run/events", headers={"Last-Event-ID": "not-a-cursor"}
+    )
+    assert bad.status_code == 400
+    assert bad.json()["error"]["code"] == "invalid_request"
+    assert len(upstream.requests) == before
 
 
 # ── Preview capabilities ────────────────────────────────────────────────────

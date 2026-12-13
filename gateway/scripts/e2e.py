@@ -45,6 +45,12 @@ Paid run: real AMR calls and one real design run. Money is spent.
         --data-dir "$HOME/.local/share/opdgw-e2e" --paid \\
         --od-url http://127.0.0.1:7476
 
+Strict run: add --require-od to either command. Every Open Design test then
+fails instead of skipping when its prerequisite is missing: an unreachable
+daemon, no design run to stream, no OPDGW_OD_RUNTIME checkout, or a desktop
+renderer. A verification run uses it so the suite cannot pass by not running;
+a daily run may skip.
+
 One test: append --pytest-arg=-k --pytest-arg=stub_media.
 
 Prerequisites:
@@ -236,6 +242,8 @@ def main(argv: list[str]) -> int:
                         help="Allow real provider spending and one real design run")
     parser.add_argument("--od-media", action="store_true",
                         help="Allow tests that may create paid cloud work (needs --paid)")
+    parser.add_argument("--require-od", action="store_true",
+                        help="Fail instead of skipping when an Open Design prerequisite is missing")
     parser.add_argument("--od-url", help="Open Design daemon the gateway points at")
     parser.add_argument("--port", type=int, default=18810, help="Managed gateway port")
     parser.add_argument("--gateway-dir", type=Path, default=GATEWAY,
@@ -291,6 +299,8 @@ def main(argv: list[str]) -> int:
             arguments.append("--paid")
         if args.od_media:
             arguments.append("--od-media")
+        if args.require_od:
+            arguments.append("--require-od")
         if args.od_url:
             arguments += ["--od-url", args.od_url]
         arguments += args.pytest_arg

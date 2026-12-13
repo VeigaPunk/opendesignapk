@@ -23,6 +23,7 @@ from .live import (
     Gateway,
     allocate_port,
     ffmpeg,
+    od_gate,
     route_name,
 )
 
@@ -44,6 +45,11 @@ def pytest_addoption(parser):
         "--od-url",
         default=os.environ.get("E2E_OD_URL"),
         help="Expected Open Design daemon base URL",
+    )
+    group.addoption(
+        "--require-od",
+        action="store_true",
+        help="Fail instead of skipping when an Open Design prerequisite is missing",
     )
     group.addoption("--paid", action="store_true", help="Allow real provider spending")
     group.addoption(
@@ -137,6 +143,7 @@ def pytest_report_header(config):
         f"open design: {config.getoption('--od-url') or 'auto'}",
         f"paid calls: {'ENABLED' if config.getoption('--paid') else 'disabled'}",
         f"paid media: {'ENABLED' if config.getoption('--od-media') else 'disabled'}",
+        f"require od: {'ENABLED' if config.getoption('--require-od') else 'disabled'}",
     ]
 
 
@@ -194,7 +201,7 @@ def od_url(gw, pytestconfig):
     if not status["reachable"]:
         if expected:
             pytest.fail("the configured Open Design daemon is unreachable")
-        pytest.skip("Open Design is not reachable")
+        od_gate(pytestconfig, "Open Design is not reachable")
     return status["daemonUrl"]
 
 
