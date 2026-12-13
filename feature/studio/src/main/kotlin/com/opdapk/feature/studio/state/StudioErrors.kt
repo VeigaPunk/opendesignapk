@@ -127,11 +127,12 @@ object StudioErrors {
     }
 
     private fun transport(gateway: GatewayException): StudioMessage = when (gateway.code) {
+        // The client words this for both cases: a pinned certificate that no longer matches, and
+        // an unpinned one the phone does not trust.
         GatewayException.TLS_REJECTED -> StudioMessage(
-            title = "The gateway's certificate changed",
-            body = "This phone pins the certificate it paired with, and the gateway now presents a " +
-                "different one. Pair again to trust the new certificate.",
-            detail = gateway.message,
+            title = "The gateway's certificate was not accepted",
+            body = gateway.message?.takeIf { it.isNotBlank() }
+                ?: "Pair with the gateway again to trust its certificate.",
         )
 
         GatewayException.TIMEOUT -> StudioMessage(

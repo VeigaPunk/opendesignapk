@@ -317,6 +317,49 @@ def test_plugin_install_streams_scrubbed_events(
     _assert_daemon_credentials(request)
 
 
+@pytest.mark.parametrize(
+    "source",
+    ["//server/share/plugin", "/srv\\plugin", "./plugin\\..\\other", "~\\plugin"],
+)
+def test_plugin_install_refuses_share_shaped_folder_sources(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+    source: str,
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.post(
+            "/v1/od/plugins/install", json={"source": source}, headers=DEVICE_HEADERS
+        )
+
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == "invalid_request"
+    assert state.requests == []
+
+
+def test_plugin_install_forwards_a_plain_folder_source(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+) -> None:
+    state, url = daemon
+    state.replies[("POST", "/api/plugins/install")] = (
+        200,
+        {"content-type": "text/event-stream; charset=utf-8"},
+        b'id: 1\nevent: done\ndata: {"plugin":{"id":"pl1","status":"installed"}}\n\n',
+    )
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.post(
+            "/v1/od/plugins/install",
+            json={"source": "/srv/plugins/pl1"},
+            headers=DEVICE_HEADERS,
+        )
+
+    assert response.status_code == 200, response.text
+    assert json.loads(state.requests[0]["body"]) == {"source": "/srv/plugins/pl1"}
+
+
 # ── Brand extraction (composed) ─────────────────────────────────────────────
 
 

@@ -1659,6 +1659,22 @@ async def _handle_raw_proxy(request: Request, action: str) -> Response:
     return await _raw_response(stream, sandbox=True)
 
 
+def _check_plugin_source(body: Any) -> None:
+    """Refuse a plugin folder source a Windows daemon would read as a network share.
+
+    The daemon installs from a folder on its own computer when the source starts
+    with ``/``, ``./``, ``../`` or ``~``; such a source follows the folder-import
+    rule (no leading ``//``, no backslash). Marketplace names and URLs pass.
+    """
+    source = body.get("source") if isinstance(body, dict) else None
+    if not isinstance(source, str) or not source.startswith(("/", "./", "../", "~")):
+        return
+    if source.startswith("//") or "\\" in source or _CONTROL.search(source):
+        raise _bad_request(
+            "a plugin folder source must not start with // or contain a backslash"
+        )
+
+
 async def _handle_sse_proxy(request: Request, action: str, method: str) -> Response:
     od = _od(request)
     path = _fill_path(_DAEMON_PATHS[action], action, request)
@@ -1673,6 +1689,8 @@ async def _handle_sse_proxy(request: Request, action: str, method: str) -> Respo
     body: Any = _UNSET
     if method == "POST" and _has_body(request):
         body = await _request_json(request, required=True)
+        if action == "installPlugin":
+            _check_plugin_source(body)
     stream = await od.open(
         method,
         path,
