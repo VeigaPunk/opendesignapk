@@ -198,9 +198,16 @@ adb -s emulator-5590 shell am start -a android.intent.action.VIEW \
   job that finished Done with the Placeholder badge ("The design service wrote a stand-in file because no
   model produced this output"), `image/png · 67 B`, and "Saved to Library"; the Library entry shows Origin
   "Design media", AI generated "Yes", Model `midjourney-v7`. The daemon served that model from its stub
-  renderer, so nothing reached a provider (its log records the task done in 34 ms, 67 B); no cloud model
-  and no credits were used. `evidence/device/guest-release-media-confirm.png`,
+  renderer, so that job reached no provider (its log records the task done in 34 ms, 67 B) and used no
+  cloud model and no credits. `evidence/device/guest-release-media-confirm.png`,
   `guest-release-media-done.png`, `guest-release-library-origin.png`.
+- `guest-release-media-done.png` also shows, below that output, a second "Design media" job marked
+  Failed: "Error: the media request is invalid (invalid_request, HTTP 400)", repeated under the card,
+  then "Next step: contact-support" and the app's hint for that step ("The service could not name a
+  cause; report this one."). The screen draws that text from a failed `od.media` job, whose error
+  message and `nextStep` the gateway copies from the daemon's media-task failure. Which submission
+  produced that job, and why the request was refused, was not recorded during the pass; this document
+  makes no claim about its cause.
 - Typed multi-share: a throwaway sender app built with the SDK tools
   (`am start --user 0 -n com.example.sharemulti/.SendActivity`, then "OPD Studio" → "Just once" in the
   resolver) dispatched `ACTION_SEND_MULTIPLE` with a real `ClipData` of two `content://` items plus
