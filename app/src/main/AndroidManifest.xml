@@ -9,6 +9,11 @@
     <uses-feature
         android:name="android.hardware.camera.any"
         android:required="false" />
+    <!-- The CAMERA permission implies this feature as required; saying so explicitly keeps a phone
+         without a camera able to install and type the pairing code instead. -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
 
     <!-- Package visibility: without these, a share lookup sees no other app on Android 11 and later. -->
     <queries>
@@ -25,6 +30,7 @@
     <application
         android:name=".OpdApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -76,6 +82,13 @@
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
+            </intent-filter>
+            <!-- Sending several videos sets the intent type to video/*, which the image filter
+                 above does not match. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
 
