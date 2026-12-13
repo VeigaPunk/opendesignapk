@@ -797,6 +797,14 @@ class GatewayClient(
         }
 
     private fun mapTransportFailure(e: IOException): GatewayException {
+        if (e is UploadSourceException) {
+            return GatewayException.transport(
+                GatewayException.SOURCE_UNREADABLE,
+                e.message ?: "That file could not be read.",
+                retryable = false,
+                cause = e,
+            )
+        }
         if (e.isTlsFailure()) {
             return GatewayException.transport(
                 GatewayException.TLS_REJECTED,
@@ -1131,9 +1139,9 @@ private class ProgressRequestBody(
         var lastReportAt = 0L
         val buffer = ByteArray(BUFFER_SIZE)
         onProgress(0L, total)
-        source.openStream().use { input ->
+        openUploadStream().use { input ->
             while (true) {
-                val read = input.read(buffer)
+                val read = readChunk(input, buffer)
                 if (read == -1) break
                 sink.write(buffer, 0, read)
                 sent += read
@@ -1145,6 +1153,24 @@ private class ProgressRequestBody(
             }
         }
         onProgress(sent, total)
+    }
+
+    /** Opens the local source, turning every failure into an [UploadSourceException]. */
+    private fun openUploadStream(): InputStream = try {
+        source.openStream()
+    } catch (e: UploadSourceException) {
+        throw e
+    } catch (e: Exception) {
+        throw UploadSourceException("That file could not be read.", e)
+    }
+
+    /** Reads one local chunk; a source failure must not surface as an OkHttp dispatcher crash. */
+    private fun readChunk(input: InputStream, buffer: ByteArray): Int = try {
+        input.read(buffer)
+    } catch (e: UploadSourceException) {
+        throw e
+    } catch (e: Exception) {
+        throw UploadSourceException("That file could not be read.", e)
     }
 
     private companion object {

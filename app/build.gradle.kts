@@ -72,6 +72,8 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Robolectric tests read the app manifest, the theme and the string resources.
+        unitTests.isIncludeAndroidResources = true
     }
 
     dependenciesInfo {

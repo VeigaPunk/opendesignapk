@@ -41,6 +41,9 @@ class GatewayException(
 
     companion object {
         const val UNREACHABLE = "network_unreachable"
+
+        /** Local code: the bytes never left the phone, so it never travels to the gateway. */
+        const val SOURCE_UNREADABLE = "source_unreadable"
         const val TIMEOUT = "network_timeout"
         const val TLS_REJECTED = "tls_rejected"
         const val BAD_RESPONSE = "bad_response"

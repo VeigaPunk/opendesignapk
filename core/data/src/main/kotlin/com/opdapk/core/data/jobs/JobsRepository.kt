@@ -193,8 +193,8 @@ class JobsRepository(private val gateway: GatewayRepository) {
             return
         }
         _state.update { it.copy(error = e.message) }
-        // A transport failure on a real call is the freshest evidence about the link itself.
-        if (e.isTransport) gateway.noteUnreachable(e.message)
+        // A transport failure on a real call is evidence about the link; a local read failure is not.
+        if (e.isTransport && e.code != GatewayException.SOURCE_UNREADABLE) gateway.noteUnreachable(e.message)
     }
 
     private fun upsertJob(job: Job) {

@@ -10,12 +10,16 @@ import com.opdapk.core.data.repositoryScope
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.AssetOrigin
+import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.GatewayEvent
 import com.opdapk.core.model.Health
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.PairResponse
 import com.opdapk.core.model.Page
 import com.opdapk.core.model.Status
+import com.opdapk.core.network.BytesUploadSource
+import com.opdapk.core.network.GatewayException
+import com.opdapk.core.network.UploadSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -92,6 +96,45 @@ class JobsRepositoryTest {
     }
 
     @Test
+    fun anUnreadableSourceDoesNotMarkTheGatewayOffline() = runTest {
+        val api = LibraryApi().apply {
+            uploadFailure = GatewayException.transport(
+                GatewayException.SOURCE_UNREADABLE,
+                "That file could not be read.",
+                retryable = false,
+            )
+        }
+        val (gateway, jobs) = connectedSession(api)
+
+        val result = jobs.upload(BytesUploadSource("plain text".toByteArray(), fileName = "notes.txt"))
+
+        assertTrue(result.isFailure)
+        val failure = result.exceptionOrNull() as GatewayException
+        assertEquals(GatewayException.SOURCE_UNREADABLE, failure.code)
+        assertEquals("That file could not be read.", failure.message)
+        assertEquals("That file could not be read.", jobs.state.value.error)
+        assertEquals(ConnectionState.ONLINE, gateway.state.value.state)
+    }
+
+    @Test
+    fun aTransportFailureOnUploadStillMarksTheGatewayOffline() = runTest {
+        val api = LibraryApi().apply {
+            uploadFailure = GatewayException.transport(
+                GatewayException.UNREACHABLE,
+                "The gateway could not be reached.",
+            )
+        }
+        val (gateway, jobs) = connectedSession(api)
+
+        val result = jobs.upload(BytesUploadSource("plain text".toByteArray(), fileName = "notes.txt"))
+
+        assertTrue(result.isFailure)
+        assertEquals(GatewayException.UNREACHABLE, (result.exceptionOrNull() as GatewayException).code)
+        assertEquals(ConnectionState.OFFLINE, gateway.state.value.state)
+        assertEquals("The gateway could not be reached.", gateway.state.value.error)
+    }
+
+    @Test
     fun eventsAreIgnoredWhileUnpaired() = runTest {
         val api = LibraryApi()
         val gateway = GatewayRepository(FakePairingStore(), { _, _ -> api }, repositoryScope())
@@ -107,7 +150,10 @@ class JobsRepositoryTest {
     }
 
     /** A paired gateway whose API is the given fake, already subscribed and idle. */
-    private fun TestScope.connectedJobs(api: LibraryApi): JobsRepository {
+    private fun TestScope.connectedJobs(api: LibraryApi): JobsRepository = connectedSession(api).second
+
+    /** A paired gateway plus the idle repository over it, for tests that inspect the link itself. */
+    private fun TestScope.connectedSession(api: LibraryApi): Pair<GatewayRepository, JobsRepository> {
         val gateway = GatewayRepository(
             FakePairingStore(initialPairing = pairing(), initialToken = "tok"),
             { _, _ -> api },
@@ -117,7 +163,7 @@ class JobsRepositoryTest {
         val jobs = JobsRepository(gateway)
         jobs.start(repositoryScope())
         advanceUntilIdle()
-        return jobs
+        return gateway to jobs
     }
 
     private class LibraryApi : FakeGatewayApi() {
@@ -128,6 +174,7 @@ class JobsRepositoryTest {
         var assetCalls = 0
         var jobItems: List<Job> = emptyList()
         var assetItems: List<Asset> = emptyList()
+        var uploadFailure: GatewayException? = null
 
         override fun events(): Flow<GatewayEvent> = eventStream
 
@@ -158,5 +205,11 @@ class JobsRepositoryTest {
             assetCalls++
             return Page(assetItems)
         }
+
+        override suspend fun uploadAsset(
+            source: UploadSource,
+            name: String?,
+            onProgress: (Long, Long) -> Unit,
+        ): Asset = throw checkNotNull(uploadFailure) { "uploadFailure is not set" }
     }
 }
