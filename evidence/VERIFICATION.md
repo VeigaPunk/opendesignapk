@@ -10,8 +10,8 @@ produced during the pass; nothing here is inferred.
 
 | Item | Result |
 | --- | --- |
-| Gateway suite | `uv run pytest -q` → 237 passed; `uv run ruff check .` → clean |
-| Gateway from a clean-room clone | `git archive` of the branch plus a sibling `trndsttr-media` checkout → `uv sync --locked` ok, 237 passed, ruff clean |
+| Gateway suite | `uv run pytest -q` → 238 passed; `uv run ruff check .` → clean |
+| Gateway from a clean-room clone | `git archive` of the branch plus a sibling `trndsttr-media` checkout → `uv sync --locked` ok, 238 passed, ruff clean |
 | Gateway install | `uv tool install .` → `opdgw 0.1.0` |
 | Live gateway harness | `gateway/scripts/e2e.py`: free run 207 passed / 0 failed; paid run 214 passed / 0 failed (one data-dependent skip when no design run exists to stream); the stub-daemon test passes when run with `OPDGW_OD_RUNTIME` set. Submitting cloud media to the daemon is now gated behind `--od-media` (which needs `--paid`), so a free run skips it; the script's `--help` prints both invocations and their prerequisites |
 | Route coverage | harness route table: every gateway route called for real at least once; 61 explicit Open Design registrations pinned by a test |

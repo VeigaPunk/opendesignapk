@@ -174,7 +174,7 @@ account calls, and Android 16: a rooted `andypip` guest at 540×960 and an API 3
 
 | What | Result |
 | --- | --- |
-| Gateway suite | 237 tests pass; `ruff check` clean; the same suite passes from a clean clone with a sibling `trndsttr-media` checkout |
+| Gateway suite | 238 tests pass; `ruff check` clean; the same suite passes from a clean clone with a sibling `trndsttr-media` checkout |
 | Gateway live harness (`gateway/scripts/e2e.py`) | Free run 207 pass / 0 fail; paid run 214 pass / 0 fail; every gateway route called for real; the 61-route Open Design allowlist pinned by a test. The paid-media submission test is gated behind `--od-media` (with `--paid`), so a free run now skips it |
 | AMR video through the gateway | Paid `magi-2` 4 s 1080p succeeded — 1920×1080 H.264, 4.24 s, SHA-256 and provenance verified; a later submission failed on the provider side and is recorded as such |
 | AMR image and audio refusal | `nano-banana-2-lite` and `seedream-5.0-flash` refused with the provider's `insufficient_balance` and required credits, now reported as `quota_exceeded` with the provider's own message |
