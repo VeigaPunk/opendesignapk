@@ -31,9 +31,10 @@ From this directory (`gateway/`):
 uv tool install .
 ```
 
-`trndsttr-media` is a path source in `[tool.uv.sources]` (`pyproject.toml`), so the tool
-environment links that checkout and library fixes are picked up without reinstalling the gateway.
-The checkout must be present as a sibling of this repository (`../trndsttr-media`).
+`trndsttr-media` is a path source in `[tool.uv.sources]` (`pyproject.toml`,
+`../../trndsttr-media` from this directory) and `uv` installs it editable, so the tool environment
+links that checkout and library fixes are picked up without reinstalling the gateway. The checkout
+must be present as a sibling of this repository.
 
 For development:
 
@@ -61,7 +62,7 @@ opdgw serve --host 0.0.0.0        # LAN bind, self-signed TLS generated on first
 | `--paid-per-day` | `20` | Shared cap on AMR and Open Design media submissions per UTC day. |
 | `--draft-model` | `deepseek-v4.1-flash` | Text model behind `POST /v1/amr/draft`; unavailable models fall back through `gpt-6-luna` and `claude-haiku-5.5`. |
 
-Environment variables are read once at start:
+Environment variables:
 
 | Variable | Used for |
 | --- | --- |
@@ -69,7 +70,11 @@ Environment variables are read once at start:
 | `AMR_BASE_URL` | AMR API origin (default `https://amr-link.open-design.ai/v1`). |
 | `OD_DAEMON_URL` | Open Design daemon base URL, when `--od-url` is absent. |
 | `OD_API_TOKEN` | Daemon credential: Bearer except for media waits, which use HTTP Basic (`open-design` and the same token). |
-| `VIMEO_ACCESS_TOKEN` | Vimeo upload token, read only by an executed Vimeo upload. |
+| `VIMEO_ACCESS_TOKEN` | Vimeo OAuth token. An API dry run reports `token_env_present` and succeeds without it. |
+| `YOUTUBE_ACCESS_TOKEN` | YouTube OAuth token with `youtube.upload` scope; the optional API client needs it even for a dry run. |
+
+Provider settings and keys are read when a request uses them. `OD_DAEMON_URL` and `OD_API_TOKEN` are
+captured at start.
 
 ## Pair a phone
 
@@ -220,9 +225,9 @@ acknowledged the step; it never sets the platform field for you and never claims
 - The server binds `127.0.0.1` by default. A LAN bind is an explicit choice and comes with TLS.
 - One bearer token per device, 32 random bytes, base64url, stored only as a SHA-256 hash. Token
   comparison is constant time.
-- Upstream credentials (`AMR_API_KEY`, `OD_API_TOKEN`, `VIMEO_ACCESS_TOKEN`) exist only in the
-  gateway's environment and are never forwarded to the device, written to logs or embedded in job
-  input, asset provenance or Open Design preview URLs.
+- Upstream credentials (`AMR_API_KEY`, `OD_API_TOKEN`, `VIMEO_ACCESS_TOKEN`,
+  `YOUTUBE_ACCESS_TOKEN`) exist only in the gateway's environment and are never forwarded to the
+  device, written to logs or embedded in job input, asset provenance or Open Design preview URLs.
 - Request bodies are capped (1 MiB JSON; 4 GiB streamed uploads, aborted and deleted past the cap).
   Daemon JSON and error reads are capped, and a relayed SSE event is capped at 1 MiB. A truncated event
   is never emitted: clients resume from the last complete id.
