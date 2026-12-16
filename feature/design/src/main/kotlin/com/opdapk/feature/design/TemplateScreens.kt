@@ -31,7 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import com.opdapk.core.designsystem.theme.OpdFontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -459,7 +459,7 @@ private fun PromptTextBlock(text: String) {
         SelectionContainer {
             Text(
                 text = text.trim(),
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = OpdFontFamily),
                 modifier = Modifier.padding(OpdSpacing.sm),
             )
         }

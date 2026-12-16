@@ -25,7 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
+import com.opdapk.core.designsystem.theme.OpdFontFamily
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.JobProgressCard
 import com.opdapk.core.designsystem.theme.OpdSpacing
@@ -165,7 +165,7 @@ internal fun OutcomeView(outcome: StepOutcome) {
                     Text(
                         text = line,
                         style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = OpdFontFamily,
                     )
                 }
             }
@@ -235,7 +235,7 @@ internal fun ChecksTable(checks: List<CheckRow>, title: String) {
                     Text(
                         text = check.detail.ifBlank { "No detail was given." },
                         style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = OpdFontFamily,
                     )
                 }
             }

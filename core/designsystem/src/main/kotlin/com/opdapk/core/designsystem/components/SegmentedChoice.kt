@@ -98,7 +98,7 @@ fun OpdSegmentedChoice(
                         }
                     ).heightIn(min = OpdSpacing.touchTarget),
                     contentPadding = if (layout == SegmentedChoiceLayout.Compact) {
-                        PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                        PaddingValues(horizontal = 0.dp, vertical = 8.dp)
                     } else {
                         SegmentedButtonDefaults.ContentPadding
                     },

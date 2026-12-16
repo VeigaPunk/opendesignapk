@@ -132,6 +132,8 @@ class NoticeTest {
                 "src/main/assets/licenses/bsd-3-clause.txt",
             "### Notices for Eclipse Jakarta Dependency Injection" to
                 "src/main/assets/licenses/jakarta-inject-notice.md",
+            "### SIL Open Font License 1.1 (JetBrains Mono Nerd Font Mono NL)" to
+                "src/main/assets/licenses/ofl-1.1.txt",
         )
     }
 }

@@ -27,7 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
+import com.opdapk.core.designsystem.theme.OpdFontFamily
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
@@ -100,7 +100,7 @@ fun DisclosureAckSheet(
                         Text(
                             text = field,
                             style = MaterialTheme.typography.bodyMedium,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = OpdFontFamily,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

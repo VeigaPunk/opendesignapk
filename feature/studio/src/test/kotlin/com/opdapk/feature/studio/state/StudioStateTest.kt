@@ -920,6 +920,45 @@ class StudioStateTest {
     }
 
     @Test
+    fun `model card tags name only the produced media output`() {
+        val image = imageModel().copy(outputModalities = listOf("image"))
+        assertEquals(listOf("Image"), StudioModels.outputTags(image))
+        assertEquals(listOf("Video"), StudioModels.outputTags(videoModel()))
+        val music = AmrModel(
+            id = "elevenlabs-music-v2",
+            kind = "audio",
+            outputModalities = listOf("audio"),
+            native = AmrNative(
+                inputSchema = buildJsonObject {
+                    put(
+                        "properties",
+                        buildJsonObject {
+                            put(
+                                "parameters",
+                                buildJsonObject {
+                                    put("required", jsonStrings("prompt"))
+                                    put("properties", buildJsonObject { put("prompt", buildJsonObject { put("type", "string") }) })
+                                },
+                            )
+                        },
+                    )
+                },
+            ),
+        )
+        assertEquals(listOf("Music"), StudioModels.outputTags(music))
+    }
+
+    @Test
+    fun `model card descriptions carry one or two curated use cases`() {
+        val known = StudioModels.useCases(imageModel(id = "gpt-image-2.6-flare"))
+        assertTrue(known.isNotEmpty())
+        assertTrue(known.size <= 2)
+        val unknown = StudioModels.useCases(imageModel(id = "future-model"))
+        assertTrue(unknown.single().contains("Image"))
+        assertTrue(StudioModels.useCases(videoModel()).size <= 2)
+    }
+
+    @Test
     fun `the first asset of a job resolves from the cache`() {
         val assets = listOf(asset(id = "a"), asset(id = "b"))
         assertEquals("a", firstAssetOf(listOf("a", "b"), assets)?.id)

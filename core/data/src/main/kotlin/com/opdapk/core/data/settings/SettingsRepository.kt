@@ -12,14 +12,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 enum class ThemeMode {
+    DARK,
     SYSTEM,
     LIGHT,
-    DARK,
 }
 
 /** User preferences that outlive a screen. Defaults match the first-run experience. */
 data class Settings(
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.DARK,
     val dynamicColor: Boolean = false,
     val confirmPaidByDefault: Boolean = true,
 )
@@ -35,7 +35,7 @@ class SettingsRepository(context: Context) {
     val settings: Flow<Settings> = store.data
         .map { preferences ->
             Settings(
-                themeMode = preferences[Keys.THEME_MODE]?.let(::themeModeOf) ?: ThemeMode.SYSTEM,
+                themeMode = preferences[Keys.THEME_MODE]?.let(::themeModeOf) ?: ThemeMode.DARK,
                 dynamicColor = preferences[Keys.DYNAMIC_COLOR] ?: false,
                 confirmPaidByDefault = preferences[Keys.CONFIRM_PAID] ?: true,
             )
@@ -55,7 +55,7 @@ class SettingsRepository(context: Context) {
     }
 
     private fun themeModeOf(name: String): ThemeMode =
-        ThemeMode.entries.firstOrNull { it.name == name } ?: ThemeMode.SYSTEM
+        ThemeMode.entries.firstOrNull { it.name == name } ?: ThemeMode.DARK
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")

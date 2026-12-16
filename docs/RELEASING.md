@@ -45,7 +45,7 @@ a checklist, not a policy: each item names the command that proves it.
    a screenshot during development should be rotated, whatever the scan says.
 7. **Regenerate `NOTICE`** if the app's licence list changes: it mirrors `Licenses.kt` row for row,
    plus the gateway's resolved packages and the licence texts. `NoticeTest` reads the repository's
-   `NOTICE` and fails when a row, a licence name or one of the four texts drifts, so the check is
+   `NOTICE` and fails when a row, a licence name or one of the five texts drifts, so the check is
    `./gradlew :app:testDebugUnitTest --tests 'com.opdapk.licenses.*'`.
    `research/od-fixtures/README.md` records the third-party CC-BY-4.0 attribution for the captured
    catalogue entries.
@@ -81,17 +81,20 @@ a checklist, not a policy: each item names the command that proves it.
     | grep -A1 'font/roboto_medium_numbers'
   ```
 
-  The release artifact must carry `assets/licenses/{apache-2.0,checker-framework-mit,bsd-3-clause}.txt`
-  and `assets/licenses/jakarta-inject-notice.md`; `META-INF/LICENSE.txt` holding the Checker
-  Framework MIT text alone, not a merge of the Apache and BSD texts; `META-INF/NOTICE.md`; the
-  per-artifact `META-INF/androidx/.../LICENSE.txt` files, nine in the artifact this checklist was
-  written against (eight Apache-2.0 and the BSD-3-Clause protobuf text); and the Public Suffix List.
+  The release artifact must carry `assets/licenses/{apache-2.0,checker-framework-mit,bsd-3-clause}.txt`,
+  `assets/licenses/jakarta-inject-notice.md` and `assets/licenses/ofl-1.1.txt` (JetBrains Mono Nerd
+  Font Mono NL); `META-INF/LICENSE.txt` holding the Checker Framework MIT text alone, not a merge
+  of the Apache and BSD texts; `META-INF/NOTICE.md`; the per-artifact
+  `META-INF/androidx/.../LICENSE.txt` files, eight in the artifact this checklist was written
+  against (seven Apache-2.0 and the BSD-3-Clause protobuf text); and the Public Suffix List.
   The `assets/licenses` listing also prints `java-resources/META-INF/LICENSE.txt`: that is the build
-  resource the packaging step copies to `META-INF/LICENSE.txt`, not a fifth text on the licence
-  screen. Media3 UI's font reaches the release artifact too, under an optimized name — `aapt2`, from
-  the SDK's build-tools, resolves `font/roboto_medium_numbers` to `res/RV.ttf` with the debug
-  build's bytes — so a `res/font` listing proves nothing either way. The four texts are reproduced
-  in `NOTICE`, and `NoticeTest` compares them with the assets byte for byte.
+  resource the packaging step copies to `META-INF/LICENSE.txt`, not one of the five licence texts on
+  the screen. Media3 UI's font reaches the release artifact too, under an optimized name — `aapt2`,
+  from the SDK's build-tools, resolves `font/roboto_medium_numbers` to `res/RV.ttf` with the debug
+  build's bytes — so a `res/font` listing proves nothing either way. The eight bundled
+  `jetbrains_mono_nl_*.ttf` files are the app's signature family; check their entries after R8
+  resource optimization. The five texts are reproduced in `NOTICE`, and `NoticeTest` compares them
+  with the assets byte for byte.
 - A debug-signed and a release-signed build cannot replace each other: uninstall first, and expect to
   pair again.
 

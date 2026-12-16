@@ -21,7 +21,7 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
 | `:core:model` | `@Serializable` DTOs named after the JSON (`Job`, `Asset`, `Platform`, `AmrModel`, AMR/compose/media request bodies, `ErrorBody`), JsonObject-backed Open Design wrappers (`OdProject`, `OdRun`, `OdDesignSystem`, `OdCatalog`), `GatewayEvent`, cross-feature route objects (`StudioRoute`, `DesignRoute`, `PipelineRoute`, `LibraryRoute`), and `OpdJson` | kotlinx-serialization only |
 | `:core:network` | `GatewayApi` (typed calls: one function per concrete route, generic helpers for the Open Design proxy), `GatewayClient` (pinned OkHttp, SSE with backoff), `GatewayException`, `UploadSource` | `:core:model`, OkHttp |
 | `:core:data` | `PairingStore` (Android Keystore-wrapped token in DataStore), `GatewayRepository` (connection state machine), `JobsRepository` (SSE-fed job/asset cache), `SettingsRepository`, `AppGraph` + `LocalAppGraph` | `:core:network`, DataStore, Compose runtime |
-| `:core:designsystem` | Brand theme (light/dark, dynamic color option), type, spacing, shapes, and the shared components (`JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `SchemaForm`, `ConfirmCostSheet`, `DisclosureAckSheet`, skeletons) | `:core:model`, Compose, Coil |
+| `:core:designsystem` | Default-dark brand theme (dark/light/system modes, dynamic color option), typography on the bundled JetBrains Mono Nerd Font Mono NL family, spacing, shapes, and the shared components (`JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `SchemaForm`, `ConfirmCostSheet`, `DisclosureAckSheet`, skeletons) | `:core:model`, Compose, Coil |
 | `:feature:studio` | AMR image, video and audio generation, schema-driven parameters, references, cost confirmation, cover composition | `:core:*` |
 | `:feature:design` | Open Design projects, runs, project media generation (`od.media` jobs over the daemon's media routes), sandboxed previews, exports, design systems (with import) / skills / plugins / templates / brands, clip, the Automations hub (routines, templates, proposals), and the Open Design service screens (service settings, integrations, memory, marketplace) | `:core:*` |
 | `:feature:pipeline` | Platform picker, probe → plan → render → verify → loudness → metadata → upload/share with the disclosure gate; a real upload needs a passing verify of the file being sent | `:core:*` |
@@ -67,15 +67,16 @@ registers them.
 - **Settings and devices.** `SettingsScreen` shows the gateway address and certificate state, the
   live AMR / Open Design / media-tool / paid-allowance details from `/v1/status`, reconnect and
   unpair, an Open Design section linking to the service settings, integrations, memory and
-  marketplace screens, theme, dynamic colour, the paid-call confirmation default, version,
-  licences, and pairing a different gateway. `DevicesScreen` lists `/v1/devices`, marks this phone, and revokes
+  marketplace screens, theme (Dark is the default; System and Light are optional), dynamic colour,
+  the paid-call confirmation default, version, licences, and pairing a different gateway. `DevicesScreen` lists `/v1/devices`, marks this phone, and revokes
   a device behind a confirmation; revoking this phone also drops its pairing locally before
   returning to onboarding. `SettingsViewModel` keeps the device list across rotation.
 - **Licences.** `LicensesScreen` groups the entries into Kotlin, Compose, AndroidX, Media,
   Networking, and Google and other. The list is checked against the artifact list `:app` resolves
   rather than the declared dependencies. All entries are Apache-2.0 except the Checker Framework
-  qualifiers (MIT) and the Protocol Buffers runtime shaded into DataStore's preferences artifact
-  (BSD-3-Clause); that notice is carried in the app. Project links go through `openWebLink`.
+  qualifiers (MIT), the Protocol Buffers runtime shaded into DataStore's preferences artifact
+  (BSD-3-Clause), and the bundled JetBrains Mono Nerd Font Mono NL family (OFL-1.1); those
+  notices are carried in the app. Project links go through `openWebLink`.
 - **Shared helpers.** `Snackbar.kt` holds the one `showMessage` path: whitespace is collapsed, the
   text is capped at 160 characters, and an action is offered only when a handler exists.
   `ExternalLinks.kt` holds `openWebLink`: only an `http`/`https` URI with a host and no embedded
@@ -137,9 +138,10 @@ registers them.
   its pairing locally after the gateway confirms; a token revoked elsewhere surfaces as
   `UNAUTHORIZED` and offers pairing again.
 - The licence list is checked against the resolved artifact list of `:app`, not the declared
-  dependencies, so a transitive component cannot ship without a row. The four texts a distribution
-  must carry (Apache-2.0, the Checker Framework MIT text, the BSD-3-Clause protobuf text and the
-  Jakarta `NOTICE`) travel inside the APK: under `META-INF/` — the MIT text as
-  `META-INF/LICENSE.txt`, the Jakarta one as `META-INF/NOTICE.md`, and the Apache and BSD texts in
-  each AndroidX artifact's own `META-INF/androidx/.../LICENSE.txt` — and again verbatim under
-  `assets/licenses/` for the licence screen; outside the APK they are in `NOTICE`.
+  dependencies, so a transitive component cannot ship without a row. The five texts a distribution
+  must carry travel under `assets/licenses/` for the licence screen: Apache-2.0, the Checker
+  Framework MIT text, the BSD-3-Clause protobuf text, the Jakarta `NOTICE`, and the OFL-1.1 text
+  for the bundled JetBrains Mono Nerd Font Mono NL fonts. Four of those dependency texts also
+  travel under `META-INF/` — the MIT text as `META-INF/LICENSE.txt`, the Jakarta one as
+  `META-INF/NOTICE.md`, and the Apache and BSD texts in each AndroidX artifact's own
+  `META-INF/androidx/.../LICENSE.txt`; outside the APK all five are in `NOTICE`.

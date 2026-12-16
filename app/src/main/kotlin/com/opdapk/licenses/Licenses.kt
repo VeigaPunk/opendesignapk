@@ -44,9 +44,10 @@ data class LicenseText(val title: String, val assetPath: String)
 object Licenses {
     /**
      * Every component family the runtime classpath resolves to, verified against the artifacts of
-     * `:app` rather than against the declared dependencies. Two entries are not Apache-2.0: the
-     * Checker Framework qualifiers are MIT, and the Protobuf runtime shaded into DataStore's
-     * preferences artifact is BSD-3-Clause.
+     * `:app` rather than against the declared dependencies. Three entries are not Apache-2.0: the
+     * Checker Framework qualifiers are MIT, the Protobuf runtime shaded into DataStore's
+     * preferences artifact is BSD-3-Clause, and the bundled JetBrains Mono Nerd Font Mono NL is
+     * OFL-1.1.
      */
     val entries: List<LicenseEntry> = listOf(
         LicenseEntry(LicenseGroup.KOTLIN, "Kotlin standard library", "2.4.21", "Apache-2.0",
@@ -441,6 +442,10 @@ object Licenses {
             "https://developer.android.com/media/media3",
             shipsIn = "res/font/roboto_medium_numbers.ttf",
             note = "both builds"),
+        LicenseEntry(LicenseGroup.MEDIA, "JetBrains Mono Nerd Font Mono NL", "3.5.1", "OFL-1.1",
+            "https://github.com/ryanoasis/nerd-fonts",
+            shipsIn = "res/font/jetbrains_mono_nl_*.ttf",
+            note = "eight weights"),
         LicenseEntry(LicenseGroup.NETWORKING, "OkHttp and OkHttp SSE", "5.4.0", "Apache-2.0",
             "https://github.com/square/okhttp",
             artifacts = listOf(
@@ -531,12 +536,14 @@ object Licenses {
     /**
      * The licence texts bundled verbatim under `assets/licenses/`: Apache-2.0 as shipped by
      * androidx.activity, the Checker Framework MIT text, the BSD-3-Clause text of the Protobuf
-     * runtime, and the Jakarta Dependency Injection NOTICE. The screen renders these files as-is.
+     * runtime, the Jakarta Dependency Injection NOTICE and the OFL-1.1 text of JetBrains Mono
+     * Nerd Font Mono NL. The screen renders these files as-is.
      */
     val licenceTexts: List<LicenseText> = listOf(
         LicenseText("Apache-2.0", "licenses/apache-2.0.txt"),
         LicenseText("MIT — Checker Framework qualifiers", "licenses/checker-framework-mit.txt"),
         LicenseText("BSD-3-Clause — Protobuf runtime", "licenses/bsd-3-clause.txt"),
         LicenseText("Jakarta Dependency Injection NOTICE", "licenses/jakarta-inject-notice.md"),
+        LicenseText("SIL Open Font License 1.1 — JetBrains Mono Nerd Font", "licenses/ofl-1.1.txt"),
     )
 }

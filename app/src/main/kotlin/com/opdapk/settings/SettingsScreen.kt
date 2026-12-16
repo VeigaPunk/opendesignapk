@@ -378,6 +378,31 @@ private fun Section(title: String, content: @Composable () -> Unit) {
  */
 @Composable
 private fun InfoRow(label: String, value: String, supporting: String? = null) {
+    // At 2.0 font scale a side-by-side label/value row breaks addresses and words mid-token.
+    if (LocalDensity.current.fontScale > 1.3f) {
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget).padding(vertical = OpdSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Paragraph),
+            )
+            if (supporting != null) {
+                Text(
+                    text = supporting,
+                    style = MaterialTheme.typography.bodySmall.copy(lineBreak = LineBreak.Paragraph),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget).padding(vertical = OpdSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,

@@ -781,7 +781,7 @@ def _resolve_references(assets: Any, ref_ids: list[str], native: dict, kind: str
     if isinstance(maximum, int) and not isinstance(maximum, bool) and len(ref_ids) > maximum:
         raise GatewayError("invalid_request", "too many reference images",
                            detail={"max": maximum}, status=400)
-    if kind == "image" and capabilities.get("edits") is False:
+    if ref_ids and kind == "image" and capabilities.get("edits") is False:
         raise GatewayError("invalid_request", "the model does not accept reference images",
                            detail={"model": native.get("model")}, status=400)
     supported = capabilities.get("supported_input_image_mimes")

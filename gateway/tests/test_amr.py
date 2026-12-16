@@ -14,6 +14,7 @@ from opdgw.amr import (
     _merge_catalog,
     _normalize_fields,
     _platform_limits,
+    _resolve_references,
     _validate_generation_params,
 )
 from opdgw.errors import GatewayError
@@ -85,6 +86,14 @@ def test_params_reject_unsupported_output_format():
         _validate_generation_params(
             {"output_format": "webp"}, _native(), kind="image", has_refs=False, platform=None
         )
+    assert exc.value.code == "invalid_request"
+
+
+def test_generation_without_references_is_allowed_when_edits_are_false():
+    native = _native(capabilities={"edits": False, "max_input_images": 14})
+    assert _resolve_references(None, [], native, "image") == []
+    with pytest.raises(GatewayError) as exc:
+        _resolve_references(None, ["asset-1"], native, "image")
     assert exc.value.code == "invalid_request"
 
 

@@ -103,6 +103,138 @@ object StudioModels {
         .sortedWith(compareBy({ it.reason != null }, { it.model.name.lowercase() }))
         .toList()
 
+    /**
+     * Output-only card tags: what this model actually produces, never a pipeline role such as
+     * `cover` or `budget_generation`. Audio models use their published audio family so the tag is
+     * `Speech`, `Music` or `Sound effects` instead of a generic `Audio`.
+     */
+    fun outputTags(model: AmrModel): List<String> {
+        val tags = model.outputModalities
+            .asSequence()
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .mapNotNull { modality ->
+                when (modality) {
+                    "image" -> "Image"
+                    "video" -> "Video"
+                    "audio" -> audioKind(model)?.label ?: "Audio"
+                    "text" -> "Text"
+                    else -> null
+                }
+            }
+            .distinct()
+            .toList()
+        if (tags.isNotEmpty()) return tags
+        return listOfNotNull(
+            when (model.kind) {
+                "image" -> "Image"
+                "video" -> "Video"
+                "audio" -> audioKind(model)?.label ?: "Audio"
+                "text" -> "Text"
+                else -> null
+            },
+        )
+    }
+
+    /**
+     * One or two curated use cases where the model is best in slot or very good and efficient.
+     * Unknown catalogue additions fall back to an honest generic line instead of invented claims.
+     */
+    fun useCases(model: AmrModel): List<String> =
+        curatedUseCases[model.id]?.take(2) ?: fallbackUseCases(model)
+
+    private fun fallbackUseCases(model: AmrModel): List<String> {
+        val label = outputTags(model).joinToString(" + ").ifEmpty { "media" }
+        return listOf("General-purpose $label generation from the gateway catalogue.")
+    }
+
+    private val curatedUseCases: Map<String, List<String>> = mapOf(
+        "gpt-image-2" to listOf(
+            "Best-in-slot for polished 4K hero images.",
+            "Very good for detailed multi-reference edits.",
+        ),
+        "gpt-image-2.6-flare" to listOf(
+            "Best value for fast concept batches (up to 10 images).",
+            "Efficient for 16-reference edits up to 4K.",
+        ),
+        "gpt-image-2.6-sunburst" to listOf(
+            "Best-in-slot for fidelity-critical multi-reference edits.",
+            "Very good for final 4K stills.",
+        ),
+        "nano-banana-2" to listOf(
+            "Very good for search-grounded concepts and reference-guided edits.",
+            "Best for high-detail 1K/2K/4K stills.",
+        ),
+        "nano-banana-2-lite" to listOf(
+            "Efficient for quick 1K drafts.",
+            "Good for reference-guided variations.",
+        ),
+        "nano-banana-3" to listOf(
+            "Best-in-slot for 8K large-format source art.",
+            "Strong for ultra-high-resolution stills.",
+        ),
+        "seedream-5.0" to listOf(
+            "Balanced for 2K/3K stills and reference edits.",
+            "Efficient for repeatable daily generation.",
+        ),
+        "seedream-5.0-flash" to listOf(
+            "Efficient for fast 1K/1.5K/2K batches.",
+            "Good for seeded variations and drafts.",
+        ),
+        "seedream-5.0-pro" to listOf(
+            "Best for high-fidelity 2K hero images.",
+            "Very good for premium reference edits.",
+        ),
+        "seedream-5.5" to listOf(
+            "Best value for reference-guided edits.",
+            "Good for seeded variations at 1K/1.5K/2K.",
+        ),
+        "doubao-seedance-2-5-260628" to listOf(
+            "Best for high-quality 1080p clips up to 30s.",
+            "Very good for image-to-video shots.",
+        ),
+        "doubao-seedance-2-5-flash-261115" to listOf(
+            "Efficient for budget b-roll drafts.",
+            "Good for 4-30s text-to-video and image-to-video.",
+        ),
+        "happywan" to listOf(
+            "Very good for multimodal reference clips (image/video/audio).",
+            "Best for multi-input 1080p shots.",
+        ),
+        "kling-4.5-preview" to listOf(
+            "Best for long 1080p first/last-frame sequences up to 45s.",
+            "Good for 480p previews and controlled frame-to-frame motion.",
+        ),
+        "magi-2" to listOf(
+            "Best-in-slot for native 1080p video with audio.",
+            "Very good for multi-reference video consistency.",
+        ),
+        "wan-2.7" to listOf(
+            "Versatile for 2-15s text-to-video and image-to-video.",
+            "Good for 720p drafts and 1080p finals.",
+        ),
+        "wan3.0-video" to listOf(
+            "Good for short multimodal reference clips up to 1080p.",
+            "Efficient for quick 480p drafts.",
+        ),
+        "byteplus-tts-2" to listOf(
+            "Best value for fast multilingual voiceovers.",
+            "Efficient for high-volume narration.",
+        ),
+        "elevenlabs-v3" to listOf(
+            "Best-in-slot for expressive, natural narration.",
+            "Very good for multilingual character voices.",
+        ),
+        "elevenlabs-music-v2" to listOf(
+            "Best for background scores.",
+            "Good for full songs from text.",
+        ),
+        "elevenlabs-sound-v3" to listOf(
+            "Best for foley and ambience.",
+            "Very good for game and video sound effects.",
+        ),
+    )
+
     /** Null when the model can be used for generation; otherwise the reason it cannot. */
     fun unavailableReason(model: AmrModel): String? = when {
         !model.enabled -> "The provider has this model switched off."

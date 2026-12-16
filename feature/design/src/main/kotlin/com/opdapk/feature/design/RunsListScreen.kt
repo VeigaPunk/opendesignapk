@@ -33,7 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
+import com.opdapk.core.designsystem.theme.OpdFontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavHostController
 import com.opdapk.core.designsystem.theme.OpdSpacing
@@ -169,7 +169,7 @@ private fun RunRow(run: OdRun, onOpen: () -> Unit) {
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = shortRunId(run.id),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = OpdFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

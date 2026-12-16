@@ -60,7 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
+import com.opdapk.core.designsystem.theme.OpdFontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -471,7 +471,7 @@ internal fun MarkdownBlock(text: String, modifier: Modifier = Modifier) {
                     // a nested one is measured with an unbounded height and crashes the screen.
                     Text(
                         text = block.text,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = OpdFontFamily),
                         modifier = Modifier.padding(OpdSpacing.sm),
                     )
                 }
@@ -492,7 +492,7 @@ internal fun MarkdownBlock(text: String, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun inlineMarkdownStyle(text: String, codeBackground: Color): AnnotatedString {
-    val codeStyle = SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground)
+    val codeStyle = SpanStyle(fontFamily = OpdFontFamily, background = codeBackground)
     return buildAnnotatedString {
         text.split('\n').forEachIndexed { index, line ->
             if (index > 0) append('\n')

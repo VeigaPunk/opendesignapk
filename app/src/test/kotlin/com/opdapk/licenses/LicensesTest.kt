@@ -31,11 +31,11 @@ class LicensesTest {
 
     @Test
     fun everyLicenceIsOneOfTheKnownNames() {
-        val known = setOf("Apache-2.0", "BSD-3-Clause", "MIT")
+        val known = setOf("Apache-2.0", "BSD-3-Clause", "MIT", "OFL-1.1")
         Licenses.entries.forEach { entry ->
             assertTrue("${entry.name}: unknown licence ${entry.license}", entry.license in known)
         }
-        assertEquals("all three licences ship", known, Licenses.entries.map { it.license }.toSet())
+        assertEquals("all four licences ship", known, Licenses.entries.map { it.license }.toSet())
     }
 
     @Test
@@ -103,6 +103,10 @@ class LicensesTest {
         assertTrue(
             "the Media3 UI font ships as res/font/roboto_medium_numbers.ttf",
             shipped.any { it.endsWith("roboto_medium_numbers.ttf") },
+        )
+        assertTrue(
+            "the signature font ships as res/font/jetbrains_mono_nl_*.ttf",
+            shipped.any { it.startsWith("res/font/jetbrains_mono_nl_") },
         )
     }
 
@@ -208,6 +212,8 @@ class LicensesTest {
                 "a01b712fbb30f80b86851468b6fa58e80eab68f69f325e88bbc7ddf47cf1b063",
             "licenses/jakarta-inject-notice.md" to
                 "992ed62dd3ee17d73ce6a4a5e02dd0fed9eb326bf386aa5304e6a512214df540",
+            "licenses/ofl-1.1.txt" to
+                "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad",
         )
     }
 }

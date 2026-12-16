@@ -22,9 +22,9 @@ produced during the pass; nothing here is inferred.
 | Android (view-model tests for Pipeline, pairing, settings and the remaining Studio and Design paid paths; Gradle 9.9.4) | `./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 430 unit tests, 0 failures, 0 errors, 0 skipped |
 | Android (Library and Design screen audits, repository-level plain-http refusal, Pipeline restore) | `./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug` → BUILD SUCCESSFUL; 487 unit tests, 0 failures, 0 errors, 0 skipped. Exercised on an API 36 AVD on 2026-12-13 (below); the Library defect found there was fixed and re-verified on the same AVD |
 | Gateway hardening | A non-loopback daemon URL is refused with `not_configured` unless it is `https`; preview-scope and export-manifest paths reject drive letters and traversal; pair and devices responses carry `no-store`. Each has a unit test |
-| Release APK contents | `META-INF/LICENSE.txt` (checker-qual MIT, 1,126 B) and `META-INF/NOTICE.md` (jakarta.inject, 1,074 B) present, plus `assets/licenses/{apache-2.0,bsd-3-clause,checker-framework-mit,jakarta-inject-notice}` and `PublicSuffixDatabase.list` |
+| Release APK contents | `META-INF/LICENSE.txt` (checker-qual MIT, 1,126 B) and `META-INF/NOTICE.md` (jakarta.inject, 1,074 B) present, plus `assets/licenses/{apache-2.0,bsd-3-clause,checker-framework-mit,jakarta-inject-notice,ofl-1.1}` (five texts), eight bundled `jetbrains_mono_nl_*` font resources and `PublicSuffixDatabase.list` |
 | Open Design daemon | shared `b71d8cfad`; the local fix (magi-2 audio flag + failure verdict): `vitest tests/media/vela.test.ts` 46/46 |
-| Wrapped release APK pass (2026-12-16) | Gateway `uv run ruff check .` clean and `uv run pytest -q` → **327 passed**; Android `./gradlew --max-workers=2 :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug --console=plain` → BUILD SUCCESSFUL, **519 unit tests** with 0 failures/errors/skipped, lint clean; signed universal release APK (`app-release.apk`, 8,747,331 B, SHA-256 `ff0c0bc61f3b96feca18dccf0b0df8e80f17b1b4f005abff7ca0e7fed6dc94d0`, v3 signature cert `1A:5D:4D:…:BF:4F`, versionName 0.1.0 / versionCode 1, minSdk 29 / target 36) verified on the rooted Android 16 `andypip` guest; live route probes and the new surfaces detailed below |
+| Wrapped release APK pass (earlier v0.1.0 build, 2026-12-16) | Gateway `uv run ruff check .` clean and `uv run pytest -q` → **327 passed**; Android `./gradlew --max-workers=2 :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug --console=plain` → BUILD SUCCESSFUL, **519 unit tests** with 0 failures/errors/skipped, lint clean; signed universal release APK (`app-release.apk`, 8,747,331 B, SHA-256 `ff0c0bc61f3b96feca18dccf0b0df8e80f17b1b4f005abff7ca0e7fed6dc94d0`, v3 signature cert `1A:5D:4D:…:BF:4F`, versionName 0.1.0 / versionCode 1, minSdk 29 / target 36) verified on the rooted Android 16 `andypip` guest; live route probes and the new surfaces detailed below. **Superseded by the final v0.1.1 pass at the end of this document.** |
 
 ## Integrations verified live
 
@@ -432,3 +432,101 @@ Environment: headless rooted Android 16 guest (`emulator-5590`), gateway on `127
   (this pass used loopback `adb reverse` plain HTTP), and a real QR camera.
 - Open Design Cloud renders, desktop-only exports and real platform uploads remain unavailable by
   account/provider state as listed above.
+
+## Trusted UI, dark default and live model sweep — 2026-12-16 (final v0.1.1)
+
+Scope: the operator's signature font across the whole Compose frontend, dark default, Studio model
+cards with output-only tags and 1–2 use-case lines, live invocation of every AMR media model from
+inside the APK using the AMR keys already stored in OMP, a public release APK, and an interactively
+usable `andypip` QA surface.
+
+### Implementation
+
+- **Typography**: bundled JetBrains Mono Nerd Font Mono NL 3.5.1 (eight weights: Regular, Italic,
+  Medium, Medium Italic, SemiBold, SemiBold Italic, Bold, Bold Italic) in
+  `core/designsystem/src/main/res/font/`. `OpdFontFamily` drives all 15 `OpdTypography` styles, and
+  explicit monospace UI strings (addresses, IDs, JSON, generated code) use the same family. The
+  OFL-1.1 licence text is bundled as `assets/licenses/ofl-1.1.txt`; `Licences.kt`, `NoticeTest`,
+  `LicensesTest`, `NOTICE` and the RELEASING checklist cover the eight weights and licence.
+- **Dark default**: `ThemeMode.DARK` is the default and fallback, `OpdTheme` defaults to
+  `darkTheme = true`, and the dark base colours plus `windowLightStatusBar = false` apply from
+  launch. Clear saved preference returns to dark. Settings Appearance still offers Dark / System /
+  Light.
+- **Studio model cards**: `StudioModels.outputTags` labels only the media output a model can
+  produce (Image / Video / Speech / Music / Sound effects; published Audio family where a model
+  does not distinguish speech/music/sfx); `curatedUseCases` gives all 21 models 1–2 concise
+  best-in-slot / efficient use-case lines, with an honest fallback. `GenerateTab` renders
+  `TagChip` output labels, the use-case line, and the published price range. Card tags/use-cases
+  were also synced in the Studio contract docs.
+- **Gateway fix**: `_resolve_references` no longer rejects an `edits: false` model when the
+  reference list is empty and `edits` is false; `test_generation_without_references_is_allowed_when_edits_are_false`
+  covers it. This unblocked `nano-banana-3` live generation.
+- **Font-scale polish**: compact segmented buttons use zero horizontal content padding so "System"
+  fits on one line at font scale 2.0; Settings `InfoRow` stacks at `fontScale > 1.3`; `TagChip`
+  uses `surfaceContainerLow` for contrast on both selected and unselected cards.
+- **Version**: `versionCode = 2`, `versionName = "0.1.1"`.
+
+### Checks run after the last edit
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Android build, tests and lint | `./gradlew --max-workers=2 :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug --console=plain` | `BUILD SUCCESSFUL in 1m 15s`; **521 unit tests**, 0 failures, 0 errors, 0 skipped; lint clean across modules |
+| Gateway lint and tests | `uv run ruff check .`; `uv run pytest -q` | ruff clean; **328 passed** in 85.73s, including the new empty-references test |
+| Final APK inspection | `apksigner verify --verbose --print-certs`, `aapt2 dump badging`, `unzip -l` | 19,954,856 B; SHA-256 `29ceddc1fac384199cfb47b45a0519d159e4b769543588f5937b3f00ecd5718b`; v3 signature verified; cert `1A:5D:4D:…:BF:4F`; `versionCode='2' versionName='0.1.1'`; target 36 / minSdk 29; eight `jetbrains_mono_nl_*` font resources; five texts under `assets/licenses/` including `ofl-1.1.txt` |
+| Device install and launch | `adb -s emulator-5590 install -r app-release.apk`, fresh launch, UI tree/screenshots | `versionName=0.1.1` installed and paired; fresh launch renders dark (`#0D1414`); 21/21 cards show output-only tags and curated use-case lines; normal and font scale 2.0 states checked; font scale restored to 1.0 and portrait restored |
+
+### Live model sweep through the APK
+
+Every non-text AMR model was invoked from the installed APK's Studio UI (kind → model → prompt →
+Confirm → submit), not by a direct generation API call. All 21 models were attempted: **5 succeeded**
+(6 successful jobs; `gpt-image-2.6-flare` was run twice) and **16 were refused by the provider with
+HTTP 402 `quota_exceeded`**. Both AMR keys available to the operator vault were tried on
+`gpt-image-2`; both returned HTTP 402. No key was altered, printed or added to the repository.
+
+| Model | Kind | Outcome | Gateway job id |
+| --- | --- | --- | --- |
+| `gpt-image-2.6-flare` | Image | succeeded (job 1; asset `as_pcr7jR-9-11lO9nJ_NonX10l`) | `4b5f2c6eeb6c4285b6b1f303febe41ff` |
+| `gpt-image-2.6-flare` | Image | succeeded (job 2) | `55a0eefddd1841778d34ff9935496d0c` |
+| `nano-banana-3` | Image | succeeded (asset `as_moq0CFbAKWv13rA6bVSvFXc3`) | `2ad9849d53a04e6496ca94259b99773a` |
+| `seedream-5.5` | Image | succeeded (asset `as_rbj6lPphDH0pa2Bv1KkJkhwG`) | `4860cd507ef74b6f92f36aaaf8dba13c` |
+| `happywan` | Video | succeeded (asset `as_rEyCCweiDs-_yIoMIOXlvDbK`) | `c3ca47dd18184eb59582d8cfa85ed5b8` |
+| `magi-2` | Video | succeeded (asset `as_81jOw8lizKvFG0j0_d5zBRi9`) | `db770cda44024a3c95f766d6ac9f0122` |
+| `gpt-image-2` | Image | provider HTTP 402 `quota_exceeded` (both vault keys) | `2a739081dce4490689eb074aaa7389d1`, `c28d22a39a874360ae5b2e848a5bf315` |
+| `gpt-image-2.6-sunburst` | Image | provider HTTP 402 `quota_exceeded` | `c4a1b722a0f4464588505b2e1117d685` |
+| `nano-banana-2` | Image | provider HTTP 402 `quota_exceeded` | `d09ef081d45c48a0823ff0a06232fef3` |
+| `nano-banana-2-lite` | Image | provider HTTP 402 `quota_exceeded` | `efe1f85dd28a4dfb80a97afba6f20685` |
+| `seedream-5.0` | Image | provider HTTP 402 `quota_exceeded` | `06a491f715a64125a00ddb1d054cef65` |
+| `seedream-5.0-flash` | Image | provider HTTP 402 `quota_exceeded` | `bf77f6919ae147a6a295bf5acbefaf0c` |
+| `seedream-5.0-pro` | Image | provider HTTP 402 `quota_exceeded` | `83813dea8bb04af682487dd175f537b7` |
+| `doubao-seedance-2-5-260628` | Video | provider HTTP 402 `quota_exceeded` | `628043140f714fbd83135c0d5a1b17e5` |
+| `doubao-seedance-2-5-flash-261115` | Video | provider HTTP 402 `quota_exceeded` | `b0a02fc94396412d8f276c53111b35eb` |
+| `kling-4.5-preview` | Video | provider HTTP 402 `quota_exceeded` | `4d0bf291b1f345bfba98e4cba512ad9b` |
+| `wan-2.7` | Video | provider HTTP 402 `quota_exceeded` | `87c44e9129d44fe7af90acc8ce17d75b` |
+| `wan3.0-video` | Video | provider HTTP 402 `quota_exceeded` | `68bdd039692a4a21a3aef7de7c5cc425` |
+| `byteplus-tts-2` | Audio | provider HTTP 402 `quota_exceeded` | `093c4d8979634bf0a01abc93cf2f4393` |
+| `elevenlabs-v3` | Audio | provider HTTP 402 `quota_exceeded` | `f05a48dd581e4efa8e7d944df9a0bb36` |
+| `elevenlabs-music-v2` | Audio | provider HTTP 402 `quota_exceeded` | `49f1f18f78f24058a9f2ed39cb8fd8c8` |
+| `elevenlabs-sound-v3` | Audio | provider HTTP 402 `quota_exceeded` | `0e21153632a348fbb7986429c0ba6d9f` |
+
+All 23 jobs in the sweep are recorded (21 distinct models; two extra jobs: a second successful
+`gpt-image-2.6-flare` and a second 402 for `gpt-image-2` on the other AMR key). Provider refusal is
+an external account/quota state, not an app error: the APK showed the failed job and error detail,
+and the gateway/APK path was verified end-to-end by the six successful jobs.
+
+### Device evidence and known limits
+
+- Screenshots: `evidence/device/v0111-studio-dark.png` (fresh dark launch, model cards),
+  `evidence/device/v0111-cards-audio.png` (audio card tags/use-cases) and
+  `evidence/device/v0111-theme-font2.png` (font scale 2.0 theme segmented control; "System" is
+  single-line after the padding fix).
+- The earlier interactive scrcpy window on the `andypip` guest was frozen (no new frames in the
+  Hyprland region audit); the surface was stopped and restarted cleanly after the final install.
+  The replacement window is floating, visible, 324×576 and running the live session for operator QA.
+- The crash buffer accumulated `uiautomator` client crashes from concurrent test agents (not
+  `com.opdapk`) and one emulator system-process `DeadSystemException` during the parallel sweep;
+  the buffer was cleared before the final launch and the final app check produced no new app crash.
+- Known minor font-scale observations not blocking the release: at font scale 2.0 the Library
+  "Not AI" chip is initially behind the small floating upload button until the list is scrolled (the
+  chip remains reachable), the Studio tab row scrolls horizontally at the right edge, and the
+  licences path can wrap its last character. A full landscape interaction audit at font scale 2.0
+  was not repeated after the final UI fixes.

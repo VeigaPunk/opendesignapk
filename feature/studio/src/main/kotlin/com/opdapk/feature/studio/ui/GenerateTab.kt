@@ -234,13 +234,22 @@ private fun ModelRow(option: ModelOption, isSelected: Boolean, onSelect: (String
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
         ) {
             Text(text = model.name, style = MaterialTheme.typography.titleSmall)
-            if (model.roles.isNotEmpty()) {
+            val outputTags = StudioModels.outputTags(model)
+            if (outputTags.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
                     verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
                 ) {
-                    model.roles.forEach { role -> TagChip(text = role.replace('_', ' ')) }
+                    outputTags.forEach { tag -> TagChip(text = tag) }
                 }
+            }
+            val useCases = StudioModels.useCases(model)
+            if (useCases.isNotEmpty()) {
+                Text(
+                    text = useCases.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             model.notes?.takeIf { it.isNotBlank() }?.let { notes ->
                 Text(
