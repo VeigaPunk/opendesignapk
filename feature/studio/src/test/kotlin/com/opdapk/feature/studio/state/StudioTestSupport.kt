@@ -156,6 +156,10 @@ abstract class FakeGatewayApi : GatewayApi {
 
     override suspend fun odDelete(path: String): JsonElement = unsupported()
 
+    override suspend fun odPut(path: String, body: JsonElement?): JsonElement = unsupported()
+
+    override suspend fun odPatch(path: String, body: JsonElement?): JsonElement = unsupported()
+
     override suspend fun odProjects(): OdProjects = unsupported()
 
     override suspend fun odProject(id: String): OdProjectDetail = unsupported()

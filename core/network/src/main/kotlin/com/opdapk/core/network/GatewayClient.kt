@@ -407,6 +407,24 @@ class GatewayClient(
     override suspend fun odDelete(path: String): JsonElement =
         elementOf(callJson("DELETE", odRouteUrl(path)))
 
+    override suspend fun odPut(path: String, body: JsonElement?): JsonElement =
+        elementOf(
+            callJson(
+                "PUT",
+                odRouteUrl(path),
+                body = body?.toString(),
+            ),
+        )
+
+    override suspend fun odPatch(path: String, body: JsonElement?): JsonElement =
+        elementOf(
+            callJson(
+                "PATCH",
+                odRouteUrl(path),
+                body = body?.toString(),
+            ),
+        )
+
     override suspend fun odProjects(): OdProjects {
         val element = odGet("/projects")
         return OdProjects(element as? JsonObject ?: JsonObject(mapOf("projects" to element)))

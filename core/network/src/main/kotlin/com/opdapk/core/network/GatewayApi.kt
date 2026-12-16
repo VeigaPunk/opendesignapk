@@ -177,6 +177,12 @@ interface GatewayApi {
     /** Any allowlisted `DELETE /v1/od/...` path. */
     suspend fun odDelete(path: String): JsonElement
 
+    /** Any allowlisted `PUT /v1/od/...` path. */
+    suspend fun odPut(path: String, body: JsonElement? = null): JsonElement
+
+    /** Any allowlisted `PATCH /v1/od/...` path. */
+    suspend fun odPatch(path: String, body: JsonElement? = null): JsonElement
+
     suspend fun odProjects(): OdProjects
 
     suspend fun odProject(id: String): OdProjectDetail
