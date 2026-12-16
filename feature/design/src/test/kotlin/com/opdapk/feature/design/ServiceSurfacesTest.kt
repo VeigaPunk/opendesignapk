@@ -130,7 +130,7 @@ class ServiceSurfacesTest {
         val servers = json(
             """
             {"servers":[
-              {"id":"files","transport":"stdio","enabled":true,"authMode":"none","url":"/home/vgpnk/.mcp/config.json"},
+              {"id":"files","transport":"stdio","enabled":true,"authMode":"none","url":"/srv/project/.mcp/config.json"},
               {"id":"web","label":"Web","transport":"http","enabled":false,"authMode":"bearer","url":"https://user:secret@mcp.example:8443/sse?token=abc#frag"},
               {"id":"local","transport":"http","enabled":true,"url":"file:///etc/passwd"}
             ]}
@@ -155,6 +155,10 @@ class ServiceSurfacesTest {
         assertEquals("https://example.org/docs", sanitizeDisplayUrl("  https://example.org/docs?key=1#section  "))
         assertEquals("https://example.org", sanitizeDisplayUrl("https://user:secret@example.org"))
         assertEquals("github:acme/tools", sanitizeDisplayUrl("github:acme/tools"))
+        assertEquals(
+            "github:nexu-io/open-design@main/plugins/community/registry-starter",
+            sanitizeDisplayUrl("github:nexu-io/open-design@main/plugins/community/registry-starter"),
+        )
         assertNull(sanitizeDisplayUrl("  "))
         assertNull(sanitizeDisplayUrl("secret@source"))
     }
@@ -255,7 +259,7 @@ class ServiceSurfacesTest {
         val marketplaces = json(
             """
             {"marketplaces":[
-              {"id":"official","url":"/home/design/.marketplaces/official","trust":"verified","pluginCount":2,
+              {"id":"official","url":"/srv/project/marketplaces/official","trust":"verified","pluginCount":2,
                "manifest":{"name":"official","title":"Official plugins","description":"Curated plugins"}},
               {"id":"plain","url":"https://market.example/index.json?token=secret","trust":"community","pluginCount":1,
                "manifest":{"name":"Plain"}}

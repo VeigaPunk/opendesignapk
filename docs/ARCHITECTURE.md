@@ -23,7 +23,7 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
 | `:core:data` | `PairingStore` (Android Keystore-wrapped token in DataStore), `GatewayRepository` (connection state machine), `JobsRepository` (SSE-fed job/asset cache), `SettingsRepository`, `AppGraph` + `LocalAppGraph` | `:core:network`, DataStore, Compose runtime |
 | `:core:designsystem` | Brand theme (light/dark, dynamic color option), type, spacing, shapes, and the shared components (`JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `SchemaForm`, `ConfirmCostSheet`, `DisclosureAckSheet`, skeletons) | `:core:model`, Compose, Coil |
 | `:feature:studio` | AMR image, video and audio generation, schema-driven parameters, references, cost confirmation, cover composition | `:core:*` |
-| `:feature:design` | Open Design projects, runs, project media generation (`od.media` jobs over the daemon's media routes), sandboxed previews, exports, design systems / skills / plugins / templates / brands, clip | `:core:*` |
+| `:feature:design` | Open Design projects, runs, project media generation (`od.media` jobs over the daemon's media routes), sandboxed previews, exports, design systems (with import) / skills / plugins / templates / brands, clip, the Automations hub (routines, templates, proposals), and the Open Design service screens (service settings, integrations, memory, marketplace) | `:core:*` |
 | `:feature:pipeline` | Platform picker, probe → plan → render → verify → loudness → metadata → upload/share with the disclosure gate; a real upload needs a passing verify of the file being sent | `:core:*` |
 | `:feature:library` | Asset grid, filters, detail (zoom, Media3 player), provenance, jobs, push/send/reference actions | `:core:*` |
 | `:app` | `MainActivity`, the shell frame (`NavigationSuiteScaffold`, connection line, activity sheet, the frame's snackbar), start gate and transitions, onboarding and pairing (QR camera or manual entry, deep link `opdapk://pair`), settings and paired devices, licences, share targets | all of the above |
@@ -66,8 +66,9 @@ registers them.
   Android types, so the frame-to-text path is unit-testable.
 - **Settings and devices.** `SettingsScreen` shows the gateway address and certificate state, the
   live AMR / Open Design / media-tool / paid-allowance details from `/v1/status`, reconnect and
-  unpair, theme, dynamic colour, the paid-call confirmation default, version, licences, and
-  pairing a different gateway. `DevicesScreen` lists `/v1/devices`, marks this phone, and revokes
+  unpair, an Open Design section linking to the service settings, integrations, memory and
+  marketplace screens, theme, dynamic colour, the paid-call confirmation default, version,
+  licences, and pairing a different gateway. `DevicesScreen` lists `/v1/devices`, marks this phone, and revokes
   a device behind a confirmation; revoking this phone also drops its pairing locally before
   returning to onboarding. `SettingsViewModel` keeps the device list across rotation.
 - **Licences.** `LicensesScreen` groups the entries into Kotlin, Compose, AndroidX, Media,

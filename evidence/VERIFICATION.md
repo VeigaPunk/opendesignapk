@@ -24,6 +24,7 @@ produced during the pass; nothing here is inferred.
 | Gateway hardening | A non-loopback daemon URL is refused with `not_configured` unless it is `https`; preview-scope and export-manifest paths reject drive letters and traversal; pair and devices responses carry `no-store`. Each has a unit test |
 | Release APK contents | `META-INF/LICENSE.txt` (checker-qual MIT, 1,126 B) and `META-INF/NOTICE.md` (jakarta.inject, 1,074 B) present, plus `assets/licenses/{apache-2.0,bsd-3-clause,checker-framework-mit,jakarta-inject-notice}` and `PublicSuffixDatabase.list` |
 | Open Design daemon | shared `b71d8cfad`; the local fix (magi-2 audio flag + failure verdict): `vitest tests/media/vela.test.ts` 46/46 |
+| Wrapped release APK pass (2026-12-16) | Gateway `uv run ruff check .` clean and `uv run pytest -q` → **327 passed**; Android `./gradlew --max-workers=2 :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug --console=plain` → BUILD SUCCESSFUL, **519 unit tests** with 0 failures/errors/skipped, lint clean; signed universal release APK (`app-release.apk`, 8,747,331 B, SHA-256 `ff0c0bc61f3b96feca18dccf0b0df8e80f17b1b4f005abff7ca0e7fed6dc94d0`, v3 signature cert `1A:5D:4D:…:BF:4F`, versionName 0.1.0 / versionCode 1, minSdk 29 / target 36) verified on the rooted Android 16 `andypip` guest; live route probes and the new surfaces detailed below |
 
 ## Integrations verified live
 
@@ -368,3 +369,66 @@ under "Not verified, and why".
 The first integrated device pass (at `460e19a`) established pairing, Studio generation, cover
 compose, a Design run and export, Library, and the pipeline through an acknowledged dry run; its
 follow-up fixed the defects it found. This document supersedes its counts where they differ.
+
+## Wrapped APK pass — 2026-12-16 (andypip, release-signed)
+
+Goal: a sideloadable release APK that exposes the Open Design website surfaces to the best
+implementable level through the existing gateway allowlist (a WebView wrapper was rejected: the
+website build is absent, its 243 `/api` calls mostly bypass the gateway allowlist, and its CSP
+would make the origin opaque — see `research/` notes; native screens reuse the pinned client and
+projections). Work ran in separate worktrees outside the checkout; the gateway, app UI and API
+slices merged into `main` before this pass's final checks.
+
+### Commands and results
+
+| Item | Result |
+| --- | --- |
+| Gateway offline suite | `cd gateway && uv run ruff check .` → `All checks passed!`; `uv run pytest -q` → **327 passed in 87.26 s** (new route/validation/projection tests in `tests/test_od_routes.py`, allowlist pinned at **88** method/path registrations, `e2e/test_od.py` route table equal to `od.routes`) |
+| Gateway live route probes | Against the local Open Design daemon 0.27.4 (port 7456, copied scratch data) with a paired device token: `GET` probes for `/v1/od/app-config`, `/vela/status`, `/media/config`, `/orbit/status`, `/connectors`, `/connectors/status`, `/connectors/composio/config`, `/mcp/servers`, `/memory`, `/memory/tree`, `/memory/demo_note`, `/marketplaces`, `/marketplaces/official`, `/marketplaces/official/plugins`, `/automation-templates`, `/automation-proposals`, `/routines`, `/routines/nope`, `/routines/nope/runs` returned the expected 200/404; `GET /v1/od/design-systems/user:untitled-design-system` returned 200 (colon-id fix). Response bodies contained no host-home paths, `configPath`, `agentCliEnv`, account email, `inputSchemaJson` or `rootDir` |
+| Android build, tests, lint | `./gradlew --max-workers=2 :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug --console=plain` → BUILD SUCCESSFUL in 44 s; 9 modules' unit tests **519 tests, 0 failures, 0 errors, 0 skipped**; lint no errors; `NoticeTest`/`LicencesTest` pass |
+| Signed APK inspection | SDK build-tools 36.0.0 `apksigner verify --verbose --print-certs` → `Verifies`, v3 true, signer SHA-256 `1a5d4dc3ee0132999dbc467572466d00e1b3d360c35e4f0d56c2152cd831bf4f`; `aapt2 dump badging` → `com.opdapk` versionCode 1 / versionName 0.1.0, compileSdk 36, targetSdk 36, camera features `uses-feature-not-required`; ZIP contains the four `assets/licenses/*` texts, `META-INF/LICENSE.txt` (Checker MIT), `META-INF/NOTICE.md`, `PublicSuffixDatabase.list`, 16 native `.so` across four ABIs; size **8,747,331 B**, SHA-256 `ff0c0bc61f3b96feca18dccf0b0df8e80f17b1b4f005abff7ca0e7fed6dc94d0`; artifact staged outside the checkout and copied to `~/Downloads/opd-studio-0.1.0-release.apk` |
+
+### andypip guest walkthrough (emulator-5590, 540×960 @ 240 dpi)
+
+Environment: headless rooted Android 16 guest (`emulator-5590`), gateway on `127.0.0.1:8790`
+(`gw-data`), Open Design 0.27.4 on `127.0.0.1:7456` (copy of `od-data`), `adb reverse tcp:8790 tcp:8790`,
+`AMR_API_KEY` loaded from the operator credential store without printing it.
+
+| Step | Observed result |
+| --- | --- |
+| Fresh install and pairing | `adb uninstall com.opdapk` then `adb install` of the signed universal APK succeeded; deep link `opdapk://pair?url=http%3A%2F%2F127.0.0.1%3A8790&code=…&fp=none` prefilled the form; tapping **Pair** opened Studio with the AMR catalogue. A later `install -r` of the same key preserved the pairing |
+| Real image generation through the app | Studio → Generate → Image → selected `gpt-image-2.6-flare`; prompt filled; **Generate image** opened **Confirm generation** (estimate `$0.009–$0.046 per image`, 20 of 20 left), **Confirm** started an `amr.image` job that reached **Done** in ~10 s with asset `amr-gpt-image-2.6-flare-55a0eefd-20261216T205305Z.png` (805,213 B, 1024×1024, SHA-256 `aad04f369c1e9480bf1b5398e32fd055b2100c8c29266a3c9e9e7c61be311c59`, `synthetic: true`); Library listed the asset as `AI generated` (`w1216-image-result.png`, `w1216-library-image.png`) |
+| Open Design service screen | Settings → Open Design → **Design service** showed reachable/version 0.27.4/headless renderer, Vela account (authenticated, plan go, balance shown, no email/host path), media providers, and Orbit; toggling custom instructions + **Save changes** sent only `telemetry` + `customInstructions`, persisted to the daemon, and was verified through `/v1/od/app-config`; custom instructions restored afterwards (`w1216-open-design.png`) |
+| Integrations | **Integrations** showed Composio status (`Not configured`) and connectors from the live daemon (GitHub, Notion, … with status/category/tool count/description); filtering to no matches exposed the MCP servers empty state; no `env`/`headers`/host paths appeared (`w1216-integrations.png`) |
+| Memory | Seeded scratch entry `demo_note` listed in **Memory** (state/enabled flags + 1 entry); detail showed type/source/body; **Edit** → changed description → **Save** persisted through `PUT /v1/od/memory/demo_note` and showed `Memory saved.` (`w1216-memory-saved.png`) |
+| Marketplace | Listed `open-design-community` (restricted, 5 plugins) and `open-design-official` (official, 478 plugins); opening community showed the 5 plugin rows with names/versions/descriptions/tags and install buttons, with the source now shown as `github:nexu-io/open-design@main/plugins/community/registry-starter` rather than hidden (`w1216-marketplace.png`) |
+| Automations hub | Catalogues → **Routines** opens a three-tab **Automations** hub (Routines / Templates / Proposals). Created routine `APK verify routine` through the form (Daily 09:00 America/Sao_Paulo); the API returned it; detail showed schedule/target/state/next run/history; **Pause routine** → Paused, **Resume routine** → Enabled, **Delete routine** → confirm → removed (API list back to empty). Templates tab listed the daemon templates; Proposals tab showed empty state (`w1216-automations.png`, `w1216-routine-detail.png`, `w1216-automation-templates.png`) |
+| Automation proposals | Seeded one pending proposal via the scratch daemon; Proposals tab listed it, detail showed patch summary/after; **Reject** with reason opened the dialog, persisted `metadata.rejectedReason`, returned to the empty pending list with `Proposal rejected` (`w1216-proposal-rejected.png`) |
+| Design systems | The list showed `user:untitled-design-system` and tapping it loaded its detail (previous gateway rejected colon ids); **Import design system** dialog offered GitHub / shadcn / Local folder with source-specific fields; empty GitHub submit showed `Enter the GitHub repository URL, for example https://github.com/owner/repo.` (`w1216-design-system-user-detail.png`, `w1216-design-system-import.png`) |
+| Project preview | `Verify Lake Card` detail loaded with Overview/Preview/New run/Runs/Live artifacts/Critique/Media/Files/Conversations/Export/Deploy; **Preview** rendered `index.html` (`Polish check` page) through the pinned client |
+| Display, lifecycle, crashes | Font scale 2.0 opened Open Design, Automations, Settings and others without mid-word breaks after stacking `KeyValue` rows at large scale (`w1216-fs2-open-design.png`); landscape rotation on Automations stayed usable and restored; process death (`am kill com.opdapk`) followed by launch kept the pairing and the Automations screen; `logcat -b crash -d` had **0** `com.opdapk`/`FATAL EXCEPTION` entries at the end |
+
+### Fixes applied during the pass
+
+- Gateway refused `user:<slug>` design-system ids with `_ID_PATTERN`; a dedicated design-system id
+  validator now accepts one safe namespace colon while quoting the path segment.
+- `OdRoutine` read top-level `description`/`schedule`/`projectId`/`lastRunAt`, but the daemon
+  returns nested `schedule`/`target`/`lastRun`; the Automations hub now parses the daemon shape.
+- `sanitizeDisplayUrl` hid any source containing `@`, which hid valid `github:owner/repo@ref/path`
+  marketplace sources; opaque source refs matching that safe pattern now display while `@`-bearing
+  credentials/URLs stay hidden.
+- `KeyValue` in the Design system stacked long labels and values at font scale >1.3 after
+  `Authentication` / `Not configured` broke mid-word at 2.0.
+
+### Not exercised in this pass
+
+- Connector/MCP OAuth and configuration writes, Vela sign-in/out, marketplace plugin install (the
+  confirm sheet/code path was not executed), and a successful design-system import (dialog and
+  validation only) — these are host-side operations kept off the phone allowlist or left for a
+  deliberate write flow.
+- Automation proposal **Apply** (only **Reject** was exercised), routine **Run now** against an
+  agent (scheduled run history was empty), deployment, critique, export and pipeline flows on this
+  build (covered by the earlier passes above), physical-device installation, TLS-pinned pairing
+  (this pass used loopback `adb reverse` plain HTTP), and a real QR camera.
+- Open Design Cloud renders, desktop-only exports and real platform uploads remain unavailable by
+  account/provider state as listed above.

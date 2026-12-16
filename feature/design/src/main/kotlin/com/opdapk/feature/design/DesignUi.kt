@@ -369,6 +369,21 @@ internal fun swatchColor(hex: String): Color? {
 @Composable
 internal fun KeyValue(label: String, value: String?, modifier: Modifier = Modifier) {
     if (value.isNullOrBlank()) return
+    // At 2.0 font scale a label next to its value leaves too little width and words break mid-word.
+    if (LocalDensity.current.fontScale > 1.3f) {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(text = value, style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),

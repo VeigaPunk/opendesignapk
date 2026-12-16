@@ -13,7 +13,7 @@ mapped on this host, through one host-side service:
 | AMR native media generation and text models (catalog with schemas, reference uploads, async tasks) | `trndsttr_media` (`clients/amr.py`, `GENERATION.md`, `research/opendesign/`) | gateway `/v1/amr/*` |
 | Cover composition (local HTML templates + headless Chromium) | `trndsttr_media.compose` | gateway `/v1/compose/*` |
 | Media pipeline `probe → plan → render → verify → loudness → metadata → upload` for YouTube, Vimeo, TikTok, X, Pornhub | `trndsttr_media` (`docs/TOPOLOGY.md`, `docs/FALLBACKS.md`, `platforms/*.json`) | gateway `/v1/media/*`, `/v1/platforms` |
-| Open Design daemon (projects, runs, exports, design systems, skills, plugins, templates, brands, live artifacts, clip, previews, project media) | daemon route inventory `docs/reference/od-daemon-routes.tsv`; Appendix A below | gateway `/v1/od/*` |
+| Open Design daemon (projects, runs, exports, design systems, skills, plugins, templates, brands, live artifacts, clip, previews, project media, service settings, integrations, memory, marketplace, automations) | daemon route inventory `docs/reference/od-daemon-routes.tsv`; Appendix A below | gateway `/v1/od/*` |
 | Android share-intent handoff to platform apps | APK `ACTION_SEND` | gated by the disclosure rule below |
 
 Bridges that make it one flow (not five apps in one): an AMR image becomes a cover background; an Open
@@ -171,7 +171,8 @@ Node, when needed, comes from fnm. Build output and scratch work stay out of ver
 Source: the Open Design integration contract in the omp repository (branch `feat/open-design`),
 OD daemon pinned at `nexu-io/open-design@5898d2fe` (v0.27.4). Prefix `/api/open-design` there is `/v1/od`
 here; "the host's auth" there is the gateway bearer here. This table plus the preview capabilities, asset
-push and the extra template reads below is the complete allowlist — 61 method/path registrations.
+push, the extra template reads and the service surface routes in Amendment 17 is the complete allowlist —
+88 method/path registrations.
 
 ### Proxy routes (all under `/api/open-design`)
 
@@ -197,13 +198,20 @@ auth/CSRF rule. The router refuses any path not in this table (no generic passth
 | media wait | `POST /media/tasks/:id/wait` body `{ since?, timeoutMs? }` → daemon snapshot | `/api/media/tasks/:id/wait` |
 | import | `POST /import/claude-design` (zip body), `POST /import/folder` | `/api/import*` |
 | critique | `POST /projects/:id/critique`, `GET /critique/conformance` | `/api/critique*` |
-| automations | `GET /routines`, `POST /routines/:id/run` | `/api/routines*` |
+| automations | `GET /routines`, `POST /routines`, `GET/PATCH/DELETE /routines/:id`, `GET /routines/:id/runs` (`limit` 1..100), `POST /routines/:id/run`, `GET /automation-templates`, `GET /automation-templates/:id`, `GET /automation-proposals` (`status`), `GET /automation-proposals/:id`, `POST /automation-proposals/:id/apply`, `POST /automation-proposals/:id/reject` | `/api/routines*`, `/api/automation-*` |
+| service settings | `GET/PUT /app-config`, `GET /vela/status` (`refresh=1\|true`), `GET /media/config`, `GET /orbit/status` | `/api/app-config`, `/api/integrations/vela/status`, `/api/media/config`, `/api/orbit/status` |
+| integrations | `GET /connectors`, `GET /connectors/status`, `GET /connectors/composio/config`, `GET /mcp/servers` | `/api/connectors*`, `/api/mcp/servers` |
+| memory | `GET /memory`, `GET /memory/tree`, `GET /memory/:id`, `PUT /memory/:id` | `/api/memory*` |
+| marketplace | `GET /marketplaces`, `GET /marketplaces/:id`, `GET /marketplaces/:id/plugins` | `/api/marketplaces*` |
 | clip | `POST /clip` body `{ url, title, html?, selectionHtml?, screenshotPng?, target: { projectId? , newProjectName? , asBrand? } }` | brands extract-from-html or project create + upload |
 | preview scope | `POST /projects/:id/preview-scope` body `{ entry? }` → `{ scope, url, expiresAt }` | none (capability minted by the proxy) |
 | preview files | `GET /preview/:scope/*path` → one project file, read-only | `/api/projects/:id/raw/*` through the scope's project |
 
 Preview bodies (`…/preview`, export downloads) stream through unchanged with their content type; the
 surfaces render HTML previews only in `<iframe sandbox="allow-scripts">` without `allow-same-origin`.
+
+Design-system ids may carry one safe namespace colon (`user:untitled-design-system`); other ids stay
+`[A-Za-z0-9._-]{1,128}` and every path segment is quoted.
 
 ### Project media
 
@@ -278,7 +286,7 @@ A single-file preview cannot carry its sibling assets, and a sandboxed iframe se
 
 DTO field names follow the OD daemon responses at the pinned commit; `contract.ts` cites the OD source.
 
-## Amendments (2026-12-11)
+## Amendments (2026-12-11; Amendment 17 added 2026-12-16)
 
 Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `research/SYNTHESIS.md`.
 
@@ -357,3 +365,29 @@ Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `r
 16. **Large catalogs.** `GET /v1/od/plugins` (and `/skills`, `/design-systems`) accept `?summary=1` and answer
     `{items:[{id,name?,title?,summary?,category?,source?,installed?}], total}`; without it the full daemon
     array passes through unchanged.
+17. **Open Design service surfaces.** Added routes are device-bearer protected like the rest of `/v1/od`,
+    strip caller headers, honor only the query keys named above, and never forward `x-od-workspace-*`
+    (workspace-bound routines and resources stay host-side; the app is Personal-only).
+    - `GET/PUT /v1/od/app-config` projects only `config.{telemetry{metrics,content},privacyDecisionAt,agentId,
+      customInstructions,odNextStrategyMode}`; the PUT accepts only `telemetry{metrics?,content?}`,
+      `customInstructions` (≤16,000 chars) and `privacyDecisionAt` (string/number ≤64), refusing unknown keys.
+    - `GET /v1/od/vela/status` projects `{loggedIn,loginInFlight,sessionState,profile,user{plan,balanceUsd},
+      account{plan,balanceUsd},authStages,loginError}`; it never returns host paths, console URLs,
+      login codes or account identity fields. `GET /v1/od/media/config` keeps provider
+      `{configured,source,apiKeyTail,baseUrl,model}` (URLs stripped of userinfo and secret query values) and
+      `aliases{effective,env,stored}`. `GET /v1/od/orbit/status` keeps `config.{enabled,time,templateSkillId}`
+      and run fields.
+    - `GET /v1/od/connectors` projects each connector to `{id,name,provider,category,description?,status,
+      toolCount,accountLabel?,lastError?}` (no tool schemas); `/connectors/status` and
+      `/connectors/composio/config` are scrubbed. `GET /v1/od/mcp/servers` returns only
+      `{servers:[{id,label,templateId,transport,enabled,authMode,url}]}` — never command, args, env, headers,
+      credentials or templates. Connector/MCP OAuth and configuration remain host-side.
+    - Memory responses drop `rootDir` and pass through scrub; `/memory/:id` requires `[a-z0-9_]{1,96}` and
+      `PUT` accepts `{type,name,description?,body?}` with the daemon's six entry types, a non-blank name
+      ≤200 chars and description ≤2,000 chars.
+    - Marketplaces are projected to `{id,url,specVersion,version,trust,addedAt,refreshedAt,pluginCount,
+      manifest:{name,title?,description?}}` (the single row and list omit the embedded plugin array);
+      `/marketplaces/:id/plugins` returns the daemon `{plugins}` scrubbed.
+    - Routine create/update bodies and automation proposal apply/reject bodies follow the daemon rules;
+      reject accepts only an optional `reason` ≤2,000 chars. Proposals/templates are scrubbed like every
+      other proxy response.

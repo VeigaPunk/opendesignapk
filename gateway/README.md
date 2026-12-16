@@ -138,6 +138,13 @@ Add `?summary=1` to `/v1/od/plugins`, `/v1/od/skills` or `/v1/od/design-systems`
 `POST /v1/od/clip` returns `{project}` with the project's ID, name, timestamps and optional
 skill and design system IDs.
 
+The allowlist also serves the phone's Open Design service surfaces (`CONTRACT.md` Amendment 17):
+`/v1/od/app-config` (GET/PUT, safe keys only), `/vela/status`, `/media/config`, `/orbit/status`,
+`/connectors` (summary projection), `/connectors/status`, `/connectors/composio/config`,
+`/mcp/servers` (no credentials), `/memory*`, `/marketplaces*`, `/automation-templates*`,
+`/automation-proposals*` and routine create/read/update/delete/runs. Every response is projected
+or scrubbed of host paths and secrets; caller workspace headers are never forwarded.
+
 `GET /v1/amr/models?kind=image|video|audio|text` merges both AMR catalogues with the local
 generation roles, so the app can render a form per model: `roles` lists every pipeline role, `native`
 carries the published schema for image/video/audio models and `estimate` carries the published

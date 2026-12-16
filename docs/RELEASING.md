@@ -62,6 +62,11 @@ a checklist, not a policy: each item names the command that proves it.
 - `keystore.properties` stays local (gitignored). Without it the release artifact is
   `app-release-unsigned.apk`; with it the file is `app-release.apk`, so change the paths below to
   match. Never commit the keystore.
+- Sideload packaging is one **universal** release-signed APK (no App Bundle and no ABI splits):
+  R8 minifies code, the resource shrinker stays off for reproducible builds, and all four ABIs are
+  kept so the same file installs on the x86_64 `andypip` guest and an arm64 phone. Copy the signed
+  APK and its SHA-256 outside the repository for distribution; `adb install` it after uninstalling
+  any differently signed copy.
 - The release build runs R8 and disables `vcsInfo`, so the APK does not embed the checkout's HEAD.
 - Inspect what actually shipped before publishing:
 

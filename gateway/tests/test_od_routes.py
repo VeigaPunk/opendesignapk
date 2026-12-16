@@ -535,8 +535,8 @@ def test_app_config_projection_and_update_validation(
             "customInstructions": "Answer briefly",
             "odNextStrategyMode": "auto",
             "agentCliEnv": {"OPENAI_API_KEY": "sk-secret"},
-            "projectLocations": [{"id": "default", "path": "/home/u/projects"}],
-            "recentLinkedDirs": ["/home/u/linked"],
+            "projectLocations": [{"id": "default", "path": "/srv/project/projects"}],
+            "recentLinkedDirs": ["/srv/project/linked"],
             "installationId": "install-1",
             "orbit": {"enabled": True},
         }
@@ -559,7 +559,7 @@ def test_app_config_projection_and_update_validation(
         assert got.json() == safe
         for leaked in (
             "sk-secret",
-            "/home/u",
+            "/srv/project",
             "agentCliEnv",
             "projectLocations",
             "recentLinkedDirs",
@@ -627,11 +627,11 @@ def test_vela_status_projection_sanitizes_and_omits_identity(
         "authStages": [
             {"stage": "device_auth", "route": "direct"},
             "poll_ok",
-            "/home/u/secret",
+            "/srv/project/secret",
             "token=abc",
         ],
-        "loginError": "login failed at /home/u/secret token=abc",
-        "configPath": "/home/u/.config/amr/config.json",
+        "loginError": "login failed at /srv/project/secret token=abc",
+        "configPath": "/srv/project/.config/amr/config.json",
         "consoleOrigin": "https://console.example",
         "activationUrl": "https://verify.example/device",
         "userCode": "ABCD-EFGH",
@@ -666,7 +666,7 @@ def test_vela_status_projection_sanitizes_and_omits_identity(
             "verify.example",
             "ABCD-EFGH",
             "attempt-1",
-            "/home/u",
+            "/srv/project",
             "token=abc",
         ):
             assert leaked not in response.text, leaked
@@ -701,7 +701,7 @@ def test_media_config_projection_strips_secrets_and_paths(
                 "model": "gpt-image",
                 "apiKey": "sk-full-secret",
                 "headers": {"Authorization": "Bearer header-secret"},
-                "note": "/home/u/media.json",
+                "note": "/srv/project/media.json",
             },
             "vela": {
                 "configured": False,
@@ -712,11 +712,11 @@ def test_media_config_projection_strips_secrets_and_paths(
         },
         "aliases": {
             "effective": {"hero": "openai/gpt-image"},
-            "env": {"note": "see /home/u/env"},
+            "env": {"note": "see /srv/project/env"},
             "stored": {},
             "secret": "alias-secret",
         },
-        "configPath": "/home/u/.config/open-design/media-config.json",
+        "configPath": "/srv/project/.config/open-design/media-config.json",
     }
     _reply(state, "GET", "/api/media/config", payload)
     app, _client, _assets, _jobs = _build_app(url, tmp_path)
@@ -751,7 +751,7 @@ def test_media_config_projection_strips_secrets_and_paths(
         "alias-secret",
         "user:pass",
         "token=secret",
-        "/home/u",
+        "/srv/project",
         "configPath",
         "apiKey\"",
     ):
@@ -781,8 +781,8 @@ def test_orbit_status_connectors_and_mcp_projections(
             "nextRunAt": "2026-01-01T08:00:00.000Z",
             "lastRun": {
                 "id": "r1",
-                "summary": "checked /home/u/report",
-                "error": "/home/u/err",
+                "summary": "checked /srv/project/report",
+                "error": "/srv/project/err",
             },
             "lastRunsByTemplate": {"orbit-general": {"id": "r2", "summary": "ok"}},
             "extra": "drop",
@@ -802,13 +802,13 @@ def test_orbit_status_connectors_and_mcp_projections(
                     "description": "Search repos",
                     "status": "available",
                     "accountLabel": "octocat",
-                    "lastError": "failed reading /home/u/token.txt token=abc",
+                    "lastError": "failed reading /srv/project/token.txt token=abc",
                     "tools": [
                         {"name": "search", "inputSchemaJson": {"secret": "schema-secret"}},
                         {"name": "issues"},
                     ],
                     "auth": {"provider": "composio", "configured": True},
-                    "fsPath": "/home/u/github",
+                    "fsPath": "/srv/project/github",
                 }
             ]
         },
@@ -821,7 +821,7 @@ def test_orbit_status_connectors_and_mcp_projections(
             "statuses": {
                 "github": {
                     "status": "available",
-                    "lastError": "failed at /home/u/state token=leak",
+                    "lastError": "failed at /srv/project/state token=leak",
                     "accessToken": "status-token-secret",
                 }
             }
@@ -835,7 +835,7 @@ def test_orbit_status_connectors_and_mcp_projections(
             "configured": True,
             "apiKeyTail": "1234",
             "apiKey": "sk-composio-secret",
-            "configPath": "/home/u/composio.json",
+            "configPath": "/srv/project/composio.json",
         },
     )
     _reply(
@@ -897,7 +897,7 @@ def test_orbit_status_connectors_and_mcp_projections(
         },
         "lastRunsByTemplate": {"orbit-general": {"id": "r2", "summary": "ok"}},
     }
-    for leaked in ("member-secret", "workspaceScope", "/home/u", "extra"):
+    for leaked in ("member-secret", "workspaceScope", "/srv/project", "extra"):
         assert leaked not in orbit.text, leaked
 
     assert connectors.status_code == 200, connectors.text
@@ -922,7 +922,7 @@ def test_orbit_status_connectors_and_mcp_projections(
         "tools",
         "auth",
         "fsPath",
-        "/home/u/github",
+        "/srv/project/github",
     ):
         assert leaked not in connectors.text, leaked
 
@@ -942,7 +942,7 @@ def test_orbit_status_connectors_and_mcp_projections(
     assert composio.json()["configured"] is True
     assert composio.json()["apiKeyTail"] == "1234"
     assert "sk-composio-secret" not in composio.text
-    assert "/home/u" not in composio.text
+    assert "/srv/project" not in composio.text
 
     assert mcp.status_code == 200, mcp.text
     assert mcp.json() == {
@@ -1000,13 +1000,13 @@ def test_memory_projection_and_put_validation(
             "profileEnabled": True,
             "rewriteEnabled": True,
             "verifyEnabled": True,
-            "rootDir": "/home/u/.open-design/memory",
+            "rootDir": "/srv/project/.open-design/memory",
             "index": "# Memory\n",
             "entries": [
                 {
                     "id": "user_role",
                     "name": "Role",
-                    "description": "see /home/u/note",
+                    "description": "see /srv/project/note",
                     "type": "user",
                     "updatedAt": 1700000000000,
                     "accessToken": "memory-secret",
@@ -1021,7 +1021,7 @@ def test_memory_projection_and_put_validation(
         "/api/memory/tree",
         {
             "enabled": True,
-            "rootDir": "/home/u/.open-design/memory",
+            "rootDir": "/srv/project/.open-design/memory",
             "tree": [{"id": "folder:user", "name": "User"}],
         },
     )
@@ -1037,7 +1037,7 @@ def test_memory_projection_and_put_validation(
                 "type": "profile",
                 "body": "Hello",
             },
-            "rootDir": "/home/u/.open-design/memory",
+            "rootDir": "/srv/project/.open-design/memory",
         },
     )
     _reply(
@@ -1052,7 +1052,7 @@ def test_memory_projection_and_put_validation(
                 "type": "profile",
                 "body": "hello",
             },
-            "rootDir": "/home/u/.open-design/memory",
+            "rootDir": "/srv/project/.open-design/memory",
         },
     )
     app, _client, _assets, _jobs = _build_app(url, tmp_path)
@@ -1070,7 +1070,7 @@ def test_memory_projection_and_put_validation(
         assert listed_body["enabled"] is True
         assert listed_body["entries"][0]["description"] == "see [redacted]"
         assert listed_body["entries"][0]["accessToken"] == "[redacted]"
-        assert "/home/u" not in listed.text
+        assert "/srv/project" not in listed.text
         assert "memory-secret" not in listed.text
 
         tree = http.get("/v1/od/memory/tree", headers=DEVICE_HEADERS)
@@ -1160,12 +1160,12 @@ def test_marketplaces_projection_and_plugins_passthrough_scrub(
             "title": "Community",
             "description": "Plugins",
             "plugins": [
-                {"name": "p1", "fsPath": "/home/u/p1"},
+                {"name": "p1", "fsPath": "/srv/project/p1"},
                 {"name": "p2"},
             ],
             "secret": "manifest-secret",
         },
-        "fsPath": "/home/u/store",
+        "fsPath": "/srv/project/store",
         "extra": "drop",
     }
     _reply(
@@ -1183,9 +1183,9 @@ def test_marketplaces_projection_and_plugins_passthrough_scrub(
             "plugins": [
                 {
                     "name": "p1",
-                    "fsPath": "/home/u/p1",
+                    "fsPath": "/srv/project/p1",
                     "accessToken": "plugin-token-secret",
-                    "description": "see /home/u/readme",
+                    "description": "see /srv/project/readme",
                 }
             ]
         },
@@ -1221,7 +1221,7 @@ def test_marketplaces_projection_and_plugins_passthrough_scrub(
         "manifest-secret",
         "user:pass",
         "token=secret",
-        "/home/u",
+        "/srv/project",
         "extra",
     ):
         assert leaked not in listed.text, leaked
@@ -1237,7 +1237,7 @@ def test_marketplaces_projection_and_plugins_passthrough_scrub(
         ]
     }
     assert "plugin-token-secret" not in plugins.text
-    assert "/home/u" not in plugins.text
+    assert "/srv/project" not in plugins.text
 
 
 def test_automation_routes_passthrough_scrub_and_reject_validation(
@@ -1251,7 +1251,7 @@ def test_automation_routes_passthrough_scrub_and_reject_validation(
         "/api/automation-templates",
         {
             "templates": [
-                {"id": "t1", "title": "T", "body": "read /home/u/secret"}
+                {"id": "t1", "title": "T", "body": "read /srv/project/secret"}
             ]
         },
     )
@@ -1263,8 +1263,8 @@ def test_automation_routes_passthrough_scrub_and_reject_validation(
             "template": {
                 "id": "t1",
                 "title": "T",
-                "description": "see /home/u/note",
-                "fsPath": "/home/u/t1",
+                "description": "see /srv/project/note",
+                "fsPath": "/srv/project/t1",
             }
         },
     )
@@ -1277,7 +1277,7 @@ def test_automation_routes_passthrough_scrub_and_reject_validation(
                 {
                     "id": "pr1",
                     "status": "pending-review",
-                    "summary": "see /home/u/proposal",
+                    "summary": "see /srv/project/proposal",
                 }
             ]
         },
@@ -1290,7 +1290,7 @@ def test_automation_routes_passthrough_scrub_and_reject_validation(
             "proposal": {
                 "id": "pr1",
                 "status": "pending-review",
-                "patch": {"after": "/home/u/after"},
+                "patch": {"after": "/srv/project/after"},
             }
         },
     )
@@ -1400,7 +1400,7 @@ def test_routine_crud_bodies_queries_and_204(
             "routine": {
                 "id": "rt1",
                 "name": "Daily",
-                "prompt": "use /home/u/secret",
+                "prompt": "use /srv/project/secret",
                 "enabled": True,
             }
         },
@@ -1413,7 +1413,7 @@ def test_routine_crud_bodies_queries_and_204(
         {
             "routine": {
                 "id": "rt1",
-                "prompt": "see /home/u/secret",
+                "prompt": "see /srv/project/secret",
                 "enabled": True,
             }
         },
@@ -1429,7 +1429,7 @@ def test_routine_crud_bodies_queries_and_204(
         state,
         "GET",
         "/api/routines/rt1/runs",
-        {"runs": [{"id": "run1", "summary": "see /home/u/secret"}]},
+        {"runs": [{"id": "run1", "summary": "see /srv/project/secret"}]},
     )
     app, _client, _assets, _jobs = _build_app(url, tmp_path)
     create = {

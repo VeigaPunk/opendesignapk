@@ -289,6 +289,9 @@ internal fun isLocalHostPathLike(value: String): Boolean {
         (value[2] == '/' || value[2] == '\\')
 }
 
+/** An opaque source id with a ref after `@`, e.g. `github:org/repo@main/path`. */
+private val OPAQUE_SOURCE_REF = Regex("^[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9._/-]+@[A-Za-z0-9._/-]+$")
+
 /**
  * Shows a URL or plugin source without user info, query, fragment or a path on the design host.
  * A local path becomes [HIDDEN_HOST_PATH]; an opaque id such as `github:org/repo` stays readable.
@@ -305,7 +308,10 @@ internal fun sanitizeDisplayUrl(raw: String?): String? {
         val path = uri.rawPath?.takeIf { it.isNotEmpty() && it != "/" }.orEmpty()
         return "$scheme://$host$port$path"
     }
-    if (value.any { it.isISOControl() } || '@' in value) return null
+    if (value.any { it.isISOControl() }) return null
+    // A source id such as `github:org/repo@ref/path` carries its ref after `@`; that is not URL
+    // user info. Anything else with `@` stays hidden rather than risk echoing credentials.
+    if ('@' in value && !OPAQUE_SOURCE_REF.matches(value)) return null
     return value
 }
 
