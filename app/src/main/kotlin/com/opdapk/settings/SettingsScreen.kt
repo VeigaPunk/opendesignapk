@@ -73,6 +73,10 @@ fun SettingsScreen(
     onPairAgain: () -> Unit,
     onPairDifferent: () -> Unit = onPairAgain,
     onOpenDevices: () -> Unit = {},
+    onOpenDesignService: () -> Unit = {},
+    onOpenIntegrations: () -> Unit = {},
+    onOpenMemory: () -> Unit = {},
+    onOpenMarketplace: () -> Unit = {},
     onMessage: suspend (String) -> Unit = {},
 ) {
     val graph = LocalAppGraph.current
@@ -202,6 +206,29 @@ fun SettingsScreen(
                     title = "Paired devices",
                     subtitle = devicesSubtitle,
                     onClick = onOpenDevices,
+                )
+            }
+
+            Section("Open Design") {
+                ActionRow(
+                    title = "Design service",
+                    subtitle = "Privacy, instructions, account, media providers and Orbit",
+                    onClick = onOpenDesignService,
+                )
+                ActionRow(
+                    title = "Integrations",
+                    subtitle = "Connectors and MCP servers",
+                    onClick = onOpenIntegrations,
+                )
+                ActionRow(
+                    title = "Memory",
+                    subtitle = "Saved memories the design service keeps",
+                    onClick = onOpenMemory,
+                )
+                ActionRow(
+                    title = "Marketplace",
+                    subtitle = "Plugin marketplaces and the plugins they list",
+                    onClick = onOpenMarketplace,
                 )
             }
 

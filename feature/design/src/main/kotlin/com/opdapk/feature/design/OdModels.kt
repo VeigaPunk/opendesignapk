@@ -9,6 +9,8 @@ import com.opdapk.core.model.obj
 import com.opdapk.core.model.objects
 import com.opdapk.core.model.string
 import com.opdapk.core.model.strings
+import java.net.URI
+import java.util.Locale
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -262,3 +264,473 @@ internal fun JsonElement?.asId(): String? =
 
 internal fun JsonObject.firstId(vararg keys: String): String? =
     keys.firstNotNullOfOrNull { string(it)?.takeIf(String::isNotBlank) }
+
+/** `verified`, `needs_auth` and the like as a person reads them. */
+internal fun readableLabel(value: String): String =
+    value.trim()
+        .replace('_', ' ')
+        .replace('-', ' ')
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .replaceFirstChar { it.uppercaseChar() }
+
+private fun JsonObject.timestamp(key: String): String? =
+    string(key)?.takeIf { it.isNotBlank() } ?: long(key)?.let(::formatTime)
+
+/** A safe display form of a URL or source: local host paths and credentials never reach the screen. */
+internal const val HIDDEN_HOST_PATH = "Local path on design host"
+
+internal fun isLocalHostPathLike(value: String): Boolean {
+    if (value.startsWith("/") || value.startsWith("~") || value.startsWith(".") || '\\' in value) {
+        return true
+    }
+    if (value.lowercase().startsWith("file:")) return true
+    return value.length >= 3 && value[0].isLetter() && value[1] == ':' &&
+        (value[2] == '/' || value[2] == '\\')
+}
+
+/**
+ * Shows a URL or plugin source without user info, query, fragment or a path on the design host.
+ * A local path becomes [HIDDEN_HOST_PATH]; an opaque id such as `github:org/repo` stays readable.
+ */
+internal fun sanitizeDisplayUrl(raw: String?): String? {
+    val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (isLocalHostPathLike(value)) return HIDDEN_HOST_PATH
+    if ("://" in value) {
+        val uri = runCatching { URI(value) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        if (scheme == "file") return HIDDEN_HOST_PATH
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
+        val port = if (uri.port > 0) ":${uri.port}" else ""
+        val path = uri.rawPath?.takeIf { it.isNotEmpty() && it != "/" }.orEmpty()
+        return "$scheme://$host$port$path"
+    }
+    if (value.any { it.isISOControl() } || '@' in value) return null
+    return value
+}
+
+/** `GET/PUT /app-config` projected config. Writes from this app only send telemetry and custom instructions. */
+internal class OdAppConfig(val raw: JsonObject) {
+    private val telemetry: JsonObject? get() = raw.obj("telemetry")
+    val metrics: Boolean get() = telemetry?.bool("metrics") ?: false
+    val content: Boolean get() = telemetry?.bool("content") ?: false
+    val customInstructions: String get() = raw.string("customInstructions").orEmpty()
+}
+
+internal fun JsonElement?.appConfig(): OdAppConfig {
+    val outer = this as? JsonObject ?: return OdAppConfig(JsonObject(emptyMap()))
+    return OdAppConfig(outer.obj("config") ?: outer)
+}
+
+/** The config in a write answer, or null when the answer carries no config fields. */
+internal fun JsonElement?.appConfigOrNull(): OdAppConfig? {
+    val outer = this as? JsonObject ?: return null
+    val config = outer.obj("config") ?: outer
+    if (!config.containsKey("telemetry") && !config.containsKey("customInstructions")) return null
+    return OdAppConfig(config)
+}
+
+/**
+ * The only keys `PUT /app-config` may send from this app. Unknown keys are rejected by the gateway,
+ * so `privacyDecisionAt`, `agentId` and `odNextStrategyMode` are never echoed back.
+ */
+internal fun buildAppConfigUpdate(
+    metrics: Boolean,
+    content: Boolean,
+    customInstructions: String,
+): JsonObject = JsonObject(
+    mapOf(
+        "telemetry" to JsonObject(
+            mapOf(
+                "metrics" to JsonPrimitive(metrics),
+                "content" to JsonPrimitive(content),
+            ),
+        ),
+        "customInstructions" to JsonPrimitive(customInstructions),
+    ),
+)
+
+/** `GET /vela/status`; the account fields may sit under `user`, `account` or `profile`. */
+internal class OdVelaStatus(val raw: JsonObject) {
+    val loggedIn: Boolean get() = raw.bool("loggedIn") ?: false
+    val sessionState: String? get() = raw.string("sessionState")?.takeIf { it.isNotBlank() }
+    val loginInFlight: Boolean get() = raw.bool("loginInFlight") ?: false
+    val loginError: String? get() = raw.string("loginError")?.takeIf { it.isNotBlank() }
+    val plan: String?
+        get() = listOf("user", "account", "profile").firstNotNullOfOrNull { name ->
+            raw.obj(name)?.string("plan")?.takeIf { it.isNotBlank() }
+        } ?: raw.string("plan")?.takeIf { it.isNotBlank() }
+    val balanceUsd: Double?
+        get() = listOf("user", "account", "profile").firstNotNullOfOrNull { name ->
+            raw.obj(name)?.double("balanceUsd")
+        } ?: raw.double("balanceUsd")
+}
+
+internal fun JsonElement?.velaStatus(): OdVelaStatus =
+    OdVelaStatus(this as? JsonObject ?: JsonObject(emptyMap()))
+
+internal fun formatBalanceUsd(amount: Double?): String? {
+    if (amount == null) return null
+    return "$" + String.format(Locale.US, "%.2f", amount)
+}
+
+internal class OdMediaProvider(val id: String, val raw: JsonObject) {
+    val configured: Boolean get() = raw.bool("configured") ?: false
+    val source: String? get() = raw.string("source")?.takeIf { it.isNotBlank() }
+    val apiKeyTail: String? get() = raw.string("apiKeyTail")?.takeIf { it.isNotBlank() }
+    val baseUrl: String? get() = raw.string("baseUrl")?.takeIf { it.isNotBlank() }
+    val model: String? get() = raw.string("model")?.takeIf { it.isNotBlank() }
+}
+
+internal class OdMediaConfig(val raw: JsonObject) {
+    val providers: List<OdMediaProvider>
+        get() = raw.obj("providers")?.entries.orEmpty()
+            .mapNotNull { (id, value) -> (value as? JsonObject)?.let { OdMediaProvider(id, it) } }
+            .filter { it.id.isNotBlank() }
+            .sortedBy { it.id }
+}
+
+internal fun JsonElement?.mediaConfig(): OdMediaConfig =
+    OdMediaConfig(this as? JsonObject ?: JsonObject(emptyMap()))
+
+/** `GET /orbit/status`; the schedule sits under `config`, the run state beside it. */
+internal class OdOrbitStatus(val raw: JsonObject) {
+    private val config: JsonObject? get() = raw.obj("config")
+    val enabled: Boolean get() = config?.bool("enabled") ?: false
+    val time: String? get() = config?.string("time")?.takeIf { it.isNotBlank() }
+    val templateSkillId: String? get() = config?.string("templateSkillId")?.takeIf { it.isNotBlank() }
+    val running: Boolean get() = raw.bool("running") ?: false
+    val nextRunAt: String? get() = raw.string("nextRunAt")?.takeIf { it.isNotBlank() }
+    val lastRun: JsonObject? get() = raw.obj("lastRun")
+
+    val lastRunSummary: String?
+        get() {
+            val run = lastRun ?: return null
+            val status = (run.string("status") ?: run.string("state"))
+                ?.takeIf { it.isNotBlank() }
+                ?.let(::readableLabel)
+            val ok = run.bool("ok")?.let { if (it) "Succeeded" else "Failed" }
+            val at = run.string("finishedAt")?.takeIf { it.isNotBlank() }
+                ?: run.string("completedAt")?.takeIf { it.isNotBlank() }
+                ?: run.string("startedAt")?.takeIf { it.isNotBlank() }
+                ?: run.string("at")?.takeIf { it.isNotBlank() }
+                ?: run.string("timestamp")?.takeIf { it.isNotBlank() }
+            val parts = listOfNotNull(status ?: ok, at)
+            return when {
+                parts.isNotEmpty() -> parts.joinToString(" · ")
+                else -> run.string("summary")?.takeIf { it.isNotBlank() } ?: "Recorded"
+            }
+        }
+}
+
+internal fun JsonElement?.orbitStatus(): OdOrbitStatus =
+    OdOrbitStatus(this as? JsonObject ?: JsonObject(emptyMap()))
+
+internal data class OdConnector(
+    val id: String,
+    val name: String,
+    val provider: String?,
+    val category: String?,
+    val description: String?,
+    val status: String?,
+    val toolCount: Int,
+    val accountLabel: String?,
+    val lastError: String?,
+) {
+    companion object {
+        fun from(raw: JsonObject): OdConnector? {
+            val id = raw.string("id")?.takeIf { it.isNotBlank() } ?: return null
+            return OdConnector(
+                id = id,
+                name = raw.string("name")?.takeIf { it.isNotBlank() } ?: id,
+                provider = raw.string("provider")?.takeIf { it.isNotBlank() },
+                category = raw.string("category")?.takeIf { it.isNotBlank() },
+                description = raw.string("description")?.takeIf { it.isNotBlank() },
+                status = raw.string("status")?.takeIf { it.isNotBlank() },
+                toolCount = raw.int("toolCount") ?: 0,
+                accountLabel = raw.string("accountLabel")?.takeIf { it.isNotBlank() },
+                lastError = raw.string("lastError")?.takeIf { it.isNotBlank() },
+            )
+        }
+    }
+}
+
+internal fun JsonElement?.connectors(): List<OdConnector> =
+    (this as? JsonObject)?.objects("connectors").orEmpty().mapNotNull(OdConnector::from)
+
+internal data class OdConnectorStatus(
+    val status: String?,
+    val accountLabel: String?,
+    val lastError: String?,
+)
+
+internal fun JsonElement?.connectorStatuses(): Map<String, OdConnectorStatus> {
+    val statuses = (this as? JsonObject)?.obj("statuses") ?: return emptyMap()
+    return statuses.entries.mapNotNull { (id, element) ->
+        val record = element as? JsonObject ?: return@mapNotNull null
+        id to OdConnectorStatus(
+            status = record.string("status")?.takeIf { it.isNotBlank() },
+            accountLabel = record.string("accountLabel")?.takeIf { it.isNotBlank() },
+            lastError = record.string("lastError")?.takeIf { it.isNotBlank() },
+        )
+    }.toMap()
+}
+
+/** Uses `/connectors/status` as the live overlay while keeping fields the list already carried. */
+internal fun mergeConnectorStatuses(
+    connectors: List<OdConnector>,
+    statuses: Map<String, OdConnectorStatus>,
+): List<OdConnector> = connectors.map { connector ->
+    val overlay = statuses[connector.id] ?: return@map connector
+    connector.copy(
+        status = overlay.status ?: connector.status,
+        accountLabel = overlay.accountLabel ?: connector.accountLabel,
+        lastError = overlay.lastError ?: connector.lastError,
+    )
+}
+
+internal fun filterConnectors(connectors: List<OdConnector>, query: String): List<OdConnector> {
+    val term = query.trim()
+    if (term.isEmpty()) return connectors
+    return connectors.filter { connector ->
+        listOf(
+            connector.id,
+            connector.name,
+            connector.provider,
+            connector.category,
+            connector.description,
+            connector.accountLabel,
+            connector.status,
+        ).any { it?.contains(term, ignoreCase = true) == true }
+    }
+}
+
+internal data class OdComposioConfig(val configured: Boolean, val apiKeyTail: String?)
+
+internal fun JsonElement?.composioConfig(): OdComposioConfig {
+    val raw = this as? JsonObject ?: return OdComposioConfig(configured = false, apiKeyTail = null)
+    return OdComposioConfig(
+        configured = raw.bool("configured") ?: false,
+        apiKeyTail = raw.string("apiKeyTail")?.takeIf { it.isNotBlank() },
+    )
+}
+
+internal data class OdMcpServer(
+    val id: String,
+    val label: String?,
+    val templateId: String?,
+    val transport: String?,
+    val enabled: Boolean,
+    val authMode: String?,
+    val url: String?,
+) {
+    val displayName: String get() = label?.takeIf { it.isNotBlank() } ?: id
+    val displayUrl: String? get() = sanitizeDisplayUrl(url)
+
+    companion object {
+        fun from(raw: JsonObject): OdMcpServer? {
+            val id = raw.string("id")?.takeIf { it.isNotBlank() } ?: return null
+            return OdMcpServer(
+                id = id,
+                label = raw.string("label")?.takeIf { it.isNotBlank() },
+                templateId = raw.string("templateId")?.takeIf { it.isNotBlank() },
+                transport = raw.string("transport")?.takeIf { it.isNotBlank() },
+                enabled = raw.bool("enabled") ?: false,
+                authMode = raw.string("authMode")?.takeIf { it.isNotBlank() },
+                url = raw.string("url")?.takeIf { it.isNotBlank() },
+            )
+        }
+    }
+}
+
+internal fun JsonElement?.mcpServers(): List<OdMcpServer> =
+    (this as? JsonObject)?.objects("servers").orEmpty().mapNotNull(OdMcpServer::from)
+
+private val MEMORY_ID_PATTERN = Regex("[a-z0-9_]{1,96}")
+
+internal fun isValidMemoryId(id: String): Boolean = MEMORY_ID_PATTERN.matches(id)
+
+internal fun memoryIdProblem(id: String): String? =
+    if (isValidMemoryId(id)) {
+        null
+    } else {
+        "This memory cannot be edited because its id is not one the design service accepts."
+    }
+
+/** Empty names never reach `PUT /memory/{id}`; the service also requires a valid id. */
+internal fun memoryEditProblem(id: String, name: String): String? {
+    memoryIdProblem(id)?.let { return it }
+    return if (name.isBlank()) "Give this memory a name." else null
+}
+
+internal data class OdMemoryEntry(
+    val id: String,
+    val name: String,
+    val description: String?,
+    val type: String,
+    val source: String?,
+    val updatedAt: String?,
+) {
+    companion object {
+        fun from(raw: JsonObject): OdMemoryEntry? {
+            val id = raw.string("id")?.takeIf { it.isNotBlank() } ?: return null
+            return OdMemoryEntry(
+                id = id,
+                name = raw.string("name")?.takeIf { it.isNotBlank() } ?: id,
+                description = raw.string("description")?.takeIf { it.isNotBlank() },
+                type = raw.string("type")?.takeIf { it.isNotBlank() }.orEmpty(),
+                source = raw.string("source")?.takeIf { it.isNotBlank() },
+                updatedAt = raw.timestamp("updatedAt"),
+            )
+        }
+    }
+}
+
+internal class OdMemoryList(val raw: JsonObject) {
+    val enabled: Boolean get() = raw.bool("enabled") ?: false
+    val chatExtractionEnabled: Boolean? get() = raw.bool("chatExtractionEnabled")
+    val profileEnabled: Boolean? get() = raw.bool("profileEnabled")
+    val rewriteEnabled: Boolean? get() = raw.bool("rewriteEnabled")
+    val verifyEnabled: Boolean? get() = raw.bool("verifyEnabled")
+    val entries: List<OdMemoryEntry>
+        get() = raw.objects("entries").mapNotNull(OdMemoryEntry::from).filter { isValidMemoryId(it.id) }
+}
+
+internal fun JsonElement?.memoryList(): OdMemoryList =
+    OdMemoryList(this as? JsonObject ?: JsonObject(emptyMap()))
+
+internal fun filterMemories(entries: List<OdMemoryEntry>, query: String): List<OdMemoryEntry> {
+    val term = query.trim()
+    if (term.isEmpty()) return entries
+    return entries.filter { entry ->
+        listOf(entry.name, entry.description, entry.type, entry.source)
+            .any { it?.contains(term, ignoreCase = true) == true }
+    }
+}
+
+internal data class OdMemoryEntryDetail(
+    val id: String,
+    val name: String,
+    val description: String?,
+    val type: String,
+    val source: String?,
+    val updatedAt: String?,
+    val body: String,
+)
+
+internal fun JsonElement?.memoryEntryDetail(): OdMemoryEntryDetail? {
+    val root = this as? JsonObject ?: return null
+    val entry = root.obj("entry") ?: root
+    val id = entry.string("id")?.takeIf { it.isNotBlank() } ?: return null
+    return OdMemoryEntryDetail(
+        id = id,
+        name = entry.string("name")?.takeIf { it.isNotBlank() } ?: id,
+        description = entry.string("description")?.takeIf { it.isNotBlank() },
+        type = entry.string("type")?.takeIf { it.isNotBlank() }.orEmpty(),
+        source = entry.string("source")?.takeIf { it.isNotBlank() },
+        updatedAt = entry.timestamp("updatedAt"),
+        body = entry.string("body").orEmpty(),
+    )
+}
+
+/** `PUT /memory/{id}` body: [type] is the existing type and is never edited by the screen. */
+internal fun buildMemoryUpdate(
+    type: String,
+    name: String,
+    description: String,
+    body: String,
+): JsonObject = JsonObject(
+    mapOf(
+        "type" to JsonPrimitive(type),
+        "name" to JsonPrimitive(name),
+        "description" to JsonPrimitive(description),
+        "body" to JsonPrimitive(body),
+    ),
+)
+
+internal data class OdMarketplace(
+    val id: String,
+    val url: String?,
+    val specVersion: String?,
+    val version: String?,
+    val trust: String?,
+    val addedAt: String?,
+    val refreshedAt: String?,
+    val pluginCount: Int,
+    val manifestName: String?,
+    val manifestTitle: String?,
+    val manifestDescription: String?,
+) {
+    val displayName: String
+        get() = manifestTitle?.takeIf { it.isNotBlank() }
+            ?: manifestName?.takeIf { it.isNotBlank() }
+            ?: id
+    val description: String? get() = manifestDescription?.takeIf { it.isNotBlank() }
+    val displayUrl: String? get() = sanitizeDisplayUrl(url)
+
+    companion object {
+        fun from(raw: JsonObject): OdMarketplace? {
+            val id = raw.string("id")?.takeIf { it.isNotBlank() } ?: return null
+            val manifest = raw.obj("manifest")
+            return OdMarketplace(
+                id = id,
+                url = raw.string("url")?.takeIf { it.isNotBlank() },
+                specVersion = raw.string("specVersion")?.takeIf { it.isNotBlank() },
+                version = raw.string("version")?.takeIf { it.isNotBlank() },
+                trust = raw.string("trust")?.takeIf { it.isNotBlank() },
+                addedAt = raw.timestamp("addedAt"),
+                refreshedAt = raw.timestamp("refreshedAt"),
+                pluginCount = raw.int("pluginCount") ?: 0,
+                manifestName = manifest?.string("name")?.takeIf { it.isNotBlank() },
+                manifestTitle = manifest?.string("title")?.takeIf { it.isNotBlank() },
+                manifestDescription = manifest?.string("description")?.takeIf { it.isNotBlank() },
+            )
+        }
+    }
+}
+
+internal fun JsonElement?.marketplaces(): List<OdMarketplace> =
+    (this as? JsonObject)?.objects("marketplaces").orEmpty().mapNotNull(OdMarketplace::from)
+
+internal data class OdMarketplacePlugin(
+    val name: String,
+    val title: String?,
+    val version: String?,
+    val source: String?,
+    val publisher: String?,
+    val description: String?,
+    val tags: List<String>,
+    val mode: String?,
+    val installSource: String?,
+) {
+    val displayName: String
+        get() = title?.takeIf { it.isNotBlank() } ?: name.ifBlank { "Unnamed plugin" }
+
+    companion object {
+        fun from(raw: JsonObject): OdMarketplacePlugin = OdMarketplacePlugin(
+            name = raw.string("name")?.trim().orEmpty(),
+            title = raw.string("title")?.takeIf { it.isNotBlank() },
+            version = raw.string("version")?.takeIf { it.isNotBlank() },
+            source = raw.string("source")?.takeIf { it.isNotBlank() },
+            publisher = raw.string("publisher")?.takeIf { it.isNotBlank() },
+            description = raw.string("description")?.takeIf { it.isNotBlank() },
+            tags = raw.strings("tags"),
+            mode = raw.string("mode")?.takeIf { it.isNotBlank() },
+            installSource = raw.string("installSource")?.takeIf { it.isNotBlank() },
+        )
+    }
+}
+
+internal fun JsonElement?.marketplacePlugins(): List<OdMarketplacePlugin> =
+    (this as? JsonObject)?.objects("plugins").orEmpty().map(OdMarketplacePlugin::from)
+
+/** Install source preference: `installSource`, then `source`, then a non-blank `name`. */
+internal fun marketplacePluginSource(plugin: OdMarketplacePlugin): String? =
+    listOf(plugin.installSource, plugin.source, plugin.name)
+        .firstOrNull { !it.isNullOrBlank() }
+        ?.trim()
+
+internal fun pluginCountLabel(count: Int): String {
+    val safe = count.coerceAtLeast(0)
+    return if (safe == 1) "1 plugin" else "$safe plugins"
+}

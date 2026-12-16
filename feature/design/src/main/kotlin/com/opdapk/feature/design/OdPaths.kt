@@ -23,6 +23,16 @@ object OdPaths {
     const val IMPORT_FOLDER = "/import/folder"
     const val BRANDS_EXTRACT = "/brands/extract"
     const val PLUGINS_INSTALL = "/plugins/install"
+    const val APP_CONFIG = "/app-config"
+    const val VELA_STATUS = "/vela/status"
+    const val MEDIA_CONFIG = "/media/config"
+    const val ORBIT_STATUS = "/orbit/status"
+    const val CONNECTORS = "/connectors"
+    const val CONNECTORS_STATUS = "/connectors/status"
+    const val CONNECTORS_COMPOSIO_CONFIG = "/connectors/composio/config"
+    const val MCP_SERVERS = "/mcp/servers"
+    const val MEMORY = "/memory"
+    const val MARKETPLACES = "/marketplaces"
 
     fun projectFiles(id: String): String = "/projects/$id/files"
     fun projectConversations(id: String): String = "/projects/$id/conversations"
@@ -57,4 +67,7 @@ object OdPaths {
 
     fun liveArtifactPreview(id: String): String = "/live-artifacts/$id/preview"
     fun liveArtifactRefresh(id: String): String = "/live-artifacts/$id/refresh"
+
+    fun memory(id: String): String = "/memory/$id"
+    fun marketplacePlugins(id: String): String = "/marketplaces/$id/plugins"
 }

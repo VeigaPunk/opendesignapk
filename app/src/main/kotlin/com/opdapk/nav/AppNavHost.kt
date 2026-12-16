@@ -35,6 +35,10 @@ import com.opdapk.core.model.ShellArea
 import com.opdapk.core.model.StudioRoute
 import com.opdapk.core.network.UriUploadSource
 import com.opdapk.feature.design.ClipRoute
+import com.opdapk.feature.design.IntegrationsRoute
+import com.opdapk.feature.design.MarketplaceRoute
+import com.opdapk.feature.design.MemoryRoute
+import com.opdapk.feature.design.OpenDesignRoute
 import com.opdapk.feature.design.designGraph
 import com.opdapk.feature.library.libraryGraph
 import com.opdapk.feature.pipeline.pipelineGraph
@@ -225,6 +229,10 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                         nav.navigate(PairingRoute()) { launchSingleTop = true }
                     },
                     onOpenDevices = { nav.navigate(DevicesRoute) { launchSingleTop = true } },
+                    onOpenDesignService = { nav.navigate(OpenDesignRoute) { launchSingleTop = true } },
+                    onOpenIntegrations = { nav.navigate(IntegrationsRoute) { launchSingleTop = true } },
+                    onOpenMemory = { nav.navigate(MemoryRoute) { launchSingleTop = true } },
+                    onOpenMarketplace = { nav.navigate(MarketplaceRoute) { launchSingleTop = true } },
                     onMessage = { message -> snackbar.showMessage(message) },
                 )
             }

@@ -26,4 +26,12 @@ fun NavGraphBuilder.designGraph(nav: NavHostController) {
     catalogDestinations(nav)
     templatePluginDestinations(nav)
     brandRoutineClipDestinations(nav)
+    composable<OpenDesignRoute> { OpenDesignScreen(nav) }
+    composable<IntegrationsRoute> { IntegrationsScreen(nav) }
+    composable<MemoryRoute> { MemoryScreen(nav) }
+    composable<MemoryDetailRoute> { entry ->
+        val route = entry.toRoute<MemoryDetailRoute>()
+        MemoryDetailScreen(id = route.id, nav = nav)
+    }
+    composable<MarketplaceRoute> { MarketplaceScreen(nav) }
 }

@@ -25,8 +25,8 @@ import androidx.navigation.NavHostController
 import com.opdapk.core.designsystem.theme.OpdSpacing
 
 /**
- * The way into every catalogue the gateway offers. Six destinations, each one line of description,
- * so the menu opens instantly instead of loading six catalogues no one has asked for yet.
+ * The way into every catalogue and service surface the gateway offers. Each one line of
+ * description, so the menu opens instantly instead of loading every catalogue up front.
  */
 @Composable
 internal fun CatalogHomeScreen(nav: NavHostController) {
@@ -61,6 +61,26 @@ internal fun CatalogHomeScreen(nav: NavHostController) {
                 title = "Routines",
                 description = "Saved jobs you can run again whenever you need them.",
                 open = { nav.navigate(RoutinesRoute) },
+            ),
+            CatalogEntry(
+                title = "Open Design",
+                description = "Service status, privacy, instructions, account, media providers and Orbit.",
+                open = { nav.navigate(OpenDesignRoute) },
+            ),
+            CatalogEntry(
+                title = "Integrations",
+                description = "Connectors and MCP servers the design service knows.",
+                open = { nav.navigate(IntegrationsRoute) },
+            ),
+            CatalogEntry(
+                title = "Memory",
+                description = "Saved memories the assistant can use.",
+                open = { nav.navigate(MemoryRoute) },
+            ),
+            CatalogEntry(
+                title = "Marketplace",
+                description = "Plugin marketplaces and the plugins they offer.",
+                open = { nav.navigate(MarketplaceRoute) },
             ),
         )
     }

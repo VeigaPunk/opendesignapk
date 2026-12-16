@@ -100,6 +100,21 @@ data object RoutinesRoute
 @Serializable
 data class RoutineDetailRoute(val id: String)
 
+@Serializable
+data object OpenDesignRoute
+
+@Serializable
+data object IntegrationsRoute
+
+@Serializable
+data object MemoryRoute
+
+@Serializable
+data class MemoryDetailRoute(val id: String)
+
+@Serializable
+data object MarketplaceRoute
+
 /** Clip a link or supplied HTML, optionally into an existing project. */
 @Serializable
 data class ClipRoute(
