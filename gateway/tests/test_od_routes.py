@@ -444,3 +444,1118 @@ def test_brand_extract_refuses_incomplete_input_before_the_daemon(
     assert response.status_code == 400, response.text
     assert response.json()["error"]["code"] == "invalid_request"
     assert state.requests == []
+
+
+# ── Newly allowlisted Open Design surfaces ──────────────────────────────────
+
+
+def _reply(state: Any, method: str, path: str, payload: Any, status: int = 200) -> None:
+    state.replies[(method, path)] = (
+        status,
+        {"content-type": "application/json"},
+        json.dumps(payload).encode(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("gateway_path", "upstream_path", "content_type", "body"),
+    [
+        (
+            "/v1/od/design-systems/user:foo",
+            "/api/design-systems/user%3Afoo",
+            "application/json",
+            b'{"id":"user:foo"}',
+        ),
+        (
+            "/v1/od/design-systems/user:foo/preview",
+            "/api/design-systems/user%3Afoo/preview",
+            "text/html",
+            b"<html>user preview</html>",
+        ),
+        (
+            "/v1/od/design-systems/user:foo/showcase",
+            "/api/design-systems/user%3Afoo/showcase",
+            "text/html",
+            b"<html>user showcase</html>",
+        ),
+    ],
+)
+def test_design_system_user_namespace_ids_reach_the_daemon(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+    gateway_path: str,
+    upstream_path: str,
+    content_type: str,
+    body: bytes,
+) -> None:
+    state, url = daemon
+    state.replies[("GET", upstream_path)] = (
+        200,
+        {"content-type": content_type},
+        body,
+    )
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.get(gateway_path, headers=DEVICE_HEADERS)
+    assert response.status_code == 200, response.text
+    assert response.content == body
+    assert len(state.requests) == 1
+    request = state.requests[0]
+    assert (request["method"], request["path"]) == ("GET", upstream_path)
+    _assert_daemon_credentials(request)
+
+
+def test_colon_ids_stay_rejected_outside_design_systems(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        for path in (
+            "/v1/od/projects/p:foo",
+            "/v1/od/design-systems/user:",
+            "/v1/od/design-systems/user:..",
+        ):
+            response = http.get(path)
+            assert response.status_code == 400, (path, response.text)
+    assert state.requests == []
+
+
+def test_app_config_projection_and_update_validation(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+) -> None:
+    state, url = daemon
+    leaky = {
+        "config": {
+            "telemetry": {"metrics": True, "content": False, "extra": "drop"},
+            "privacyDecisionAt": "2026-01-01T00:00:00.000Z",
+            "agentId": "agent-1",
+            "customInstructions": "Answer briefly",
+            "odNextStrategyMode": "auto",
+            "agentCliEnv": {"OPENAI_API_KEY": "sk-secret"},
+            "projectLocations": [{"id": "default", "path": "/home/u/projects"}],
+            "recentLinkedDirs": ["/home/u/linked"],
+            "installationId": "install-1",
+            "orbit": {"enabled": True},
+        }
+    }
+    safe = {
+        "config": {
+            "telemetry": {"metrics": True, "content": False},
+            "privacyDecisionAt": "2026-01-01T00:00:00.000Z",
+            "agentId": "agent-1",
+            "customInstructions": "Answer briefly",
+            "odNextStrategyMode": "auto",
+        }
+    }
+    _reply(state, "GET", "/api/app-config", leaky)
+    _reply(state, "PUT", "/api/app-config", leaky)
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        got = http.get("/v1/od/app-config", headers=DEVICE_HEADERS)
+        assert got.status_code == 200, got.text
+        assert got.json() == safe
+        for leaked in (
+            "sk-secret",
+            "/home/u",
+            "agentCliEnv",
+            "projectLocations",
+            "recentLinkedDirs",
+            "installationId",
+            "orbit",
+        ):
+            assert leaked not in got.text, leaked
+
+        update = {
+            "telemetry": {"metrics": False, "content": True},
+            "customInstructions": "Think step by step",
+            "privacyDecisionAt": 1700000000000,
+        }
+        put = http.put("/v1/od/app-config", json=update, headers=DEVICE_HEADERS)
+        assert put.status_code == 200, put.text
+        assert put.json() == safe
+
+        for bad in (
+            {"agentCliEnv": {"OPENAI_API_KEY": "sk-secret"}},
+            {"telemetry": {"metrics": "yes"}},
+            {"telemetry": {"metrics": True, "vendor": "x"}},
+            {"telemetry": []},
+            {"customInstructions": "x" * 16001},
+            {"customInstructions": None},
+            {"privacyDecisionAt": "x" * 65},
+            {"privacyDecisionAt": True},
+        ):
+            refused = http.put("/v1/od/app-config", json=bad)
+            assert refused.status_code == 400, (bad, refused.text)
+            assert refused.json()["error"]["code"] == "invalid_request"
+        missing = http.put("/v1/od/app-config", headers=DEVICE_HEADERS)
+        assert missing.status_code == 400, missing.text
+        assert missing.json()["error"]["code"] == "invalid_request"
+
+    assert [(request["method"], request["path"]) for request in state.requests] == [
+        ("GET", "/api/app-config"),
+        ("PUT", "/api/app-config"),
+    ]
+    sent = json.loads(state.requests[1]["body"])
+    assert sent == update
+    for request in state.requests:
+        _assert_daemon_credentials(request)
+
+
+def test_vela_status_projection_sanitizes_and_omits_identity(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+) -> None:
+    state, url = daemon
+    payload = {
+        "loggedIn": True,
+        "sessionState": "authenticated",
+        "loginInFlight": False,
+        "profile": "prod",
+        "credentialRevision": "rev-1",
+        "user": {
+            "id": "user-secret-id",
+            "email": "owner@example.com",
+            "name": "Owner Name",
+            "image": "https://example.com/avatar.png",
+            "plan": "go",
+            "balanceUsd": "12.34",
+        },
+        "account": {"plan": "go", "balanceUsd": "12.34", "internal": "drop"},
+        "authStages": [
+            {"stage": "device_auth", "route": "direct"},
+            "poll_ok",
+            "/home/u/secret",
+            "token=abc",
+        ],
+        "loginError": "login failed at /home/u/secret token=abc",
+        "configPath": "/home/u/.config/amr/config.json",
+        "consoleOrigin": "https://console.example",
+        "activationUrl": "https://verify.example/device",
+        "userCode": "ABCD-EFGH",
+        "authAttemptId": "attempt-1",
+        "authRoute": "direct",
+        "registrationInvite": {"accountId": "a", "deviceAuthorizationId": "d"},
+    }
+    _reply(state, "GET", "/api/integrations/vela/status", payload)
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.get(
+            "/v1/od/vela/status?refresh=1", headers=DEVICE_HEADERS
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {
+            "loggedIn": True,
+            "sessionState": "authenticated",
+            "loginInFlight": False,
+            "profile": "prod",
+            "user": {"plan": "go", "balanceUsd": "12.34"},
+            "account": {"plan": "go", "balanceUsd": "12.34"},
+            "authStages": ["device_auth", "poll_ok"],
+            "loginError": "login failed at [path] token=[redacted]",
+        }
+        for leaked in (
+            "owner@example.com",
+            "Owner Name",
+            "user-secret-id",
+            "avatar.png",
+            "configPath",
+            "console.example",
+            "verify.example",
+            "ABCD-EFGH",
+            "attempt-1",
+            "/home/u",
+            "token=abc",
+        ):
+            assert leaked not in response.text, leaked
+
+        accepted_true = http.get("/v1/od/vela/status?refresh=true")
+        assert accepted_true.status_code == 200
+        for query in ("refresh=0", "refresh=yes", "other=1"):
+            refused = http.get(f"/v1/od/vela/status?{query}")
+            assert refused.status_code == 400, (query, refused.text)
+            assert refused.json()["error"]["code"] == "invalid_request"
+
+    assert [request["path"] for request in state.requests] == [
+        "/api/integrations/vela/status?refresh=1",
+        "/api/integrations/vela/status?refresh=true",
+    ]
+    for request in state.requests:
+        _assert_daemon_credentials(request)
+
+
+def test_media_config_projection_strips_secrets_and_paths(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+) -> None:
+    state, url = daemon
+    payload = {
+        "providers": {
+            "openai": {
+                "configured": True,
+                "source": "stored",
+                "apiKeyTail": "1234",
+                "baseUrl": "https://user:pass@api.example/v1?token=secret&region=us",
+                "model": "gpt-image",
+                "apiKey": "sk-full-secret",
+                "headers": {"Authorization": "Bearer header-secret"},
+                "note": "/home/u/media.json",
+            },
+            "vela": {
+                "configured": False,
+                "source": "unset",
+                "apiKeyTail": "",
+                "baseUrl": "",
+            },
+        },
+        "aliases": {
+            "effective": {"hero": "openai/gpt-image"},
+            "env": {"note": "see /home/u/env"},
+            "stored": {},
+            "secret": "alias-secret",
+        },
+        "configPath": "/home/u/.config/open-design/media-config.json",
+    }
+    _reply(state, "GET", "/api/media/config", payload)
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.get("/v1/od/media/config", headers=DEVICE_HEADERS)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert set(body) == {"providers", "aliases"}
+    assert body["providers"] == {
+        "openai": {
+            "configured": True,
+            "source": "stored",
+            "apiKeyTail": "1234",
+            "baseUrl": "https://api.example/v1?token=[redacted]&region=us",
+            "model": "gpt-image",
+        },
+        "vela": {
+            "configured": False,
+            "source": "unset",
+            "apiKeyTail": "",
+            "baseUrl": "",
+        },
+    }
+    assert body["aliases"] == {
+        "effective": {"hero": "openai/gpt-image"},
+        "env": {"note": "see [redacted]"},
+        "stored": {},
+    }
+    for leaked in (
+        "sk-full-secret",
+        "header-secret",
+        "alias-secret",
+        "user:pass",
+        "token=secret",
+        "/home/u",
+        "configPath",
+        "apiKey\"",
+    ):
+        assert leaked not in response.text, leaked
+
+
+def test_orbit_status_connectors_and_mcp_projections(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+) -> None:
+    state, url = daemon
+    _reply(
+        state,
+        "GET",
+        "/api/orbit/status",
+        {
+            "config": {
+                "enabled": True,
+                "time": "08:00",
+                "templateSkillId": "orbit-general",
+                "workspaceScope": {
+                    "workspaceId": "w1",
+                    "workspaceMemberId": "member-secret",
+                },
+            },
+            "running": False,
+            "nextRunAt": "2026-01-01T08:00:00.000Z",
+            "lastRun": {
+                "id": "r1",
+                "summary": "checked /home/u/report",
+                "error": "/home/u/err",
+            },
+            "lastRunsByTemplate": {"orbit-general": {"id": "r2", "summary": "ok"}},
+            "extra": "drop",
+        },
+    )
+    _reply(
+        state,
+        "GET",
+        "/api/connectors",
+        {
+            "connectors": [
+                {
+                    "id": "github",
+                    "name": "GitHub",
+                    "provider": "composio",
+                    "category": "Developer",
+                    "description": "Search repos",
+                    "status": "available",
+                    "accountLabel": "octocat",
+                    "lastError": "failed reading /home/u/token.txt token=abc",
+                    "tools": [
+                        {"name": "search", "inputSchemaJson": {"secret": "schema-secret"}},
+                        {"name": "issues"},
+                    ],
+                    "auth": {"provider": "composio", "configured": True},
+                    "fsPath": "/home/u/github",
+                }
+            ]
+        },
+    )
+    _reply(
+        state,
+        "GET",
+        "/api/connectors/status",
+        {
+            "statuses": {
+                "github": {
+                    "status": "available",
+                    "lastError": "failed at /home/u/state token=leak",
+                    "accessToken": "status-token-secret",
+                }
+            }
+        },
+    )
+    _reply(
+        state,
+        "GET",
+        "/api/connectors/composio/config",
+        {
+            "configured": True,
+            "apiKeyTail": "1234",
+            "apiKey": "sk-composio-secret",
+            "configPath": "/home/u/composio.json",
+        },
+    )
+    _reply(
+        state,
+        "GET",
+        "/api/mcp/servers",
+        {
+            "servers": [
+                {
+                    "id": "local",
+                    "label": "Local",
+                    "templateId": "t1",
+                    "transport": "stdio",
+                    "enabled": True,
+                    "authMode": "none",
+                    "command": "/usr/bin/node",
+                    "args": ["--secret-arg"],
+                    "env": {"API_KEY": "sk-env-secret"},
+                    "headers": {"Authorization": "Bearer header-secret"},
+                },
+                {
+                    "id": "remote",
+                    "label": "Remote",
+                    "transport": "http",
+                    "enabled": False,
+                    "authMode": "oauth",
+                    "url": "https://user:pass@mcp.example/sse?token=abc&x=1",
+                    "headers": {"X-Auth": "mcp-header-secret"},
+                    "credential": "mcp-credential-secret",
+                },
+            ],
+            "templates": [{"id": "t1", "secret": "template-secret"}],
+        },
+    )
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        orbit = http.get("/v1/od/orbit/status", headers=DEVICE_HEADERS)
+        connectors = http.get("/v1/od/connectors", headers=DEVICE_HEADERS)
+        statuses = http.get("/v1/od/connectors/status", headers=DEVICE_HEADERS)
+        composio = http.get(
+            "/v1/od/connectors/composio/config", headers=DEVICE_HEADERS
+        )
+        mcp = http.get("/v1/od/mcp/servers", headers=DEVICE_HEADERS)
+
+    assert orbit.status_code == 200, orbit.text
+    orbit_body = orbit.json()
+    assert orbit_body == {
+        "config": {
+            "enabled": True,
+            "time": "08:00",
+            "templateSkillId": "orbit-general",
+        },
+        "running": False,
+        "nextRunAt": "2026-01-01T08:00:00.000Z",
+        "lastRun": {
+            "id": "r1",
+            "summary": "checked [redacted]",
+            "error": "[redacted]",
+        },
+        "lastRunsByTemplate": {"orbit-general": {"id": "r2", "summary": "ok"}},
+    }
+    for leaked in ("member-secret", "workspaceScope", "/home/u", "extra"):
+        assert leaked not in orbit.text, leaked
+
+    assert connectors.status_code == 200, connectors.text
+    assert connectors.json() == {
+        "connectors": [
+            {
+                "id": "github",
+                "name": "GitHub",
+                "provider": "composio",
+                "category": "Developer",
+                "description": "Search repos",
+                "status": "available",
+                "toolCount": 2,
+                "accountLabel": "octocat",
+                "lastError": "failed reading [path] token=[redacted]",
+            }
+        ]
+    }
+    for leaked in (
+        "schema-secret",
+        "inputSchemaJson",
+        "tools",
+        "auth",
+        "fsPath",
+        "/home/u/github",
+    ):
+        assert leaked not in connectors.text, leaked
+
+    assert statuses.status_code == 200, statuses.text
+    assert statuses.json() == {
+        "statuses": {
+            "github": {
+                "status": "available",
+                "lastError": "failed at [path] token=[redacted]",
+                "accessToken": "[redacted]",
+            }
+        }
+    }
+    assert "status-token-secret" not in statuses.text
+
+    assert composio.status_code == 200, composio.text
+    assert composio.json()["configured"] is True
+    assert composio.json()["apiKeyTail"] == "1234"
+    assert "sk-composio-secret" not in composio.text
+    assert "/home/u" not in composio.text
+
+    assert mcp.status_code == 200, mcp.text
+    assert mcp.json() == {
+        "servers": [
+            {
+                "id": "local",
+                "label": "Local",
+                "templateId": "t1",
+                "transport": "stdio",
+                "enabled": True,
+                "authMode": "none",
+            },
+            {
+                "id": "remote",
+                "label": "Remote",
+                "transport": "http",
+                "enabled": False,
+                "authMode": "oauth",
+                "url": "https://mcp.example/sse?token=[redacted]&x=1",
+            },
+        ]
+    }
+    for leaked in (
+        "command",
+        "args",
+        "--secret-arg",
+        "sk-env-secret",
+        "header-secret",
+        "mcp-header-secret",
+        "mcp-credential-secret",
+        "templates",
+        "template-secret",
+        "user:pass",
+        "token=abc",
+    ):
+        assert leaked not in mcp.text, leaked
+
+    assert len(state.requests) == 5
+    for request in state.requests:
+        _assert_daemon_credentials(request)
+
+
+def test_memory_projection_and_put_validation(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+) -> None:
+    state, url = daemon
+    _reply(
+        state,
+        "GET",
+        "/api/memory",
+        {
+            "enabled": True,
+            "chatExtractionEnabled": False,
+            "profileEnabled": True,
+            "rewriteEnabled": True,
+            "verifyEnabled": True,
+            "rootDir": "/home/u/.open-design/memory",
+            "index": "# Memory\n",
+            "entries": [
+                {
+                    "id": "user_role",
+                    "name": "Role",
+                    "description": "see /home/u/note",
+                    "type": "user",
+                    "updatedAt": 1700000000000,
+                    "accessToken": "memory-secret",
+                }
+            ],
+            "extraction": None,
+        },
+    )
+    _reply(
+        state,
+        "GET",
+        "/api/memory/tree",
+        {
+            "enabled": True,
+            "rootDir": "/home/u/.open-design/memory",
+            "tree": [{"id": "folder:user", "name": "User"}],
+        },
+    )
+    _reply(
+        state,
+        "GET",
+        "/api/memory/user_profile",
+        {
+            "entry": {
+                "id": "user_profile",
+                "name": "Me",
+                "description": "Profile",
+                "type": "profile",
+                "body": "Hello",
+            },
+            "rootDir": "/home/u/.open-design/memory",
+        },
+    )
+    _reply(
+        state,
+        "PUT",
+        "/api/memory/user_profile",
+        {
+            "entry": {
+                "id": "user_profile",
+                "name": "Me",
+                "description": "desc",
+                "type": "profile",
+                "body": "hello",
+            },
+            "rootDir": "/home/u/.open-design/memory",
+        },
+    )
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    valid = {
+        "type": "profile",
+        "name": "Me",
+        "description": "desc",
+        "body": "hello",
+    }
+    with TestClient(app) as http:
+        listed = http.get("/v1/od/memory", headers=DEVICE_HEADERS)
+        assert listed.status_code == 200, listed.text
+        listed_body = listed.json()
+        assert "rootDir" not in listed_body
+        assert listed_body["enabled"] is True
+        assert listed_body["entries"][0]["description"] == "see [redacted]"
+        assert listed_body["entries"][0]["accessToken"] == "[redacted]"
+        assert "/home/u" not in listed.text
+        assert "memory-secret" not in listed.text
+
+        tree = http.get("/v1/od/memory/tree", headers=DEVICE_HEADERS)
+        assert tree.status_code == 200, tree.text
+        assert "rootDir" not in tree.json()
+        assert tree.json()["tree"] == [{"id": "folder:user", "name": "User"}]
+
+        detail = http.get("/v1/od/memory/user_profile", headers=DEVICE_HEADERS)
+        assert detail.status_code == 200, detail.text
+        assert detail.json() == {
+            "entry": {
+                "id": "user_profile",
+                "name": "Me",
+                "description": "Profile",
+                "type": "profile",
+                "body": "Hello",
+            }
+        }
+        assert "rootDir" not in detail.text
+
+        updated = http.put(
+            "/v1/od/memory/user_profile", json=valid, headers=DEVICE_HEADERS
+        )
+        assert updated.status_code == 200, updated.text
+        assert updated.json() == {"entry": {"id": "user_profile", **valid}}
+        assert "rootDir" not in updated.text
+
+        invalid_bodies = [
+            {"type": "bogus", "name": "Me"},
+            {"name": "Me"},
+            {"type": "user", "name": ""},
+            {"type": "user", "name": "   "},
+            {"type": "user", "name": "x" * 201},
+            {"type": "user", "name": "Me", "description": "x" * 2001},
+            {"type": "user", "name": "Me", "description": 5},
+            {"type": "user", "name": "Me", "body": 5},
+            {"type": "user", "name": "Me", "extra": "drop"},
+        ]
+        for bad in invalid_bodies:
+            refused = http.put("/v1/od/memory/valid_id", json=bad)
+            assert refused.status_code == 400, (bad, refused.text)
+            assert refused.json()["error"]["code"] == "invalid_request"
+        missing = http.put("/v1/od/memory/valid_id")
+        assert missing.status_code == 400, missing.text
+        assert missing.json()["error"]["code"] == "invalid_request"
+
+        for path in (
+            "/v1/od/memory/Bad-ID",
+            f"/v1/od/memory/{'a' * 97}",
+            "/v1/od/memory/user:profile",
+        ):
+            bad_id = http.get(path)
+            assert bad_id.status_code == 400, (path, bad_id.text)
+            bad_put = http.put(path, json=valid)
+            assert bad_put.status_code == 400, (path, bad_put.text)
+        reserved = http.put("/v1/od/memory/tree", json=valid)
+        assert reserved.status_code == 404, reserved.text
+        rejected_query = http.get("/v1/od/memory?evil=1")
+        assert rejected_query.status_code == 400, rejected_query.text
+
+    assert [(r["method"], r["path"]) for r in state.requests] == [
+        ("GET", "/api/memory"),
+        ("GET", "/api/memory/tree"),
+        ("GET", "/api/memory/user_profile"),
+        ("PUT", "/api/memory/user_profile"),
+    ]
+    assert json.loads(state.requests[3]["body"]) == valid
+    for request in state.requests:
+        _assert_daemon_credentials(request)
+
+
+def test_marketplaces_projection_and_plugins_passthrough_scrub(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+) -> None:
+    state, url = daemon
+    row = {
+        "id": "community",
+        "url": "https://user:pass@example.com/marketplace.json?token=secret",
+        "specVersion": "1.0.0",
+        "version": "0.2.10",
+        "trust": "restricted",
+        "addedAt": "2026-01-01T00:00:00Z",
+        "refreshedAt": "2026-01-02T00:00:00Z",
+        "manifest": {
+            "name": "community",
+            "title": "Community",
+            "description": "Plugins",
+            "plugins": [
+                {"name": "p1", "fsPath": "/home/u/p1"},
+                {"name": "p2"},
+            ],
+            "secret": "manifest-secret",
+        },
+        "fsPath": "/home/u/store",
+        "extra": "drop",
+    }
+    _reply(
+        state,
+        "GET",
+        "/api/marketplaces",
+        {"marketplaces": [row]},
+    )
+    _reply(state, "GET", "/api/marketplaces/community", row)
+    _reply(
+        state,
+        "GET",
+        "/api/marketplaces/community/plugins",
+        {
+            "plugins": [
+                {
+                    "name": "p1",
+                    "fsPath": "/home/u/p1",
+                    "accessToken": "plugin-token-secret",
+                    "description": "see /home/u/readme",
+                }
+            ]
+        },
+    )
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        listed = http.get("/v1/od/marketplaces", headers=DEVICE_HEADERS)
+        detail = http.get("/v1/od/marketplaces/community", headers=DEVICE_HEADERS)
+        plugins = http.get(
+            "/v1/od/marketplaces/community/plugins", headers=DEVICE_HEADERS
+        )
+    assert listed.status_code == 200, listed.text
+    expected_row = {
+        "id": "community",
+        "url": "https://example.com/marketplace.json?token=[redacted]",
+        "specVersion": "1.0.0",
+        "version": "0.2.10",
+        "trust": "restricted",
+        "addedAt": "2026-01-01T00:00:00Z",
+        "refreshedAt": "2026-01-02T00:00:00Z",
+        "pluginCount": 2,
+        "manifest": {
+            "name": "community",
+            "title": "Community",
+            "description": "Plugins",
+        },
+    }
+    assert listed.json() == {"marketplaces": [expected_row]}
+    assert detail.status_code == 200, detail.text
+    assert detail.json() == expected_row
+    for leaked in (
+        "plugins",
+        "manifest-secret",
+        "user:pass",
+        "token=secret",
+        "/home/u",
+        "extra",
+    ):
+        assert leaked not in listed.text, leaked
+        assert leaked not in detail.text, leaked
+    assert plugins.status_code == 200, plugins.text
+    assert plugins.json() == {
+        "plugins": [
+            {
+                "name": "p1",
+                "accessToken": "[redacted]",
+                "description": "see [redacted]",
+            }
+        ]
+    }
+    assert "plugin-token-secret" not in plugins.text
+    assert "/home/u" not in plugins.text
+
+
+def test_automation_routes_passthrough_scrub_and_reject_validation(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+) -> None:
+    state, url = daemon
+    _reply(
+        state,
+        "GET",
+        "/api/automation-templates",
+        {
+            "templates": [
+                {"id": "t1", "title": "T", "body": "read /home/u/secret"}
+            ]
+        },
+    )
+    _reply(
+        state,
+        "GET",
+        "/api/automation-templates/t1",
+        {
+            "template": {
+                "id": "t1",
+                "title": "T",
+                "description": "see /home/u/note",
+                "fsPath": "/home/u/t1",
+            }
+        },
+    )
+    _reply(
+        state,
+        "GET",
+        "/api/automation-proposals",
+        {
+            "proposals": [
+                {
+                    "id": "pr1",
+                    "status": "pending-review",
+                    "summary": "see /home/u/proposal",
+                }
+            ]
+        },
+    )
+    _reply(
+        state,
+        "GET",
+        "/api/automation-proposals/pr1",
+        {
+            "proposal": {
+                "id": "pr1",
+                "status": "pending-review",
+                "patch": {"after": "/home/u/after"},
+            }
+        },
+    )
+    _reply(
+        state,
+        "POST",
+        "/api/automation-proposals/pr1/apply",
+        {"proposal": {"id": "pr1", "status": "applied"}, "result": {"action": "update"}},
+    )
+    _reply(
+        state,
+        "POST",
+        "/api/automation-proposals/pr1/reject",
+        {"proposal": {"id": "pr1", "status": "rejected"}},
+    )
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        templates = http.get("/v1/od/automation-templates", headers=DEVICE_HEADERS)
+        template = http.get("/v1/od/automation-templates/t1", headers=DEVICE_HEADERS)
+        proposals = http.get(
+            "/v1/od/automation-proposals?status=pending-review",
+            headers=DEVICE_HEADERS,
+        )
+        proposal = http.get(
+            "/v1/od/automation-proposals/pr1", headers=DEVICE_HEADERS
+        )
+        applied = http.post(
+            "/v1/od/automation-proposals/pr1/apply", headers=DEVICE_HEADERS
+        )
+        applied_empty = http.post(
+            "/v1/od/automation-proposals/pr1/apply", json={}, headers=DEVICE_HEADERS
+        )
+        rejected = http.post(
+            "/v1/od/automation-proposals/pr1/reject", headers=DEVICE_HEADERS
+        )
+        rejected_reason = http.post(
+            "/v1/od/automation-proposals/pr1/reject",
+            json={"reason": "too noisy"},
+            headers=DEVICE_HEADERS,
+        )
+        for bad in (
+            {"reason": "x" * 2001},
+            {"reason": 5},
+            {"reason": "ok", "extra": "x"},
+            {"extra": "x"},
+        ):
+            refused = http.post(
+                "/v1/od/automation-proposals/pr1/reject", json=bad
+            )
+            assert refused.status_code == 400, (bad, refused.text)
+            assert refused.json()["error"]["code"] == "invalid_request"
+        non_object = http.post(
+            "/v1/od/automation-proposals/pr1/reject",
+            content=b"[]",
+            headers={"Content-Type": "application/json"},
+        )
+        assert non_object.status_code == 400, non_object.text
+        bad_query = http.get("/v1/od/automation-proposals?bad=1")
+        assert bad_query.status_code == 400, bad_query.text
+
+    assert templates.status_code == 200, templates.text
+    assert templates.json()["templates"][0]["body"] == "read [redacted]"
+    assert template.status_code == 200, template.text
+    assert template.json()["template"]["description"] == "see [redacted]"
+    assert "fsPath" not in template.json()["template"]
+    assert proposals.status_code == 200, proposals.text
+    assert proposals.json()["proposals"][0]["summary"] == "see [redacted]"
+    assert any(
+        request["path"] == "/api/automation-proposals?status=pending-review"
+        for request in state.requests
+    )
+    assert proposal.status_code == 200, proposal.text
+    assert proposal.json()["proposal"]["patch"]["after"] == "[redacted]"
+    assert applied.status_code == 200, applied.text
+    assert applied_empty.status_code == 200, applied_empty.text
+    assert rejected.status_code == 200, rejected.text
+    assert rejected_reason.status_code == 200, rejected_reason.text
+    assert "proposal" in rejected_reason.json()
+
+    apply_requests = [
+        request
+        for request in state.requests
+        if request["path"] == "/api/automation-proposals/pr1/apply"
+    ]
+    assert [request["method"] for request in apply_requests] == ["POST", "POST"]
+    assert apply_requests[0]["body"] == b""
+    assert json.loads(apply_requests[1]["body"]) == {}
+    reject_requests = [
+        request
+        for request in state.requests
+        if request["path"] == "/api/automation-proposals/pr1/reject"
+    ]
+    assert reject_requests[0]["body"] == b""
+    assert json.loads(reject_requests[1]["body"]) == {"reason": "too noisy"}
+
+
+def test_routine_crud_bodies_queries_and_204(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+) -> None:
+    state, url = daemon
+    _reply(
+        state,
+        "POST",
+        "/api/routines",
+        {
+            "routine": {
+                "id": "rt1",
+                "name": "Daily",
+                "prompt": "use /home/u/secret",
+                "enabled": True,
+            }
+        },
+        status=201,
+    )
+    _reply(
+        state,
+        "GET",
+        "/api/routines/rt1",
+        {
+            "routine": {
+                "id": "rt1",
+                "prompt": "see /home/u/secret",
+                "enabled": True,
+            }
+        },
+    )
+    _reply(
+        state,
+        "PATCH",
+        "/api/routines/rt1",
+        {"routine": {"id": "rt1", "name": "Renamed"}},
+    )
+    state.replies[("DELETE", "/api/routines/rt1")] = (204, {}, b"")
+    _reply(
+        state,
+        "GET",
+        "/api/routines/rt1/runs",
+        {"runs": [{"id": "run1", "summary": "see /home/u/secret"}]},
+    )
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    create = {
+        "name": "Daily",
+        "prompt": "p",
+        "schedule": {"kind": "hourly", "minute": 0},
+        "target": {"mode": "create_each_run"},
+    }
+    update = {"name": "Renamed"}
+    with TestClient(app) as http:
+        created = http.post("/v1/od/routines", json=create, headers=DEVICE_HEADERS)
+        assert created.status_code == 201, created.text
+        assert created.json()["routine"]["prompt"] == "use [redacted]"
+        no_body = http.post("/v1/od/routines", headers=DEVICE_HEADERS)
+        assert no_body.status_code == 400, no_body.text
+        non_object = http.post(
+            "/v1/od/routines",
+            content=b"[]",
+            headers={"Content-Type": "application/json"},
+        )
+        assert non_object.status_code == 400, non_object.text
+
+        detail = http.get("/v1/od/routines/rt1", headers=DEVICE_HEADERS)
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["routine"]["prompt"] == "see [redacted]"
+
+        patched = http.patch(
+            "/v1/od/routines/rt1", json=update, headers=DEVICE_HEADERS
+        )
+        assert patched.status_code == 200, patched.text
+        assert patched.json()["routine"]["name"] == "Renamed"
+        missing_patch = http.patch("/v1/od/routines/rt1", headers=DEVICE_HEADERS)
+        assert missing_patch.status_code == 400, missing_patch.text
+
+        deleted = http.delete("/v1/od/routines/rt1", headers=DEVICE_HEADERS)
+        assert deleted.status_code == 204, deleted.text
+        assert deleted.content == b""
+
+        runs = http.get(
+            "/v1/od/routines/rt1/runs?limit=10", headers=DEVICE_HEADERS
+        )
+        assert runs.status_code == 200, runs.text
+        assert runs.json()["runs"][0]["summary"] == "see [redacted]"
+        for query in (
+            "limit=0",
+            "limit=101",
+            "limit=abc",
+            "limit=-1",
+            "limit=1.5",
+            "limit=",
+            "limit=1000",
+            "limit=%2B5",
+            "other=1",
+        ):
+            refused = http.get(f"/v1/od/routines/rt1/runs?{query}")
+            assert refused.status_code == 400, (query, refused.text)
+            assert refused.json()["error"]["code"] == "invalid_request"
+
+    assert [(request["method"], request["path"]) for request in state.requests] == [
+        ("POST", "/api/routines"),
+        ("GET", "/api/routines/rt1"),
+        ("PATCH", "/api/routines/rt1"),
+        ("DELETE", "/api/routines/rt1"),
+        ("GET", "/api/routines/rt1/runs?limit=10"),
+    ]
+    assert json.loads(state.requests[0]["body"]) == create
+    assert json.loads(state.requests[2]["body"]) == update
+    assert state.requests[2]["headers"]["content-type"] == "application/json"
+    assert state.requests[3]["body"] == b""
+    for request in state.requests:
+        _assert_daemon_credentials(request)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/v1/od/connectors?refresh=1"),
+        ("GET", "/v1/od/mcp/servers?projectId=p1"),
+        ("GET", "/v1/od/media/config?x=1"),
+        ("GET", "/v1/od/orbit/status?x=1"),
+        ("GET", "/v1/od/marketplaces?x=1"),
+        ("GET", "/v1/od/automation-templates?x=1"),
+        ("POST", "/v1/od/routines?x=1"),
+        ("PUT", "/v1/od/app-config?x=1"),
+    ],
+)
+def test_new_routes_refuse_undocumented_queries_before_the_daemon(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+    method: str,
+    path: str,
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        response = http.request(method, path, json={} if method == "PUT" else None)
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == "invalid_request"
+    assert state.requests == []
+
+
+def test_new_body_routes_keep_the_json_cap_and_reject_malformed_bodies(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+) -> None:
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    json_headers = {"Content-Type": "application/json"}
+    with TestClient(app) as http:
+        too_large = http.put(
+            "/v1/od/app-config",
+            content=b" " * (1024 * 1024 + 1),
+            headers=json_headers,
+        )
+        assert too_large.status_code == 413, too_large.text
+        assert too_large.json()["error"]["code"] == "payload_too_large"
+
+        malformed = http.patch(
+            "/v1/od/routines/rt1", content=b"not-json", headers=json_headers
+        )
+        assert malformed.status_code == 400, malformed.text
+        assert malformed.json()["error"]["code"] == "invalid_request"
+
+        non_object = http.put(
+            "/v1/od/app-config", content=b"[]", headers=json_headers
+        )
+        assert non_object.status_code == 400, non_object.text
+        assert non_object.json()["error"]["code"] == "invalid_request"
+    assert state.requests == []

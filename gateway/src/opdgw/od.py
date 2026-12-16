@@ -20,6 +20,7 @@ import binascii
 import ipaddress
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -59,6 +60,15 @@ _SCOPE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
 #: One project id / run id / skill id, as constrained by the daemon.
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+
+#: Design-system ids may carry the daemon's ``user:`` namespace prefix.
+_DESIGN_SYSTEM_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)?$")
+_DESIGN_SYSTEM_ID_ACTIONS = frozenset(
+    {"designSystem", "designSystemPreview", "designSystemShowcase"}
+)
+
+#: Memory entry ids are lowercase slugs; the daemon derives/validates the same shape.
+_MEMORY_ID_PATTERN = re.compile(r"^[a-z0-9_]{1,96}$")
 
 #: A project-relative file path may not contain a second encoding layer.
 _PERCENT_ESCAPE = re.compile(r"%[0-9a-f]{2}", re.IGNORECASE)
@@ -196,6 +206,7 @@ _PATH_KEYS = frozenset(
         "localpath",
         "resolveddir",
         "resolvedsource",
+        "rootdir",
         "skillroot",
     }
 )
@@ -224,9 +235,74 @@ _HOST_PATH_RE = re.compile(
 
 _REDACTED = "[redacted]"
 
+#: Credential-shaped query parameters redacted inside projected URLs.
+_URL_SECRET_PARAMS = frozenset(
+    {
+        "accesstoken",
+        "apikey",
+        "auth",
+        "authorization",
+        "code",
+        "idtoken",
+        "key",
+        "password",
+        "passwd",
+        "refreshtoken",
+        "secret",
+        "sig",
+        "signature",
+        "state",
+        "token",
+    }
+)
+
 
 def _normalized_key(key: str) -> str:
     return re.sub(r"[^a-z0-9]", "", key.lower())
+
+
+def _is_secret_query_key(key: str) -> bool:
+    normalized = _normalized_key(key)
+    return normalized in _URL_SECRET_PARAMS or normalized.endswith(
+        ("token", "secret", "password", "passwd", "apikey")
+    )
+
+
+def _scrub_url(value: Any) -> Any:
+    """Drop URL userinfo and redact credential-shaped query values."""
+    if not isinstance(value, str) or not value:
+        return value
+    if _CONTROL.search(value):
+        return _REDACTED
+    try:
+        parts = urllib.parse.urlsplit(value)
+        port = parts.port
+    except ValueError:
+        return _REDACTED
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        return _REDACTED
+    host = parts.hostname or ""
+    if not host:
+        return _REDACTED
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = host + (f":{port}" if port is not None else "")
+    query = parts.query
+    if query:
+        pairs = urllib.parse.parse_qsl(query, keep_blank_values=True)
+        query = urllib.parse.urlencode(
+            [
+                (
+                    key,
+                    _REDACTED if _is_secret_query_key(key) else val,
+                )
+                for key, val in pairs
+            ],
+            safe="[]",
+        )
+    return urllib.parse.urlunsplit(
+        (parts.scheme, netloc, parts.path, query, parts.fragment)
+    )
 
 
 def _host_url_pattern(host: str | None) -> re.Pattern[str] | None:
@@ -556,15 +632,28 @@ async def _request_json(request: Request, *, required: bool = False) -> dict[str
     return data
 
 
-def _safe_id(value: Any, *, action: str | None = None) -> str:
+def _safe_id(
+    value: Any, *, action: str | None = None, allow_colon: bool = False
+) -> str:
+    if action in _DESIGN_SYSTEM_ID_ACTIONS:
+        allow_colon = True
+    pattern = _DESIGN_SYSTEM_ID_PATTERN if allow_colon else _ID_PATTERN
     if (
         not isinstance(value, str)
         or not 1 <= len(value) <= 128
-        or value.strip(".") == ""
-        or not _ID_PATTERN.fullmatch(value)
+        or any(part.strip(".") == "" for part in value.split(":"))
+        or not pattern.fullmatch(value)
     ):
         raise _bad_request("Open Design id is missing or invalid")
     if action is not None and (action, value.lower()) in _RESERVED_PARAMS:
+        raise _not_found()
+    return value
+
+
+def _memory_id(value: Any, *, action: str = "memory") -> str:
+    if not isinstance(value, str) or not _MEMORY_ID_PATTERN.fullmatch(value):
+        raise _bad_request("Open Design memory id is missing or invalid")
+    if (action, value.lower()) in _RESERVED_PARAMS:
         raise _not_found()
     return value
 
@@ -1292,6 +1381,32 @@ _DAEMON_PATHS: dict[str, str] = {
     "conformance": "/api/critique/conformance",
     "routines": "/api/routines",
     "runRoutine": "/api/routines/:id/run",
+    "appConfig": "/api/app-config",
+    "updateAppConfig": "/api/app-config",
+    "velaStatus": "/api/integrations/vela/status",
+    "mediaConfig": "/api/media/config",
+    "orbitStatus": "/api/orbit/status",
+    "connectors": "/api/connectors",
+    "connectorStatuses": "/api/connectors/status",
+    "composioConfig": "/api/connectors/composio/config",
+    "mcpServers": "/api/mcp/servers",
+    "memories": "/api/memory",
+    "memoryTree": "/api/memory/tree",
+    "memory": "/api/memory/:id",
+    "marketplaces": "/api/marketplaces",
+    "marketplace": "/api/marketplaces/:id",
+    "marketplacePlugins": "/api/marketplaces/:id/plugins",
+    "automationTemplates": "/api/automation-templates",
+    "automationTemplate": "/api/automation-templates/:id",
+    "automationProposals": "/api/automation-proposals",
+    "automationProposal": "/api/automation-proposals/:id",
+    "applyAutomationProposal": "/api/automation-proposals/:id/apply",
+    "rejectAutomationProposal": "/api/automation-proposals/:id/reject",
+    "createRoutine": "/api/routines",
+    "routine": "/api/routines/:id",
+    "updateRoutine": "/api/routines/:id",
+    "deleteRoutine": "/api/routines/:id",
+    "routineRuns": "/api/routines/:id/runs",
 }
 
 #: Query keys each action may forward. Nothing else reaches the daemon.
@@ -1308,6 +1423,9 @@ _QUERY_KEYS: dict[str, tuple[str, ...]] = {
     "mediaModels": ("cloud", "projectId"),
     "mediaTasks": ("includeDone",),
     "conformance": ("windowDays", "shippedThreshold", "cleanParseThreshold"),
+    "velaStatus": ("refresh",),
+    "automationProposals": ("status",),
+    "routineRuns": ("limit",),
 }
 
 #: Query keys a live-artifact action cannot work without.
@@ -1325,6 +1443,15 @@ _RESERVED_PARAMS: set[tuple[str, str]] = {
     ("run", "active-count"),
     ("brand", "extract"),
     ("designSystem", "import"),
+    ("memory", "tree"),
+    ("memory", "index"),
+    ("memory", "config"),
+    ("memory", "extract"),
+    ("memory", "events"),
+    ("memory", "extractions"),
+    ("memory", "verifications"),
+    ("memory", "rules"),
+    ("memory", "connectors"),
 }
 
 _CRITIQUE_FIELDS = (
@@ -1367,6 +1494,431 @@ def _template_list(payload: dict[str, Any], key: str) -> dict[str, Any]:
     return projected
 
 
+# ── New route projections and body validators ───────────────────────────────
+
+_APP_CONFIG_SAFE_KEYS = (
+    "privacyDecisionAt",
+    "agentId",
+    "customInstructions",
+    "odNextStrategyMode",
+)
+_APP_CONFIG_UPDATE_KEYS = frozenset(
+    {"telemetry", "customInstructions", "privacyDecisionAt"}
+)
+_APP_CONFIG_TELEMETRY_KEYS = ("metrics", "content")
+_MEMORY_ENTRY_TYPES = frozenset(
+    {"profile", "user", "feedback", "project", "reference", "rule"}
+)
+_MEMORY_UPDATE_KEYS = frozenset({"type", "name", "description", "body"})
+_REQUIRED_BODY_ACTIONS = frozenset(
+    {"updateAppConfig", "createRoutine", "updateRoutine"}
+)
+_VELA_AUTH_STAGE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+
+
+def _unknown_fields_error(what: str, unknown: list[str]) -> GatewayError:
+    fields = _sanitize_message(", ".join(unknown))
+    return _bad_request(f"{what} does not accept field(s): {fields}")
+
+
+def _project_app_config(payload: Any, od: OpenDesign) -> Any:
+    if not isinstance(payload, dict) or not isinstance(payload.get("config"), dict):
+        raise _upstream_invalid("Open Design app-config response is invalid")
+    config = payload["config"]
+    projected: dict[str, Any] = {}
+    telemetry = config.get("telemetry")
+    if isinstance(telemetry, dict):
+        projected["telemetry"] = {
+            key: telemetry[key]
+            for key in _APP_CONFIG_TELEMETRY_KEYS
+            if isinstance(telemetry.get(key), bool)
+        }
+    for key in _APP_CONFIG_SAFE_KEYS:
+        if key not in config:
+            continue
+        value = config[key]
+        if value is None or (
+            isinstance(value, (str, int, float)) and not isinstance(value, bool)
+        ):
+            projected[key] = value
+    return {"config": projected}
+
+
+def _check_app_config_telemetry(value: Any) -> dict[str, bool]:
+    if not isinstance(value, dict):
+        raise _bad_request("app-config telemetry must be a JSON object")
+    unknown = sorted(set(value) - set(_APP_CONFIG_TELEMETRY_KEYS))
+    if unknown:
+        raise _unknown_fields_error("app-config telemetry", unknown)
+    cleaned: dict[str, bool] = {}
+    for key in _APP_CONFIG_TELEMETRY_KEYS:
+        if key not in value:
+            continue
+        if not isinstance(value[key], bool):
+            raise _bad_request(f"app-config telemetry.{key} must be a boolean")
+        cleaned[key] = value[key]
+    return cleaned
+
+
+def _validate_app_config_update(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _APP_CONFIG_UPDATE_KEYS)
+    if unknown:
+        raise _unknown_fields_error("app-config", unknown)
+    forwarded: dict[str, Any] = {}
+    if "telemetry" in data:
+        forwarded["telemetry"] = _check_app_config_telemetry(data["telemetry"])
+    if "customInstructions" in data:
+        value = data["customInstructions"]
+        if not isinstance(value, str) or len(value) > 16000:
+            raise _bad_request(
+                "app-config customInstructions must be a string of at most 16000 characters"
+            )
+        forwarded["customInstructions"] = value
+    if "privacyDecisionAt" in data:
+        value = data["privacyDecisionAt"]
+        if isinstance(value, str):
+            valid = len(value) <= 64
+        elif isinstance(value, bool):
+            valid = False
+        elif isinstance(value, int):
+            valid = abs(value) < 10**64
+        elif isinstance(value, float):
+            valid = math.isfinite(value) and abs(value) < 1e64
+        else:
+            valid = False
+        if not valid:
+            raise _bad_request(
+                "app-config privacyDecisionAt must be a string or number of at most 64"
+            )
+        forwarded["privacyDecisionAt"] = value
+    return forwarded
+
+
+def _project_vela_status(payload: Any, od: OpenDesign) -> Any:
+    if not isinstance(payload, dict):
+        raise _upstream_invalid("Open Design vela status response is invalid")
+    projected: dict[str, Any] = {}
+    for key in ("loggedIn", "loginInFlight"):
+        if isinstance(payload.get(key), bool):
+            projected[key] = payload[key]
+    if "sessionState" in payload and (
+        payload["sessionState"] is None or isinstance(payload["sessionState"], str)
+    ):
+        projected["sessionState"] = payload["sessionState"]
+    if "profile" in payload and (
+        payload["profile"] is None or isinstance(payload["profile"], str)
+    ):
+        projected["profile"] = payload["profile"]
+    if "user" in payload:
+        user = payload["user"]
+        if user is None:
+            projected["user"] = None
+        elif isinstance(user, dict):
+            projected["user"] = {
+                key: user[key]
+                for key in ("plan", "balanceUsd")
+                if key in user
+                and (
+                    user[key] is None
+                    or isinstance(user[key], (str, int, float))
+                )
+            }
+    if "account" in payload:
+        account = payload["account"]
+        if account is None:
+            projected["account"] = None
+        elif isinstance(account, dict):
+            projected["account"] = {
+                key: account[key]
+                for key in ("plan", "balanceUsd")
+                if key in account
+                and (
+                    account[key] is None
+                    or isinstance(account[key], (str, int, float))
+                )
+            }
+    stages = payload.get("authStages")
+    if isinstance(stages, list):
+        safe_stages: list[str] = []
+        for stage in stages:
+            if isinstance(stage, dict):
+                stage = stage.get("stage")
+            if isinstance(stage, str) and _VELA_AUTH_STAGE_RE.fullmatch(stage):
+                safe_stages.append(stage)
+        if safe_stages:
+            projected["authStages"] = safe_stages
+    if "loginError" in payload:
+        error = payload["loginError"]
+        if isinstance(error, str):
+            projected["loginError"] = _sanitize_message(
+                error, od._token, od.daemon_url
+            )
+        elif error is None:
+            projected["loginError"] = None
+    return projected
+
+
+def _project_media_config(payload: Any, od: OpenDesign) -> Any:
+    if not isinstance(payload, dict):
+        raise _upstream_invalid("Open Design media config response is invalid")
+    providers_out: dict[str, Any] = {}
+    providers = payload.get("providers")
+    if isinstance(providers, dict):
+        for provider_id, entry in providers.items():
+            if not isinstance(provider_id, str) or not isinstance(entry, dict):
+                continue
+            projected: dict[str, Any] = {}
+            if isinstance(entry.get("configured"), bool):
+                projected["configured"] = entry["configured"]
+            if isinstance(entry.get("source"), str):
+                projected["source"] = entry["source"]
+            if isinstance(entry.get("apiKeyTail"), str):
+                projected["apiKeyTail"] = entry["apiKeyTail"]
+            if isinstance(entry.get("baseUrl"), str):
+                projected["baseUrl"] = _scrub_url(entry["baseUrl"])
+            if isinstance(entry.get("model"), str):
+                projected["model"] = entry["model"]
+            providers_out[provider_id] = projected
+    aliases = payload.get("aliases")
+    aliases_out = {
+        key: aliases[key]
+        if isinstance(aliases, dict) and isinstance(aliases.get(key), dict)
+        else {}
+        for key in ("effective", "env", "stored")
+    }
+    return {"providers": providers_out, "aliases": aliases_out}
+
+
+def _project_orbit_status(payload: Any, od: OpenDesign) -> Any:
+    if not isinstance(payload, dict):
+        raise _upstream_invalid("Open Design orbit status response is invalid")
+    config_in = payload.get("config")
+    config_out: dict[str, Any] = {}
+    if isinstance(config_in, dict):
+        for key in ("enabled", "time", "templateSkillId"):
+            if key in config_in and (
+                config_in[key] is None or isinstance(config_in[key], (str, bool))
+            ):
+                config_out[key] = config_in[key]
+    out: dict[str, Any] = {"config": config_out}
+    for key in ("running", "nextRunAt", "lastRun", "lastRunsByTemplate"):
+        if key in payload:
+            out[key] = payload[key]
+    return out
+
+
+def _project_connector_statuses(payload: Any, od: OpenDesign) -> Any:
+    if not isinstance(payload, dict) or not isinstance(payload.get("statuses"), dict):
+        return payload
+    cleaned: dict[str, Any] = {}
+    for connector_id, status in payload["statuses"].items():
+        if not isinstance(connector_id, str):
+            continue
+        if isinstance(status, dict):
+            item = dict(status)
+            if isinstance(item.get("lastError"), str):
+                item["lastError"] = _sanitize_message(
+                    item["lastError"], od._token, od.daemon_url
+                )
+            cleaned[connector_id] = item
+        else:
+            cleaned[connector_id] = status
+    projected = dict(payload)
+    projected["statuses"] = cleaned
+    return projected
+
+
+def _project_connectors(payload: Any, od: OpenDesign) -> Any:
+    if not isinstance(payload, dict) or not isinstance(
+        payload.get("connectors"), list
+    ):
+        raise _upstream_invalid("Open Design connector list response is invalid")
+    connectors: list[dict[str, Any]] = []
+    for item in payload["connectors"]:
+        if not isinstance(item, dict):
+            continue
+        projected: dict[str, Any] = {}
+        for key in ("id", "name", "provider", "category", "status"):
+            if isinstance(item.get(key), str):
+                projected[key] = item[key]
+        if isinstance(item.get("description"), str):
+            projected["description"] = item["description"]
+        tools = item.get("tools")
+        if isinstance(tools, list):
+            projected["toolCount"] = len(tools)
+        elif isinstance(item.get("toolCount"), int) and not isinstance(
+            item.get("toolCount"), bool
+        ):
+            projected["toolCount"] = item["toolCount"]
+        else:
+            projected["toolCount"] = 0
+        if isinstance(item.get("accountLabel"), str):
+            projected["accountLabel"] = item["accountLabel"]
+        if isinstance(item.get("lastError"), str):
+            projected["lastError"] = _sanitize_message(
+                item["lastError"], od._token, od.daemon_url
+            )
+        connectors.append(projected)
+    return {"connectors": connectors}
+
+
+def _project_mcp_servers(payload: Any, od: OpenDesign) -> Any:
+    if not isinstance(payload, dict) or not isinstance(payload.get("servers"), list):
+        raise _upstream_invalid("Open Design MCP server response is invalid")
+    servers: list[dict[str, Any]] = []
+    for item in payload["servers"]:
+        if not isinstance(item, dict):
+            continue
+        projected: dict[str, Any] = {}
+        for key in ("id", "label", "templateId", "transport", "authMode"):
+            if isinstance(item.get(key), str):
+                projected[key] = item[key]
+        if isinstance(item.get("enabled"), bool):
+            projected["enabled"] = item["enabled"]
+        if isinstance(item.get("url"), str):
+            projected["url"] = _scrub_url(item["url"])
+        servers.append(projected)
+    return {"servers": servers}
+
+
+def _drop_key_recursive(value: Any, key: str) -> Any:
+    if isinstance(value, dict):
+        return {
+            name: _drop_key_recursive(item, key)
+            for name, item in value.items()
+            if isinstance(name, str) and name.lower() != key
+        }
+    if isinstance(value, list):
+        return [_drop_key_recursive(item, key) for item in value]
+    return value
+
+
+def _project_memory(payload: Any, od: OpenDesign) -> Any:
+    return _drop_key_recursive(payload, "rootdir")
+
+
+def _validate_memory_update(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _MEMORY_UPDATE_KEYS)
+    if unknown:
+        raise _unknown_fields_error("memory entry", unknown)
+    entry_type = data.get("type")
+    if not isinstance(entry_type, str) or entry_type not in _MEMORY_ENTRY_TYPES:
+        raise _bad_request(
+            "memory entry type must be one of "
+            + ", ".join(sorted(_MEMORY_ENTRY_TYPES))
+        )
+    name = data.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name) > 200:
+        raise _bad_request(
+            "memory entry name must be a non-empty string of at most 200 characters"
+        )
+    forwarded: dict[str, Any] = {"type": entry_type, "name": name}
+    if "description" in data:
+        description = data["description"]
+        if not isinstance(description, str) or len(description) > 2000:
+            raise _bad_request(
+                "memory entry description must be a string of at most 2000 characters"
+            )
+        forwarded["description"] = description
+    if "body" in data:
+        body = data["body"]
+        if not isinstance(body, str):
+            raise _bad_request("memory entry body must be a string")
+        forwarded["body"] = body
+    return forwarded
+
+
+def _validate_automation_rejection(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - {"reason"})
+    if unknown:
+        raise _unknown_fields_error("automation rejection", unknown)
+    if "reason" not in data:
+        return {}
+    reason = data["reason"]
+    if not isinstance(reason, str) or len(reason) > 2000:
+        raise _bad_request(
+            "automation rejection reason must be a string of at most 2000 characters"
+        )
+    return {"reason": reason}
+
+
+def _project_marketplace_row(row: Any) -> Any:
+    if not isinstance(row, dict):
+        raise _upstream_invalid("Open Design marketplace response is invalid")
+    manifest_in = row.get("manifest")
+    manifest_out: dict[str, Any] = {}
+    plugin_count = 0
+    if isinstance(manifest_in, dict):
+        for key in ("name", "title", "description"):
+            if isinstance(manifest_in.get(key), str):
+                manifest_out[key] = manifest_in[key]
+        plugins = manifest_in.get("plugins")
+        if isinstance(plugins, list):
+            plugin_count = len(plugins)
+    projected: dict[str, Any] = {}
+    for key in (
+        "id",
+        "url",
+        "specVersion",
+        "version",
+        "trust",
+        "addedAt",
+        "refreshedAt",
+    ):
+        if key not in row:
+            continue
+        value = row[key]
+        if key == "url" and isinstance(value, str):
+            projected[key] = _scrub_url(value)
+        elif value is None or isinstance(value, (str, int, float, bool)):
+            projected[key] = value
+    projected["pluginCount"] = plugin_count
+    projected["manifest"] = manifest_out
+    return projected
+
+
+def _project_marketplaces(payload: Any, od: OpenDesign) -> Any:
+    if not isinstance(payload, dict) or not isinstance(
+        payload.get("marketplaces"), list
+    ):
+        raise _upstream_invalid("Open Design marketplace list response is invalid")
+    return {
+        "marketplaces": [
+            _project_marketplace_row(row) for row in payload["marketplaces"]
+        ]
+    }
+
+
+def _project_marketplace(payload: Any, od: OpenDesign) -> Any:
+    if isinstance(payload, dict) and isinstance(payload.get("marketplace"), dict):
+        payload = payload["marketplace"]
+    return _project_marketplace_row(payload)
+
+
+def _project_marketplace_plugins(payload: Any, od: OpenDesign) -> Any:
+    if not isinstance(payload, dict) or not isinstance(payload.get("plugins"), list):
+        raise _upstream_invalid("Open Design marketplace plugins response is invalid")
+    return {"plugins": payload["plugins"]}
+
+
+_RESPONSE_PROJECTORS: dict[str, Callable[[Any, OpenDesign], Any]] = {
+    "appConfig": _project_app_config,
+    "updateAppConfig": _project_app_config,
+    "velaStatus": _project_vela_status,
+    "mediaConfig": _project_media_config,
+    "orbitStatus": _project_orbit_status,
+    "connectors": _project_connectors,
+    "connectorStatuses": _project_connector_statuses,
+    "mcpServers": _project_mcp_servers,
+    "memories": _project_memory,
+    "memoryTree": _project_memory,
+    "memory": _project_memory,
+    "marketplaces": _project_marketplaces,
+    "marketplace": _project_marketplace,
+    "marketplacePlugins": _project_marketplace_plugins,
+}
+
+
 def _filtered_query(request: Request, action: str) -> list[tuple[str, str]]:
     items = request.query_params.multi_items()
     required = _REQUIRED_QUERY_KEYS.get(action, ())
@@ -1401,6 +1953,15 @@ def _filtered_query(request: Request, action: str) -> list[tuple[str, str]]:
             )
         if len(value) > 2048:
             raise _bad_request("Open Design query parameter is too long")
+        if action == "velaStatus" and key == "refresh" and value not in {"1", "true"}:
+            raise _bad_request(
+                "Open Design action velaStatus accepts refresh=1 or refresh=true only"
+            )
+        if action == "routineRuns" and key == "limit":
+            if not re.fullmatch(r"[0-9]{1,3}", value) or not 1 <= int(value) <= 100:
+                raise _bad_request(
+                    "Open Design routine run limit must be an integer from 1 to 100"
+                )
         total += len(key) + len(value)
         result.append((key, value))
     if total > 8192:
@@ -1411,7 +1972,13 @@ def _filtered_query(request: Request, action: str) -> list[tuple[str, str]]:
 def _fill_path(template: str, action: str, request: Request) -> str:
     if ":id" not in template:
         return template
-    value = _safe_id(request.path_params.get("id"), action=action)
+    raw = request.path_params.get("id")
+    if action == "memory":
+        value = _memory_id(raw, action=action)
+    else:
+        value = _safe_id(
+            raw, action=action, allow_colon=action in _DESIGN_SYSTEM_ID_ACTIONS
+        )
     return template.replace(":id", _quote_segment(value))
 
 
@@ -1710,17 +2277,33 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
     if action == "refreshLiveArtifact" and _has_body(request):
         raise _bad_request("Open Design live-artifact refresh takes no request body")
     body: Any = _UNSET
-    if method == "POST":
-        if action == "createProject":
-            project = dict(await _request_json(request, required=False))
-            supplied = project.get("id")
-            if supplied is None or supplied == "":
-                project["id"] = str(uuid.uuid4())
-            else:
-                project["id"] = _safe_id(supplied)
-            body = project
+    if action == "createProject":
+        project = dict(await _request_json(request, required=False))
+        supplied = project.get("id")
+        if supplied is None or supplied == "":
+            project["id"] = str(uuid.uuid4())
+        else:
+            project["id"] = _safe_id(supplied)
+        body = project
+    elif method in {"POST", "PUT", "PATCH"}:
+        required = action in _REQUIRED_BODY_ACTIONS or (
+            action == "memory" and method == "PUT"
+        )
+        if required:
+            supplied_body = await _request_json(request, required=True)
         elif _has_body(request):
-            body = await _request_json(request, required=True)
+            supplied_body = await _request_json(request, required=True)
+        else:
+            supplied_body = None
+        if supplied_body is not None:
+            if action == "updateAppConfig":
+                body = _validate_app_config_update(supplied_body)
+            elif action == "memory" and method == "PUT":
+                body = _validate_memory_update(supplied_body)
+            elif action == "rejectAutomationProposal":
+                body = _validate_automation_rejection(supplied_body)
+            else:
+                body = supplied_body
     stream = await od.open(
         method,
         path,
@@ -1748,6 +2331,9 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
             payload = _template_list(payload, list_key)
         elif action in _SUMMARY_CATALOGS and request.query_params.get("summary") == "1":
             payload = catalog_summary(payload, action)
+        projector = _RESPONSE_PROJECTORS.get(action)
+        if projector is not None:
+            payload = projector(payload, od)
         data = _json_bytes(_scrub(payload, od.daemon_url, od._secrets))
     headers = _response_headers(upstream_headers)
     if "content-type" not in headers and data:
@@ -2885,6 +3471,34 @@ _PROXY_SPECS: tuple[tuple[str, str, str], ...] = (
     ("GET", "/v1/od/critique/conformance", "conformance"),
     ("GET", "/v1/od/routines", "routines"),
     ("POST", "/v1/od/routines/{id}/run", "runRoutine"),
+    # New Open Design surfaces: literal routes before parameterized ones.
+    ("GET", "/v1/od/app-config", "appConfig"),
+    ("PUT", "/v1/od/app-config", "updateAppConfig"),
+    ("GET", "/v1/od/vela/status", "velaStatus"),
+    ("GET", "/v1/od/media/config", "mediaConfig"),
+    ("GET", "/v1/od/orbit/status", "orbitStatus"),
+    ("GET", "/v1/od/connectors", "connectors"),
+    ("GET", "/v1/od/connectors/status", "connectorStatuses"),
+    ("GET", "/v1/od/connectors/composio/config", "composioConfig"),
+    ("GET", "/v1/od/mcp/servers", "mcpServers"),
+    ("GET", "/v1/od/memory", "memories"),
+    ("GET", "/v1/od/memory/tree", "memoryTree"),
+    ("GET", "/v1/od/marketplaces", "marketplaces"),
+    ("GET", "/v1/od/automation-templates", "automationTemplates"),
+    ("GET", "/v1/od/automation-proposals", "automationProposals"),
+    ("POST", "/v1/od/routines", "createRoutine"),
+    ("GET", "/v1/od/memory/{id}", "memory"),
+    ("PUT", "/v1/od/memory/{id}", "memory"),
+    ("GET", "/v1/od/marketplaces/{id}", "marketplace"),
+    ("GET", "/v1/od/marketplaces/{id}/plugins", "marketplacePlugins"),
+    ("GET", "/v1/od/automation-templates/{id}", "automationTemplate"),
+    ("GET", "/v1/od/automation-proposals/{id}", "automationProposal"),
+    ("POST", "/v1/od/automation-proposals/{id}/apply", "applyAutomationProposal"),
+    ("POST", "/v1/od/automation-proposals/{id}/reject", "rejectAutomationProposal"),
+    ("GET", "/v1/od/routines/{id}", "routine"),
+    ("PATCH", "/v1/od/routines/{id}", "updateRoutine"),
+    ("DELETE", "/v1/od/routines/{id}", "deleteRoutine"),
+    ("GET", "/v1/od/routines/{id}/runs", "routineRuns"),
 )
 
 

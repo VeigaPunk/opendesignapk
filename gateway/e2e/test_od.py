@@ -162,6 +162,83 @@ CASES: tuple[RouteCase, ...] = (
         target="live_artifact",
     ),
     RouteCase("media-models", "GET", f"{OD}/media/models"),
+    RouteCase("app-config", "GET", f"{OD}/app-config"),
+    RouteCase(
+        "app-config-update",
+        "PUT",
+        f"{OD}/app-config",
+        body={"unexpected": "e2e sweep"},
+    ),
+    RouteCase("vela-status", "GET", f"{OD}/vela/status"),
+    RouteCase("media-config", "GET", f"{OD}/media/config"),
+    RouteCase("orbit-status", "GET", f"{OD}/orbit/status"),
+    RouteCase("connectors", "GET", f"{OD}/connectors"),
+    RouteCase("connectors-status", "GET", f"{OD}/connectors/status"),
+    RouteCase(
+        "connectors-composio-config", "GET", f"{OD}/connectors/composio/config"
+    ),
+    RouteCase("mcp-servers", "GET", f"{OD}/mcp/servers"),
+    RouteCase("memory-list", "GET", f"{OD}/memory"),
+    RouteCase("memory-tree", "GET", f"{OD}/memory/tree"),
+    RouteCase("memory-entry", "GET", f"{OD}/memory/{{id}}", target="memory"),
+    RouteCase(
+        "memory-update",
+        "PUT",
+        f"{OD}/memory/{{id}}",
+        target="memory",
+        body={"type": "bogus", "name": "e2e sweep"},
+    ),
+    RouteCase("marketplaces", "GET", f"{OD}/marketplaces"),
+    RouteCase("marketplace", "GET", f"{OD}/marketplaces/{{id}}", target="marketplace"),
+    RouteCase(
+        "marketplace-plugins",
+        "GET",
+        f"{OD}/marketplaces/{{id}}/plugins",
+        target="marketplace",
+    ),
+    RouteCase("automation-templates", "GET", f"{OD}/automation-templates"),
+    RouteCase(
+        "automation-template",
+        "GET",
+        f"{OD}/automation-templates/{{id}}",
+        target="automation_template",
+    ),
+    RouteCase("automation-proposals", "GET", f"{OD}/automation-proposals"),
+    RouteCase(
+        "automation-proposal",
+        "GET",
+        f"{OD}/automation-proposals/{{id}}",
+        target="automation_proposal",
+    ),
+    RouteCase(
+        "automation-proposal-apply",
+        "POST",
+        f"{OD}/automation-proposals/{{id}}/apply",
+        target="automation_proposal",
+    ),
+    RouteCase(
+        "automation-proposal-reject",
+        "POST",
+        f"{OD}/automation-proposals/{{id}}/reject",
+        target="automation_proposal",
+        body={"reason": "e2e sweep"},
+    ),
+    RouteCase("routine-create", "POST", f"{OD}/routines", body={}),
+    RouteCase("routine", "GET", f"{OD}/routines/{{id}}", target="routine"),
+    RouteCase(
+        "routine-update",
+        "PATCH",
+        f"{OD}/routines/{{id}}",
+        target="routine",
+        body={"name": "e2e sweep rename"},
+    ),
+    RouteCase("routine-delete", "DELETE", f"{OD}/routines/{{id}}", target="routine"),
+    RouteCase(
+        "routine-runs",
+        "GET",
+        f"{OD}/routines/{{id}}/runs?limit=5",
+        target="routine",
+    ),
     RouteCase("plugins", "GET", f"{OD}/plugins"),
     RouteCase("plugin", "GET", f"{OD}/plugins/{{id}}", target="plugin"),
     RouteCase("preview-file", "GET", f"{OD}/preview/{{scope}}/{{path:path}}", "preview_file"),
@@ -299,6 +376,7 @@ _DUMMY = SimpleNamespace(
     live_artifact=ABSENT,
     routine=ABSENT,
     run=ABSENT,
+    memory="e2e_absent_memory",
 )
 
 
@@ -314,6 +392,7 @@ class SweepState:
     brand: str = ABSENT
     live_artifact: str = ABSENT
     routine: str = ABSENT
+    memory: str = "e2e_absent_memory"
     created_projects: list[str] = field(default_factory=list)
 
 
@@ -775,6 +854,8 @@ class _RecordingHandler(BaseHTTPRequestHandler):
     do_GET = _serve
     do_POST = _serve
     do_DELETE = _serve
+    do_PUT = _serve
+    do_PATCH = _serve
 
 
 @pytest.fixture()
