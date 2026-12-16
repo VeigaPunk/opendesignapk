@@ -436,6 +436,8 @@ class _Handler(BaseHTTPRequestHandler):
     do_GET = _handle
     do_POST = _handle
     do_DELETE = _handle
+    do_PUT = _handle
+    do_PATCH = _handle
 
 
 @pytest.fixture()
@@ -669,6 +671,9 @@ def test_unknown_routes_and_reserved_ids_never_reach_the_daemon(
             ("GET", "/v1/od/design-systems/import"),
             ("GET", "/v1/od/design-templates/anything/extra"),
             ("DELETE", "/v1/od/projects/p1/files/index.html"),
+            ("GET", "/v1/od/memory/index"),
+            ("GET", "/v1/od/memory/config"),
+            ("PUT", "/v1/od/memory/tree"),
         ):
             response = http.request(method, path)
             assert response.status_code == 404, (method, path, response.text)
@@ -1064,7 +1069,9 @@ def test_push_job_uploads_the_asset_multipart(daemon: Any, tmp_path: Path) -> No
 
 def test_proxy_allowlist_matches_contract():
     # Appendix A (54 omp method/path pairs), then the two preview capabilities,
-    # asset push and the four additional template reads. No wildcard proxy.
+    # asset push, the four additional template reads and the later Settings,
+    # connectors, MCP, memory, marketplace, automation and routine surfaces.
+    # No wildcard proxy.
     expected = {
         "GET": """
             /status /agents /projects /projects/{id} /projects/{id}/files
@@ -1078,6 +1085,13 @@ def test_proxy_allowlist_matches_contract():
             /media/models /projects/{id}/media/tasks /critique/conformance /routines
             /preview/{scope}/{path:path} /design-templates/{id} /design-templates/{id}/example
             /prompt-templates/{id} /prompt-templates/{id}/example
+            /app-config /vela/status /media/config /orbit/status
+            /connectors /connectors/status /connectors/composio/config
+            /mcp/servers /memory /memory/tree /memory/{id}
+            /marketplaces /marketplaces/{id} /marketplaces/{id}/plugins
+            /automation-templates /automation-templates/{id}
+            /automation-proposals /automation-proposals/{id}
+            /routines/{id} /routines/{id}/runs
         """,
         "POST": """
             /projects /projects/{id}/duplicate /runs /runs/{id}/cancel
@@ -1087,11 +1101,14 @@ def test_proxy_allowlist_matches_contract():
             /media/tasks/{id}/wait /import/claude-design /import/folder
             /projects/{id}/critique /routines/{id}/run /clip
             /projects/{id}/preview-scope /projects/{id}/push
+            /automation-proposals/{id}/apply /automation-proposals/{id}/reject /routines
         """,
-        "DELETE": "/projects/{id}",
+        "PUT": "/app-config /memory/{id}",
+        "PATCH": "/routines/{id}",
+        "DELETE": "/projects/{id} /routines/{id}",
     }
     actual = [(method, route.path) for route in od.routes for method in route.methods if method != "HEAD"]
-    assert len(actual) == 61
+    assert len(actual) == 88
     assert set(actual) == {
         (method, "/v1/od" + name) for method, names in expected.items() for name in names.split()
     }
