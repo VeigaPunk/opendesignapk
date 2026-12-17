@@ -74,6 +74,7 @@ _AMR_STATUS = {
 _KIND_ORDER = {"image": 0, "video": 1, "audio": 2, "text": 3}
 _AUDIO_NATIVE_KINDS = ("audio_speech", "audio_music", "audio_sound_effects")
 _DRAFT_MODELS = ("deepseek-v4.1-flash", "gpt-6-luna", "claude-haiku-5.5")
+_DRAFT_MAX_TOKENS = {"prompt": 700, "metadata": 1200}
 _PRICE_RE = re.compile(
     r"\$\s*(?P<min>\d+(?:\.\d+)?)\s*"
     r"(?:[–—−-]\s*\$?\s*(?P<max>\d+(?:\.\d+)?))?\s*"
@@ -1587,11 +1588,15 @@ _STRICT_JSON_INSTRUCTION = (
 )
 
 
-def _draft_model(app: Any, available: set[str]) -> str | None:
+def _draft_models(app: Any, available: set[str]) -> list[str]:
     configured = getattr(app.state, "draft_model", None)
     candidates = [configured.strip()] if isinstance(configured, str) and configured.strip() else []
     candidates.extend(_DRAFT_MODELS)
-    return next((candidate for candidate in candidates if candidate in available), None)
+    return [candidate for candidate in dict.fromkeys(candidates) if candidate in available]
+
+
+def _draft_model(app: Any, available: set[str]) -> str | None:
+    return next(iter(_draft_models(app, available)), None)
 
 
 def _trim_draft_text(text: str, flags: list[dict]) -> str:
@@ -1599,6 +1604,51 @@ def _trim_draft_text(text: str, flags: list[dict]) -> str:
         flags.append({"field": "text", "limit": MAX_DRAFT_TEXT, "originalChars": len(text)})
         return text[:MAX_DRAFT_TEXT].rstrip()
     return text
+
+
+async def _draft_candidate(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    task: str,
+    model: str,
+    system: str,
+    user: str,
+) -> tuple[str, dict | None, GatewayError | None]:
+    """Run one model's attempts; return ``(text, parsed, error)``.
+
+    A non-``None`` error means this candidate produced no usable text or invalid
+    metadata JSON after its retries, so the caller may try the next candidate.
+    Transport and provider HTTP errors propagate unchanged.
+    """
+    attempts = 2 if task == "metadata" else 1
+    for attempt in range(attempts):
+        instruction = system if attempt == 0 else f"{system} {_STRICT_JSON_INSTRUCTION}"
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": user},
+            ],
+            "max_tokens": _DRAFT_MAX_TOKENS[task],
+            "stream": False,
+        }
+        response = await _post_json(
+            client, url, payload, DRAFT_READ_LIMIT,
+            "AMR text model", not_found="model_not_found",
+        )
+        try:
+            text = _assistant_text(response)
+        except GatewayError as error:
+            return "", None, error
+        if task != "metadata":
+            return text, None, None
+        parsed = _json_object(text)
+        if parsed is not None:
+            return text, parsed, None
+    return "", None, GatewayError(
+        "upstream_error", "AMR text model did not return valid JSON", status=502
+    )
 
 
 async def amr_draft(request: Request) -> JSONResponse:
@@ -1646,43 +1696,36 @@ async def amr_draft(request: Request) -> JSONResponse:
         if requested not in available:
             raise GatewayError("model_not_found", f"model {requested} is not a text model",
                                detail={"model": requested, "kind": "text"}, status=404)
-        model = requested
+        models = [requested]
     else:
-        model = _draft_model(request.app, available)
-        if model is None:
+        models = _draft_models(request.app, available)
+        if not models:
             raise GatewayError("upstream_error", "no AMR text model is available", status=502)
     key, base, _ = _amr_config()
     system = _draft_system(task, platform_id, allowed, limits)
     user = _draft_user(task, context, asset_context)
     headers = {"Accept": "application/json", "Authorization": f"Bearer {key}", "User-Agent": "opdgw"}
+    model = ""
     parsed: dict | None = None
     text = ""
+    last_error: GatewayError | None = None
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(60.0), follow_redirects=False, trust_env=False, headers=headers
     ) as client:
-        for attempt in range(2):
-            instruction = system if attempt == 0 else f"{system} {_STRICT_JSON_INSTRUCTION}"
-            payload = {
-                "model": model,
-                "messages": [
-                    {"role": "system", "content": instruction},
-                    {"role": "user", "content": user},
-                ],
-                "max_tokens": 700 if task == "metadata" else 400,
-                "stream": False,
-            }
-            response = await _post_json(
-                client, base + "/chat/completions", payload, DRAFT_READ_LIMIT,
-                "AMR text model", not_found="model_not_found",
+        for candidate in models:
+            candidate_text, candidate_parsed, error = await _draft_candidate(
+                client, base + "/chat/completions", task=task, model=candidate,
+                system=system, user=user,
             )
-            text = _assistant_text(response)
-            if task != "metadata":
-                break
-            parsed = _json_object(text)
-            if parsed is not None:
-                break
-    if task == "metadata" and parsed is None:
-        raise GatewayError("upstream_error", "AMR text model did not return valid JSON", status=502)
+            if error is not None:
+                last_error = error
+                continue
+            model, text, parsed = candidate, candidate_text, candidate_parsed
+            break
+        else:
+            raise last_error or GatewayError(
+                "upstream_error", "AMR text model returned no text", status=502
+            )
     text = _redact_key(text, key)
     parsed = _redact_key(parsed, key)
     flags: list[dict] = []
