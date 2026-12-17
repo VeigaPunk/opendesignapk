@@ -614,6 +614,114 @@ internal fun filterMemories(entries: List<OdMemoryEntry>, query: String): List<O
     }
 }
 
+/** One node of `GET /memory/tree`: either a folder bucket or an entry under a folder. */
+internal data class OdMemoryTreeNode(
+    val id: String,
+    val parentId: String?,
+    val name: String,
+    val description: String?,
+    val kind: String,
+    val type: String,
+    val scope: String?,
+    val updatedAt: String?,
+    val childrenCount: Int?,
+) {
+    val isFolder: Boolean get() = kind == "folder" || id.startsWith("folder:")
+
+    /** Entry ids the detail route accepts; folders are buckets, not memories. */
+    val detailId: String? get() = if (!isFolder) id.takeIf(::isValidMemoryId) else null
+
+    companion object {
+        fun from(raw: JsonObject): OdMemoryTreeNode? {
+            val id = raw.string("id")?.takeIf { it.isNotBlank() } ?: return null
+            return OdMemoryTreeNode(
+                id = id,
+                parentId = raw.string("parentId")?.takeIf { it.isNotBlank() },
+                name = raw.string("name")?.takeIf { it.isNotBlank() } ?: id,
+                description = raw.string("description")?.takeIf { it.isNotBlank() },
+                kind = raw.string("kind")?.trim().orEmpty(),
+                type = raw.string("type")?.trim().orEmpty(),
+                scope = raw.string("scope")?.takeIf { it.isNotBlank() },
+                updatedAt = raw.timestamp("updatedAt"),
+                childrenCount = raw.int("childrenCount"),
+            )
+        }
+    }
+}
+
+/** One folder section of the memory tree and the entries it holds. */
+internal data class OdMemoryTreeSection(
+    val id: String,
+    val title: String,
+    val description: String?,
+    val folderId: String?,
+    val entries: List<OdMemoryTreeNode>,
+)
+
+/**
+ * `GET /memory/tree` returns a flat node list: folder nodes plus entry nodes carrying `parentId`.
+ * The tree is grouped here so the screen can show each folder with its entries and filter both.
+ */
+internal class OdMemoryTree(val raw: JsonObject) {
+    val enabled: Boolean get() = raw.bool("enabled") ?: false
+
+    val nodes: List<OdMemoryTreeNode> =
+        raw.objects("tree").mapNotNull(OdMemoryTreeNode::from).distinctBy { it.id }
+
+    private val folders: List<OdMemoryTreeNode> = nodes.filter { it.isFolder }
+
+    private val entries: List<OdMemoryTreeNode> =
+        nodes.filterNot { it.isFolder }.filter { it.detailId != null }
+
+    /** Folders in daemon order with their entries; orphans land in a final "Other" section. */
+    fun sections(query: String = ""): List<OdMemoryTreeSection> {
+        val term = query.trim()
+        val folderNodes = folders
+        val folderIds = folderNodes.map { it.id }.toSet()
+        val grouped = entries.groupBy { it.parentId?.takeIf(folderIds::contains) }
+
+        fun matches(node: OdMemoryTreeNode): Boolean =
+            listOf(node.name, node.description, node.type, node.scope)
+                .any { it?.contains(term, ignoreCase = true) == true }
+
+        val result = mutableListOf<OdMemoryTreeSection>()
+        folderNodes.forEach { folder ->
+            val children = grouped[folder.id].orEmpty()
+            val matching = when {
+                term.isEmpty() || matches(folder) -> children
+                else -> children.filter(::matches)
+            }
+            if (term.isEmpty() || matches(folder) || matching.isNotEmpty()) {
+                result += OdMemoryTreeSection(
+                    id = folder.id,
+                    title = folder.name,
+                    description = folder.description,
+                    folderId = folder.id,
+                    entries = matching,
+                )
+            }
+        }
+        val orphans = grouped[null].orEmpty().filter { term.isEmpty() || matches(it) }
+        if (orphans.isNotEmpty()) {
+            result += OdMemoryTreeSection(
+                id = ORPHAN_MEMORY_SECTION,
+                title = "Other memories",
+                description = null,
+                folderId = null,
+                entries = orphans,
+            )
+        }
+        return result
+    }
+
+    private companion object {
+        const val ORPHAN_MEMORY_SECTION = "orphans"
+    }
+}
+
+internal fun JsonElement?.memoryTree(): OdMemoryTree =
+    OdMemoryTree(this as? JsonObject ?: JsonObject(emptyMap()))
+
 internal data class OdMemoryEntryDetail(
     val id: String,
     val name: String,

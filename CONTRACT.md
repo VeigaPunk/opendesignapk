@@ -171,8 +171,8 @@ Node, when needed, comes from fnm. Build output and scratch work stay out of ver
 Source: the Open Design integration contract in the omp repository (branch `feat/open-design`),
 OD daemon pinned at `nexu-io/open-design@5898d2fe` (v0.27.4). Prefix `/api/open-design` there is `/v1/od`
 here; "the host's auth" there is the gateway bearer here. This table plus the preview capabilities, asset
-push, the extra template reads and the service surface routes in Amendment 17 is the complete allowlist —
-88 method/path registrations.
+push, the extra template reads, the service surface routes in Amendment 17 and the project workspace routes
+in Amendment 18 is the complete allowlist — 94 method/path registrations.
 
 ### Proxy routes (all under `/api/open-design`)
 
@@ -183,7 +183,7 @@ auth/CSRF rule. The router refuses any path not in this table (no generic passth
 | --- | --- | --- |
 | status | `GET /status` → `{ reachable, daemonUrl, version, auth }` | `/api/health`, `/api/version` |
 | agents | `GET /agents` | `/api/agents` |
-| projects | `GET /projects`, `POST /projects`, `GET /projects/:id`, `DELETE /projects/:id`, `GET /projects/:id/files`, `GET /projects/:id/files/:name/preview`, `GET /projects/:id/conversations`, `GET /projects/:id/preview-url`, `POST /projects/:id/duplicate` | `/api/projects*` |
+| projects | `GET /projects`, `POST /projects`, `GET/PATCH/DELETE /projects/:id`, `GET /projects/:id/files`, `GET /projects/:id/files/:name/preview`, `POST /projects/:id/files/rename`, `DELETE /projects/:id/files/:name`, `GET/POST/DELETE /projects/:id/folders`, `GET /projects/:id/conversations`, `GET /projects/:id/preview-url`, `POST /projects/:id/duplicate` | `/api/projects*` |
 | runs | `GET /runs`, `POST /runs`, `GET /runs/:id`, `POST /runs/:id/cancel`, `GET /runs/:id/events` (SSE passthrough) | `/api/runs*`, `/api/chat` |
 | export | `GET /projects/:id/export/manifest`, `POST /projects/:id/export` body `{ format: "html" \| "pdf" \| "pptx" \| "mp4" \| "zip" \| "image" }` | `/api/projects/:id/export*`, deck/pdf export |
 | deploy | `POST /projects/:id/deploy/preflight`, `POST /projects/:id/deploy`, `GET /projects/:id/deployments` | `/api/projects/:id/deploy*` |
@@ -286,7 +286,7 @@ A single-file preview cannot carry its sibling assets, and a sandboxed iframe se
 
 DTO field names follow the OD daemon responses at the pinned commit; `contract.ts` cites the OD source.
 
-## Amendments (2026-12-11; Amendment 17 added 2026-12-16)
+## Amendments (2026-12-11; Amendment 17 added 2026-12-16; Amendment 18 added 2026-12-17)
 
 Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `research/SYNTHESIS.md`.
 
@@ -391,3 +391,18 @@ Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `r
     - Routine create/update bodies and automation proposal apply/reject bodies follow the daemon rules;
       reject accepts only an optional `reason` ≤2,000 chars. Proposals/templates are scrubbed like every
       other proxy response.
+18. **Open Design project workspace routes.** These routes follow the website's project file panel and
+    rename/list flows; they stay device-bearer protected, strip caller headers, accept no query parameters
+    and are scrubbed like every other proxy response.
+    - `PATCH /v1/od/projects/:id` accepts only `name`, `designSystemId` and `skillId`. `name` is a non-blank
+      string of at most 200 characters after trimming (forwarded trimmed); `designSystemId` may carry one
+      safe namespace colon (e.g. `user:untitled-design-system`) and `skillId` is a safe id
+      (`[A-Za-z0-9._-]{1,128}`); both bindings accept `null` or `""` to clear and are forwarded as `null`.
+      Unknown fields are refused before any daemon call.
+    - `POST /v1/od/projects/:id/files/rename` accepts `{from, to}`, both project-relative paths without `.`
+      or `..` segments, absolute prefixes, backslashes, control characters or a second percent-encoding
+      layer; unknown fields are refused.
+    - `DELETE /v1/od/projects/:id/files/:name` (nested relative paths allowed) deletes one project file
+      through the daemon's `DELETE /api/projects/:id/raw/*` route with the same path validation.
+    - `GET /v1/od/projects/:id/folders` lists folders; `POST` accepts `{name}` and `DELETE` accepts `{path}`
+      (a JSON body on DELETE), both validated as project-relative paths; unknown fields are refused.

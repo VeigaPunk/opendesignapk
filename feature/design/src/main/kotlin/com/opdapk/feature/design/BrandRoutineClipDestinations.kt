@@ -28,6 +28,12 @@ fun NavGraphBuilder.brandRoutineClipDestinations(nav: NavHostController) {
     composable<RoutineDetailRoute> { entry ->
         RoutineDetailScreen(id = entry.toRoute<RoutineDetailRoute>().id, nav = nav)
     }
+    composable<AutomationTemplateDetailRoute> { entry ->
+        AutomationTemplateDetailScreen(
+            id = entry.toRoute<AutomationTemplateDetailRoute>().id,
+            nav = nav,
+        )
+    }
     composable<ClipRoute> { entry ->
         val route = entry.toRoute<ClipRoute>()
         ClipScreen(

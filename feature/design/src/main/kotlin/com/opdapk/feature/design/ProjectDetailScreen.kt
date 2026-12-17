@@ -151,6 +151,10 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                             label = "New run",
                             onClick = { nav.navigate(RunComposerRoute(projectId, latestConversationId)) },
                         )
+                        ActionButton(
+                            label = "Clip a page",
+                            onClick = { nav.navigate(ClipRoute(projectId = projectId)) },
+                        )
                         ActionButton(label = "Runs", onClick = { nav.navigate(RunsRoute(projectId)) })
                         ActionButton(
                             label = "Live artifacts",

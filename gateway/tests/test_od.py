@@ -670,7 +670,8 @@ def test_unknown_routes_and_reserved_ids_never_reach_the_daemon(
             ("GET", "/v1/od/brands/extract"),
             ("GET", "/v1/od/design-systems/import"),
             ("GET", "/v1/od/design-templates/anything/extra"),
-            ("DELETE", "/v1/od/projects/p1/files/index.html"),
+            ("GET", "/v1/od/projects/p1/raw/index.html"),
+            ("DELETE", "/v1/od/projects/p1/folders/extra"),
             ("GET", "/v1/od/memory/index"),
             ("GET", "/v1/od/memory/config"),
             ("PUT", "/v1/od/memory/tree"),
@@ -1075,6 +1076,7 @@ def test_proxy_allowlist_matches_contract():
     expected = {
         "GET": """
             /status /agents /projects /projects/{id} /projects/{id}/files
+            /projects/{id}/folders
             /projects/{id}/files/{name:path}/preview /projects/{id}/conversations
             /projects/{id}/preview-url /runs /runs/{id} /runs/{id}/events
             /projects/{id}/export/manifest /projects/{id}/deployments
@@ -1095,6 +1097,7 @@ def test_proxy_allowlist_matches_contract():
         """,
         "POST": """
             /projects /projects/{id}/duplicate /runs /runs/{id}/cancel
+            /projects/{id}/files/rename /projects/{id}/folders
             /projects/{id}/export /projects/{id}/deploy/preflight /projects/{id}/deploy
             /design-systems/import /plugins/install /plugins/{id}/apply /plugins/{id}/uninstall
             /brands/extract /live-artifacts/{id}/refresh /projects/{id}/media/generate
@@ -1104,11 +1107,11 @@ def test_proxy_allowlist_matches_contract():
             /automation-proposals/{id}/apply /automation-proposals/{id}/reject /routines
         """,
         "PUT": "/app-config /memory/{id}",
-        "PATCH": "/routines/{id}",
-        "DELETE": "/projects/{id} /routines/{id}",
+        "PATCH": "/projects/{id} /routines/{id}",
+        "DELETE": "/projects/{id} /projects/{id}/files/{name:path} /projects/{id}/folders /routines/{id}",
     }
     actual = [(method, route.path) for route in od.routes for method in route.methods if method != "HEAD"]
-    assert len(actual) == 88
+    assert len(actual) == 94
     assert set(actual) == {
         (method, "/v1/od" + name) for method, names in expected.items() for name in names.split()
     }

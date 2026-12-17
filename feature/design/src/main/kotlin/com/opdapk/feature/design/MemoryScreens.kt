@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,13 +53,20 @@ import kotlinx.serialization.json.JsonNull
 
 private const val MEMORY_RELOAD_KEY = "memory_reload"
 
-/** Saved memories the design service keeps, with their enabled state and a search filter. */
+private enum class MemoryView(val label: String) {
+    List("List"),
+    Tree("Tree"),
+}
+
+/** Saved memories the design service keeps: a flat list and its folder tree, both searchable. */
 @Composable
 internal fun MemoryScreen(nav: NavHostController) {
     val entry = nav.currentBackStackEntry
     val api = rememberGatewayApi()
     var refreshToken by remember { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
+    var viewName by rememberSaveable { mutableStateOf(MemoryView.List.name) }
+    val view = MemoryView.entries.firstOrNull { it.name == viewName } ?: MemoryView.List
     val load = rememberOdCachedLoad("memory", refreshToken) { client ->
         client.odGet(OdPaths.MEMORY).memoryList()
     }
@@ -95,47 +105,208 @@ internal fun MemoryScreen(nav: NavHostController) {
                 label = "Search memories",
                 modifier = Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
             )
-            OdLoadBox(
-                load = load,
-                modifier = Modifier.fillMaxSize(),
-                isEmpty = { false },
-            ) { list ->
-                val filtered = remember(query, list.entries) { filterMemories(list.entries, query) }
-                val bottomBar = rememberBottomBarPadding()
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = OpdSpacing.lg,
-                        end = OpdSpacing.lg,
-                        top = OpdSpacing.xs,
-                        bottom = OpdSpacing.sm + bottomBar,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-                ) {
-                    item { MemoryStateCard(list) }
-                    when {
-                        list.entries.isEmpty() -> item {
-                            EmptyState(
-                                title = "No memories",
-                                message = "Memories the design service keeps appear here.",
-                            )
-                        }
-
-                        filtered.isEmpty() -> item {
-                            EmptyState(
-                                title = "No matches",
-                                message = "No memory matches that search.",
-                            )
-                        }
-
-                        else -> items(filtered, key = { it.id }) { memory ->
-                            MemoryRow(memory = memory, onOpen = {
-                                nav.navigate(MemoryDetailRoute(memory.id)) { launchSingleTop = true }
-                            })
-                        }
-                    }
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = OpdSpacing.lg),
+                horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+            ) {
+                MemoryView.entries.forEach { item ->
+                    FilterChip(
+                        selected = view == item,
+                        onClick = { viewName = item.name },
+                        label = { Text(item.label) },
+                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                    )
                 }
             }
+            when (view) {
+                MemoryView.List -> MemoryListContent(load = load, query = query, nav = nav)
+                MemoryView.Tree -> {
+                    val treeLoad = rememberOdCachedLoad("memory-tree", refreshToken) { client ->
+                        client.odGet(OdPaths.MEMORY_TREE).memoryTree()
+                    }
+                    MemoryTreeContent(load = treeLoad, query = query, nav = nav)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryListContent(
+    load: OdLoad<OdMemoryList>,
+    query: String,
+    nav: NavHostController,
+) {
+    OdLoadBox(
+        load = load,
+        modifier = Modifier.fillMaxSize(),
+        isEmpty = { false },
+    ) { list ->
+        val filtered = remember(query, list.entries) { filterMemories(list.entries, query) }
+        val bottomBar = rememberBottomBarPadding()
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = OpdSpacing.lg,
+                end = OpdSpacing.lg,
+                top = OpdSpacing.xs,
+                bottom = OpdSpacing.sm + bottomBar,
+            ),
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+        ) {
+            item { MemoryStateCard(list) }
+            when {
+                list.entries.isEmpty() -> item {
+                    EmptyState(
+                        title = "No memories",
+                        message = "Memories the design service keeps appear here.",
+                    )
+                }
+
+                filtered.isEmpty() -> item {
+                    EmptyState(
+                        title = "No matches",
+                        message = "No memory matches that search.",
+                    )
+                }
+
+                else -> items(filtered, key = { it.id }) { memory ->
+                    MemoryRow(memory = memory, onOpen = {
+                        nav.navigate(MemoryDetailRoute(memory.id)) { launchSingleTop = true }
+                    })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryTreeContent(
+    load: OdLoad<OdMemoryTree>,
+    query: String,
+    nav: NavHostController,
+) {
+    OdLoadBox(
+        load = load,
+        modifier = Modifier.fillMaxSize(),
+        emptyTitle = "No memories",
+        emptyMessage = "Memories the design service keeps appear here.",
+        isEmpty = { it.nodes.isEmpty() },
+    ) { tree ->
+        val sections = remember(query, tree.nodes) { tree.sections(query) }
+        if (sections.isEmpty()) {
+            EmptyState(
+                title = "No matches",
+                message = "No memory matches that search.",
+                modifier = Modifier.padding(horizontal = OpdSpacing.lg),
+            )
+        } else {
+            val bottomBar = rememberBottomBarPadding()
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = OpdSpacing.lg,
+                    end = OpdSpacing.lg,
+                    top = OpdSpacing.xs,
+                    bottom = OpdSpacing.sm + bottomBar,
+                ),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+            ) {
+                items(sections, key = { it.id }) { section ->
+                    MemoryTreeSectionCard(section = section, onOpen = { memoryId ->
+                        nav.navigate(MemoryDetailRoute(memoryId)) { launchSingleTop = true }
+                    })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryTreeSectionCard(
+    section: OdMemoryTreeSection,
+    onOpen: (String) -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(OpdSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+        ) {
+            Text(
+                text = section.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            section.description?.let { description ->
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = if (section.entries.size == 1) "1 entry" else "${section.entries.size} entries",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (section.entries.isEmpty()) {
+                Text(
+                    text = "No memories in this folder.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                section.entries.forEach { entry ->
+                    HorizontalDivider()
+                    MemoryTreeEntryRow(entry = entry, onOpen = { onOpen(entry.id) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryTreeEntryRow(entry: OdMemoryTreeNode, onOpen: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = OpdSpacing.touchTarget)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(vertical = OpdSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+    ) {
+        Text(
+            text = entry.name,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        entry.description?.let { description ->
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val meta = listOfNotNull(
+            entry.type.takeIf { it.isNotBlank() }?.let(::readableLabel),
+            entry.updatedAt,
+        ).joinToString(" · ")
+        if (meta.isNotBlank()) {
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

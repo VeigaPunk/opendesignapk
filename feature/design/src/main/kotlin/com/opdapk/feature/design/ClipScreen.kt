@@ -33,6 +33,30 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+/** `POST /clip` body: trims text fields and targets an existing project or a new one. */
+internal fun buildClipBody(
+    url: String,
+    title: String,
+    html: String,
+    projectId: String?,
+    newProjectName: String,
+): JsonObject {
+    val trimmedTitle = title.trim()
+    val trimmedProjectId = projectId?.trim()?.takeIf { it.isNotEmpty() }
+    val trimmedName = newProjectName.trim()
+    val target = when {
+        trimmedProjectId != null -> buildJsonObject { put("projectId", trimmedProjectId) }
+        trimmedName.isNotEmpty() -> buildJsonObject { put("newProjectName", trimmedName) }
+        else -> null
+    }
+    return buildJsonObject {
+        put("url", url.trim())
+        if (trimmedTitle.isNotEmpty()) put("title", trimmedTitle)
+        if (html.isNotBlank()) put("html", html)
+        if (target != null) put("target", target)
+    }
+}
+
 /**
  * Saves a page into a design project. A link alone keeps a reference with its title and URL;
  * pasted HTML is clipped as page content.
@@ -71,23 +95,20 @@ internal fun ClipScreen(
         submitting = true
         scope.launch {
             try {
-                val trimmedTitle = pageTitle.trim()
-                val trimmedName = newProjectName.trim()
-                val target = when {
-                    projectId != null -> buildJsonObject { put("projectId", projectId) }
-                    trimmedName.isNotEmpty() -> buildJsonObject { put("newProjectName", trimmedName) }
-                    else -> null
-                }
-                val body = buildJsonObject {
-                    put("url", trimmedLink)
-                    if (trimmedTitle.isNotEmpty()) put("title", trimmedTitle)
-                    if (html.isNotBlank()) put("html", html)
-                    if (target != null) put("target", target)
-                }
+                val targetProjectId = projectId?.trim()?.takeIf { it.isNotEmpty() }
+                val body = buildClipBody(
+                    url = trimmedLink,
+                    title = pageTitle,
+                    html = html,
+                    projectId = targetProjectId,
+                    newProjectName = newProjectName,
+                )
                 val answer = client.odPost(OdPaths.CLIP, body) as? JsonObject
                 val clippedProjectId = answer?.obj("project")?.string("id")
                 if (clippedProjectId.isNullOrBlank()) {
                     error = "The page was saved, but the design service did not say which project it used."
+                } else if (targetProjectId != null && clippedProjectId == targetProjectId) {
+                    nav.popBackStack()
                 } else {
                     nav.navigate(ProjectDetailRoute(clippedProjectId)) { launchSingleTop = true }
                 }

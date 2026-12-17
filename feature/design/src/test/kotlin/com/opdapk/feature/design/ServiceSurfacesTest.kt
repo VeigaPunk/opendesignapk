@@ -255,6 +255,56 @@ class ServiceSurfacesTest {
     }
 
     @Test
+    fun memoryTreeGroupsFoldersEntriesOrphansAndFiltersByQuery() {
+        val tree = json(
+            """
+            {"enabled":true,"rootDir":"/srv/project/memory","tree":[
+              {"id":"folder:user","parentId":null,"path":"/user","name":"User","description":"User memory",
+               "kind":"folder","type":"user","scope":"global","childrenCount":1,
+               "updatedAt":"2026-12-15T09:00:00Z"},
+              {"id":"pref_1","parentId":"folder:user","path":"/user/pref_1","name":"Prefers dark",
+               "description":"UI preference","kind":"entry","type":"user","scope":"global",
+               "updatedAt":"2026-12-15T10:00:00Z","childrenCount":0},
+              {"id":"folder:feedback","parentId":null,"name":"Feedback","description":"Feedback memory",
+               "kind":"folder","type":"feedback","scope":"global","childrenCount":0},
+              {"id":"orphan_1","parentId":null,"name":"Loose memory","description":"Unfiled note",
+               "kind":"entry","type":"reference","updatedAt":"2026-12-14T08:00:00Z"},
+              {"id":"bad-id","parentId":"folder:user","name":"Bad id","kind":"entry","type":"user"},
+              {"id":"","name":"Blank id","kind":"entry"}
+            ]}
+            """.trimIndent(),
+        ).memoryTree()
+        assertTrue(tree.enabled)
+        assertEquals(5, tree.nodes.size)
+
+        val sections = tree.sections()
+        assertEquals(listOf("folder:user", "folder:feedback", "orphans"), sections.map { it.id })
+        assertEquals("User memory", sections[0].description)
+        assertEquals(listOf("pref_1"), sections[0].entries.map { it.id })
+        assertEquals("Prefers dark", sections[0].entries[0].name)
+        assertEquals("UI preference", sections[0].entries[0].description)
+        assertEquals(0, sections[0].entries[0].childrenCount)
+        assertTrue(sections[1].entries.isEmpty())
+        assertEquals("Other memories", sections[2].title)
+        assertEquals(listOf("orphan_1"), sections[2].entries.map { it.id })
+
+        val dark = tree.sections("dark")
+        assertEquals(listOf("folder:user"), dark.map { it.id })
+        assertEquals(listOf("pref_1"), dark[0].entries.map { it.id })
+        assertEquals(listOf("folder:feedback"), tree.sections("feedback").map { it.id })
+        val unfiled = tree.sections("unfiled")
+        assertEquals(listOf("orphans"), unfiled.map { it.id })
+        assertEquals(listOf("orphan_1"), unfiled[0].entries.map { it.id })
+        assertTrue(tree.sections("nothing-matches").isEmpty())
+
+        val minimal = json("""{"tree":[{"id":"folder:user","name":"User"}]}""").memoryTree()
+        assertFalse(minimal.enabled)
+        assertEquals(listOf("folder:user"), minimal.sections().map { it.id })
+        assertEquals("User", minimal.sections()[0].title)
+        assertTrue(json("null").memoryTree().nodes.isEmpty())
+    }
+
+    @Test
     fun marketplaceAndPluginsParseAndResolveInstallSource() {
         val marketplaces = json(
             """

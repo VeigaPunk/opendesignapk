@@ -144,6 +144,9 @@ The allowlist also serves the phone's Open Design service surfaces (`CONTRACT.md
 `/mcp/servers` (no credentials), `/memory*`, `/marketplaces*`, `/automation-templates*`,
 `/automation-proposals*` and routine create/read/update/delete/runs. Every response is projected
 or scrubbed of host paths and secrets; caller workspace headers are never forwarded.
+Amendment 18 adds the project workspace routes: `PATCH /v1/od/projects/{id}` (rename or bind a
+design system/skill), `POST /v1/od/projects/{id}/files/rename`, `DELETE /v1/od/projects/{id}/files/{name}`
+and `GET/POST/DELETE /v1/od/projects/{id}/folders`, with strict field and project-relative path checks.
 
 `GET /v1/amr/models?kind=image|video|audio|text` merges both AMR catalogues with the local
 generation roles, so the app can render a form per model: `roles` lists every pipeline role, `native`

@@ -158,6 +158,9 @@ internal fun RoutinesScreen(nav: NavHostController) {
                 AutomationsTab.Templates -> TemplatesTab(
                     modifier = Modifier.fillMaxSize(),
                     api = api,
+                    onOpen = { id ->
+                        nav.navigate(AutomationTemplateDetailRoute(id)) { launchSingleTop = true }
+                    },
                 )
 
                 AutomationsTab.Proposals -> ProposalsTab(
@@ -468,7 +471,11 @@ private fun RoutineCreateDialog(
 }
 
 @Composable
-private fun TemplatesTab(modifier: Modifier, api: GatewayApi?) {
+private fun TemplatesTab(
+    modifier: Modifier,
+    api: GatewayApi?,
+    onOpen: (String) -> Unit,
+) {
     if (api == null) {
         UnpairedState(modifier)
         return
@@ -511,7 +518,7 @@ private fun TemplatesTab(modifier: Modifier, api: GatewayApi?) {
                     verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
                 ) {
                     items(filtered, key = { it.id }) { template ->
-                        AutomationTemplateCard(template)
+                        AutomationTemplateCard(template, onOpen = { onOpen(template.id) })
                     }
                 }
             }
@@ -520,8 +527,13 @@ private fun TemplatesTab(modifier: Modifier, api: GatewayApi?) {
 }
 
 @Composable
-private fun AutomationTemplateCard(template: AutomationTemplate) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+private fun AutomationTemplateCard(template: AutomationTemplate, onOpen: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = OpdSpacing.touchTarget)
+            .clickable(onClick = onOpen),
+    ) {
         Column(
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
@@ -572,6 +584,141 @@ private fun AutomationTemplateCard(template: AutomationTemplate) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+/** One automation template in full: purpose, triggers, sinks, review policy and every stage. */
+@Composable
+internal fun AutomationTemplateDetailScreen(id: String, nav: NavHostController) {
+    val api = rememberGatewayApi()
+    val load = rememberOdLoad("automation-template:$id", id) { client ->
+        parseAutomationTemplateResponse(client.odGet(AutomationPaths.automationTemplate(id)))
+    }
+
+    DesignScaffold(
+        title = "Automation template",
+        onBack = { nav.popBackStack() },
+    ) { modifier ->
+        if (api == null) {
+            UnpairedState(modifier)
+            return@DesignScaffold
+        }
+        val template = load.value
+        when {
+            load.loading && template == null -> SkeletonCardList(count = 3, modifier = modifier)
+
+            load.error != null && template == null -> ErrorState(
+                title = "That template did not load",
+                message = load.error,
+                onRetry = { load.reload() },
+                modifier = modifier,
+            )
+
+            template == null -> EmptyState(
+                title = "That template is not here",
+                message = "The design service did not return this automation template.",
+                modifier = modifier,
+            )
+
+            else -> {
+                val bottomBar = rememberBottomBarPadding()
+                Column(
+                    modifier = modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)
+                        .padding(bottom = bottomBar),
+                    verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
+                ) {
+                    SectionCard(title = template.title) {
+                        if (template.purpose.isNotBlank()) {
+                            Text(
+                                text = template.purpose,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                        if (template.description.isNotBlank() && template.description != template.purpose) {
+                            Text(
+                                text = template.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (template.tags.isNotEmpty()) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+                            ) {
+                                template.tags.forEach { tag -> ServiceChip(tag) }
+                            }
+                        }
+                    }
+                    SectionCard(title = "Details") {
+                        KeyValue("ID", template.id.takeIf { it.isNotBlank() })
+                        KeyValue(
+                            "Review policy",
+                            template.reviewPolicy.takeIf { it.isNotBlank() }?.let(::readableLabel),
+                        )
+                        KeyValue(
+                            "Token compression",
+                            template.tokenCompression.takeIf { it.isNotBlank() }?.let(::readableLabel),
+                        )
+                        KeyValue("Triggers", template.triggerKinds.joinToString(", ").takeIf { it.isNotBlank() })
+                        KeyValue("Sources", template.sourceKinds.joinToString(", ").takeIf { it.isNotBlank() })
+                        KeyValue("Outputs", template.outputSinks.joinToString(", ").takeIf { it.isNotBlank() })
+                    }
+                    SectionCard(
+                        title = "Stages",
+                        subtitle = when (template.stages.size) {
+                            0 -> null
+                            1 -> "1 stage"
+                            else -> "${template.stages.size} stages"
+                        },
+                    ) {
+                        if (template.stages.isEmpty()) {
+                            Text(
+                                text = "This template lists no stages.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            template.stages.forEachIndexed { index, stage ->
+                                if (index > 0) HorizontalDivider()
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = OpdSpacing.xs),
+                                    verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+                                ) {
+                                    Text(
+                                        text = stage.title.takeIf { it.isNotBlank() } ?: stage.id,
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    val meta = listOfNotNull(
+                                        stage.id.takeIf { it.isNotBlank() }?.let { "ID $it" },
+                                        stage.kind.takeIf { it.isNotBlank() }?.let(::readableLabel),
+                                    ).joinToString(" · ")
+                                    if (meta.isNotBlank()) {
+                                        Text(
+                                            text = meta,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    stage.description?.let { description ->
+                                        Text(
+                                            text = description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

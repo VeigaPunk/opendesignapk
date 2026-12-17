@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -334,6 +335,43 @@ class AutomationsTest {
         assertTrue(filterAutomationTemplates(templates, "nothing").isEmpty())
         assertTrue(parseAutomationTemplates(JsonNull).isEmpty())
         assertTrue(parseAutomationTemplates(parseObject("""{"templates":[]}""")).isEmpty())
+    }
+
+    @Test
+    fun automationTemplateDetailParsesTheEnvelopeAndDirectObject() {
+        val detail = parseAutomationTemplateResponse(
+            parseObject(
+                """
+                {"template":{
+                  "id":"extract-design-system",
+                  "title":"Extract design system",
+                  "description":"Draft a DESIGN.md",
+                  "purpose":"Evolve the design system",
+                  "triggerKinds":["manual"],
+                  "sourceKinds":["url"],
+                  "stages":[{"id":"ingest","kind":"ingest","title":"Capture source"}],
+                  "outputSinks":["design-system"],
+                  "reviewPolicy":"always",
+                  "tokenCompression":"balanced",
+                  "tags":["memory"]
+                }}
+                """.trimIndent(),
+            ),
+        )
+        assertNotNull(detail)
+        assertEquals("extract-design-system", detail!!.id)
+        assertEquals("Evolve the design system", detail.purpose)
+        assertEquals("Capture source", detail.stages.single().title)
+        assertEquals(listOf("design-system"), detail.outputSinks)
+        assertEquals(listOf("memory"), detail.tags)
+
+        val direct = parseAutomationTemplateResponse(
+            parseObject("""{"id":"t2","title":"Direct"}"""),
+        )
+        assertEquals("t2", direct?.id)
+        assertNull(parseAutomationTemplateResponse(parseObject("{}")))
+        assertNull(parseAutomationTemplateResponse(parseObject("""{"template":{"title":"No id"}}""")))
+        assertNull(parseAutomationTemplateResponse(JsonNull))
     }
 
     @Test

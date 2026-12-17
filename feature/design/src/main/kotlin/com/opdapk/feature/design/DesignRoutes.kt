@@ -101,6 +101,9 @@ data object RoutinesRoute
 data class RoutineDetailRoute(val id: String)
 
 @Serializable
+data class AutomationTemplateDetailRoute(val id: String)
+
+@Serializable
 data object OpenDesignRoute
 
 @Serializable

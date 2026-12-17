@@ -1514,6 +1514,12 @@ def test_routine_crud_bodies_queries_and_204(
         ("GET", "/v1/od/automation-templates?x=1"),
         ("POST", "/v1/od/routines?x=1"),
         ("PUT", "/v1/od/app-config?x=1"),
+        ("PATCH", "/v1/od/projects/p1?x=1"),
+        ("GET", "/v1/od/projects/p1/folders?x=1"),
+        ("POST", "/v1/od/projects/p1/folders?x=1"),
+        ("DELETE", "/v1/od/projects/p1/folders?x=1"),
+        ("POST", "/v1/od/projects/p1/files/rename?x=1"),
+        ("DELETE", "/v1/od/projects/p1/files/a.html?x=1"),
     ],
 )
 def test_new_routes_refuse_undocumented_queries_before_the_daemon(
@@ -1559,3 +1565,172 @@ def test_new_body_routes_keep_the_json_cap_and_reject_malformed_bodies(
         assert non_object.status_code == 400, non_object.text
         assert non_object.json()["error"]["code"] == "invalid_request"
     assert state.requests == []
+
+
+def test_project_update_file_rename_delete_and_folders(
+    daemon: Any,  # noqa: F811 - pytest fixture
+    tmp_path: Path,
+) -> None:
+    state, url = daemon
+    _reply(
+        state,
+        "PATCH",
+        "/api/projects/p1",
+        {"project": {"id": "p1", "name": "Renamed", "localPath": "/srv/projects/p1"}},
+    )
+    _reply(
+        state,
+        "POST",
+        "/api/projects/p1/files/rename",
+        {
+            "file": {"name": "pages/home.html"},
+            "oldName": "index.html",
+            "newName": "pages/home.html",
+        },
+    )
+    _reply(state, "DELETE", "/api/projects/p1/raw/pages/old.html", {"ok": True})
+    _reply(
+        state,
+        "GET",
+        "/api/projects/p1/folders",
+        {
+            "folders": [
+                {"name": "media", "path": "media", "type": "dir", "size": 0, "mtime": 1}
+            ]
+        },
+    )
+    _reply(
+        state,
+        "POST",
+        "/api/projects/p1/folders",
+        {
+            "folder": {
+                "name": "media",
+                "path": "media",
+                "type": "dir",
+                "size": 0,
+                "mtime": 1,
+            }
+        },
+    )
+    _reply(state, "DELETE", "/api/projects/p1/folders", {"ok": True})
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    with TestClient(app) as http:
+        patched = http.patch(
+            "/v1/od/projects/p1",
+            json={
+                "name": "  Renamed  ",
+                "designSystemId": "user:brand",
+                "skillId": None,
+            },
+            headers=DEVICE_HEADERS,
+        )
+        assert patched.status_code == 200, patched.text
+        assert patched.json() == {"project": {"id": "p1", "name": "Renamed"}}
+        assert "localPath" not in patched.text
+
+        renamed = http.post(
+            "/v1/od/projects/p1/files/rename",
+            json={"from": "index.html", "to": "pages/home.html"},
+            headers=DEVICE_HEADERS,
+        )
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()["newName"] == "pages/home.html"
+
+        deleted = http.delete(
+            "/v1/od/projects/p1/files/pages/old.html", headers=DEVICE_HEADERS
+        )
+        assert deleted.status_code == 200, deleted.text
+        assert deleted.json() == {"ok": True}
+
+        folders = http.get("/v1/od/projects/p1/folders", headers=DEVICE_HEADERS)
+        assert folders.status_code == 200, folders.text
+        assert folders.json()["folders"][0]["path"] == "media"
+
+        created = http.post(
+            "/v1/od/projects/p1/folders",
+            json={"name": "media"},
+            headers=DEVICE_HEADERS,
+        )
+        assert created.status_code == 200, created.text
+        assert created.json()["folder"]["name"] == "media"
+
+        removed = http.request(
+            "DELETE",
+            "/v1/od/projects/p1/folders",
+            json={"path": "media"},
+            headers=DEVICE_HEADERS,
+        )
+        assert removed.status_code == 200, removed.text
+        assert removed.json() == {"ok": True}
+
+        before = len(state.requests)
+        invalid = (
+            ("PATCH", "/v1/od/projects/p1", None),
+            ("PATCH", "/v1/od/projects/p1", {}),
+            ("PATCH", "/v1/od/projects/p1", {"metadata": {"baseDir": "/srv"}}),
+            ("PATCH", "/v1/od/projects/p1", {"pendingPrompt": "hi"}),
+            ("PATCH", "/v1/od/projects/p1", {"name": "   "}),
+            ("PATCH", "/v1/od/projects/p1", {"name": "x" * 201}),
+            ("PATCH", "/v1/od/projects/p1", {"designSystemId": "bad id"}),
+            ("PATCH", "/v1/od/projects/p1", {"skillId": "user:not-allowed"}),
+            (
+                "POST",
+                "/v1/od/projects/p1/files/rename",
+                {"from": "../escape.html", "to": "a.html"},
+            ),
+            ("POST", "/v1/od/projects/p1/files/rename", {"from": "   ", "to": "a.html"}),
+            ("POST", "/v1/od/projects/p1/files/rename", {"from": "a.html"}),
+            (
+                "POST",
+                "/v1/od/projects/p1/files/rename",
+                {"from": "a.html", "to": "b.html", "extra": 1},
+            ),
+            ("DELETE", "/v1/od/projects/p1/files/a%2F..%2Fsecret", None),
+            ("POST", "/v1/od/projects/p1/folders", {}),
+            ("POST", "/v1/od/projects/p1/folders", {"name": "../escape"}),
+            ("POST", "/v1/od/projects/p1/folders", {"name": "media", "extra": 1}),
+            ("DELETE", "/v1/od/projects/p1/folders", None),
+            ("DELETE", "/v1/od/projects/p1/folders", {"path": "../escape"}),
+            ("DELETE", "/v1/od/projects/p1/folders", {"path": "   "}),
+            (
+                "DELETE",
+                "/v1/od/projects/p1/folders",
+                {"path": "media", "extra": 1},
+            ),
+        )
+        for method, path, body in invalid:
+            if body is None:
+                response = http.request(method, path, headers=DEVICE_HEADERS)
+            else:
+                response = http.request(
+                    method, path, json=body, headers=DEVICE_HEADERS
+                )
+            assert response.status_code == 400, (method, path, body, response.text)
+            assert response.json()["error"]["code"] == "invalid_request"
+        assert len(state.requests) == before
+
+    assert [(request["method"], request["path"]) for request in state.requests] == [
+        ("PATCH", "/api/projects/p1"),
+        ("POST", "/api/projects/p1/files/rename"),
+        ("DELETE", "/api/projects/p1/raw/pages/old.html"),
+        ("GET", "/api/projects/p1/folders"),
+        ("POST", "/api/projects/p1/folders"),
+        ("DELETE", "/api/projects/p1/folders"),
+    ]
+    assert json.loads(state.requests[0]["body"]) == {
+        "name": "Renamed",
+        "designSystemId": "user:brand",
+        "skillId": None,
+    }
+    assert json.loads(state.requests[1]["body"]) == {
+        "from": "index.html",
+        "to": "pages/home.html",
+    }
+    assert state.requests[2]["body"] == b""
+    assert state.requests[3]["body"] == b""
+    assert json.loads(state.requests[4]["body"]) == {"name": "media"}
+    assert state.requests[5]["headers"]["content-type"] == "application/json"
+    assert json.loads(state.requests[5]["body"]) == {"path": "media"}
+    for request in state.requests:
+        _assert_daemon_credentials(request)

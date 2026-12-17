@@ -244,10 +244,46 @@ CASES: tuple[RouteCase, ...] = (
     RouteCase("preview-file", "GET", f"{OD}/preview/{{scope}}/{{path:path}}", "preview_file"),
     RouteCase("projects", "GET", f"{OD}/projects"),
     RouteCase("project", "GET", f"{OD}/projects/{{id}}", target="project"),
+    RouteCase(
+        "project-update",
+        "PATCH",
+        f"{OD}/projects/{{id}}",
+        target="project",
+        body={"name": "e2e od contract project"},
+    ),
     RouteCase("conversations", "GET", f"{OD}/projects/{{id}}/conversations", target="project"),
     RouteCase("deployments", "GET", f"{OD}/projects/{{id}}/deployments", target="project"),
     RouteCase("export-manifest", "GET", f"{OD}/projects/{{id}}/export/manifest", target="project"),
     RouteCase("files", "GET", f"{OD}/projects/{{id}}/files", target="project"),
+    RouteCase("project-folders", "GET", f"{OD}/projects/{{id}}/folders", target="project"),
+    RouteCase(
+        "project-folder-create",
+        "POST",
+        f"{OD}/projects/{{id}}/folders",
+        action="create_folder",
+        target="project",
+    ),
+    RouteCase(
+        "project-folder-delete",
+        "DELETE",
+        f"{OD}/projects/{{id}}/folders",
+        action="delete_folder",
+        target="project",
+    ),
+    RouteCase(
+        "file-rename",
+        "POST",
+        f"{OD}/projects/{{id}}/files/rename",
+        target="project",
+        body={"from": "e2e-missing-a.txt", "to": "e2e-missing-b.txt"},
+    ),
+    RouteCase(
+        "file-delete",
+        "DELETE",
+        f"{OD}/projects/{{id}}/files/{{name:path}}",
+        action="delete_missing_file",
+        target="project",
+    ),
     RouteCase(
         "file-preview",
         "GET",
@@ -682,6 +718,53 @@ def _perform(gw: Gateway, case: RouteCase, state: SweepState) -> Result:
         assert project_id, "clip response has no project id"
         state.created_projects.append(project_id)
         return result
+
+    if case.action == "create_folder":
+        name = f"e2e-sweep-{uuid.uuid4().hex[:8]}"
+        result = _result(
+            gw.call(
+                "POST",
+                f"{ODP}/projects/{state.project}/folders",
+                json={"name": name},
+            )
+        )
+        if result.status in (200, 201):
+            cleanup = _result(
+                gw.call(
+                    "DELETE",
+                    f"{ODP}/projects/{state.project}/folders",
+                    json={"path": name},
+                )
+            )
+            assert 200 <= cleanup.status < 300, "created folder could not be deleted"
+        return result
+
+    if case.action == "delete_folder":
+        name = f"e2e-sweep-{uuid.uuid4().hex[:8]}"
+        created = _result(
+            gw.call(
+                "POST",
+                f"{ODP}/projects/{state.project}/folders",
+                json={"name": name},
+            )
+        )
+        assert 200 <= created.status < 300, "folder create failed before delete"
+        return _result(
+            gw.call(
+                "DELETE",
+                f"{ODP}/projects/{state.project}/folders",
+                json={"path": name},
+            )
+        )
+
+    if case.action == "delete_missing_file":
+        name = f"e2e-missing-{uuid.uuid4().hex[:8]}.txt"
+        return _result(
+            gw.call(
+                "DELETE",
+                f"{ODP}/projects/{state.project}/files/{name}",
+            )
+        )
 
     if case.action == "import_zip":
         return _simple(gw, case, state)

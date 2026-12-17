@@ -31,6 +31,7 @@ internal object AutomationPaths {
     const val AUTOMATION_PROPOSALS = "/automation-proposals"
     const val DESIGN_SYSTEM_IMPORT = "/design-systems/import"
 
+    fun automationTemplate(id: String): String = "/automation-templates/$id"
     fun routine(id: String): String = "/routines/$id"
     fun routineRuns(id: String): String = "/routines/$id/runs"
     fun proposal(id: String): String = "/automation-proposals/$id"
@@ -383,6 +384,15 @@ internal fun parseAutomationTemplates(element: JsonElement?): List<AutomationTem
         else -> null
     } ?: return emptyList()
     return array.mapNotNull { it as? JsonObject }.map(::parseAutomationTemplate)
+}
+
+/** `GET /automation-templates/{id}` answers `{template}`; a bare template object is accepted too. */
+internal fun parseAutomationTemplateResponse(element: JsonElement?): AutomationTemplate? {
+    val outer = element as? JsonObject ?: return null
+    val inner = outer.obj("template")
+        ?: outer.takeIf { it.string("id")?.isNotBlank() == true || it.string("title") != null }
+        ?: return null
+    return parseAutomationTemplate(inner).takeIf { it.id.isNotBlank() }
 }
 
 internal fun filterAutomationTemplates(

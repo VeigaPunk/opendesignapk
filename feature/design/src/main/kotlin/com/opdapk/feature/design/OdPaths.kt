@@ -32,6 +32,7 @@ object OdPaths {
     const val CONNECTORS_COMPOSIO_CONFIG = "/connectors/composio/config"
     const val MCP_SERVERS = "/mcp/servers"
     const val MEMORY = "/memory"
+    const val MEMORY_TREE = "/memory/tree"
     const val MARKETPLACES = "/marketplaces"
 
     fun projectFiles(id: String): String = "/projects/$id/files"

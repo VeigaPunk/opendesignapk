@@ -662,6 +662,7 @@ def _is_project_relative_path(value: Any) -> bool:
     if (
         not isinstance(value, str)
         or not value
+        or not value.strip()
         or len(value) > 1024
         or value.startswith("/")
         or re.match(r"^[a-zA-Z]:", value)
@@ -1340,8 +1341,14 @@ _DAEMON_PATHS: dict[str, str] = {
     "projects": "/api/projects",
     "createProject": "/api/projects",
     "project": "/api/projects/:id",
+    "updateProject": "/api/projects/:id",
     "deleteProject": "/api/projects/:id",
     "files": "/api/projects/:id/files",
+    "renameProjectFile": "/api/projects/:id/files/rename",
+    "deleteProjectFile": "/api/projects/:id/raw/:name",
+    "projectFolders": "/api/projects/:id/folders",
+    "createProjectFolder": "/api/projects/:id/folders",
+    "deleteProjectFolder": "/api/projects/:id/folders",
     "conversations": "/api/projects/:id/conversations",
     "duplicateProject": "/api/projects/:id/duplicate",
     "previewUrl": "/api/projects/:id/preview-url",
@@ -1510,8 +1517,19 @@ _MEMORY_ENTRY_TYPES = frozenset(
     {"profile", "user", "feedback", "project", "reference", "rule"}
 )
 _MEMORY_UPDATE_KEYS = frozenset({"type", "name", "description", "body"})
+_PROJECT_UPDATE_KEYS = frozenset({"name", "designSystemId", "skillId"})
+_PROJECT_FILE_RENAME_KEYS = frozenset({"from", "to"})
+_PROJECT_FOLDER_CREATE_KEYS = frozenset({"name"})
+_PROJECT_FOLDER_DELETE_KEYS = frozenset({"path"})
 _REQUIRED_BODY_ACTIONS = frozenset(
-    {"updateAppConfig", "createRoutine", "updateRoutine"}
+    {
+        "updateAppConfig",
+        "createRoutine",
+        "updateRoutine",
+        "updateProject",
+        "renameProjectFile",
+        "createProjectFolder",
+    }
 )
 _VELA_AUTH_STAGE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 
@@ -1828,6 +1846,83 @@ def _validate_memory_update(data: dict[str, Any]) -> dict[str, Any]:
     return forwarded
 
 
+def _project_binding_id(value: Any, field: str, *, allow_colon: bool) -> str | None:
+    if value is None or value == "":
+        return None
+    pattern = _DESIGN_SYSTEM_ID_PATTERN if allow_colon else _ID_PATTERN
+    if (
+        not isinstance(value, str)
+        or not 1 <= len(value) <= 128
+        or any(part.strip(".") == "" for part in value.split(":"))
+        or not pattern.fullmatch(value)
+    ):
+        raise _bad_request(f"project {field} must be a valid id or null")
+    return value
+
+
+def _validate_project_update(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _PROJECT_UPDATE_KEYS)
+    if unknown:
+        raise _unknown_fields_error("project update", unknown)
+    if not data:
+        raise _bad_request("project update requires name, designSystemId or skillId")
+    forwarded: dict[str, Any] = {}
+    if "name" in data:
+        name = data["name"]
+        if not isinstance(name, str):
+            raise _bad_request(
+                "project name must be a non-empty string of at most 200 characters"
+            )
+        trimmed = name.strip()
+        if not trimmed or len(trimmed) > 200:
+            raise _bad_request(
+                "project name must be a non-empty string of at most 200 characters"
+            )
+        forwarded["name"] = trimmed
+    if "designSystemId" in data:
+        forwarded["designSystemId"] = _project_binding_id(
+            data["designSystemId"], "designSystemId", allow_colon=True
+        )
+    if "skillId" in data:
+        forwarded["skillId"] = _project_binding_id(
+            data["skillId"], "skillId", allow_colon=False
+        )
+    return forwarded
+
+
+def _validate_project_file_rename(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _PROJECT_FILE_RENAME_KEYS)
+    if unknown:
+        raise _unknown_fields_error("project file rename", unknown)
+    if "from" not in data or "to" not in data:
+        raise _bad_request("project file rename requires from and to")
+    return {
+        "from": _project_relative_path(data["from"]),
+        "to": _project_relative_path(data["to"]),
+    }
+
+
+def _validate_project_folder_create(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _PROJECT_FOLDER_CREATE_KEYS)
+    if unknown:
+        raise _unknown_fields_error("project folder", unknown)
+    name = data.get("name")
+    if not isinstance(name, str) or not name.strip() or not _is_project_relative_path(name):
+        raise _bad_request(
+            'project folder name must be a project-relative path without "." or ".." segments'
+        )
+    return {"name": name}
+
+
+def _validate_project_folder_delete(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _PROJECT_FOLDER_DELETE_KEYS)
+    if unknown:
+        raise _unknown_fields_error("project folder delete", unknown)
+    if "path" not in data:
+        raise _bad_request("project folder delete requires path")
+    return {"path": _project_relative_path(data["path"])}
+
+
 def _validate_automation_rejection(data: dict[str, Any]) -> dict[str, Any]:
     unknown = sorted(set(data) - {"reason"})
     if unknown:
@@ -1970,16 +2065,22 @@ def _filtered_query(request: Request, action: str) -> list[tuple[str, str]]:
 
 
 def _fill_path(template: str, action: str, request: Request) -> str:
-    if ":id" not in template:
+    if ":id" not in template and ":name" not in template:
         return template
-    raw = request.path_params.get("id")
-    if action == "memory":
-        value = _memory_id(raw, action=action)
-    else:
-        value = _safe_id(
-            raw, action=action, allow_colon=action in _DESIGN_SYSTEM_ID_ACTIONS
-        )
-    return template.replace(":id", _quote_segment(value))
+    path = template
+    if ":id" in path:
+        raw = request.path_params.get("id")
+        if action == "memory":
+            value = _memory_id(raw, action=action)
+        else:
+            value = _safe_id(
+                raw, action=action, allow_colon=action in _DESIGN_SYSTEM_ID_ACTIONS
+            )
+        path = path.replace(":id", _quote_segment(value))
+    if ":name" in path:
+        name = _project_relative_path(request.path_params.get("name"))
+        path = path.replace(":name", _quote_path(name))
+    return path
 
 
 async def _read_json(stream: UpstreamStream) -> Any:
@@ -2285,6 +2386,10 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
         else:
             project["id"] = _safe_id(supplied)
         body = project
+    elif action == "deleteProjectFolder":
+        body = _validate_project_folder_delete(
+            await _request_json(request, required=True)
+        )
     elif method in {"POST", "PUT", "PATCH"}:
         required = action in _REQUIRED_BODY_ACTIONS or (
             action == "memory" and method == "PUT"
@@ -2298,6 +2403,12 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
         if supplied_body is not None:
             if action == "updateAppConfig":
                 body = _validate_app_config_update(supplied_body)
+            elif action == "updateProject":
+                body = _validate_project_update(supplied_body)
+            elif action == "renameProjectFile":
+                body = _validate_project_file_rename(supplied_body)
+            elif action == "createProjectFolder":
+                body = _validate_project_folder_create(supplied_body)
             elif action == "memory" and method == "PUT":
                 body = _validate_memory_update(supplied_body)
             elif action == "rejectAutomationProposal":
@@ -3438,8 +3549,14 @@ _PROXY_SPECS: tuple[tuple[str, str, str], ...] = (
     ("GET", "/v1/od/projects", "projects"),
     ("POST", "/v1/od/projects", "createProject"),
     ("GET", "/v1/od/projects/{id}", "project"),
+    ("PATCH", "/v1/od/projects/{id}", "updateProject"),
     ("DELETE", "/v1/od/projects/{id}", "deleteProject"),
     ("GET", "/v1/od/projects/{id}/files", "files"),
+    ("POST", "/v1/od/projects/{id}/files/rename", "renameProjectFile"),
+    ("DELETE", "/v1/od/projects/{id}/files/{name:path}", "deleteProjectFile"),
+    ("GET", "/v1/od/projects/{id}/folders", "projectFolders"),
+    ("POST", "/v1/od/projects/{id}/folders", "createProjectFolder"),
+    ("DELETE", "/v1/od/projects/{id}/folders", "deleteProjectFolder"),
     ("GET", "/v1/od/projects/{id}/conversations", "conversations"),
     ("POST", "/v1/od/projects/{id}/duplicate", "duplicateProject"),
     ("GET", "/v1/od/runs", "runs"),
