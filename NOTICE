@@ -140,6 +140,26 @@ resources, so the font lands at `res/RV.ttf` with bytes identical to the debug b
 `res/font/roboto_medium_numbers.ttf`, and the layouts keep their resource names under renamed
 files. The release artifact was checked with `aapt2 dump resources` for both claims.
 
+### Open Design icon artwork
+
+The Android launcher icon foreground, monochrome icon and splash mark are adapted from the
+Open Design application artwork:
+
+- Source: https://github.com/nexu-io/open-design at commit
+  `5898d2fe6b4fe3696dac5b813a52a2ddeabbff45`
+- Source files: `apps/web/public/app-icon.png` (SHA-256
+  `3141cc3b348ac538c68d615cde8cf642abc0b1fb60f44a520853b499982a74cb`),
+  `apps/web/public/logo-mark.svg` (SHA-256
+  `922d2643ed66e24c9587766a4371232a304fdc48402f3ddc0c29f4c3f1631a30`),
+  `apps/web/public/brand-icon.svg` (SHA-256
+  `f6d92053b3ea02d4c71199e6459f50d4ae6516b6f253ce0ee23f0d129e471b24`)
+- Licence: Apache-2.0; the full text is bundled at `assets/licenses/apache-2.0.txt` and
+  reproduced under "Apache License 2.0" below.
+- Adaptation: vector paths adapted into the Android adaptive launcher foreground, monochrome
+  icon and splash mark; palette `#13120A` background with white (`#FFFFFF`) mark.
+- Ships: `res/drawable/ic_launcher_foreground.xml`, `res/drawable/ic_launcher_monochrome.xml`
+  and `res/drawable/ic_splash_mark.xml`; both builds.
+
 ## Licence texts
 
 The app bundles these five texts under `assets/licenses/` for the licence screen. Four are also
@@ -580,5 +600,7 @@ from the app's licence screen) is the authoritative pointer to its authors.
 
 Design assets, fonts and templates taken from the Open Design catalogues are not bundled; the
 research notes in `research/` record their own terms, including the CC-BY-4.0 prompt entries in
-`research/od-fixtures/README.md`. The bundled JetBrains Mono Nerd Font Mono NL family is
-Copyright 2020 The JetBrains Mono Project Authors and is licensed under OFL-1.1 (text above).
+`research/od-fixtures/README.md`. The adapted Open Design application icon and logo mark are the
+exception: their vector paths are bundled as the Android launcher and splash icon resources
+under Apache-2.0, with the attribution above. The bundled JetBrains Mono Nerd Font Mono NL family
+is Copyright 2020 The JetBrains Mono Project Authors and is licensed under OFL-1.1 (text above).
