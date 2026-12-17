@@ -15,7 +15,7 @@ Inspected source files:
 | --- | --- | --- |
 | `apps/web/public/app-icon.png` | `3141cc3b348ac538c68d615cde8cf642abc0b1fb60f44a520853b499982a74cb` | Official app icon referenced by `apps/web/app/layout.tsx` as both `icon` and `apple`; source of the `#13120A` background colour and the mark proportions. |
 | `apps/web/public/logo-mark.svg` | `922d2643ed66e24c9587766a4371232a304fdc48402f3ddc0c29f4c3f1631a30` | White Open Design mark on a `#202020` rounded square (`viewBox` 256); source of the foreground vector paths. |
-| `apps/web/public/brand-icon.svg` | `f6d92053b3ea02d4c71199e6459f50d4ae6516b6f253ce0ee23f0d129e471b24` | Monochrome Open Design glyph (`viewBox` 82); source of the monochrome layer paths. |
+| `apps/web/public/brand-icon.svg` | `f6d92053b3ea02d4c71199e6459f50d4ae6516b6f253ce0ee23f0d129e471b24` | Monochrome Open Design glyph (`viewBox` 82), inspected as the monochrome reference; the Android monochrome layer uses the same adapted ring-and-arrow paths as the foreground. |
 
 ## Licence
 

@@ -530,3 +530,38 @@ and the gateway/APK path was verified end-to-end by the six successful jobs.
   chip remains reachable), the Studio tab row scrolls horizontally at the right edge, and the
   licences path can wrap its last character. A full landscape interaction audit at font scale 2.0
   was not repeated after the final UI fixes.
+
+## Open Design launcher and splash icon — 2026-12-16 (v0.1.2)
+
+- **Source**: `https://github.com/nexu-io/open-design` at commit
+  `5898d2fe6b4fe3696dac5b813a52a2ddeabbff45` (Apache-2.0), inspected from the clean local
+  checkout: `apps/web/public/app-icon.png` (`3141cc3b...`, official app icon referenced by
+  `apps/web/app/layout.tsx`), `apps/web/public/logo-mark.svg` (`922d2643...`, white mark on a
+  `#202020` rounded square), and `apps/web/public/brand-icon.svg` (`f6d92053...`, monochrome
+  reference glyph).
+- **Adaptation**: replaced the old aperture-ring/spark artwork in
+  `app/src/main/res/drawable/ic_launcher_foreground.xml`,
+  `ic_launcher_monochrome.xml` and `ic_splash_mark.xml` with the Open Design ring-and-arrow
+  paths. All three are 108dp / 108-unit viewport vectors; the mark is scaled 0.27 and
+  translated 19.44 (`~46.7dp` content centred at `(54,54)`) so the entire silhouette,
+  including the bottom-left corner, fits inside the 66dp adaptive-icon safe-zone circle.
+  Foreground and monochrome fills are `@color/ic_launcher_foreground` / `#FFFFFF` with no
+  background rectangle; splash mark uses `@color/splash_mark` (`#FFFFFF`).
+  `ic_launcher_background` is `#13120A` (sampled from `app-icon.png`);
+  `window_background` and `splash_background` stay `#0D1414`. The ring hole and cursor
+  silhouette render correctly with `fillType="evenOdd"` on the ring path.
+- **Attribution and release metadata**: added Apache-2.0 attribution in `NOTICE` and
+  `docs/ICON.md`, including source/commit/file hashes and the corrected statement that the
+  adapted icon vectors are the bundled Open Design artwork. Version bumped to
+  `versionName 0.1.2` / `versionCode 3`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| XML and scoped resource check | `xmllint --noout ...`; `./gradlew :app:processDebugResources --console=plain` (worker worktree) | XML valid; `BUILD SUCCESSFUL` in 9s |
+| Safe-zone preview check | Rendered preview at 432 px for 108dp with red 33dp-radius guide circle (scratch) | `white_outside_safe=0`; ring hole and cursor arrow match source `app-icon.png`; preview compared side-by-side |
+| Final Android build, tests and lint | `./gradlew --max-workers=2 :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug --console=plain` | `BUILD SUCCESSFUL in 41s`; **521 unit tests**, 0 failures, 0 errors, 0 skipped; lint clean |
+| Final APK inspection | `apksigner verify --verbose --print-certs`, `aapt2 dump badging`, `aapt2 dump resources` | `versionCode='3' versionName='0.1.2'`; 19,955,812 B; SHA-256 `af6656bd393548417b3b7eab3f977e147afed8572c45167179029f4522d063e2`; v3 signature verified; compiled `color/ic_launcher_background=#ff13120a`, `drawable/ic_launcher_foreground`, `ic_launcher_monochrome`, `ic_splash_mark`; target 36 / minSdk 29 |
+| Device install and launcher verification | `adb -s emulator-5590 install -r app-release.apk`; app drawer search + screenshot `evidence/device/v012-app-drawer.png`; launch cold check | Installed `versionName 0.1.2` / `versionCode 3`; OPD Studio renders the white Open Design ring-and-arrow mark on the dark adaptive icon in the Android app drawer; Studio cold start loaded `Generate` and model cards; crash buffer `0` |
+
+Host-path sweep on `NOTICE`, `docs/ICON.md` and the evidence edits is clean; no local scratch
+paths are committed.
