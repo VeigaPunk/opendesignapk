@@ -584,3 +584,14 @@ ytchan platform profile. Full cross-repo record lives in the sibling ytchan repo
 
 Host-path sweep on this demo section and the copied `d1217-*` screenshots is clean; no local
 scratch or absolute host paths are committed.
+
+## Wrapped APK pass — 2026-12-17 (v0.1.3)
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Version bump and release build | `./gradlew :app:assembleRelease :app:testDebugUnitTest --console=plain` | `BUILD SUCCESSFUL`; **525 unit tests** across 62 files, 0 failures / 0 errors / 0 skipped; version bumped to `versionName 0.1.3` / `versionCode 4` |
+| Final APK inspection | SDK build-tools 36.0.0 `apksigner verify --verbose --print-certs`, `zipalign -c -P 16 4`, `aapt2 dump badging` | `com.opdapk` `versionCode='4' versionName='0.1.3'`; 19,972,196 B; SHA-256 `75c24d2b7e5d55b5d070c8801ee26bfe2fa32d352fc2bf05b4972dcd4a102539`; v3 signature verified (signer SHA-256 `1a5d4dc3ee0132999dbc467572466d00e1b3d360c35e4f0d56c2152cd831bf4f`); zipalign OK; minSdk 29 / targetSdk 36 |
+| Wrapped release assets | `opd-studio-0.1.3-release.apk`, `SHA256SUMS.txt` | Published to the `v0.1.3` releases on `VeigaPunk/opdapk` and the public mirror `VeigaPunk/opendesignapk` |
+| Device coverage note | Prior `b2f9617` build smoke on andypip and the v0.1.2 device pass | No new device install was run for this manifest-only bump; the v0.1.2 pass covers the v0.1.3 code base except the version bump, and the rebuilt `b2f9617` APK launched `com.opdapk/.MainActivity` with an empty crash buffer |
+
+Host-path sweep on this section is clean; no local scratch or absolute host paths are committed.
