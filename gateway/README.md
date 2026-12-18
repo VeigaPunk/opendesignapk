@@ -147,6 +147,15 @@ or scrubbed of host paths and secrets; caller workspace headers are never forwar
 Amendment 18 adds the project workspace routes: `PATCH /v1/od/projects/{id}` (rename or bind a
 design system/skill), `POST /v1/od/projects/{id}/files/rename`, `DELETE /v1/od/projects/{id}/files/{name}`
 and `GET/POST/DELETE /v1/od/projects/{id}/folders`, with strict field and project-relative path checks.
+Amendment 19 adds the project file workspace (`POST /files` JSON or multipart up to 20 MiB, raw
+`GET /files/{name}` sandboxed up to 256 MiB, `GET /text-preview/{name}`, `POST /upload` with up to 12
+files of 200 MiB and a 512 MiB total, `POST /archive/batch` ZIP streaming up to 2 GiB, file versions and
+restore, `GET/PUT /tabs`, and the `GET /events` SSE stream), conversations and messages (`POST/PATCH/DELETE
+/conversations`, JSON or streaming NDJSON `GET .../messages`, and allowlisted `PUT .../messages/{mid}`),
+and run UX (`POST /runs/{id}/feedback`, `POST /runs/{id}/steer`, `GET /run-notices`,
+`POST /projects/{id}/critique/{runId}/interrupt` and multipart `.fig` `POST /projects/{id}/figma/import`
+up to 64 MiB). Multipart bodies are spooled under the data directory's `tmp/`, bounded while streaming and
+removed as they finish; JSON bodies keep the 1 MiB cap.
 
 `GET /v1/amr/models?kind=image|video|audio|text` merges both AMR catalogues with the local
 generation roles, so the app can render a form per model: `roles` lists every pipeline role, `native`
@@ -247,9 +256,15 @@ acknowledged the step; it never sets the platform field for you and never claims
   proxied answer, the AMR model catalogue or a drafted text.
 - A daemon URL that is not loopback must use `https://`, because proxied requests carry
   `OD_API_TOKEN`.
-- Request bodies are capped (1 MiB JSON; 4 GiB streamed uploads, aborted and deleted past the cap).
-  Daemon JSON and error reads are capped, and a relayed SSE event is capped at 1 MiB. A truncated event
-  is never emitted: clients resume from the last complete id.
+- Request bodies are capped (1 MiB JSON; 4 GiB streamed uploads, aborted and deleted past the cap). Open
+  Design multipart writes are capped per route (20 MiB single file, 200 MiB/512 MiB batch project upload,
+  64 MiB Figma import), spooled under `<data-dir>/tmp` and deleted when the request finishes. Daemon JSON
+  and error reads are capped, and a relayed SSE event is capped at 1 MiB. A truncated event is never
+  emitted: clients resume from the last complete id.
+- The gateway reuses one HTTP connection pool per event loop for the daemon (and one shared synchronous
+  upload client), so proxied requests do not open a fresh connection each time; job workers close their
+  loop's client when they finish. `cryptography` is imported only when TLS identity is read or generated,
+  keeping plain loopback startup light.
 - The Open Design proxy forwards only the routes in the published allowlist. It never forwards
   `Authorization`, `Cookie`, `Origin`, `Range` or other browser headers upstream, and refuses unknown
   paths with `404`. Every proxied answer gets `X-Content-Type-Options: nosniff` and

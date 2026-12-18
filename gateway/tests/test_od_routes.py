@@ -15,6 +15,8 @@ import pytest
 from starlette.testclient import TestClient
 from test_od import _build_app, daemon  # noqa: F401 - the fixture is used by name
 
+from opdgw import od
+
 #: Credentials and browser context a phone could send; none may reach the daemon.
 DEVICE_HEADERS = {
     "Authorization": "Bearer device-token",
@@ -1734,3 +1736,1273 @@ def test_project_update_file_rename_delete_and_folders(
     assert json.loads(state.requests[5]["body"]) == {"path": "media"}
     for request in state.requests:
         _assert_daemon_credentials(request)
+
+
+# ── Amendment 19: project files, conversations and run UX ────────────────────
+
+
+def _route_state(daemon: Any, tmp_path: Path) -> tuple[Any, str, Any, TestClient]:  # noqa: F811
+    state, url = daemon
+    app, _client, _assets, _jobs = _build_app(url, tmp_path)
+    http = TestClient(app)
+    http.__enter__()
+    return state, url, app, http
+
+
+def test_project_file_json_write_allowlist_scrub_and_bounds(
+    daemon: Any, tmp_path: Path  # noqa: F811 - pytest fixture
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        state.replies[("POST", "/api/projects/p1/files")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps(
+                {
+                    "file": {"name": "pages/a.html", "localPath": "/srv/p1/pages/a.html"},
+                    "version": {"id": "v1", "prompt": "od-secret"},
+                    "versionWarning": {"message": "lost /srv/p1/file"},
+                }
+            ).encode(),
+        )
+        body = {
+            "name": "pages/a.html",
+            "content": "PGgxPng=",
+            "encoding": "base64",
+            "overwrite": False,
+            "artifact": False,
+            "artifactManifest": {"kind": "html"},
+            "versionLabel": "v1",
+            "versionPrompt": "od-secret",
+            "parentVersionId": "v0",
+            "versionSource": "ai",
+            "source": "manual",
+        }
+        response = http.post(
+            "/v1/od/projects/p1/files", json=body, headers=DEVICE_HEADERS
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {
+            "file": {"name": "pages/a.html"},
+            "version": {"id": "v1", "prompt": "[redacted]"},
+            "versionWarning": {"message": "lost [redacted]"},
+        }
+        assert len(state.requests) == 1
+        request = state.requests[0]
+        assert (request["method"], request["path"]) == ("POST", "/api/projects/p1/files")
+        assert json.loads(request["body"]) == body
+        _assert_daemon_credentials(request)
+
+        optional = {"name": "a.txt", "content": "x", "versionPrompt": None, "versionLabel": None, "parentVersionId": None}
+        assert http.post("/v1/od/projects/p1/files", json=optional).status_code == 200
+        assert json.loads(state.requests[-1]["body"]) == {"name": "a.txt", "content": "x"}
+
+        before = len(state.requests)
+        invalid = [
+            {},
+            {"name": "a.txt"},
+            {"name": "../escape.txt", "content": "x"},
+            {"name": "/abs.txt", "content": "x"},
+            {"name": "a.txt", "content": "x", "encoding": "utf16"},
+            {"name": "a.txt", "content": "x", "overwrite": "no"},
+            {"name": "a.txt", "content": "x", "artifact": 1},
+            {"name": "a.txt", "content": "x", "artifactManifest": []},
+            {"name": "a.txt", "content": "x", "versionLabel": "x" * 513},
+            {"name": "a.txt", "content": "x", "versionPrompt": "x" * 16385},
+            {"name": "a.txt", "content": "x", "parentVersionId": "bad id"},
+            {"name": "a.txt", "content": "x", "versionSource": "sync"},
+            {"name": "a.txt", "content": "x", "extra": 1},
+        ]
+        for body in invalid:
+            response = http.post("/v1/od/projects/p1/files", json=body)
+            assert response.status_code == 400, (body, response.text)
+            assert response.json()["error"]["code"] == "invalid_request"
+        too_large = http.post(
+            "/v1/od/projects/p1/files",
+            content=json.dumps({"name": "a.txt", "content": "x" * (1024 * 1024)}).encode(),
+            headers={"content-type": "application/json"},
+        )
+        assert too_large.status_code == 413, too_large.text
+        assert too_large.json()["error"]["code"] == "payload_too_large"
+        assert len(state.requests) == before
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_project_file_multipart_write_spools_and_cleans_up(
+    daemon: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    state, url, app, http = _route_state(daemon, tmp_path)
+    try:
+        state.replies[("POST", "/api/projects/p1/files")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps({"file": {"name": "assets/hero.txt"}}).encode(),
+        )
+        response = http.post(
+            "/v1/od/projects/p1/files",
+            data={"name": "assets/hero.txt", "versionSource": "manual"},
+            files={"file": ("hero.txt", b"hello-upload", "text/plain")},
+            headers=DEVICE_HEADERS,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {"file": {"name": "assets/hero.txt"}}
+        assert len(state.requests) == 1
+        request = state.requests[0]
+        assert request["headers"]["content-type"].startswith("multipart/form-data")
+        assert request["body"].index(b'name="name"') < request["body"].index(b'name="file"')
+        assert b"assets/hero.txt" in request["body"]
+        assert b"hello-upload" in request["body"]
+        _assert_daemon_credentials(request)
+        tmp = app.state.data_dir / "tmp"
+        assert not list(tmp.iterdir())
+
+        before = len(state.requests)
+        bad_name = http.post(
+            "/v1/od/projects/p1/files",
+            data={"name": "../escape.txt"},
+            files={"file": ("hero.txt", b"x", "text/plain")},
+        )
+        assert bad_name.status_code == 400, bad_name.text
+        extra_field = http.post(
+            "/v1/od/projects/p1/files",
+            data={"unknown": "x"},
+            files={"file": ("hero.txt", b"x", "text/plain")},
+        )
+        assert extra_field.status_code == 400, extra_field.text
+        two_files = http.post(
+            "/v1/od/projects/p1/files",
+            files=[("file", ("a.txt", b"a", "text/plain")), ("file", ("b.txt", b"b", "text/plain"))],
+        )
+        assert two_files.status_code == 400, two_files.text
+        missing_file = http.post(
+            "/v1/od/projects/p1/files", data={"name": "a.txt"}
+        )
+        assert missing_file.status_code == 400, missing_file.text
+        monkeypatch.setattr(od, "_MAX_SINGLE_FILE_BYTES", 8)
+        too_big = http.post(
+            "/v1/od/projects/p1/files",
+            files={"file": ("big.txt", b"x" * 16, "text/plain")},
+        )
+        assert too_big.status_code == 413, too_big.text
+        assert too_big.json()["error"]["code"] == "payload_too_large"
+        assert len(state.requests) == before
+        assert not list(tmp.iterdir())
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_project_file_raw_read_streams_sandboxed_and_capped(
+    daemon: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        markup = b"<!doctype html><html><body>raw</body></html>"
+        state.replies[("GET", "/api/projects/p1/files/pages/a%20b.html")] = (
+            200,
+            {
+                "content-type": "text/html; charset=utf-8",
+                "content-disposition": 'inline; filename="a b.html"',
+                "set-cookie": "daemon=leak",
+            },
+            markup,
+        )
+        response = http.get("/v1/od/projects/p1/files/pages/a%20b.html", headers=DEVICE_HEADERS)
+        assert response.status_code == 200, response.text
+        assert response.content == markup
+        assert response.headers["content-type"] == "text/html; charset=utf-8"
+        assert response.headers["content-security-policy"] == (
+            "sandbox allow-scripts; connect-src http: https:"
+        )
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["content-disposition"] == 'inline; filename="a b.html"'
+        assert "set-cookie" not in response.headers
+        assert state.requests[-1]["path"] == "/api/projects/p1/files/pages/a%20b.html"
+        _assert_daemon_credentials(state.requests[-1])
+
+        refused = http.get("/v1/od/projects/p1/files/pages/a%20b.html?x=1")
+        assert refused.status_code == 400
+
+        state.replies[("GET", "/api/projects/p1/files/big.bin")] = (
+            200,
+            {"content-type": "application/octet-stream"},
+            b"x" * 16,
+        )
+        monkeypatch.setattr(od, "_MAX_PROJECT_FILE_BYTES", 8)
+        capped = http.get("/v1/od/projects/p1/files/big.bin")
+        assert capped.status_code == 413, capped.text
+        assert capped.json()["error"]["code"] == "payload_too_large"
+
+        encoded = http.get("/v1/od/projects/p1/files/pages/%2e%2e/secret.txt")
+        assert encoded.status_code == 400
+        assert encoded.json()["error"]["code"] == "invalid_request"
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_text_preview_query_rules_and_scrub(daemon: Any, tmp_path: Path) -> None:  # noqa: F811
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        state.replies[("GET", "/api/projects/p1/text-preview/docs/a.md")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps(
+                {
+                    "text": (
+                        "hi /home/user/project/index.html od-secret "
+                        f"{url}/api/projects/p1/raw/x?token=abc"
+                    ),
+                    "truncated": False,
+                    "size": 2,
+                    "limit": 2048,
+                    "mime": "text/markdown",
+                    "kind": "text",
+                    "poweredPreview": {"required": False, "scannedBytes": 0, "complete": True},
+                }
+            ).encode(),
+        )
+        response = http.get(
+            "/v1/od/projects/p1/text-preview/docs/a.md?limit=2048&cacheBust=123",
+            headers=DEVICE_HEADERS,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["text"] == (
+            "hi /home/user/project/index.html [redacted] [redacted]"
+        )
+        assert state.requests[-1]["path"] == "/api/projects/p1/text-preview/docs/a.md?limit=2048"
+        _assert_daemon_credentials(state.requests[-1])
+        before = len(state.requests)
+        for query in (
+            "limit=1023",
+            "limit=524289",
+            "limit=abc",
+            "limit=",
+            "cacheBust=abc",
+            "cacheBust=-1",
+            "other=1",
+        ):
+            refused = http.get(f"/v1/od/projects/p1/text-preview/docs/a.md?{query}")
+            assert refused.status_code == 400, (query, refused.text)
+            assert refused.json()["error"]["code"] == "invalid_request"
+        assert len(state.requests) == before
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_project_upload_multipart_forwards_dir_before_files(
+    daemon: Any, tmp_path: Path  # noqa: F811
+) -> None:
+    state, url, app, http = _route_state(daemon, tmp_path)
+    try:
+        state.replies[("POST", "/api/projects/p1/upload")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps(
+                {
+                    "files": [
+                        {
+                            "name": "media/a.txt",
+                            "path": "media/a.txt",
+                            "size": 2,
+                            "mtime": 1,
+                            "originalName": "a.txt",
+                            "localPath": "/srv/p1/media/a.txt",
+                        }
+                    ]
+                }
+            ).encode(),
+        )
+        response = http.post(
+            "/v1/od/projects/p1/upload",
+            data={"dir": "media"},
+            files=[
+                ("files", ("a.txt", b"aa", "text/plain")),
+                ("files", ("b.txt", b"bb", "text/plain")),
+            ],
+            headers=DEVICE_HEADERS,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {
+            "files": [
+                {
+                    "name": "media/a.txt",
+                    "path": "media/a.txt",
+                    "size": 2,
+                    "mtime": 1,
+                    "originalName": "a.txt",
+                }
+            ]
+        }
+        assert len(state.requests) == 1
+        request = state.requests[0]
+        assert request["path"] == "/api/projects/p1/upload"
+        assert request["headers"]["content-type"].startswith("multipart/form-data")
+        body = request["body"]
+        assert body.index(b'name="dir"') < body.index(b'name="files"')
+        assert body.count(b'name="files"') == 2
+        assert b"aa" in body and b"bb" in body
+        _assert_daemon_credentials(request)
+        tmp = app.state.data_dir / "tmp"
+        assert not list(tmp.iterdir())
+
+        before = len(state.requests)
+        thirteen = [("files", (f"f{i}.txt", b"x", "text/plain")) for i in range(13)]
+        too_many = http.post("/v1/od/projects/p1/upload", files=thirteen)
+        assert too_many.status_code == 400, too_many.text
+        bad_dir = http.post(
+            "/v1/od/projects/p1/upload",
+            data={"dir": "../escape"},
+            files=[("files", ("a.txt", b"x", "text/plain"))],
+        )
+        assert bad_dir.status_code == 400, bad_dir.text
+        no_files = http.post("/v1/od/projects/p1/upload", data={"dir": "media"})
+        assert no_files.status_code == 400, no_files.text
+        not_multipart = http.post("/v1/od/projects/p1/upload", json={})
+        assert not_multipart.status_code == 400, not_multipart.text
+        unknown = http.post(
+            "/v1/od/projects/p1/upload",
+            data={"extra": "1"},
+            files=[("files", ("a.txt", b"x", "text/plain"))],
+        )
+        assert unknown.status_code == 400, unknown.text
+        assert len(state.requests) == before
+        assert not list(tmp.iterdir())
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_archive_batch_streams_zip_and_validates_files(
+    daemon: Any, tmp_path: Path  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        state.replies[("POST", "/api/projects/p1/archive/batch")] = (
+            200,
+            {
+                "content-type": "application/zip",
+                "content-disposition": 'attachment; filename="deck.zip"',
+                "set-cookie": "daemon=leak",
+                "x-internal": "secret",
+            },
+            b"PK\x03\x04zip",
+        )
+        body = {"files": ["index.html", "pages/a b.html"]}
+        response = http.post(
+            "/v1/od/projects/p1/archive/batch", json=body, headers=DEVICE_HEADERS
+        )
+        assert response.status_code == 200, response.text
+        assert response.content == b"PK\x03\x04zip"
+        assert response.headers["content-type"] == "application/zip"
+        assert response.headers["content-disposition"] == 'attachment; filename="deck.zip"'
+        assert "content-security-policy" not in response.headers
+        for name in ("set-cookie", "x-internal"):
+            assert name not in response.headers
+        request = state.requests[-1]
+        assert request["path"] == "/api/projects/p1/archive/batch"
+        assert json.loads(request["body"]) == body
+        _assert_daemon_credentials(request)
+
+        before = len(state.requests)
+        for invalid in (
+            {"files": []},
+            {"files": "index.html"},
+            {"files": [1]},
+            {"files": ["../escape.html"]},
+            {"files": ["/abs.html"]},
+            {"files": ["index.html"], "extra": 1},
+            {},
+        ):
+            refused = http.post("/v1/od/projects/p1/archive/batch", json=invalid)
+            assert refused.status_code == 400, (invalid, refused.text)
+            assert refused.json()["error"]["code"] == "invalid_request"
+        assert len(state.requests) == before
+
+        state.replies[("POST", "/api/projects/p1/archive/batch")] = (
+            404,
+            {"content-type": "application/json"},
+            b'{"error":{"code":"FILE_NOT_FOUND","message":"file not found at /srv/p1/x"}}',
+        )
+        missing = http.post(
+            "/v1/od/projects/p1/archive/batch", json={"files": ["missing.txt"]}
+        )
+        assert missing.status_code == 404, missing.text
+        assert missing.json()["error"]["code"] == "not_found"
+        assert "/srv/" not in missing.text
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_file_versions_and_restore_validate_params_and_body(
+    daemon: Any, tmp_path: Path  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        state.replies[("GET", "/api/projects/p1/files/index.html/versions")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps({"file": {"name": "index.html"}, "versions": []}).encode(),
+        )
+        listed = http.get(
+            "/v1/od/projects/p1/files/index.html/versions?bootstrap=0",
+            headers=DEVICE_HEADERS,
+        )
+        assert listed.status_code == 200, listed.text
+        assert state.requests[-1]["path"] == (
+            "/api/projects/p1/files/index.html/versions?bootstrap=0"
+        )
+        _assert_daemon_credentials(state.requests[-1])
+        before = len(state.requests)
+        for query in ("bootstrap=2", "bootstrap=true", "x=1"):
+            refused = http.get(f"/v1/od/projects/p1/files/index.html/versions?{query}")
+            assert refused.status_code == 400, (query, refused.text)
+        assert len(state.requests) == before
+
+        state.replies[("GET", "/api/projects/p1/files/index.html/versions/v1")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps(
+                {
+                    "version": {"id": "v1", "localPath": "/srv/p1/x"},
+                    "content": "od-secret /home/user/project/index.html",
+                }
+            ).encode(),
+        )
+        version = http.get(
+            "/v1/od/projects/p1/files/index.html/versions/v1", headers=DEVICE_HEADERS
+        )
+        assert version.status_code == 200, version.text
+        assert version.json() == {
+            "version": {"id": "v1"},
+            "content": "[redacted] /home/user/project/index.html",
+        }
+        assert state.requests[-1]["path"] == (
+            "/api/projects/p1/files/index.html/versions/v1"
+        )
+        bad_version = http.get("/v1/od/projects/p1/files/index.html/versions/v1.2")
+        assert bad_version.status_code == 400, bad_version.text
+        assert bad_version.json()["error"]["code"] == "invalid_request"
+
+        state.replies[("POST", "/api/projects/p1/files/index.html/versions/v1/restore")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps({"file": {"name": "index.html"}, "version": {"id": "v2"}}).encode(),
+        )
+        restored = http.post(
+            "/v1/od/projects/p1/files/index.html/versions/v1/restore",
+            json={"prompt": "  retry  "},
+            headers=DEVICE_HEADERS,
+        )
+        assert restored.status_code == 200, restored.text
+        assert json.loads(state.requests[-1]["body"]) == {"prompt": "retry"}
+        empty = http.post("/v1/od/projects/p1/files/index.html/versions/v1/restore")
+        assert empty.status_code == 200, empty.text
+        assert json.loads(state.requests[-1]["body"]) == {}
+
+        before = len(state.requests)
+        invalid = [
+            {"prompt": "x" * 2049},
+            {"prompt": 5},
+            {"prompt": "ok", "extra": 1},
+        ]
+        for body in invalid:
+            response = http.post(
+                "/v1/od/projects/p1/files/index.html/versions/v1/restore", json=body
+            )
+            assert response.status_code == 400, (body, response.text)
+        bad_restore = http.post(
+            "/v1/od/projects/p1/files/index.html/versions/bad.id/restore", json={}
+        )
+        assert bad_restore.status_code == 400
+        assert len(state.requests) == before
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_tabs_get_put_validation_and_legacy_plain_error(
+    daemon: Any, tmp_path: Path  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        tabs_state = {
+            "tabs": ["index.html", "pages/a.html"],
+            "active": "index.html",
+            "browserTabs": [
+                {
+                    "id": "t1",
+                    "label": "Docs",
+                    "title": "Docs",
+                    "url": "https://example.com/a",
+                    "iconUrl": "https://example.com/i.png",
+                    "insertAfter": None,
+                }
+            ],
+            "hasSavedState": True,
+        }
+        state.replies[("GET", "/api/projects/p1/tabs")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps(tabs_state).encode(),
+        )
+        state.replies[("PUT", "/api/projects/p1/tabs")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps({**tabs_state, "localPath": "/srv/p1/x"}).encode(),
+        )
+        fetched = http.get("/v1/od/projects/p1/tabs", headers=DEVICE_HEADERS)
+        assert fetched.status_code == 200, fetched.text
+        assert fetched.json() == tabs_state
+        body = {
+            "tabs": ["index.html", "pages/a.html"],
+            "active": "index.html",
+            "browserTabs": tabs_state["browserTabs"],
+        }
+        updated = http.put("/v1/od/projects/p1/tabs", json=body, headers=DEVICE_HEADERS)
+        assert updated.status_code == 200, updated.text
+        assert updated.json() == tabs_state
+        request = state.requests[-1]
+        assert (request["method"], request["path"]) == ("PUT", "/api/projects/p1/tabs")
+        assert json.loads(request["body"]) == body
+        _assert_daemon_credentials(request)
+
+        before = len(state.requests)
+        invalid = [
+            {"tabs": "index.html"},
+            {"tabs": [1]},
+            {"tabs": [f"f{i}" for i in range(65)]},
+            {"tabs": ["/etc/passwd"]},
+            {"tabs": ["C:\\secret"]},
+            {"tabs": ["../escape"]},
+            {"tabs": ["bad\nname"]},
+            {"tabs": ["https://example.com/x"]},
+            {"active": 5},
+            {"browserTabs": {}},
+            {"browserTabs": [{"id": "t", "label": "l"}] * 33},
+            {"browserTabs": [{"id": "t", "label": "l", "url": "javascript:alert(1)"}]},
+            {"browserTabs": [{"id": "t", "label": "l", "iconUrl": "data:image/png;base64,AA"}]},
+            {"browserTabs": [{"id": "t", "label": "l", "extra": 1}]},
+            {"tab": []},
+        ]
+        for body in invalid:
+            refused = http.put("/v1/od/projects/p1/tabs", json=body)
+            assert refused.status_code == 400, (body, refused.text)
+            assert refused.json()["error"]["code"] == "invalid_request"
+        refused_query = http.get("/v1/od/projects/p1/tabs?x=1")
+        assert refused_query.status_code == 400
+        assert len(state.requests) == before
+
+        state.replies[("GET", "/api/projects/p1/tabs")] = (
+            404,
+            {"content-type": "application/json"},
+            b'{"error":"project not found at /srv/p1/x"}',
+        )
+        missing = http.get("/v1/od/projects/p1/tabs")
+        assert missing.status_code == 404, missing.text
+        assert missing.json()["error"]["code"] == "not_found"
+        assert missing.json()["error"]["message"] == "project not found at [path]"
+
+        state.replies[("PUT", "/api/projects/p1/tabs")] = (
+            400,
+            {"content-type": "application/json"},
+            b'{"error":"tabs must be string[]"}',
+        )
+        legacy = http.put("/v1/od/projects/p1/tabs", json={"tabs": ["index.html"]})
+        assert legacy.status_code == 400, legacy.text
+        assert legacy.json()["error"]["code"] == "invalid_request"
+        assert legacy.json()["error"]["message"] == "tabs must be string[]"
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_project_events_sse_scrubs_and_ignores_cursor(
+    daemon: Any, tmp_path: Path  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        state.replies[("GET", "/api/projects/p1/events")] = (
+            200,
+            {"content-type": "text/event-stream; charset=utf-8", "x-internal": "secret"},
+            (
+                b'event: ready\ndata: {"projectId":"p1"}\n\n'
+                b'event: file-changed\ndata: {"type":"file-changed","path":"/srv/p1/x",'
+                b'"baseDir":"/srv/p1","note":"od-secret"}\n\n'
+            ),
+        )
+        response = http.get(
+            "/v1/od/projects/p1/events",
+            headers={**DEVICE_HEADERS, "Last-Event-ID": "7"},
+        )
+        assert response.status_code == 200, response.text
+        assert response.headers["content-type"].startswith("text/event-stream")
+        assert "x-internal" not in response.headers
+        assert "event: ready" in response.text
+        assert "/srv/" not in response.text
+        assert "od-secret" not in response.text
+        assert "baseDir" not in response.text
+        request = state.requests[-1]
+        assert request["path"] == "/api/projects/p1/events"
+        assert request["headers"]["accept"] == "text/event-stream"
+        assert "last-event-id" not in request["headers"]
+        _assert_daemon_credentials(request)
+
+        before = len(state.requests)
+        refused_query = http.get("/v1/od/projects/p1/events?x=1")
+        assert refused_query.status_code == 400
+        refused_body = http.request("GET", "/v1/od/projects/p1/events", content=b"{}")
+        assert refused_body.status_code == 400
+        assert len(state.requests) == before
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_conversation_create_patch_delete_validation(
+    daemon: Any, tmp_path: Path  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        state.replies[("POST", "/api/projects/p1/conversations")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps({"conversation": {"id": "c1", "title": "Chat", "localPath": "/srv/x"}}).encode(),
+        )
+        body = {
+            "title": "Chat",
+            "sessionMode": "chat",
+            "seedFromConversationId": "c0",
+            "forkAfterMessageId": "m0",
+            "seedMessages": [{"id": "m1", "role": "user", "content": "hi"}],
+            "forkFallbackMessage": {"id": "m2", "role": "user", "content": "fallback"},
+            "forkFallbackPredecessorMessageId": None,
+        }
+        created = http.post(
+            "/v1/od/projects/p1/conversations", json=body, headers=DEVICE_HEADERS
+        )
+        assert created.status_code == 200, created.text
+        assert created.json() == {"conversation": {"id": "c1", "title": "Chat"}}
+        request = state.requests[-1]
+        assert (request["method"], request["path"]) == (
+            "POST",
+            "/api/projects/p1/conversations",
+        )
+        assert json.loads(request["body"]) == body
+        _assert_daemon_credentials(request)
+
+        before = len(state.requests)
+        invalid = [
+            {"sessionMode": "bogus"},
+            {"title": "x" * 401},
+            {"seedMessages": [{}] * 201},
+            {"seedMessages": ["x"]},
+            {"seedFromConversationId": "../x"},
+            {"forkAfterMessageId": ".."},
+            {"forkFallbackMessage": {"id": "m2", "role": "user"}},
+            {"forkFallbackMessage": {"id": "m2", "role": "user", "content": "x", "extra": 1}},
+            {"forkFallbackPredecessorMessageId": "bad id"},
+            {"extra": 1},
+        ]
+        for invalid_body in invalid:
+            refused = http.post("/v1/od/projects/p1/conversations", json=invalid_body)
+            assert refused.status_code == 400, (invalid_body, refused.text)
+            assert refused.json()["error"]["code"] == "invalid_request"
+        assert len(state.requests) == before
+
+        state.replies[("PATCH", "/api/projects/p1/conversations/c1")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps({"conversation": {"id": "c1", "title": None, "sessionMode": "plan"}}).encode(),
+        )
+        patched = http.patch(
+            "/v1/od/projects/p1/conversations/c1",
+            json={"title": None, "sessionMode": "plan"},
+            headers=DEVICE_HEADERS,
+        )
+        assert patched.status_code == 200, patched.text
+        assert json.loads(state.requests[-1]["body"]) == {"title": None, "sessionMode": "plan"}
+        before = len(state.requests)
+        for invalid_body in (
+            {},
+            {"title": "x" * 401},
+            {"sessionMode": "bogus"},
+            {"title": "ok", "extra": 1},
+        ):
+            refused = http.patch("/v1/od/projects/p1/conversations/c1", json=invalid_body)
+            assert refused.status_code == 400, (invalid_body, refused.text)
+        bad_cid = http.patch("/v1/od/projects/p1/conversations/bad%20id", json={"title": "ok"})
+        assert bad_cid.status_code == 400, bad_cid.text
+        assert len(state.requests) == before
+
+        state.replies[("DELETE", "/api/projects/p1/conversations/c1")] = (
+            200,
+            {"content-type": "application/json"},
+            b'{"ok":true}',
+        )
+        deleted = http.delete(
+            "/v1/od/projects/p1/conversations/c1", headers=DEVICE_HEADERS
+        )
+        assert deleted.status_code == 200, deleted.text
+        assert deleted.json() == {"ok": True}
+        assert state.requests[-1]["body"] == b""
+        refused_body = http.request(
+            "DELETE",
+            "/v1/od/projects/p1/conversations/c1",
+            content=b"{}",
+            headers={"content-type": "application/json"},
+        )
+        assert refused_body.status_code == 400
+        refused_query = http.delete("/v1/od/projects/p1/conversations/c1?x=1")
+        assert refused_query.status_code == 400
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_conversation_messages_json_and_ndjson_stream(
+    daemon: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        upstream = "/api/projects/p1/conversations/c1/messages"
+        state.replies[("GET", upstream)] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps(
+                {
+                    "messages": [
+                        {
+                            "id": "m1",
+                            "content": (
+                                "hi /home/user/project/index.html od-secret "
+                                f"{url}/api/projects/p1/raw/x?token=abc"
+                            ),
+                            "events": [
+                                {
+                                    "kind": "tool",
+                                    "text": "/home/user/project/index.html",
+                                    "baseDir": "/srv/p1/x",
+                                }
+                            ],
+                            "localPath": "/srv/p1/x",
+                            "done_key": {"key": "secret"},
+                        }
+                    ]
+                }
+            ).encode(),
+        )
+        listed = http.get(
+            "/v1/od/projects/p1/conversations/c1/messages", headers=DEVICE_HEADERS
+        )
+        assert listed.status_code == 200, listed.text
+        assert listed.json() == {
+            "messages": [
+                {
+                    "id": "m1",
+                    "content": "hi /home/user/project/index.html [redacted] [redacted]",
+                    "events": [
+                        {
+                            "kind": "tool",
+                            "text": "/home/user/project/index.html",
+                        }
+                    ],
+                    "done_key": {"key": "[redacted]"},
+                }
+            ]
+        }
+        assert state.requests[-1]["headers"]["accept"] == "application/json"
+        _assert_daemon_credentials(state.requests[-1])
+
+        state.replies[("GET", upstream)] = (
+            200,
+            {"content-type": "application/x-ndjson; charset=utf-8", "set-cookie": "leak"},
+            (
+                b"{\"type\":\"message\",\"message\":{\"id\":\"m1\",\"localPath\":\"/srv/p1/x\","
+                b"\"note\":\"od-secret\",\"content\":\"see /home/user/project/index.html\","
+                b"\"events\":[{\"kind\":\"text\",\"text\":\"/home/user/project/index.html\"}],"
+                b"\"accessToken\":\"daemon-access\"}}\n"
+                b"{\"type\":\"end\",\"count\":1}\n"
+            ),
+        )
+        streamed = http.get(
+            "/v1/od/projects/p1/conversations/c1/messages",
+            headers={**DEVICE_HEADERS, "Accept": "application/x-ndjson"},
+        )
+        assert streamed.status_code == 200, streamed.text
+        assert streamed.headers["content-type"].startswith("application/x-ndjson")
+        assert "set-cookie" not in streamed.headers
+        assert state.requests[-1]["headers"]["accept"] == "application/x-ndjson"
+        lines = [json.loads(line) for line in streamed.text.splitlines() if line]
+        assert lines == [
+            {
+                "type": "message",
+                "message": {
+                    "id": "m1",
+                    "note": "[redacted]",
+                    "content": "see /home/user/project/index.html",
+                    "events": [
+                        {"kind": "text", "text": "/home/user/project/index.html"}
+                    ],
+                    "accessToken": "[redacted]",
+                },
+            },
+            {"type": "end", "count": 1},
+        ]
+
+        before = len(state.requests)
+        refused_query = http.get(
+            "/v1/od/projects/p1/conversations/c1/messages?x=1"
+        )
+        assert refused_query.status_code == 400
+        bad_cid = http.get("/v1/od/projects/p1/conversations/bad%20id/messages")
+        assert bad_cid.status_code == 400
+        assert len(state.requests) == before
+
+        state.replies[("GET", upstream)] = (
+            200,
+            {"content-type": "application/x-ndjson"},
+            b'{"type":"end","count":0}',
+        )
+        trailing = http.get(
+            "/v1/od/projects/p1/conversations/c1/messages",
+            headers={"Accept": "application/x-ndjson"},
+        )
+        assert trailing.status_code == 200, trailing.text
+        assert json.loads(trailing.text) == {"type": "end", "count": 0}
+
+        state.replies[("GET", upstream)] = (
+            200,
+            {"content-type": "application/x-ndjson"},
+            b'{"type":"message","message":{"id":"m1","note":"x"}}\n{"type":"end","count":1}\n',
+        )
+        monkeypatch.setattr(od, "_MAX_MESSAGE_RECORD_BYTES", 20)
+        capped = http.get(
+            "/v1/od/projects/p1/conversations/c1/messages",
+            headers={"Accept": "application/x-ndjson"},
+        )
+        assert capped.status_code == 200
+        assert capped.content == b""
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_content_fields_keep_path_like_text_but_strip_secrets_and_daemon_urls(
+    daemon: Any, tmp_path: Path  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        content = (
+            "Open /home/user/project/index.html; "
+            f"secret od-secret; signed {url}/api/projects/p1/raw/index.html?sig=abc"
+        )
+        expected = (
+            "Open /home/user/project/index.html; secret [redacted]; signed [redacted]"
+        )
+        state.replies[("GET", "/api/projects/p1/text-preview/index.html")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps({"text": content, "size": len(content)}).encode(),
+        )
+        preview = http.get(
+            "/v1/od/projects/p1/text-preview/index.html",
+            headers={**DEVICE_HEADERS, "Authorization": "Bearer device-token"},
+        )
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["text"] == expected
+
+        state.replies[("GET", "/api/projects/p1/conversations/c1/messages")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps({"messages": [{"id": "m1", "content": content}]}).encode(),
+        )
+        messages = http.get(
+            "/v1/od/projects/p1/conversations/c1/messages",
+            headers=DEVICE_HEADERS,
+        )
+        assert messages.status_code == 200, messages.text
+        assert messages.json() == {"messages": [{"id": "m1", "content": expected}]}
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_save_message_validation_and_forwarding(
+    daemon: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        upstream = "/api/projects/p1/conversations/c1/messages/m1"
+        state.replies[("PUT", upstream)] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps(
+                {
+                    "message": {
+                        "id": "m1",
+                        "content": (
+                            "hello /home/user/project/index.html od-secret "
+                            f"{url}/api/projects/p1/raw/x?token=abc"
+                        ),
+                        "events": [
+                            {"kind": "text", "text": "/home/user/project/index.html"}
+                        ],
+                        "localPath": "/srv/x",
+                    }
+                }
+            ).encode(),
+        )
+        body = {
+            "id": "m1",
+            "role": "assistant",
+            "content": "hello",
+            "events": [{"kind": "text", "text": "hi"}],
+            "createdAt": 123,
+            "producedFiles": [{"name": "index.html", "path": "index.html"}],
+            "preTurnFileNames": ["index.html"],
+            "telemetryFinalized": True,
+        }
+        saved = http.put(
+            "/v1/od/projects/p1/conversations/c1/messages/m1",
+            json=body,
+            headers=DEVICE_HEADERS,
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json() == {
+            "message": {
+                "id": "m1",
+                "content": "hello /home/user/project/index.html [redacted] [redacted]",
+                "events": [{"kind": "text", "text": "/home/user/project/index.html"}],
+            }
+        }
+        request = state.requests[-1]
+        assert (request["method"], request["path"]) == ("PUT", upstream)
+        assert json.loads(request["body"]) == body
+        _assert_daemon_credentials(request)
+
+        before = len(state.requests)
+        invalid = [
+            {"id": "m2", "role": "user", "content": "hi"},
+            {"role": "user", "content": "hi", "projectId": "p1"},
+            {"role": "system", "content": "hi"},
+            {"role": "user", "content": 5},
+            {"role": "user", "content": "hi", "events": "bad"},
+            {"role": "user", "content": "hi", "sessionMode": "bogus"},
+            {"role": "user", "content": "hi", "producedFiles": [{"name": "../x"}]},
+            {"role": "user", "content": "hi", "preTurnFileNames": ["/etc/passwd"]},
+            {"role": "user", "content": "hi", "agentId": "../x"},
+            {"role": "user", "content": "hi", "runId": "a/b"},
+            {"role": "user", "content": "hi", "events": [1]},
+        ]
+        for invalid_body in invalid:
+            refused = http.put(
+                "/v1/od/projects/p1/conversations/c1/messages/m1", json=invalid_body
+            )
+            assert refused.status_code == 400, (invalid_body, refused.text)
+            assert refused.json()["error"]["code"] == "invalid_request"
+        monkeypatch.setattr(od, "_MAX_MESSAGE_EVENTS", 2)
+        too_many = http.put(
+            "/v1/od/projects/p1/conversations/c1/messages/m1",
+            json={"role": "user", "content": "hi", "events": [{}, {}, {}]},
+        )
+        assert too_many.status_code == 400, too_many.text
+        bad_mid = http.put(
+            "/v1/od/projects/p1/conversations/c1/messages/bad%20id",
+            json={"role": "user", "content": "hi"},
+        )
+        assert bad_mid.status_code == 400, bad_mid.text
+        too_large = http.put(
+            "/v1/od/projects/p1/conversations/c1/messages/m1",
+            content=json.dumps({"role": "user", "content": "x" * (1024 * 1024)}).encode(),
+            headers={"content-type": "application/json"},
+        )
+        assert too_large.status_code == 413, too_large.text
+        assert len(state.requests) == before
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_run_feedback_validation_and_conflict_context(
+    daemon: Any, tmp_path: Path  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        state.replies[("POST", "/api/runs/r1/feedback")] = (
+            202,
+            {"content-type": "application/json"},
+            b'{"status":"skipped_no_sink"}',
+        )
+        body = {
+            "rating": "positive",
+            "reasonCodes": ["other", "other", "matched_request"],
+            "hasCustomReason": True,
+            "customReason": "nice",
+        }
+        response = http.post(
+            "/v1/od/runs/r1/feedback", json=body, headers=DEVICE_HEADERS
+        )
+        assert response.status_code == 202, response.text
+        assert response.json() == {"status": "skipped_no_sink"}
+        request = state.requests[-1]
+        assert (request["method"], request["path"]) == ("POST", "/api/runs/r1/feedback")
+        assert json.loads(request["body"]) == {
+            "rating": "positive",
+            "reasonCodes": ["other", "matched_request"],
+            "hasCustomReason": True,
+            "customReason": "nice",
+        }
+        _assert_daemon_credentials(request)
+
+        before = len(state.requests)
+        for key in ("projectId", "conversationId", "assistantMessageId"):
+            refused = http.post(
+                "/v1/od/runs/r1/feedback",
+                json={"rating": "positive", key: None},
+            )
+            assert refused.status_code == 400, (key, refused.text)
+            error = refused.json()["error"]
+            assert error["code"] == "invalid_request"
+            assert error["detail"]["daemonCode"] == "INVALID_FEEDBACK_CONTEXT"
+        for invalid in (
+            {"rating": "meh"},
+            {"rating": "positive", "reasonCodes": ["unknown"]},
+            {"rating": "positive", "reasonCodes": ["other"] * 17},
+            {"rating": "positive", "hasCustomReason": "yes"},
+            {"rating": "positive", "customReason": "x" * 2001},
+            {"rating": "positive", "extra": 1},
+        ):
+            refused = http.post("/v1/od/runs/r1/feedback", json=invalid)
+            assert refused.status_code == 400, (invalid, refused.text)
+        missing_body = http.post("/v1/od/runs/r1/feedback")
+        assert missing_body.status_code == 400
+        bad_run = http.post(
+            "/v1/od/runs/bad%20id/feedback", json={"rating": "positive"}
+        )
+        assert bad_run.status_code == 400
+        assert len(state.requests) == before
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_run_steer_validation_and_409_daemon_code(
+    daemon: Any, tmp_path: Path  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        state.replies[("POST", "/api/runs/r1/steer")] = (
+            200,
+            {"content-type": "application/json"},
+            b'{"ok":true,"delivered":true,"messageId":"m1","run":{"id":"r1"}}',
+        )
+        response = http.post(
+            "/v1/od/runs/r1/steer", json={"text": "  do it  "}, headers=DEVICE_HEADERS
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["delivered"] is True
+        request = state.requests[-1]
+        assert (request["method"], request["path"]) == ("POST", "/api/runs/r1/steer")
+        assert json.loads(request["body"]) == {"text": "do it"}
+        _assert_daemon_credentials(request)
+
+        state.replies[("POST", "/api/runs/r1/steer")] = (
+            409,
+            {"content-type": "application/json"},
+            b'{"error":{"code":"RUN_STEERING_CLOSED","message":"run already finished"}}',
+        )
+        conflict = http.post("/v1/od/runs/r1/steer", json={"text": "later"})
+        assert conflict.status_code == 409, conflict.text
+        error = conflict.json()["error"]
+        assert error["code"] == "conflict"
+        assert error["detail"]["daemonCode"] == "RUN_STEERING_CLOSED"
+        assert error["message"] == "run already finished"
+
+        before = len(state.requests)
+        for invalid in (
+            {"text": ""},
+            {"text": "   "},
+            {"text": "x" * 16385},
+            {"text": 5},
+            {"text": "ok", "extra": 1},
+        ):
+            refused = http.post("/v1/od/runs/r1/steer", json=invalid)
+            assert refused.status_code == 400, (invalid, refused.text)
+        missing_body = http.post("/v1/od/runs/r1/steer")
+        assert missing_body.status_code == 400
+        bad_run = http.post("/v1/od/runs/bad%20id/steer", json={"text": "hi"})
+        assert bad_run.status_code == 400
+        assert len(state.requests) == before
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_run_notices_query_and_loopback_headers(
+    daemon: Any, tmp_path: Path  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        state.replies[("GET", "/api/run-notices")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps(
+                {
+                    "epoch": "e1",
+                    "latestSeq": 3,
+                    "notices": [
+                        {
+                            "seq": 1,
+                            "runId": "r1",
+                            "projectId": "p1",
+                            "projectName": "n",
+                            "localPath": "/srv/p1/x",
+                        }
+                    ],
+                }
+            ).encode(),
+        )
+        response = http.get(
+            "/v1/od/run-notices?after=2",
+            headers={**DEVICE_HEADERS, "Host": "evil.example"},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {
+            "epoch": "e1",
+            "latestSeq": 3,
+            "notices": [
+                {"seq": 1, "runId": "r1", "projectId": "p1", "projectName": "n"}
+            ],
+        }
+        request = state.requests[-1]
+        assert request["path"] == "/api/run-notices?after=2"
+        assert request["headers"]["host"].startswith("127.0.0.1")
+        assert "origin" not in request["headers"]
+        _assert_daemon_credentials(request)
+
+        before = len(state.requests)
+        for query in ("after=-1", "after=1.5", "after=", "after=abc", "after=9007199254740992", "x=1"):
+            refused = http.get(f"/v1/od/run-notices?{query}")
+            assert refused.status_code == 400, (query, refused.text)
+            assert refused.json()["error"]["code"] == "invalid_request"
+        assert len(state.requests) == before
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_critique_interrupt_validation_and_status_passthrough(
+    daemon: Any, tmp_path: Path  # noqa: F811
+) -> None:
+    state, url, _app, http = _route_state(daemon, tmp_path)
+    try:
+        upstream = "/api/projects/p1/critique/run9/interrupt"
+        state.replies[("POST", upstream)] = (
+            202,
+            {"content-type": "application/json"},
+            b'{"runId":"run9","accepted":true,"prevStatus":"running"}',
+        )
+        response = http.post(
+            "/v1/od/projects/p1/critique/run9/interrupt", headers=DEVICE_HEADERS
+        )
+        assert response.status_code == 202, response.text
+        assert response.json()["accepted"] is True
+        request = state.requests[-1]
+        assert (request["method"], request["path"]) == ("POST", upstream)
+        assert request["body"] == b""
+        _assert_daemon_credentials(request)
+
+        state.replies[("POST", upstream)] = (
+            409,
+            {"content-type": "application/json"},
+            b'{"error":{"code":"CONFLICT","message":"run is already in terminal status: failed"}}',
+        )
+        conflict = http.post("/v1/od/projects/p1/critique/run9/interrupt")
+        assert conflict.status_code == 409, conflict.text
+        assert conflict.json()["error"]["code"] == "conflict"
+        assert conflict.json()["error"]["detail"]["daemonCode"] == "CONFLICT"
+
+        state.replies[("POST", upstream)] = (
+            404,
+            {"content-type": "application/json"},
+            b'{"error":{"code":"NOT_FOUND","message":"critique run not found"}}',
+        )
+        missing = http.post("/v1/od/projects/p1/critique/run9/interrupt")
+        assert missing.status_code == 404, missing.text
+        assert missing.json()["error"]["code"] == "not_found"
+
+        before = len(state.requests)
+        body_refused = http.post(
+            "/v1/od/projects/p1/critique/run9/interrupt", json={}
+        )
+        assert body_refused.status_code == 400
+        query_refused = http.post("/v1/od/projects/p1/critique/run9/interrupt?x=1")
+        assert query_refused.status_code == 400
+        bad_run = http.post("/v1/od/projects/p1/critique/bad%20id/interrupt")
+        assert bad_run.status_code == 400
+        bad_project = http.post("/v1/od/projects/bad%20id/critique/run9/interrupt")
+        assert bad_project.status_code == 400
+        assert len(state.requests) == before
+    finally:
+        http.__exit__(None, None, None)
+
+
+def test_figma_import_multipart_spools_truncates_and_rejects_url(
+    daemon: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    state, url, app, http = _route_state(daemon, tmp_path)
+    try:
+        result_payload = {
+            "snapshotDir": "figma",
+            "files": [f"figma/f{i}.json" for i in range(2005)],
+            "inventory": {
+                "decoded": True,
+                "warnings": [f"w{i}" for i in range(250)],
+                "colors": ["#fff"],
+                "fonts": [],
+            },
+            "contextPath": "figma/DESIGN-context.md",
+            "suggestedPrompt": "p" * 17000,
+            "label": "logo.fig",
+            "baseDir": "/srv/p1/figma",
+        }
+        state.replies[("POST", "/api/projects/p1/figma/import")] = (
+            200,
+            {"content-type": "application/json"},
+            json.dumps(result_payload).encode(),
+        )
+        response = http.post(
+            "/v1/od/projects/p1/figma/import",
+            data={"notes": "keep spacing", "subdir": "custom"},
+            files={"file": ("logo.fig", b"fig-bytes", "application/octet-stream")},
+            headers=DEVICE_HEADERS,
+        )
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert len(result["files"]) == 2000
+        assert len(result["inventory"]["warnings"]) == 200
+        assert len(result["suggestedPrompt"]) == 16000
+        assert "baseDir" not in result
+        request = state.requests[-1]
+        assert request["path"] == "/api/projects/p1/figma/import"
+        body = request["body"]
+        assert b'name="notes"' in body and b"keep spacing" in body
+        assert b'name="file"' in body and b"fig-bytes" in body
+        assert b"subdir" not in body
+        _assert_daemon_credentials(request)
+        tmp = app.state.data_dir / "tmp"
+        assert not list(tmp.iterdir())
+
+        before = len(state.requests)
+        url_import = http.post(
+            "/v1/od/projects/p1/figma/import",
+            files={"figmaUrl": (None, "https://figma.com/file/x")},
+        )
+        assert url_import.status_code == 409, url_import.text
+        assert url_import.json()["error"]["detail"]["daemonCode"] == (
+            "FIGMA_URL_NEEDS_MIGRATION"
+        )
+        missing_file = http.post("/v1/od/projects/p1/figma/import", data={"notes": "x"})
+        assert missing_file.status_code == 400, missing_file.text
+        not_multipart = http.post("/v1/od/projects/p1/figma/import", json={})
+        assert not_multipart.status_code == 400, not_multipart.text
+        monkeypatch.setattr(od, "_MAX_FIGMA_BYTES", 8)
+        too_big = http.post(
+            "/v1/od/projects/p1/figma/import",
+            files={"file": ("big.fig", b"x" * 16, "application/octet-stream")},
+        )
+        assert too_big.status_code == 413, too_big.text
+        assert len(state.requests) == before
+        assert not list(tmp.iterdir())
+    finally:
+        http.__exit__(None, None, None)

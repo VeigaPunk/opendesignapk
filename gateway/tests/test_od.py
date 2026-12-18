@@ -663,7 +663,7 @@ def test_unknown_routes_and_reserved_ids_never_reach_the_daemon(
         for method, path in (
             ("GET", "/v1/od/not-a-route"),
             ("GET", "/v1/od/projects/p1/workspace-scope"),
-            ("POST", "/v1/od/runs/r1/steer"),
+            ("POST", "/v1/od/runs/r1/unknown-action"),
             ("GET", "/v1/od/plugins/events"),
             ("GET", "/v1/od/plugins/stats"),
             ("GET", "/v1/od/runs/active-count"),
@@ -1094,6 +1094,12 @@ def test_proxy_allowlist_matches_contract():
             /automation-templates /automation-templates/{id}
             /automation-proposals /automation-proposals/{id}
             /routines/{id} /routines/{id}/runs
+            /projects/{id}/files/{name:path}/versions
+            /projects/{id}/files/{name:path}/versions/{versionId}
+            /projects/{id}/tabs /projects/{id}/events /run-notices
+            /projects/{id}/conversations/{cid}/messages
+            /projects/{id}/text-preview/{name:path}
+            /projects/{id}/files/{name:path}
         """,
         "POST": """
             /projects /projects/{id}/duplicate /runs /runs/{id}/cancel
@@ -1105,13 +1111,24 @@ def test_proxy_allowlist_matches_contract():
             /projects/{id}/critique /routines/{id}/run /clip
             /projects/{id}/preview-scope /projects/{id}/push
             /automation-proposals/{id}/apply /automation-proposals/{id}/reject /routines
+            /projects/{id}/files /projects/{id}/upload /projects/{id}/archive/batch
+            /projects/{id}/conversations
+            /projects/{id}/files/{name:path}/versions/{versionId}/restore
+            /runs/{id}/feedback /runs/{id}/steer
+            /projects/{id}/critique/{runId}/interrupt /projects/{id}/figma/import
         """,
-        "PUT": "/app-config /memory/{id}",
-        "PATCH": "/projects/{id} /routines/{id}",
-        "DELETE": "/projects/{id} /projects/{id}/files/{name:path} /projects/{id}/folders /routines/{id}",
+        "PUT": """
+            /app-config /memory/{id} /projects/{id}/tabs
+            /projects/{id}/conversations/{cid}/messages/{mid}
+        """,
+        "PATCH": "/projects/{id} /routines/{id} /projects/{id}/conversations/{cid}",
+        "DELETE": """
+            /projects/{id} /projects/{id}/files/{name:path} /projects/{id}/folders
+            /routines/{id} /projects/{id}/conversations/{cid}
+        """,
     }
     actual = [(method, route.path) for route in od.routes for method in route.methods if method != "HEAD"]
-    assert len(actual) == 94
+    assert len(actual) == 115
     assert set(actual) == {
         (method, "/v1/od" + name) for method, names in expected.items() for name in names.split()
     }
@@ -1482,6 +1499,50 @@ def test_zip_spool_accepts_an_absent_content_type(tmp_path: Path) -> None:
         assert path.read_bytes() == b"PK\x03\x04raw"
     finally:
         path.unlink()
+
+
+def test_daemon_client_is_shared_per_loop_and_closed_explicitly(daemon: Any) -> None:
+    state, url = daemon
+    client = od.OpenDesign(url, "od-secret")
+
+    async def same_loop() -> None:
+        first = client._client()
+        assert client._client() is first
+        stream = await client.open("GET", "/api/agents", accept="application/json", timeout=5)
+        await stream.read(1024)
+        await stream.aclose()
+        assert not first.is_closed
+        with pytest.raises(GatewayError):
+            await client.call("GET", "/api/does-not-exist", timeout=5)
+        assert client._client() is first
+        await client.aclose()
+        assert first.is_closed
+        second = client._client()
+        assert second is not first
+        await client.aclose()
+
+    asyncio.run(same_loop())
+    assert any(request["path"] == "/api/agents" for request in state.requests)
+    clients: list[Any] = []
+    barrier = threading.Barrier(2)
+
+    def worker() -> None:
+        async def scenario() -> None:
+            shared = client._client()
+            clients.append(shared)
+            barrier.wait()
+            assert client._client() is shared
+            await client.aclose()
+
+        asyncio.run(scenario())
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert len(clients) == 2
+    assert clients[0] is not clients[1]
 
 
 def test_invalid_token_is_rejected_without_touching_the_daemon(tmp_path: Path) -> None:

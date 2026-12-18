@@ -176,13 +176,14 @@ async def json_body(request: Request) -> dict[str, Any]:
 def require_str(data: dict[str, Any], key: str) -> str:
     """Return a trimmed non-empty string field or raise ``invalid_request``."""
     value = data.get(key)
-    if not isinstance(value, str) or not value.strip():
+    stripped = value.strip() if isinstance(value, str) else ""
+    if not stripped:
         raise GatewayError(
             "invalid_request",
             f"'{key}' is required.",
             detail={"field": key},
         )
-    return value.strip()
+    return stripped
 
 
 def now() -> str:

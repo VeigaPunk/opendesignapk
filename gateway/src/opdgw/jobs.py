@@ -782,7 +782,8 @@ class Jobs:
             while True:
                 remaining = max(0.0, deadline - loop.time())
                 try:
-                    chunk = await asyncio.wait_for(queue.get(), timeout=remaining)
+                    async with asyncio.timeout(remaining):
+                        chunk = await queue.get()
                 except TimeoutError:
                     yield "event: ping\ndata: {}\n\n"
                     deadline = loop.time() + PING_SECONDS

@@ -89,7 +89,11 @@ class _Upstream:
             return httpx.Response(200, json=self.payloads[path], request=request)
 
         client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
-        return od.UpstreamStream(client, await client.get(self.url + path))
+        try:
+            response = await client.get(self.url + path)
+        finally:
+            await client.aclose()
+        return od.UpstreamStream(response)
 
 
 @pytest.fixture

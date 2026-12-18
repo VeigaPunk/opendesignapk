@@ -26,9 +26,10 @@ from trndsttr_media import compose, media, upload
 from trndsttr_media.clients import vimeo as vimeo_client
 from trndsttr_media.clients import webbridge as webbridge_client
 from trndsttr_media.clients.common import ENTRY_URLS
-from trndsttr_media.platforms import FRAMES, PlatformError, list_platforms, load_platform
+from trndsttr_media.platforms import FRAMES, PlatformError
 
 from .errors import GatewayError, json_body, now, require_str
+from .platform_cache import cached_list_platforms, cached_load_platform
 
 PLATFORM_NAMES = {
     "youtube": "YouTube",
@@ -186,8 +187,6 @@ def _work_replacements(base: dict[str, str], directory: Path) -> dict[str, str]:
 
 def _required(data: dict[str, Any], key: str, *, maximum: int | None = None) -> str:
     value = require_str(data, key)
-    if not value.strip():
-        raise _invalid(f"{key} must not be empty")
     if maximum is not None and len(value) > maximum:
         raise _invalid(f"{key} is too long")
     if "\x00" in value:
@@ -328,7 +327,7 @@ def _trimmed_tags(tags: Any, limit: Any, trimmed: list[dict[str, Any]]) -> Any:
 
 def _load_platform(platform_id: str) -> dict[str, Any]:
     try:
-        return load_platform(platform_id)
+        return cached_load_platform(platform_id)
     except PlatformError as exc:
         message = str(exc)
         if "none found in" in message:
@@ -617,9 +616,9 @@ def _transports(platform_id: str, profile: dict[str, Any]) -> list[dict[str, Any
 
 async def list_platforms_route(request: Request) -> JSONResponse:
     entries = []
-    for platform_id in list_platforms():
+    for platform_id in cached_list_platforms():
         try:
-            profile = load_platform(platform_id)
+            profile = cached_load_platform(platform_id)
         except (PlatformError, OSError):
             raise GatewayError(
                 "internal",

@@ -255,6 +255,125 @@ CASES: tuple[RouteCase, ...] = (
     RouteCase("deployments", "GET", f"{OD}/projects/{{id}}/deployments", target="project"),
     RouteCase("export-manifest", "GET", f"{OD}/projects/{{id}}/export/manifest", target="project"),
     RouteCase("files", "GET", f"{OD}/projects/{{id}}/files", target="project"),
+    RouteCase(
+        "project-file-write",
+        "POST",
+        f"{OD}/projects/{{id}}/files",
+        target="project",
+        body={"name": "../escape.txt", "content": "e2e sweep"},
+    ),
+    RouteCase(
+        "project-file-raw",
+        "GET",
+        f"{OD}/projects/{{id}}/files/{{name:path}}",
+        target="project",
+    ),
+    RouteCase(
+        "project-file-text-preview",
+        "GET",
+        f"{OD}/projects/{{id}}/text-preview/{{name:path}}?limit=2048&cacheBust=1",
+        target="project",
+    ),
+    RouteCase("project-upload", "POST", f"{OD}/projects/{{id}}/upload", target="project"),
+    RouteCase(
+        "project-archive-batch",
+        "POST",
+        f"{OD}/projects/{{id}}/archive/batch",
+        target="project",
+        body={"files": []},
+    ),
+    RouteCase(
+        "project-file-versions",
+        "GET",
+        f"{OD}/projects/{{id}}/files/{{name:path}}/versions?bootstrap=0",
+        target="project",
+    ),
+    RouteCase(
+        "project-file-version",
+        "GET",
+        f"{OD}/projects/{{id}}/files/{{name:path}}/versions/{{versionId}}",
+        target="project",
+    ),
+    RouteCase(
+        "project-file-version-restore",
+        "POST",
+        f"{OD}/projects/{{id}}/files/{{name:path}}/versions/{{versionId}}/restore",
+        target="project",
+        body={},
+    ),
+    RouteCase("project-tabs", "GET", f"{OD}/projects/{{id}}/tabs", target="project"),
+    RouteCase(
+        "project-tabs-update",
+        "PUT",
+        f"{OD}/projects/{{id}}/tabs",
+        target="project",
+        body={"tabs": ["index.html"], "active": "index.html"},
+    ),
+    RouteCase(
+        "project-events",
+        "GET",
+        f"{OD}/projects/{{id}}/events",
+        "project_events",
+        "project",
+    ),
+    RouteCase(
+        "conversation-create",
+        "POST",
+        f"{OD}/projects/{{id}}/conversations",
+        target="project",
+        body={"sessionMode": "bogus"},
+    ),
+    RouteCase(
+        "conversation-update",
+        "PATCH",
+        f"{OD}/projects/{{id}}/conversations/{{cid}}",
+        target="project",
+        body={"title": "e2e sweep"},
+    ),
+    RouteCase(
+        "conversation-delete",
+        "DELETE",
+        f"{OD}/projects/{{id}}/conversations/{{cid}}",
+        target="project",
+    ),
+    RouteCase(
+        "conversation-messages",
+        "GET",
+        f"{OD}/projects/{{id}}/conversations/{{cid}}/messages",
+        target="project",
+    ),
+    RouteCase(
+        "conversation-message-save",
+        "PUT",
+        f"{OD}/projects/{{id}}/conversations/{{cid}}/messages/{{mid}}",
+        target="project",
+        body={"role": "user", "content": "e2e sweep"},
+    ),
+    RouteCase(
+        "run-feedback",
+        "POST",
+        f"{OD}/runs/{{id}}/feedback",
+        body={"rating": "positive"},
+    ),
+    RouteCase(
+        "run-steer",
+        "POST",
+        f"{OD}/runs/{{id}}/steer",
+        body={"text": "e2e sweep"},
+    ),
+    RouteCase("run-notices", "GET", f"{OD}/run-notices"),
+    RouteCase(
+        "critique-interrupt",
+        "POST",
+        f"{OD}/projects/{{id}}/critique/{{runId}}/interrupt",
+        target="project",
+    ),
+    RouteCase(
+        "figma-import",
+        "POST",
+        f"{OD}/projects/{{id}}/figma/import",
+        target="project",
+    ),
     RouteCase("project-folders", "GET", f"{OD}/projects/{{id}}/folders", target="project"),
     RouteCase(
         "project-folder-create",
@@ -446,6 +565,10 @@ def _fill(case: RouteCase, state: Any) -> str:
     path = path.replace("{scope}", "a" * 43)
     path = path.replace("{name:path}", "index.html")
     path = path.replace("{path:path}", "index.html")
+    path = path.replace("{cid}", ABSENT)
+    path = path.replace("{mid}", ABSENT)
+    path = path.replace("{runId}", ABSENT)
+    path = path.replace("{versionId}", "e2e-absent-version")
     return path
 
 
@@ -789,7 +912,7 @@ def _perform(gw: Gateway, case: RouteCase, state: SweepState) -> Result:
         finally:
             gw.request("DELETE", f"/assets/{asset['id']}", 204)
 
-    if case.action == "run_events":
+    if case.action in {"run_events", "project_events"}:
         return _stream_run_events(gw, _fill(case, state))
 
     raise AssertionError(f"unknown sweep action {case.action}")
