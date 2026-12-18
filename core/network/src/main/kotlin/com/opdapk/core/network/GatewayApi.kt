@@ -118,6 +118,12 @@ interface GatewayApi {
     /** The pinned, redirect-free client, for streaming consumers that need their own pipeline. */
     fun httpClient(): OkHttpClient
 
+    /**
+     * The pinned client for long-lived streams and large uploads. [GatewayClient] answers with a
+     * connection whose read and call timeouts are disabled; a fake may reuse [httpClient].
+     */
+    fun streamHttpClient(): OkHttpClient = httpClient()
+
     // --- AMR -------------------------------------------------------------------------------------
 
     suspend fun amrModels(kind: String? = null): AmrModelList

@@ -21,6 +21,11 @@ internal fun NavGraphBuilder.runDestinations(nav: NavHostController) {
     }
     composable<RunDetailRoute> { entry ->
         val route = entry.toRoute<RunDetailRoute>()
-        RunDetailScreen(runId = route.runId, projectId = route.projectId, nav = nav)
+        RunDetailScreen(
+            runId = route.runId,
+            projectId = route.projectId,
+            critique = route.critique,
+            nav = nav,
+        )
     }
 }

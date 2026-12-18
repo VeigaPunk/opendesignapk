@@ -24,6 +24,14 @@ data class ProjectDetailRoute(val projectId: String)
 @Serializable
 data class ProjectMediaRoute(val projectId: String)
 
+/** One project's files: browse, edit, upload, versions and restore. */
+@Serializable
+data class ProjectFilesRoute(val projectId: String)
+
+/** One conversation's message transcript. */
+@Serializable
+data class ConversationDetailRoute(val projectId: String, val conversationId: String)
+
 /** Sandboxed preview of one project file through a minted preview capability. */
 @Serializable
 data class PreviewRoute(val projectId: String, val entry: String? = null)
@@ -48,7 +56,12 @@ data class RunsRoute(val projectId: String? = null, val status: String? = null)
 data class RunComposerRoute(val projectId: String, val conversationId: String? = null)
 
 @Serializable
-data class RunDetailRoute(val runId: String, val projectId: String? = null)
+data class RunDetailRoute(
+    val runId: String,
+    val projectId: String? = null,
+    /** True when the run was started from the project's Critique action. */
+    val critique: Boolean = false,
+)
 
 @Serializable
 data object CatalogsRoute
