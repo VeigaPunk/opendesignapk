@@ -16,11 +16,13 @@ import json
 import math
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
+from weakref import WeakKeyDictionary
 
 import httpx
 from starlette.requests import Request
@@ -29,9 +31,10 @@ from starlette.routing import Route
 from trndsttr_media.clients.amr import DEFAULT_BASE_URL, LOOPBACK, AMRClient, AMRError
 from trndsttr_media.generate import generate_image, generate_video
 from trndsttr_media.media import MediaError
-from trndsttr_media.platforms import PlatformError, list_platforms, load_platform, platforms_dir
+from trndsttr_media.platforms import PlatformError, platforms_dir
 
 from .errors import GatewayError, json_body, require_str
+from .platform_cache import cached_load_platform
 
 MODEL_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._/-]*\Z")
 ID_RE = re.compile(r"[a-zA-Z0-9_-]{1,180}\Z")
@@ -159,9 +162,49 @@ async def _read_json(response: httpx.Response, cap: int, step: str, *, not_found
     return payload
 
 
-async def _get_json(client: httpx.AsyncClient, url: str, cap: int, step: str) -> dict:
+_async_clients: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = WeakKeyDictionary()
+_async_clients_lock = threading.Lock()
+
+
+def _async_client() -> httpx.AsyncClient:
+    """Return the shared HTTP client bound to the running event loop."""
+    loop = asyncio.get_running_loop()
+    with _async_clients_lock:
+        client = _async_clients.get(loop)
+        if client is None:
+            client = httpx.AsyncClient(
+                limits=httpx.Limits(max_connections=16, max_keepalive_connections=8),
+                follow_redirects=False,
+                trust_env=False,
+            )
+            _async_clients[loop] = client
+        return client
+
+
+async def aclose_clients() -> None:
+    """Close the shared client bound to the current event loop, if any."""
+    loop = asyncio.get_running_loop()
+    with _async_clients_lock:
+        client = _async_clients.pop(loop, None)
+    if client is not None:
+        await client.aclose()
+
+
+def _request_options(headers: dict[str, str] | None,
+                     timeout: httpx.Timeout | float | None) -> dict[str, Any]:
+    options: dict[str, Any] = {}
+    if headers is not None:
+        options["headers"] = headers
+    if timeout is not None:
+        options["timeout"] = timeout
+    return options
+
+
+async def _get_json(client: httpx.AsyncClient, url: str, cap: int, step: str, *,
+                    headers: dict[str, str] | None = None,
+                    timeout: httpx.Timeout | float | None = None) -> dict:
     try:
-        async with client.stream("GET", url) as response:
+        async with client.stream("GET", url, **_request_options(headers, timeout)) as response:
             return await _read_json(response, cap, step, not_found="upstream_error")
     except GatewayError:
         raise
@@ -172,9 +215,13 @@ async def _get_json(client: httpx.AsyncClient, url: str, cap: int, step: str) ->
 
 
 async def _post_json(client: httpx.AsyncClient, url: str, payload: dict, cap: int, step: str,
-                     *, not_found: str = "upstream_error") -> dict:
+                     *, not_found: str = "upstream_error",
+                     headers: dict[str, str] | None = None,
+                     timeout: httpx.Timeout | float | None = None) -> dict:
     try:
-        async with client.stream("POST", url, json=payload) as response:
+        async with client.stream(
+            "POST", url, json=payload, **_request_options(headers, timeout)
+        ) as response:
             return await _read_json(response, cap, step, not_found=not_found)
     except GatewayError:
         raise
@@ -336,8 +383,11 @@ def _merge_catalog(openai_rows: list[dict], native: dict[str, dict],
     return items
 
 
-async def _fetch_openai(client: httpx.AsyncClient, url: str, key: str) -> list[dict]:
-    payload = await _get_json(client, url, OPENAI_READ_LIMIT, "AMR model listing")
+async def _fetch_openai(client: httpx.AsyncClient, url: str, key: str, *,
+                        headers: dict[str, str] | None = None,
+                        timeout: httpx.Timeout | float | None = None) -> list[dict]:
+    payload = await _get_json(client, url, OPENAI_READ_LIMIT, "AMR model listing",
+                              headers=headers, timeout=timeout)
     rows = payload.get("data")
     if not isinstance(rows, list):
         raise GatewayError("upstream_error", "AMR model listing is invalid", status=502)
@@ -390,8 +440,11 @@ def _clean_endpoints(value: Any) -> tuple[list[dict], dict]:
     return endpoints, schema or fallback
 
 
-async def _fetch_native(client: httpx.AsyncClient, url: str, key: str) -> dict[str, dict]:
-    payload = await _get_json(client, url, NATIVE_READ_LIMIT, "AMR native catalog")
+async def _fetch_native(client: httpx.AsyncClient, url: str, key: str, *,
+                        headers: dict[str, str] | None = None,
+                        timeout: httpx.Timeout | float | None = None) -> dict[str, dict]:
+    payload = await _get_json(client, url, NATIVE_READ_LIMIT, "AMR native catalog",
+                              headers=headers, timeout=timeout)
     rows = payload.get("models")
     if not isinstance(rows, list):
         raise GatewayError("upstream_error", "AMR native catalog is invalid", status=502)
@@ -448,14 +501,13 @@ async def _catalog(app: Any, *, require_native: bool = False) -> _Catalog:
         timeout = httpx.Timeout(15.0)
         fresh_ok = 0
         first_error: GatewayError | None = None
-        async with httpx.AsyncClient(
-            timeout=timeout, follow_redirects=False, trust_env=False, headers=headers
-        ) as client:
-            outcomes = await asyncio.gather(
-                _fetch_openai(client, base + "/models", key),
-                _fetch_native(client, native_root + "/models?expand=schema", key),
-                return_exceptions=True,
-            )
+        client = _async_client()
+        outcomes = await asyncio.gather(
+            _fetch_openai(client, base + "/models", key, headers=headers, timeout=timeout),
+            _fetch_native(client, native_root + "/models?expand=schema", key,
+                          headers=headers, timeout=timeout),
+            return_exceptions=True,
+        )
         for index, outcome in enumerate(outcomes):
             if isinstance(outcome, BaseException):
                 if isinstance(outcome, GatewayError):
@@ -510,22 +562,24 @@ def _guard_secret(value: str, label: str) -> None:
 def _optional_str(value: Any, label: str, *, limit: int = 200) -> str | None:
     if value is None:
         return None
-    if not isinstance(value, str) or len(value) > limit or not value.strip():
+    if not isinstance(value, str) or len(value) > limit:
         raise GatewayError("invalid_request", f"{label} must be a non-empty string", status=400)
-    value = value.strip()
-    _guard_secret(value, label)
-    return value
+    stripped = value.strip()
+    if not stripped:
+        raise GatewayError("invalid_request", f"{label} must be a non-empty string", status=400)
+    _guard_secret(stripped, label)
+    return stripped
 
 
 def _load_platform_checked(platform_id: str | None) -> dict | None:
     if platform_id is None:
         return None
-    if platform_id not in list_platforms():
-        raise GatewayError("invalid_request", "unknown platform", detail={"platform": platform_id},
-                           status=400)
     try:
-        return load_platform(platform_id)
-    except PlatformError:
+        return cached_load_platform(platform_id)
+    except PlatformError as exc:
+        if str(exc).startswith("unknown platform"):
+            raise GatewayError("invalid_request", "unknown platform", detail={"platform": platform_id},
+                               status=400) from None
         raise GatewayError("internal", "platform profile is invalid", status=500) from None
 
 
@@ -1614,6 +1668,8 @@ async def _draft_candidate(
     model: str,
     system: str,
     user: str,
+    headers: dict[str, str] | None = None,
+    timeout: httpx.Timeout | float | None = None,
 ) -> tuple[str, dict | None, GatewayError | None]:
     """Run one model's attempts; return ``(text, parsed, error)``.
 
@@ -1636,6 +1692,7 @@ async def _draft_candidate(
         response = await _post_json(
             client, url, payload, DRAFT_READ_LIMIT,
             "AMR text model", not_found="model_not_found",
+            headers=headers, timeout=timeout,
         )
         try:
             text = _assistant_text(response)
@@ -1705,27 +1762,26 @@ async def amr_draft(request: Request) -> JSONResponse:
     system = _draft_system(task, platform_id, allowed, limits)
     user = _draft_user(task, context, asset_context)
     headers = {"Accept": "application/json", "Authorization": f"Bearer {key}", "User-Agent": "opdgw"}
+    timeout = httpx.Timeout(60.0)
+    client = _async_client()
     model = ""
     parsed: dict | None = None
     text = ""
     last_error: GatewayError | None = None
-    async with httpx.AsyncClient(
-        timeout=httpx.Timeout(60.0), follow_redirects=False, trust_env=False, headers=headers
-    ) as client:
-        for candidate in models:
-            candidate_text, candidate_parsed, error = await _draft_candidate(
-                client, base + "/chat/completions", task=task, model=candidate,
-                system=system, user=user,
-            )
-            if error is not None:
-                last_error = error
-                continue
-            model, text, parsed = candidate, candidate_text, candidate_parsed
-            break
-        else:
-            raise last_error or GatewayError(
-                "upstream_error", "AMR text model returned no text", status=502
-            )
+    for candidate in models:
+        candidate_text, candidate_parsed, error = await _draft_candidate(
+            client, base + "/chat/completions", task=task, model=candidate,
+            system=system, user=user, headers=headers, timeout=timeout,
+        )
+        if error is not None:
+            last_error = error
+            continue
+        model, text, parsed = candidate, candidate_text, candidate_parsed
+        break
+    else:
+        raise last_error or GatewayError(
+            "upstream_error", "AMR text model returned no text", status=502
+        )
     text = _redact_key(text, key)
     parsed = _redact_key(parsed, key)
     flags: list[dict] = []

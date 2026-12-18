@@ -13,7 +13,7 @@ mapped on this host, through one host-side service:
 | AMR native media generation and text models (catalog with schemas, reference uploads, async tasks) | `trndsttr_media` (`clients/amr.py`, `GENERATION.md`, `research/opendesign/`) | gateway `/v1/amr/*` |
 | Cover composition (local HTML templates + headless Chromium) | `trndsttr_media.compose` | gateway `/v1/compose/*` |
 | Media pipeline `probe → plan → render → verify → loudness → metadata → upload` for YouTube, Vimeo, TikTok, X, Pornhub | `trndsttr_media` (`docs/TOPOLOGY.md`, `docs/FALLBACKS.md`, `platforms/*.json`) | gateway `/v1/media/*`, `/v1/platforms` |
-| Open Design daemon (projects, runs, exports, design systems, skills, plugins, templates, brands, live artifacts, clip, previews, project media, service settings, integrations, memory, marketplace, automations) | daemon route inventory `docs/reference/od-daemon-routes.tsv`; Appendix A below | gateway `/v1/od/*` |
+| Open Design daemon (projects, runs, exports, design systems, skills, plugins, templates, brands, live artifacts, clip, previews, project media, service settings, integrations, memory, marketplace, automations, project files/tabs/events, conversations/messages, run feedback/steer/notices, critique interrupt, Figma import) | daemon route inventory `docs/reference/od-daemon-routes.tsv`; Appendix A below | gateway `/v1/od/*` |
 | Android share-intent handoff to platform apps | APK `ACTION_SEND` | gated by the disclosure rule below |
 
 Bridges that make it one flow (not five apps in one): an AMR image becomes a cover background; an Open
@@ -171,8 +171,9 @@ Node, when needed, comes from fnm. Build output and scratch work stay out of ver
 Source: the Open Design integration contract in the omp repository (branch `feat/open-design`),
 OD daemon pinned at `nexu-io/open-design@5898d2fe` (v0.27.4). Prefix `/api/open-design` there is `/v1/od`
 here; "the host's auth" there is the gateway bearer here. This table plus the preview capabilities, asset
-push, the extra template reads, the service surface routes in Amendment 17 and the project workspace routes
-in Amendment 18 is the complete allowlist — 94 method/path registrations.
+push, the extra template reads, the service surface routes in Amendment 17, the project workspace routes
+in Amendment 18 and the file/conversation/run-UX routes in Amendment 19 is the complete allowlist — 115
+method/path registrations.
 
 ### Proxy routes (all under `/api/open-design`)
 
@@ -204,6 +205,9 @@ auth/CSRF rule. The router refuses any path not in this table (no generic passth
 | memory | `GET /memory`, `GET /memory/tree`, `GET /memory/:id`, `PUT /memory/:id` | `/api/memory*` |
 | marketplace | `GET /marketplaces`, `GET /marketplaces/:id`, `GET /marketplaces/:id/plugins` | `/api/marketplaces*` |
 | clip | `POST /clip` body `{ url, title, html?, selectionHtml?, screenshotPng?, target: { projectId? , newProjectName? , asBrand? } }` | brands extract-from-html or project create + upload |
+| project files (Amendment 19) | `POST /projects/:id/files` (JSON or multipart), `GET /projects/:id/files/:name` (raw), `GET /projects/:id/text-preview/:name`, `POST /projects/:id/upload`, `POST /projects/:id/archive/batch`, `GET /projects/:id/files/:name/versions`, `GET /projects/:id/files/:name/versions/:versionId`, `POST /projects/:id/files/:name/versions/:versionId/restore`, `GET/PUT /projects/:id/tabs`, `GET /projects/:id/events` (SSE) | `/api/projects/:id/{files,text-preview,upload,archive/batch,tabs,events}`, `/api/projects/:id/files/:name/versions*` |
+| conversations (Amendment 19) | `POST /projects/:id/conversations`, `PATCH/DELETE /projects/:id/conversations/:cid`, `GET /projects/:id/conversations/:cid/messages` (JSON or NDJSON), `PUT /projects/:id/conversations/:cid/messages/:mid` | `/api/projects/:id/conversations*` |
+| run UX (Amendment 19) | `POST /runs/:id/feedback`, `POST /runs/:id/steer`, `GET /run-notices`, `POST /projects/:id/critique/:runId/interrupt`, `POST /projects/:id/figma/import` | `/api/runs/:id/{feedback,steer}`, `/api/run-notices`, `/api/projects/:id/critique/:runId/interrupt`, `/api/projects/:id/figma/import` |
 | preview scope | `POST /projects/:id/preview-scope` body `{ entry? }` → `{ scope, url, expiresAt }` | none (capability minted by the proxy) |
 | preview files | `GET /preview/:scope/*path` → one project file, read-only | `/api/projects/:id/raw/*` through the scope's project |
 
@@ -286,7 +290,7 @@ A single-file preview cannot carry its sibling assets, and a sandboxed iframe se
 
 DTO field names follow the OD daemon responses at the pinned commit; `contract.ts` cites the OD source.
 
-## Amendments (2026-12-11; Amendment 17 added 2026-12-16; Amendment 18 added 2026-12-17)
+## Amendments (2026-12-11; Amendment 17 added 2026-12-16; Amendment 18 added 2026-12-17; Amendment 19 added 2026-12-17)
 
 Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `research/SYNTHESIS.md`.
 
@@ -406,3 +410,70 @@ Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `r
       through the daemon's `DELETE /api/projects/:id/raw/*` route with the same path validation.
     - `GET /v1/od/projects/:id/folders` lists folders; `POST` accepts `{name}` and `DELETE` accepts `{path}`
       (a JSON body on DELETE), both validated as project-relative paths; unknown fields are refused.
+19. **Open Design project files, conversations and run UX.** Added routes are device-bearer protected,
+     strip caller headers (no workspace headers, `Host`, `Origin`, `Cookie` or `Last-Event-ID` forwarding),
+     honor only the query keys named here and are scrubbed like every other proxy response. All JSON
+     request bodies keep the global 1 MiB cap (a larger save-message body is refused `413
+     payload_too_large`; messages are limited to 1 MiB of content and 5,000 events). Multipart bodies are
+     spooled under `<data_dir>/tmp`, bounded while streaming and always removed; the daemon response is
+     read capped at 16 MiB. Multipart form fields are forwarded before files, preserving `dir` ordering.
+     - `POST /v1/od/projects/:id/files` accepts JSON `{name, content, encoding?:"base64", overwrite?,
+       artifact?, artifactManifest?, versionLabel?, versionPrompt?, parentVersionId?, versionSource?|source?}`
+       (name validated as a project-relative path; `versionSource`/`source` in `ai|manual|restore`;
+       `parentVersionId` `[A-Za-z0-9_-]{1,128}`; unknown fields refused) or multipart `file` (≤20 MiB) plus
+       optional `name`, `versionSource`/`source`, `versionPrompt`, `versionLabel`, `parentVersionId` fields.
+     - `GET /v1/od/projects/:id/files/:name` streams raw project bytes sandboxed (`Content-Security-Policy`,
+       `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `nosniff`, preserved `Content-Disposition`)
+       with a 256 MiB cap; literal `/preview` and `/versions` routes win over the file name. `GET
+       /v1/od/projects/:id/text-preview/:name` accepts `limit` (1024..524288, forwarded) and `cacheBust`
+       (non-negative integer, validated and stripped).
+     - `POST /v1/od/projects/:id/upload` accepts multipart `files` (1..12 files, ≤200 MiB each, ≤512 MiB
+       total) and optional project-relative `dir`; returns `{files}` scrubbed.
+     - `POST /v1/od/projects/:id/archive/batch` accepts `{files:[project-relative path]}` (1..512 entries,
+       unknown fields refused) and streams the daemon ZIP with its `Content-Disposition`, no sandbox CSP,
+       capped at 2 GiB.
+     - File versions: `GET /v1/od/projects/:id/files/:name/versions` accepts optional `bootstrap=0|1`;
+       `GET .../versions/:versionId` requires `versionId` matching `[A-Za-z0-9_-]{1,128}`; `POST
+       .../versions/:versionId/restore` accepts an optional `{prompt?}` (trimmed, ≤2048 bytes) and forwards
+       `{}` when empty.
+     - `GET/PUT /v1/od/projects/:id/tabs` accept no query. The PUT body accepts only `{tabs?:
+       string[] (≤64 × ≤512 chars), active?: string|null, browserTabs?: object[] (≤32)}`; tab strings may not
+       be absolute or host paths (leading `/`, `~`, drive letter, backslash, `://`, `..` segments or encoded
+       separators) and `browserTabs` entries accept only `{id, label, title?, url?, iconUrl?, insertAfter?}`
+       with `url`/`iconUrl` absolute http(s) URLs and bounded strings. The daemon's legacy plain `{error}`
+       bodies for tabs are rendered into the gateway error envelope and scrubbed.
+     - `GET /v1/od/projects/:id/events` is an SSE stream (no query, no body, no resume cursor) reusing the
+       event scrubber and the 1 MiB per-event bound; `Last-Event-ID` is never forwarded.
+     - `POST /v1/od/projects/:id/conversations` accepts only `{title? (≤400), sessionMode? in
+       design|chat|plan, seedFromConversationId?, forkAfterMessageId?, seedMessages? (≤200 objects),
+       forkFallbackMessage? {id, role, content}, forkFallbackPredecessorMessageId?}`; ids are safe ids.
+       `PATCH /v1/od/projects/:id/conversations/:cid` accepts `{title? string|null ≤400, sessionMode?}` and
+       requires one of them; `DELETE /v1/od/projects/:id/conversations/:cid` takes no body or query.
+     - `GET /v1/od/projects/:id/conversations/:cid/messages` forwards `Accept` so the daemon may answer JSON
+       (`≤16 MiB`, each message scrubbed) or `application/x-ndjson`; NDJSON is streamed with a 2 MiB
+       per-record clip and a 64 MiB total cap, every record scrubbed, and a truncated/oversized/unparseable
+       record ends the stream without an `end` frame. `PUT /v1/od/projects/:id/conversations/:cid/messages/:mid`
+       accepts a `ChatMessage` allowlist (`id` absent or equal to `:mid`; role `user|assistant`; content
+       string ≤1 MiB; events ≤5,000 objects; known fields type-checked) and rejects unknown keys and
+       absolute/traversal paths in `producedFiles`/`traceObjectFiles`/`preTurnFileNames`.
+     - `POST /v1/od/runs/:id/feedback` accepts `{rating: positive|negative, reasonCodes? (≤16, each ≤64,
+       unique, from the daemon's 13-code allowlist), hasCustomReason?: bool, customReason? (≤2000)}`;
+       presence of `projectId`, `conversationId` or `assistantMessageId` is refused before any daemon call
+       with `400 invalid_request`, `detail.daemonCode = "INVALID_FEEDBACK_CONTEXT"`. `POST
+       /v1/od/runs/:id/steer` accepts `{text}` (trimmed, ≤16 KiB) and passes daemon 409 refusals through as
+       `409 conflict` with `detail.daemonCode` (`RUN_STEERING_UNSUPPORTED`/`RUN_STEERING_CLOSED`, or the
+       daemon's code for any other 409). `GET /v1/od/run-notices` accepts `after` (non-negative integer
+       ≤2^53−1) and is sent to the daemon over its loopback URL so the daemon's local-only guard passes;
+       caller `Host`/`Origin` are never forwarded.
+     - `POST /v1/od/projects/:id/critique/:runId/interrupt` takes no body or query, validates both ids, and
+       passes daemon `202`/`404`/`409` statuses through. Any daemon `409` answer maps to `409 conflict` and
+       preserves the daemon code in `detail.daemonCode`.
+     - `POST /v1/od/projects/:id/figma/import` accepts multipart `file` (`.fig`, ≤64 MiB) with optional
+       `notes` (≤8,192 chars); `subdir` is accepted and ignored (the daemon ignores it too); a non-empty
+       `figmaUrl` is refused `409 conflict` with `detail.daemonCode = "FIGMA_URL_NEEDS_MIGRATION"` without a
+       daemon call. The response is scrubbed and truncated (`files` ≤2000, `suggestedPrompt` ≤16,000 chars,
+       `inventory.warnings` ≤200, `inventory.colors` ≤500, `inventory.fonts` ≤200).
+     - Content-bearing fields (`text-preview` `text`, file-version `content`, conversation message
+       `content`/`events`, and the saved-message response `content`/`events`) keep path-like prose intact
+       (for example `/home/user/project/index.html`) while still redacting gateway credentials, daemon-host
+       URLs and credential-shaped keys.

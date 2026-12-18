@@ -206,11 +206,12 @@ class AuthMiddleware:
                 raise GatewayError(
                     "unauthorized", "A bearer token is required.", status=401
                 )
-            device_id = await run_in_threadpool(
-                scope["app"].state.auth.authorize, token
-            )
+            auth = scope["app"].state.auth
+            device_id = auth.verify(token)
             if not isinstance(device_id, str) or not device_id:
                 raise GatewayError("unauthorized", "The bearer token is invalid.", status=401)
+            if auth.touch_due(device_id):
+                await run_in_threadpool(auth.touch, device_id)
             scope.setdefault("state", {})["device_id"] = device_id
         await self.app(scope, receive, send)
 
@@ -420,8 +421,11 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        app.state.jobs.close()
-        app.state.assets.close()
+        try:
+            app.state.jobs.close()
+            app.state.assets.close()
+        finally:
+            await app.state.od.aclose()
 
 
 def create_app(

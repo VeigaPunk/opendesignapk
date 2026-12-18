@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import functools
 import ipaddress
 import json
 import logging
@@ -25,6 +26,7 @@ import os
 import re
 import secrets
 import tempfile
+import threading
 import time
 import urllib.parse
 import uuid
@@ -34,8 +36,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from weakref import WeakKeyDictionary
 
 import httpx
+from python_multipart.exceptions import MultipartParseError
+from python_multipart.multipart import MultipartParser, parse_options_header
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
@@ -60,6 +66,7 @@ _SCOPE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
 #: One project id / run id / skill id, as constrained by the daemon.
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+_VERSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 #: Design-system ids may carry the daemon's ``user:`` namespace prefix.
 _DESIGN_SYSTEM_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)?$")
@@ -89,6 +96,26 @@ _SSE_LINE = re.compile(rb"\r\n?|\n")
 _MAX_ERROR_BYTES = 64 * 1024
 #: Exports become assets; keep one runaway render from filling the disk.
 _MAX_EXPORT_BYTES = 2 * 1024 * 1024 * 1024
+#: Raw project-file reads are streamed with a hard byte cap.
+_MAX_PROJECT_FILE_BYTES = 256 * 1024 * 1024
+#: Multipart project file write (mirrors the daemon's 20 MiB upload).
+_MAX_SINGLE_FILE_BYTES = 20 * 1024 * 1024
+#: Batch project upload: 12 files of up to 200 MiB each, 512 MiB total.
+_MAX_PROJECT_UPLOAD_FILE_BYTES = 200 * 1024 * 1024
+_MAX_PROJECT_UPLOAD_TOTAL_BYTES = 512 * 1024 * 1024
+#: Figma .fig import (binary archive) cap.
+_MAX_FIGMA_BYTES = 64 * 1024 * 1024
+#: Spooled multipart parsing batch: parsing and file writes run off the event loop.
+_MULTIPART_BATCH_BYTES = 1024 * 1024
+_MULTIPART_MAX_PARTS = 32
+#: Transcript reads: NDJSON is streamed with per-record/total caps; JSON is buffered
+#: only up to the JSON response cap.
+_MAX_MESSAGE_RECORD_BYTES = 2 * 1024 * 1024
+_MAX_MESSAGES_STREAM_BYTES = 64 * 1024 * 1024
+_MAX_MESSAGES_JSON_BYTES = 16 * 1024 * 1024
+#: One saved conversation message body (the app-level JSON cap is 1 MiB).
+_MAX_MESSAGE_CONTENT_BYTES = 1024 * 1024
+_MAX_MESSAGE_EVENTS = 5000
 
 _SCOPE_TTL_SECONDS = 30 * 60
 _SCOPE_LIMIT = 256
@@ -101,6 +128,26 @@ _EXPORT_TIMEOUT = httpx.Timeout(connect=10.0, read=120.0, write=30.0, pool=10.0)
 _UPLOAD_TIMEOUT = httpx.Timeout(connect=10.0, read=120.0, write=120.0, pool=10.0)
 
 _UNSET = object()
+
+#: Feedback reason codes accepted by the daemon (`routes/chat.ts`).
+_FEEDBACK_REASON_CODES = frozenset(
+    {
+        "matched_request",
+        "strong_visual",
+        "useful_structure",
+        "easy_to_continue",
+        "followed_design_system",
+        "missed_request",
+        "weak_visual",
+        "could_not_run",
+        "too_slow",
+        "incomplete_output",
+        "hard_to_use",
+        "missed_design_system",
+        "other",
+    }
+)
+_FEEDBACK_FORBIDDEN_KEYS = ("projectId", "conversationId", "assistantMessageId")
 
 _SECURITY_HEADERS = {
     "cache-control": "no-store",
@@ -257,8 +304,14 @@ _URL_SECRET_PARAMS = frozenset(
 )
 
 
+_NON_ALNUM_RE = re.compile(r"[^a-z0-9]")
+
+
 def _normalized_key(key: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", key.lower())
+    lower = key.lower()
+    if lower.isascii() and lower.isalnum():
+        return lower
+    return _NON_ALNUM_RE.sub("", lower)
 
 
 def _is_secret_query_key(key: str) -> bool:
@@ -305,6 +358,7 @@ def _scrub_url(value: Any) -> Any:
     )
 
 
+@functools.lru_cache(maxsize=64)
 def _host_url_pattern(host: str | None) -> re.Pattern[str] | None:
     """Match daemon-host URLs that expose the daemon's own API or static-file paths."""
     if not host:
@@ -328,8 +382,20 @@ def _token_secrets(token: str | None) -> tuple[str, ...]:
 
 
 def _scrub_value(
-    value: Any, url_pattern: re.Pattern[str] | None, secrets: tuple[str, ...] = ()
+    value: Any,
+    url_pattern: re.Pattern[str] | None,
+    secrets: tuple[str, ...] = (),
+    *,
+    preserve_paths: bool = False,
+    content_fields: frozenset[str] = frozenset(),
 ) -> Any:
+    """Scrub one JSON value; content fields keep path-like prose intact.
+
+    ``preserve_paths`` skips the generic absolute-host-path rewrite for string
+    values inside an explicitly content-bearing field (message content, events,
+    text previews, file version contents) while still removing gateway
+    credentials, daemon-host URLs, path keys and credential-shaped keys.
+    """
     if isinstance(value, dict):
         done_key_event = value.get("kind") == "done_key" or value.get("type") == "done_key"
         cleaned: dict[str, Any] = {}
@@ -347,17 +413,38 @@ def _scrub_value(
                 continue
             if key == "donekey":
                 if isinstance(item, dict):
-                    nested = _scrub_value(item, url_pattern, secrets)
+                    nested = _scrub_value(
+                        item,
+                        url_pattern,
+                        secrets,
+                        preserve_paths=preserve_paths,
+                        content_fields=content_fields,
+                    )
                     if isinstance(nested, dict) and "key" in nested:
                         nested["key"] = _REDACTED
                     cleaned[raw_key] = nested
                 elif isinstance(item, str):
                     cleaned[raw_key] = _REDACTED
                 continue
-            cleaned[raw_key] = _scrub_value(item, url_pattern, secrets)
+            cleaned[raw_key] = _scrub_value(
+                item,
+                url_pattern,
+                secrets,
+                preserve_paths=preserve_paths or key in content_fields,
+                content_fields=content_fields,
+            )
         return cleaned
     if isinstance(value, list):
-        return [_scrub_value(item, url_pattern, secrets) for item in value]
+        return [
+            _scrub_value(
+                item,
+                url_pattern,
+                secrets,
+                preserve_paths=preserve_paths,
+                content_fields=content_fields,
+            )
+            for item in value
+        ]
     if isinstance(value, str):
         text = value
         # Only the exact credentials the gateway sends: a pattern would also
@@ -366,8 +453,31 @@ def _scrub_value(
             text = text.replace(secret, _REDACTED)
         if url_pattern is not None:
             text = url_pattern.sub(_REDACTED, text)
+        if preserve_paths:
+            return text
         return _HOST_PATH_RE.sub(_REDACTED, text)
     return value
+
+
+_MESSAGE_CONTENT_KEYS = frozenset({"content", "events"})
+_RESPONSE_CONTENT_KEYS: dict[str, frozenset[str]] = {
+    "textPreview": frozenset({"text"}),
+    "fileVersion": frozenset({"content"}),
+    "saveMessage": _MESSAGE_CONTENT_KEYS,
+}
+
+
+def _scrub_od_payload(payload: Any, action: str, od: OpenDesign) -> Any:
+    """Scrub a proxied response, keeping legitimate path-like prose in content fields."""
+    content_fields = _RESPONSE_CONTENT_KEYS.get(action)
+    if content_fields is None:
+        return _scrub(payload, od.daemon_url, od._secrets)
+    return _scrub_value(
+        payload,
+        _host_url_pattern(od.daemon_url),
+        od._secrets,
+        content_fields=content_fields,
+    )
 
 
 def _scrub(
@@ -387,6 +497,17 @@ def _scrub(
 # ── Upstream errors ─────────────────────────────────────────────────────────
 
 
+_AUTH_HEADER_RE = re.compile(r"\b(Bearer|Basic)\s+\S+", re.IGNORECASE)
+_SECRET_ASSIGN_RE = re.compile(
+    r"\b(token|api[_-]?key|secret|password)\b\s*[:=]\s*[^\s,;]+", re.IGNORECASE
+)
+_JSON_SECRET_RE = re.compile(r'("(?:key|token|secret)"\s*:\s*")[^"]+(")')
+_FILE_URL_RE = re.compile(r"\bfile://[^\s\"']+", re.IGNORECASE)
+_WIN_PATH_RE = re.compile(r"\b[A-Za-z]:\\[^\s\"']+")
+_TILDE_PATH_RE = re.compile(r"~/[^\s\"']*")
+_POSIX_PATH_RE = re.compile(r"/(?:[A-Za-z0-9._@%+~-]+/)+[A-Za-z0-9._@%+~-]*")
+
+
 def _sanitize_message(
     message: str, token: str | None = None, host: str | None = None
 ) -> str:
@@ -394,18 +515,13 @@ def _sanitize_message(
     text = _CONTROL.sub(" ", message)
     if token:
         text = text.replace(token, "[redacted]")
-    text = re.sub(r"\b(Bearer|Basic)\s+\S+", r"\1 [redacted]", text, flags=re.IGNORECASE)
-    text = re.sub(
-        r"\b(token|api[_-]?key|secret|password)\b\s*[:=]\s*[^\s,;]+",
-        r"\1=[redacted]",
-        text,
-        flags=re.IGNORECASE,
-    )
-    text = re.sub(r'("(?:key|token|secret)"\s*:\s*")[^"]+(")', r"\1[redacted]\2", text)
-    text = re.sub(r"\bfile://[^\s\"']+", "[path]", text, flags=re.IGNORECASE)
-    text = re.sub(r"\b[A-Za-z]:\\[^\s\"']+", "[path]", text)
-    text = re.sub(r"~/[^\s\"']*", "[path]", text)
-    text = re.sub(r"/(?:[A-Za-z0-9._@%+~-]+/)+[A-Za-z0-9._@%+~-]*", "[path]", text)
+    text = _AUTH_HEADER_RE.sub(r"\1 [redacted]", text)
+    text = _SECRET_ASSIGN_RE.sub(r"\1=[redacted]", text)
+    text = _JSON_SECRET_RE.sub(r"\1[redacted]\2", text)
+    text = _FILE_URL_RE.sub("[path]", text)
+    text = _WIN_PATH_RE.sub("[path]", text)
+    text = _TILDE_PATH_RE.sub("[path]", text)
+    text = _POSIX_PATH_RE.sub("[path]", text)
     if host:
         pattern = _host_url_pattern(host)
         if pattern is not None:
@@ -451,6 +567,7 @@ def _map_upstream_error(
     text = _sanitize_message(
         message or f"Open Design daemon answered {status}", token, host
     )
+    conflict_detail = {"daemonCode": named} if status == 409 and named else None
 
     if named in {"UNAUTHORIZED", "FORBIDDEN"} or status in {401, 403}:
         return GatewayError("auth_failed", text, retryable=False, status=502)
@@ -465,7 +582,9 @@ def _map_upstream_error(
     if status == 402:
         return GatewayError("quota_exceeded", text, retryable=False, status=402)
     if status == 409:
-        return GatewayError("conflict", text, retryable=False, status=409)
+        return GatewayError(
+            "conflict", text, detail=conflict_detail, retryable=False, status=409
+        )
     if named in {"TIMEOUT", "UNREACHABLE"} or status in {408, 504}:
         return GatewayError("upstream_unreachable", text, retryable=True, status=502)
     if status >= 400 and status < 500:
@@ -847,12 +966,11 @@ class PreviewScopes:
 
 
 class UpstreamStream:
-    """One open daemon response plus the client that owns its connection."""
+    """One open daemon response on a shared per-event-loop client."""
 
-    __slots__ = ("_client", "_response", "headers", "status_code")
+    __slots__ = ("_response", "headers", "status_code")
 
-    def __init__(self, client: httpx.AsyncClient, response: httpx.Response) -> None:
-        self._client = client
+    def __init__(self, response: httpx.Response) -> None:
         self._response = response
         self.headers = response.headers
         self.status_code = response.status_code
@@ -865,10 +983,7 @@ class UpstreamStream:
         return await _read_bounded(self._response, limit)
 
     async def aclose(self) -> None:
-        try:
-            await self._response.aclose()
-        finally:
-            await self._client.aclose()
+        await self._response.aclose()
 
 
 async def _read_bounded(response: httpx.Response, limit: int) -> bytes:
@@ -925,6 +1040,30 @@ def _is_loopback_host(host: str | None) -> bool:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
+
+
+#: One shared synchronous client for multipart uploads (worker threads may share it).
+_SYNC_CLIENT_LOCK = threading.Lock()
+_SYNC_CLIENT: httpx.Client | None = None
+
+
+def _upload_client() -> httpx.Client:
+    global _SYNC_CLIENT
+    client = _SYNC_CLIENT
+    if client is None:
+        with _SYNC_CLIENT_LOCK:
+            client = _SYNC_CLIENT
+            if client is None:
+                client = httpx.Client(
+                    timeout=None,
+                    follow_redirects=False,
+                    trust_env=False,
+                    limits=httpx.Limits(
+                        max_connections=32, max_keepalive_connections=16
+                    ),
+                )
+                _SYNC_CLIENT = client
+    return client
 
 
 def _normalize_daemon_url(raw: str) -> tuple[str, str | None]:
@@ -1034,6 +1173,10 @@ class OpenDesign:
             self._token = candidate or None
         self._secrets = _token_secrets(self._token)
         self.preview_scopes = preview_scopes or PreviewScopes()
+        self._clients: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = (
+            WeakKeyDictionary()
+        )
+        self._clients_lock = threading.Lock()
 
     @property
     def has_token(self) -> bool:
@@ -1048,12 +1191,37 @@ class OpenDesign:
                 status=503,
             )
 
-    def _client(self, timeout: httpx.Timeout | float) -> httpx.AsyncClient:
-        return httpx.AsyncClient(
-            timeout=timeout,
-            follow_redirects=False,
-            trust_env=False,
-        )
+    def _client(self) -> httpx.AsyncClient:
+        """Return the shared client for the running event loop.
+
+        Job workers run their own ``asyncio.run`` loops, so clients are keyed by
+        loop and never shared across loops. Timeouts stay per request.
+        """
+        loop = asyncio.get_running_loop()
+        with self._clients_lock:
+            client = self._clients.get(loop)
+            if client is None:
+                client = httpx.AsyncClient(
+                    timeout=None,
+                    follow_redirects=False,
+                    trust_env=False,
+                    limits=httpx.Limits(
+                        max_connections=64, max_keepalive_connections=20
+                    ),
+                )
+                self._clients[loop] = client
+            return client
+
+    async def aclose(self) -> None:
+        """Close the shared client bound to the running event loop, if any."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        with self._clients_lock:
+            client = self._clients.pop(loop, None)
+        if client is not None:
+            await client.aclose()
 
     def _headers(
         self,
@@ -1107,28 +1275,28 @@ class OpenDesign:
                 raise _bad_request("Request body is not JSON-serializable") from None
             headers["content-type"] = "application/json"
 
-        client = self._client(timeout if timeout is not None else _STREAM_TIMEOUT)
+        client = self._client()
+        request = client.build_request(
+            method,
+            self.daemon_url + path,
+            params=query,
+            headers=headers,
+            content=content,
+            timeout=timeout if timeout is not None else _STREAM_TIMEOUT,
+        )
         try:
-            request = client.build_request(
-                method,
-                self.daemon_url + path,
-                params=query,
-                headers=headers,
-                content=content,
-            )
+            response = await client.send(request, stream=True)
+        except httpx.TimeoutException:
+            raise _transport_error(True) from None
+        except httpx.HTTPError:
+            raise _transport_error(False) from None
+        if not 200 <= response.status_code < 300:
             try:
-                response = await client.send(request, stream=True)
-            except httpx.TimeoutException:
-                raise _transport_error(True) from None
-            except httpx.HTTPError:
-                raise _transport_error(False) from None
-            if not 200 <= response.status_code < 300:
                 error_body = await _read_capped(response, _MAX_ERROR_BYTES)
-                raise self._upstream_error(response.status_code, error_body)
-            return UpstreamStream(client, response)
-        except BaseException:
-            await client.aclose()
-            raise
+            finally:
+                await response.aclose()
+            raise self._upstream_error(response.status_code, error_body)
+        return UpstreamStream(response)
 
     async def wait_media(self, task_id: str, since: int, timeout_ms: int | float) -> dict:
         snapshot = await _json_call(
@@ -1220,19 +1388,39 @@ class OpenDesign:
         Multipart bodies are produced by httpx's synchronous encoder, so the
         upload runs in a worker thread and never blocks the event loop.
         """
-        self._ensure_configured()
-        _validate_daemon_path(path)
         if (content is None) == (file_path is None):
             raise ValueError("exactly one of content or file_path is required")
+        return await self.upload_many(
+            path,
+            fields=fields,
+            files=[(file_field, file_name, mime, content, file_path)],
+            timeout=timeout,
+        )
+
+    async def upload_many(
+        self,
+        path: str,
+        *,
+        fields: list[tuple[str, str]] | None = None,
+        files: list[tuple[str, str, str, bytes | None, Path | None]],
+        timeout: httpx.Timeout | float | None = None,
+    ) -> tuple[int, httpx.Headers, bytes]:
+        """POST one multipart form with ordered text fields and one or more files.
+
+        Each file entry is ``(field_name, file_name, mime, content, file_path)``
+        with exactly one of ``content`` or ``file_path`` set. Fields are encoded
+        before files, so the daemon sees ``dir`` ahead of the uploaded parts.
+        """
+        self._ensure_configured()
+        _validate_daemon_path(path)
+        for _field, _name, _mime, content, file_path in files:
+            if (content is None) == (file_path is None):
+                raise ValueError("exactly one of content or file_path is required")
         return await asyncio.to_thread(
             self._upload_sync,
             path,
             fields or [],
-            file_field,
-            file_name,
-            mime,
-            content,
-            file_path,
+            files,
             timeout if timeout is not None else _UPLOAD_TIMEOUT,
         )
 
@@ -1240,32 +1428,29 @@ class OpenDesign:
         self,
         path: str,
         fields: list[tuple[str, str]],
-        file_field: str,
-        file_name: str,
-        mime: str,
-        content: bytes | None,
-        file_path: Path | None,
+        files: list[tuple[str, str, str, bytes | None, Path | None]],
         timeout: httpx.Timeout | float,
     ) -> tuple[int, httpx.Headers, bytes]:
         headers = self._headers(accept="application/json")
-        client = httpx.Client(
-            timeout=timeout,
-            follow_redirects=False,
-            trust_env=False,
-        )
-        handle = None
+        client = _upload_client()
+        handles: list[Any] = []
         try:
-            source: Any = content
-            if file_path is not None:
-                handle = file_path.open("rb")
-                source = handle
+            encoded: list[tuple[str, tuple[str, Any, str]]] = []
+            for field_name, file_name, mime, content, file_path in files:
+                source: Any = content
+                if file_path is not None:
+                    handle = file_path.open("rb")
+                    handles.append(handle)
+                    source = handle
+                encoded.append((field_name, (file_name, source, mime)))
             try:
                 with client.stream(
                     "POST",
                     self.daemon_url + path,
                     data=dict(fields),
-                    files=[(file_field, (file_name, source, mime))],
+                    files=encoded,
                     headers=headers,
+                    timeout=timeout,
                 ) as response:
                     body = _read_bounded_sync(response, _MAX_JSON_BYTES)
                     status_code = response.status_code
@@ -1278,9 +1463,8 @@ class OpenDesign:
             except httpx.HTTPError:
                 raise _transport_error(False) from None
         finally:
-            if handle is not None:
+            for handle in handles:
                 handle.close()
-            client.close()
 
     async def status(self) -> dict[str, Any]:
         """Reachability, renderer capability, version and auth; never throws for a down daemon.
@@ -1350,6 +1534,19 @@ _DAEMON_PATHS: dict[str, str] = {
     "createProjectFolder": "/api/projects/:id/folders",
     "deleteProjectFolder": "/api/projects/:id/folders",
     "conversations": "/api/projects/:id/conversations",
+    "createConversation": "/api/projects/:id/conversations",
+    "updateConversation": "/api/projects/:id/conversations/:cid",
+    "deleteConversation": "/api/projects/:id/conversations/:cid",
+    "saveMessage": "/api/projects/:id/conversations/:cid/messages/:mid",
+    "projectFile": "/api/projects/:id/files/:name",
+    "textPreview": "/api/projects/:id/text-preview/:name",
+    "fileVersions": "/api/projects/:id/files/:name/versions",
+    "fileVersion": "/api/projects/:id/files/:name/versions/:versionId",
+    "restoreFileVersion": "/api/projects/:id/files/:name/versions/:versionId/restore",
+    "tabs": "/api/projects/:id/tabs",
+    "updateTabs": "/api/projects/:id/tabs",
+    "projectEvents": "/api/projects/:id/events",
+    "interruptCritique": "/api/projects/:id/critique/:runId/interrupt",
     "duplicateProject": "/api/projects/:id/duplicate",
     "previewUrl": "/api/projects/:id/preview-url",
     "runs": "/api/runs",
@@ -1357,6 +1554,9 @@ _DAEMON_PATHS: dict[str, str] = {
     "run": "/api/runs/:id",
     "cancelRun": "/api/runs/:id/cancel",
     "runEvents": "/api/runs/:id/events",
+    "runFeedback": "/api/runs/:id/feedback",
+    "steerRun": "/api/runs/:id/steer",
+    "runNotices": "/api/run-notices",
     "exportManifest": "/api/projects/:id/export/manifest",
     "deployPreflight": "/api/projects/:id/deploy/preflight",
     "deploy": "/api/projects/:id/deploy",
@@ -1422,8 +1622,11 @@ _QUERY_KEYS: dict[str, tuple[str, ...]] = {
     "project": ("ensureDir",),
     "files": ("since",),
     "previewUrl": ("file",),
+    "textPreview": ("limit", "cacheBust"),
+    "fileVersions": ("bootstrap",),
     "runs": ("projectId", "conversationId", "status"),
     "runEvents": ("after",),
+    "runNotices": ("after",),
     "liveArtifacts": ("projectId",),
     "liveArtifactPreview": ("projectId",),
     "refreshLiveArtifact": ("projectId",),
@@ -1521,6 +1724,87 @@ _PROJECT_UPDATE_KEYS = frozenset({"name", "designSystemId", "skillId"})
 _PROJECT_FILE_RENAME_KEYS = frozenset({"from", "to"})
 _PROJECT_FOLDER_CREATE_KEYS = frozenset({"name"})
 _PROJECT_FOLDER_DELETE_KEYS = frozenset({"path"})
+_PROJECT_FILE_CREATE_KEYS = frozenset(
+    {
+        "name",
+        "content",
+        "encoding",
+        "overwrite",
+        "versionLabel",
+        "versionPrompt",
+        "parentVersionId",
+        "versionSource",
+        "source",
+        "artifact",
+        "artifactManifest",
+    }
+)
+_ARCHIVE_BATCH_KEYS = frozenset({"files"})
+_TABS_UPDATE_KEYS = frozenset({"tabs", "active", "browserTabs"})
+_BROWSER_TAB_KEYS = frozenset(
+    {"id", "label", "title", "url", "iconUrl", "insertAfter"}
+)
+_CREATE_CONVERSATION_KEYS = frozenset(
+    {
+        "title",
+        "sessionMode",
+        "seedFromConversationId",
+        "forkAfterMessageId",
+        "seedMessages",
+        "forkFallbackMessage",
+        "forkFallbackPredecessorMessageId",
+    }
+)
+_UPDATE_CONVERSATION_KEYS = frozenset({"title", "sessionMode"})
+_FORK_FALLBACK_KEYS = frozenset({"id", "role", "content"})
+_SAVE_MESSAGE_KEYS = frozenset(
+    {
+        "id",
+        "role",
+        "content",
+        "agentId",
+        "agentName",
+        "events",
+        "createdAt",
+        "runId",
+        "runStatus",
+        "resultDeliveryState",
+        "resumable",
+        "lastRunEventId",
+        "startedAt",
+        "endedAt",
+        "sessionMode",
+        "runContext",
+        "strategyTaskExecutionId",
+        "taskDisplay",
+        "strategyTaskRunIndex",
+        "strategyTaskPrefixLength",
+        "strategyTaskPrefixEventCount",
+        "strategyTaskBlocked",
+        "strategyTaskBlockedText",
+        "strategyTaskDelivered",
+        "taskAnalytics",
+        "clientRequestId",
+        "appliedPluginSnapshot",
+        "attachments",
+        "commentAttachments",
+        "sendFailed",
+        "forkedInto",
+        "cancelOrigin",
+        "producedFiles",
+        "artifactRefs",
+        "traceObjectFiles",
+        "preTurnFileNames",
+        "feedback",
+        "telemetryFinalized",
+        "createOnly",
+    }
+)
+_SESSION_MODES = frozenset({"design", "chat", "plan"})
+_FILE_VERSION_SOURCES = frozenset({"ai", "manual", "restore"})
+_FEEDBACK_KEYS = frozenset({"rating", "reasonCodes", "hasCustomReason", "customReason"})
+_STEER_KEYS = frozenset({"text"})
+_RESTORE_VERSION_KEYS = frozenset({"prompt"})
 _REQUIRED_BODY_ACTIONS = frozenset(
     {
         "updateAppConfig",
@@ -1529,6 +1813,26 @@ _REQUIRED_BODY_ACTIONS = frozenset(
         "updateProject",
         "renameProjectFile",
         "createProjectFolder",
+        "updateConversation",
+        "saveMessage",
+        "runFeedback",
+        "steerRun",
+    }
+)
+#: POST/PUT actions whose JSON body is optional; an absent body forwards ``{}``.
+_DEFAULT_BODY_ACTIONS = frozenset(
+    {"createConversation", "restoreFileVersion", "updateTabs"}
+)
+#: New read routes that accept no request body at all.
+_NO_BODY_ACTIONS = frozenset(
+    {
+        "deleteConversation",
+        "fileVersions",
+        "fileVersion",
+        "tabs",
+        "interruptCritique",
+        "runNotices",
+        "textPreview",
     }
 )
 _VELA_AUTH_STAGE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
@@ -1923,6 +2227,414 @@ def _validate_project_folder_delete(data: dict[str, Any]) -> dict[str, Any]:
     return {"path": _project_relative_path(data["path"])}
 
 
+def _validate_project_file_create(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _PROJECT_FILE_CREATE_KEYS)
+    if unknown:
+        raise _unknown_fields_error("project file", unknown)
+    name = _project_relative_path(data.get("name"))
+    content = data.get("content")
+    if not isinstance(content, str):
+        raise _bad_request("project file requires name and content")
+    forwarded: dict[str, Any] = {"name": name, "content": content}
+    if "encoding" in data and data["encoding"] is not None:
+        if data["encoding"] != "base64":
+            raise _bad_request("project file encoding must be base64 when present")
+        forwarded["encoding"] = "base64"
+    for key in ("overwrite", "artifact"):
+        if key in data:
+            if not isinstance(data[key], bool):
+                raise _bad_request(f"project file {key} must be a boolean")
+            forwarded[key] = data[key]
+    if "artifactManifest" in data and data["artifactManifest"] is not None:
+        if not isinstance(data["artifactManifest"], dict):
+            raise _bad_request("project file artifactManifest must be a JSON object")
+        forwarded["artifactManifest"] = data["artifactManifest"]
+    if data.get("versionLabel") is not None:
+        value = data["versionLabel"]
+        if not isinstance(value, str) or len(value) > 512:
+            raise _bad_request(
+                "project file versionLabel must be a string of at most 512 characters"
+            )
+        forwarded["versionLabel"] = value
+    if data.get("versionPrompt") is not None:
+        value = data["versionPrompt"]
+        if not isinstance(value, str) or len(value) > 16384:
+            raise _bad_request(
+                "project file versionPrompt must be a string of at most 16384 characters"
+            )
+        forwarded["versionPrompt"] = value
+    if data.get("parentVersionId") is not None:
+        forwarded["parentVersionId"] = _version_id(data["parentVersionId"])
+    for key in ("versionSource", "source"):
+        if data.get(key) is not None:
+            value = data[key]
+            if not isinstance(value, str) or value not in _FILE_VERSION_SOURCES:
+                raise _bad_request(
+                    "project file version source must be one of ai, manual, restore"
+                )
+            forwarded[key] = value
+    return forwarded
+
+
+def _validate_archive_batch(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _ARCHIVE_BATCH_KEYS)
+    if unknown:
+        raise _unknown_fields_error("archive batch", unknown)
+    files = data.get("files")
+    if not isinstance(files, list) or not files:
+        raise _bad_request("archive batch files must be a non-empty array")
+    if len(files) > 512:
+        raise _bad_request("archive batch accepts at most 512 files")
+    return {"files": [_project_relative_path(item) for item in files]}
+
+
+def _safe_tab_string(value: Any, what: str) -> str:
+    if (
+        not isinstance(value, str)
+        or not 1 <= len(value) <= 512
+        or _CONTROL.search(value)
+    ):
+        raise _bad_request(
+            f"{what} must be a non-empty string of at most 512 characters"
+        )
+    if (
+        value.startswith(("/", "~", "//"))
+        or "\\" in value
+        or "://" in value
+        or re.match(r"^[A-Za-z]:", value)
+        or any(segment == ".." for segment in value.split("/"))
+        or re.search(r"%(?:2f|5c)", value, re.IGNORECASE)
+    ):
+        raise _bad_request(f"{what} must not be an absolute or host path")
+    return value
+
+
+def _tab_url(value: Any, what: str, *, limit: int = 2048) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise _bad_request(f"{what} must be an absolute http(s) URL")
+    trimmed = value.strip()
+    if len(trimmed) > limit or _CONTROL.search(trimmed):
+        raise _bad_request(f"{what} must be an absolute http(s) URL")
+    try:
+        parsed = urllib.parse.urlsplit(trimmed)
+    except ValueError:
+        raise _bad_request(f"{what} must be an absolute http(s) URL") from None
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise _bad_request(f"{what} must be an absolute http(s) URL")
+    return urllib.parse.urlunsplit(parsed)
+
+
+def _validate_browser_tabs(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list) or len(raw) > 32:
+        raise _bad_request("browserTabs must be an array of at most 32 objects")
+    cleaned: list[dict[str, Any]] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise _bad_request("each browserTabs entry must be a JSON object")
+        unknown = sorted(set(entry) - _BROWSER_TAB_KEYS)
+        if unknown:
+            raise _unknown_fields_error("browser tab", unknown)
+        identifier = entry.get("id")
+        label = entry.get("label")
+        if (
+            not isinstance(identifier, str)
+            or not identifier.strip()
+            or len(identifier) > 128
+            or _CONTROL.search(identifier)
+        ):
+            raise _bad_request("browser tab id must be a non-empty string of at most 128 characters")
+        if (
+            not isinstance(label, str)
+            or not label.strip()
+            or len(label) > 512
+            or _CONTROL.search(label)
+        ):
+            raise _bad_request(
+                "browser tab label must be a non-empty string of at most 512 characters"
+            )
+        item: dict[str, Any] = {"id": identifier, "label": label}
+        if "title" in entry:
+            title = entry["title"]
+            if (
+                not isinstance(title, str)
+                or not title.strip()
+                or len(title) > 512
+                or _CONTROL.search(title)
+            ):
+                raise _bad_request(
+                    "browser tab title must be a non-empty string of at most 512 characters"
+                )
+            item["title"] = title
+        if "url" in entry:
+            item["url"] = _tab_url(entry["url"], "browser tab url")
+        if "iconUrl" in entry:
+            item["iconUrl"] = _tab_url(entry["iconUrl"], "browser tab iconUrl")
+        if "insertAfter" in entry:
+            insert_after = entry["insertAfter"]
+            if insert_after is not None:
+                if (
+                    not isinstance(insert_after, str)
+                    or len(insert_after) > 128
+                    or _CONTROL.search(insert_after)
+                ):
+                    raise _bad_request(
+                        "browser tab insertAfter must be a tab id or null"
+                    )
+            item["insertAfter"] = insert_after
+        cleaned.append(item)
+    return cleaned
+
+
+def _validate_update_tabs(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _TABS_UPDATE_KEYS)
+    if unknown:
+        raise _unknown_fields_error("project tabs", unknown)
+    forwarded: dict[str, Any] = {}
+    if "tabs" in data:
+        tabs = data["tabs"]
+        if not isinstance(tabs, list) or len(tabs) > 64:
+            raise _bad_request("tabs must be an array of at most 64 strings")
+        forwarded["tabs"] = [_safe_tab_string(item, "tab") for item in tabs]
+    if "active" in data:
+        active = data["active"]
+        if active is None:
+            forwarded["active"] = None
+        else:
+            forwarded["active"] = _safe_tab_string(active, "active tab")
+    if "browserTabs" in data:
+        forwarded["browserTabs"] = _validate_browser_tabs(data["browserTabs"])
+    return forwarded
+
+
+def _validate_create_conversation(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _CREATE_CONVERSATION_KEYS)
+    if unknown:
+        raise _unknown_fields_error("conversation", unknown)
+    forwarded: dict[str, Any] = {}
+    if "title" in data:
+        title = data["title"]
+        if title is not None and (not isinstance(title, str) or len(title) > 400):
+            raise _bad_request(
+                "conversation title must be a string of at most 400 characters"
+            )
+        forwarded["title"] = title
+    if "sessionMode" in data:
+        mode = data["sessionMode"]
+        if not isinstance(mode, str) or mode not in _SESSION_MODES:
+            raise _bad_request("sessionMode must be one of design, chat, or plan")
+        forwarded["sessionMode"] = mode
+    if "seedFromConversationId" in data:
+        forwarded["seedFromConversationId"] = _safe_id(
+            data["seedFromConversationId"]
+        )
+    if "forkAfterMessageId" in data:
+        forwarded["forkAfterMessageId"] = _safe_id(data["forkAfterMessageId"])
+    if "seedMessages" in data:
+        messages = data["seedMessages"]
+        if not isinstance(messages, list) or len(messages) > 200:
+            raise _bad_request("seedMessages must be an array of at most 200 objects")
+        if not all(isinstance(item, dict) for item in messages):
+            raise _bad_request("seedMessages entries must be JSON objects")
+        forwarded["seedMessages"] = messages
+    if "forkFallbackMessage" in data:
+        fallback = data["forkFallbackMessage"]
+        if not isinstance(fallback, dict):
+            raise _bad_request("forkFallbackMessage must be a JSON object")
+        unknown = sorted(set(fallback) - _FORK_FALLBACK_KEYS)
+        if unknown:
+            raise _unknown_fields_error("forkFallbackMessage", unknown)
+        for key in ("id", "role", "content"):
+            if not isinstance(fallback.get(key), str):
+                raise _bad_request(
+                    "forkFallbackMessage requires string id, role and content"
+                )
+        message_id = _safe_id(fallback["id"])
+        forwarded["forkFallbackMessage"] = {
+            "id": message_id,
+            "role": fallback["role"],
+            "content": fallback["content"],
+        }
+    if "forkFallbackPredecessorMessageId" in data:
+        predecessor = data["forkFallbackPredecessorMessageId"]
+        forwarded["forkFallbackPredecessorMessageId"] = (
+            None if predecessor is None else _safe_id(predecessor)
+        )
+    return forwarded
+
+
+def _validate_update_conversation(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _UPDATE_CONVERSATION_KEYS)
+    if unknown:
+        raise _unknown_fields_error("conversation update", unknown)
+    if not data:
+        raise _bad_request("conversation update requires title or sessionMode")
+    forwarded: dict[str, Any] = {}
+    if "title" in data:
+        title = data["title"]
+        if title is not None and (not isinstance(title, str) or len(title) > 400):
+            raise _bad_request(
+                "conversation title must be a string of at most 400 characters or null"
+            )
+        forwarded["title"] = title
+    if "sessionMode" in data:
+        mode = data["sessionMode"]
+        if not isinstance(mode, str) or mode not in _SESSION_MODES:
+            raise _bad_request("sessionMode must be one of design, chat, or plan")
+        forwarded["sessionMode"] = mode
+    return forwarded
+
+
+def _validate_file_version_restore(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _RESTORE_VERSION_KEYS)
+    if unknown:
+        raise _unknown_fields_error("file version restore", unknown)
+    prompt = data.get("prompt")
+    if prompt is None:
+        return {}
+    if not isinstance(prompt, str):
+        raise _bad_request("file version restore prompt must be a string")
+    trimmed = prompt.strip()
+    if not trimmed:
+        return {}
+    if len(trimmed.encode("utf-8")) > 2048:
+        raise _bad_request(
+            "file version restore prompt must be at most 2048 bytes"
+        )
+    return {"prompt": trimmed}
+
+
+def _validate_save_message(data: dict[str, Any], mid: str) -> dict[str, Any]:
+    unknown = sorted(set(data) - _SAVE_MESSAGE_KEYS)
+    if unknown:
+        raise _unknown_fields_error("conversation message", unknown)
+    if "id" in data and data["id"] != mid:
+        raise _bad_request("conversation message id does not match the route")
+    role = data.get("role")
+    if not isinstance(role, str) or role not in {"user", "assistant"}:
+        raise _bad_request("conversation message role must be user or assistant")
+    content = data.get("content")
+    if not isinstance(content, str):
+        raise _bad_request("conversation message content must be a string")
+    if len(content.encode("utf-8")) > _MAX_MESSAGE_CONTENT_BYTES:
+        raise _bad_request(
+            f"conversation message content exceeds {_MAX_MESSAGE_CONTENT_BYTES // (1024 * 1024)} MiB"
+        )
+    forwarded = dict(data)
+    for key in ("agentId", "runId", "lastRunEventId", "strategyTaskExecutionId"):
+        if key in forwarded and forwarded[key] is not None:
+            value = forwarded[key]
+            if (
+                not isinstance(value, str)
+                or not 1 <= len(value) <= 128
+                or _CONTROL.search(value)
+                or any(ch in value for ch in "/\\")
+                or any(part.strip(".") == "" for part in value.split(":"))
+                or not re.fullmatch(r"[A-Za-z0-9._:-]+", value)
+            ):
+                raise _bad_request(
+                    f"conversation message {key} is missing or invalid"
+                )
+    if "sessionMode" in forwarded and forwarded["sessionMode"] is not None:
+        if forwarded["sessionMode"] not in _SESSION_MODES:
+            raise _bad_request("sessionMode must be one of design, chat, or plan")
+    for key in ("resumable", "sendFailed", "telemetryFinalized", "createOnly",
+                "strategyTaskBlocked", "strategyTaskDelivered"):
+        if key in forwarded and not isinstance(forwarded[key], bool):
+            raise _bad_request(f"conversation message {key} must be a boolean")
+    for key in ("createdAt", "startedAt", "endedAt"):
+        if key in forwarded and forwarded[key] is not None:
+            value = forwarded[key]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise _bad_request(f"conversation message {key} must be a finite number")
+    for key in ("runContext", "taskAnalytics", "appliedPluginSnapshot",
+                "feedback", "forkedInto", "taskDisplay"):
+        if key in forwarded and forwarded[key] is not None and not isinstance(forwarded[key], dict):
+            raise _bad_request(f"conversation message {key} must be a JSON object")
+    for key in ("attachments", "commentAttachments", "producedFiles",
+                "artifactRefs", "traceObjectFiles"):
+        if key in forwarded and forwarded[key] is not None:
+            value = forwarded[key]
+            if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+                raise _bad_request(f"conversation message {key} must be an array of objects")
+            if key in {"producedFiles", "traceObjectFiles"}:
+                for item in value:
+                    for path_key in ("name", "path"):
+                        if path_key in item and item[path_key] is not None:
+                            _project_relative_path(item[path_key])
+    if "preTurnFileNames" in forwarded and forwarded["preTurnFileNames"] is not None:
+        names = forwarded["preTurnFileNames"]
+        if not isinstance(names, list) or not all(isinstance(item, str) for item in names):
+            raise _bad_request("conversation message preTurnFileNames must be an array of strings")
+        for item in names:
+            _project_relative_path(item)
+    if "events" in forwarded and forwarded["events"] is not None:
+        events = forwarded["events"]
+        if not isinstance(events, list) or len(events) > _MAX_MESSAGE_EVENTS:
+            raise _bad_request(
+                f"conversation message events must be an array of at most {_MAX_MESSAGE_EVENTS} objects"
+            )
+        if not all(isinstance(item, dict) for item in events):
+            raise _bad_request("conversation message events entries must be JSON objects")
+    return forwarded
+
+
+def _validate_run_feedback(data: dict[str, Any]) -> dict[str, Any]:
+    for key in _FEEDBACK_FORBIDDEN_KEYS:
+        if key in data:
+            raise GatewayError(
+                "invalid_request",
+                "feedback project, conversation, and message identity are derived from the run",
+                detail={"daemonCode": "INVALID_FEEDBACK_CONTEXT"},
+                retryable=False,
+                status=400,
+            )
+    unknown = sorted(set(data) - _FEEDBACK_KEYS)
+    if unknown:
+        raise _unknown_fields_error("feedback", unknown)
+    rating = data.get("rating")
+    if rating not in {"positive", "negative"}:
+        raise _bad_request("rating must be positive or negative")
+    forwarded: dict[str, Any] = {"rating": rating}
+    if "reasonCodes" in data:
+        codes = data["reasonCodes"]
+        if not isinstance(codes, list) or len(codes) > 16:
+            raise _bad_request("feedback reasonCodes must be an array of at most 16 strings")
+        cleaned: list[str] = []
+        for code in codes:
+            if not isinstance(code, str) or len(code) > 64 or code not in _FEEDBACK_REASON_CODES:
+                raise _bad_request("feedback reasonCodes contains an unsupported reason code")
+            if code not in cleaned:
+                cleaned.append(code)
+        forwarded["reasonCodes"] = cleaned
+    if "hasCustomReason" in data:
+        if not isinstance(data["hasCustomReason"], bool):
+            raise _bad_request("feedback hasCustomReason must be a boolean")
+        forwarded["hasCustomReason"] = data["hasCustomReason"]
+    if "customReason" in data:
+        reason = data["customReason"]
+        if not isinstance(reason, str) or len(reason) > 2000:
+            raise _bad_request(
+                "feedback customReason must be a string of at most 2000 characters"
+            )
+        forwarded["customReason"] = reason
+    return forwarded
+
+
+def _validate_steer_run(data: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(data) - _STEER_KEYS)
+    if unknown:
+        raise _unknown_fields_error("run steer", unknown)
+    text = data.get("text")
+    if not isinstance(text, str):
+        raise _bad_request("text is required and must be a non-empty string")
+    trimmed = text.strip()
+    if not trimmed:
+        raise _bad_request("text is required and must be a non-empty string")
+    if len(trimmed.encode("utf-8")) > 16384:
+        raise _bad_request("run steer text must be at most 16 KiB")
+    return {"text": trimmed}
+
+
 def _validate_automation_rejection(data: dict[str, Any]) -> dict[str, Any]:
     unknown = sorted(set(data) - {"reason"})
     if unknown:
@@ -2057,6 +2769,30 @@ def _filtered_query(request: Request, action: str) -> list[tuple[str, str]]:
                 raise _bad_request(
                     "Open Design routine run limit must be an integer from 1 to 100"
                 )
+        if action == "textPreview" and key == "cacheBust":
+            if not re.fullmatch(r"[0-9]{1,16}", value):
+                raise _bad_request(
+                    "Open Design text-preview cacheBust must be a non-negative integer"
+                )
+            total += len(key) + len(value)
+            if total > 8192:
+                raise _bad_request("Open Design query is too long")
+            continue
+        if action == "textPreview" and key == "limit":
+            if not re.fullmatch(r"[0-9]{1,7}", value) or not 1024 <= int(value) <= 524288:
+                raise _bad_request(
+                    "Open Design text-preview limit must be an integer from 1024 to 524288"
+                )
+        if action == "fileVersions" and key == "bootstrap":
+            if value not in {"0", "1"}:
+                raise _bad_request(
+                    "Open Design file version bootstrap must be 0 or 1"
+                )
+        if action == "runNotices" and key == "after":
+            if not re.fullmatch(r"[0-9]{1,16}", value) or int(value) > 2**53 - 1:
+                raise _bad_request(
+                    "Open Design run-notice cursor must be a non-negative integer"
+                )
         total += len(key) + len(value)
         result.append((key, value))
     if total > 8192:
@@ -2064,8 +2800,14 @@ def _filtered_query(request: Request, action: str) -> list[tuple[str, str]]:
     return result
 
 
+def _version_id(value: Any) -> str:
+    if not isinstance(value, str) or not _VERSION_ID_PATTERN.fullmatch(value):
+        raise _bad_request("Open Design file version id is missing or invalid")
+    return value
+
+
 def _fill_path(template: str, action: str, request: Request) -> str:
-    if ":id" not in template and ":name" not in template:
+    if ":" not in template:
         return template
     path = template
     if ":id" in path:
@@ -2080,6 +2822,13 @@ def _fill_path(template: str, action: str, request: Request) -> str:
     if ":name" in path:
         name = _project_relative_path(request.path_params.get("name"))
         path = path.replace(":name", _quote_path(name))
+    for param in (":cid", ":mid", ":runId"):
+        if param in path:
+            value = _safe_id(request.path_params.get(param[1:]))
+            path = path.replace(param, _quote_segment(value))
+    if ":versionId" in path:
+        version_id = _version_id(request.path_params.get("versionId"))
+        path = path.replace(":versionId", _quote_segment(version_id))
     return path
 
 
@@ -2087,17 +2836,39 @@ async def _read_json(stream: UpstreamStream) -> Any:
     return _decode_json_body(await stream.read(_MAX_JSON_BYTES))
 
 
-async def _raw_response(stream: UpstreamStream, *, sandbox: bool) -> Response:
+async def _raw_response(
+    stream: UpstreamStream, *, sandbox: bool, limit: int | None = None
+) -> Response:
     headers = _response_headers(stream.headers, sandbox=sandbox)
     if sandbox:
         headers["referrer-policy"] = "no-referrer"
+    if limit is not None:
+        declared = _content_length(stream.headers)
+        if declared is not None and declared > limit:
+            await stream.aclose()
+            raise GatewayError(
+                "payload_too_large",
+                "Open Design response is too large",
+                retryable=False,
+                status=413,
+            )
     if stream.status_code in {204, 205}:
         await stream.aclose()
         return Response(b"", status_code=stream.status_code, headers=headers)
 
     async def body() -> AsyncIterator[bytes]:
+        total = 0
         try:
             async for chunk in stream.iter_bytes():
+                if limit is not None:
+                    total += len(chunk)
+                    if total > limit:
+                        raise GatewayError(
+                            "payload_too_large",
+                            "Open Design response is too large",
+                            retryable=False,
+                            status=413,
+                        )
                 yield chunk
         finally:
             await stream.aclose()
@@ -2321,10 +3092,13 @@ async def _handle_raw_proxy(request: Request, action: str) -> Response:
     od = _od(request)
     path = _fill_path(_DAEMON_PATHS[action], action, request)
     query = _filtered_query(request, action)
+    if action in _NO_BODY_ACTIONS and _has_body(request):
+        raise _bad_request("Open Design route takes no request body")
     stream = await od.open(
         "GET", path, query=query, accept="*/*", timeout=_STREAM_TIMEOUT
     )
-    return await _raw_response(stream, sandbox=True)
+    limit = _MAX_PROJECT_FILE_BYTES if action == "projectFile" else None
+    return await _raw_response(stream, sandbox=True, limit=limit)
 
 
 def _check_plugin_source(body: Any) -> None:
@@ -2343,8 +3117,13 @@ def _check_plugin_source(body: Any) -> None:
         )
 
 
+_SSE_ACTIONS = frozenset({"runEvents", "projectEvents", "installPlugin"})
+
+
 async def _handle_sse_proxy(request: Request, action: str, method: str) -> Response:
     od = _od(request)
+    if action not in _SSE_ACTIONS:
+        raise _not_found()
     path = _fill_path(_DAEMON_PATHS[action], action, request)
     query = _filtered_query(request, action)
     last_event_id = request.headers.get("last-event-id")
@@ -2354,6 +3133,8 @@ async def _handle_sse_proxy(request: Request, action: str, method: str) -> Respo
                 raise _bad_request("Open Design run event cursor must be a non-negative integer")
     else:
         last_event_id = None
+    if action == "projectEvents" and _has_body(request):
+        raise _bad_request("Open Design project events take no request body")
     body: Any = _UNSET
     if method == "POST" and _has_body(request):
         body = await _request_json(request, required=True)
@@ -2377,6 +3158,8 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
     query = _filtered_query(request, action)
     if action == "refreshLiveArtifact" and _has_body(request):
         raise _bad_request("Open Design live-artifact refresh takes no request body")
+    if action in _NO_BODY_ACTIONS and _has_body(request):
+        raise _bad_request("Open Design route takes no request body")
     body: Any = _UNSET
     if action == "createProject":
         project = dict(await _request_json(request, required=False))
@@ -2398,6 +3181,8 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
             supplied_body = await _request_json(request, required=True)
         elif _has_body(request):
             supplied_body = await _request_json(request, required=True)
+        elif action in _DEFAULT_BODY_ACTIONS:
+            supplied_body = {}
         else:
             supplied_body = None
         if supplied_body is not None:
@@ -2413,6 +3198,23 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
                 body = _validate_memory_update(supplied_body)
             elif action == "rejectAutomationProposal":
                 body = _validate_automation_rejection(supplied_body)
+            elif action == "createConversation":
+                body = _validate_create_conversation(supplied_body)
+            elif action == "updateConversation":
+                body = _validate_update_conversation(supplied_body)
+            elif action == "restoreFileVersion":
+                body = _validate_file_version_restore(supplied_body)
+            elif action == "updateTabs":
+                body = _validate_update_tabs(supplied_body)
+            elif action == "saveMessage":
+                body = _validate_save_message(
+                    supplied_body,
+                    _safe_id(request.path_params.get("mid")),
+                )
+            elif action == "runFeedback":
+                body = _validate_run_feedback(supplied_body)
+            elif action == "steerRun":
+                body = _validate_steer_run(supplied_body)
             else:
                 body = supplied_body
     stream = await od.open(
@@ -2445,7 +3247,7 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
         projector = _RESPONSE_PROJECTORS.get(action)
         if projector is not None:
             payload = projector(payload, od)
-        data = _json_bytes(_scrub(payload, od.daemon_url, od._secrets))
+        data = _json_bytes(_scrub_od_payload(payload, action, od))
     headers = _response_headers(upstream_headers)
     if "content-type" not in headers and data:
         headers["content-type"] = "application/json; charset=utf-8"
@@ -2470,8 +3272,11 @@ async def _handle_export(request: Request) -> Response:
 
     def work(job: Any) -> dict[str, Any]:
         return asyncio.run(
-            _export_job(
-                od, assets, job, project_id, format_name, file_name, renderer
+            _run_od_job(
+                od,
+                _export_job(
+                    od, assets, job, project_id, format_name, file_name, renderer
+                ),
             )
         )
 
@@ -2688,7 +3493,11 @@ async def _handle_push(request: Request) -> Response:
         input_dto["name"] = name
 
     def work(job: Any) -> dict[str, Any]:
-        return asyncio.run(_push_job(od, assets, job, project_id, asset_id, name))
+        return asyncio.run(
+            _run_od_job(
+                od, _push_job(od, assets, job, project_id, asset_id, name)
+            )
+        )
 
     job = jobs.submit("od.push", input_dto, work)
     return JSONResponse(job, status_code=202, headers=_json_headers())
@@ -2818,7 +3627,11 @@ async def _handle_media_generate(request: Request) -> Response:
         return task_id
 
     def work(job: Job, task_id: str) -> dict:
-        return asyncio.run(job.wait_for_provider(lambda: _media_job(od, assets, job, task_id)))
+        return asyncio.run(
+            _run_od_job(
+                od, job.wait_for_provider(lambda: _media_job(od, assets, job, task_id))
+            )
+        )
 
     job = await jobs.submit_remote(
         "od.media", _scrub({"projectId": project_id, **data}, od.daemon_url, od._secrets), dispatch, work
@@ -3430,6 +4243,14 @@ async def _handle_import_folder(request: Request) -> Response:
     return _json_response(payload, od=od)
 
 
+async def _run_od_job(od: OpenDesign, coroutine: Any) -> Any:
+    """Await one job coroutine and close the job loop's shared daemon client."""
+    try:
+        return await coroutine
+    finally:
+        await od.aclose()
+
+
 async def _spool_zip(request: Request) -> Path:
     declared = _declared_length(request)
     if declared is not None and declared > _MAX_ZIP_BYTES:
@@ -3462,7 +4283,7 @@ async def _spool_zip(request: Request) -> Path:
                         retryable=False,
                         status=413,
                     )
-                file.write(chunk)
+                await run_in_threadpool(file.write, chunk)
         if total == 0:
             raise _bad_request("Claude Design ZIP file required")
         return destination
@@ -3541,6 +4362,766 @@ async def _handle_prompt_template(request: Request) -> Response:
     return _json_response(payload, od=od)
 
 
+# ── Multipart project workspace routes ──────────────────────────────────────
+
+
+@dataclass
+class _SpooledFile:
+    field: str
+    filename: str
+    content_type: str
+    path: Path
+    size: int
+
+
+@dataclass
+class _MultipartResult:
+    fields: dict[str, str]
+    files: dict[str, list[_SpooledFile]]
+
+    def cleanup(self) -> None:
+        for parts in self.files.values():
+            for part in parts:
+                part.path.unlink(missing_ok=True)
+
+
+def _upload_filename(raw: str | None, fallback: str = "file") -> str:
+    if not raw:
+        return fallback
+    name = raw.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not name:
+        return fallback
+    if _CONTROL.search(name) or len(name) > 512:
+        raise _bad_request("multipart filename is invalid")
+    return name
+
+
+class _MultipartReceiver:
+    """Spool one bounded multipart form into ``<data_dir>/tmp``."""
+
+    def __init__(
+        self,
+        tmp_dir: Path,
+        *,
+        text_fields: dict[str, int],
+        file_fields: dict[str, tuple[int, int]],
+        max_total: int,
+        max_parts: int,
+    ) -> None:
+        self.tmp_dir = tmp_dir
+        self.text_fields = text_fields
+        self.file_fields = file_fields
+        self.max_total = max_total
+        self.max_parts = max_parts
+        self.parts = 0
+        self.total = 0
+        self.fields: dict[str, str] = {}
+        self.files: dict[str, list[_SpooledFile]] = {}
+        self._created: list[Path] = []
+        self._headers: list[tuple[str, str]] = []
+        self._header_name = bytearray()
+        self._header_value = bytearray()
+        self._header_bytes = 0
+        self._field_kind: str | None = None
+        self._field_name: str | None = None
+        self._field_filename: str | None = None
+        self._field_mime = "application/octet-stream"
+        self._field_value: bytearray | None = None
+        self._field_limit = 0
+        self._file_handle: Any = None
+        self._file_path: Path | None = None
+        self._file_size = 0
+        self._file_limit = 0
+        self._ended = False
+
+    def callbacks(self) -> dict[str, Callable[..., None]]:
+        return {
+            "on_part_begin": self._part_begin,
+            "on_header_field": self._header_field,
+            "on_header_value": self._header_value_cb,
+            "on_header_end": self._header_end,
+            "on_headers_finished": self._headers_finished,
+            "on_part_data": self._part_data,
+            "on_part_end": self._part_end,
+            "on_end": self._end,
+        }
+
+    def _part_begin(self) -> None:
+        self.parts += 1
+        if self.parts > self.max_parts:
+            raise _bad_request("multipart form has too many parts")
+        self._headers = []
+        self._header_name.clear()
+        self._header_value.clear()
+        self._header_bytes = 0
+        self._field_kind = None
+        self._field_name = None
+        self._field_filename = None
+        self._field_mime = "application/octet-stream"
+        self._field_value = None
+
+    def _header_field(self, data: bytes, start: int, end: int) -> None:
+        self._header_bytes += end - start
+        if self._header_bytes > 8 * 1024:
+            raise _bad_request("multipart headers are too large")
+        self._header_name.extend(data[start:end])
+
+    def _header_value_cb(self, data: bytes, start: int, end: int) -> None:
+        self._header_bytes += end - start
+        if self._header_bytes > 8 * 1024:
+            raise _bad_request("multipart headers are too large")
+        self._header_value.extend(data[start:end])
+
+    def _header_end(self) -> None:
+        name = self._header_name.decode("latin-1").strip().lower()
+        value = self._header_value.decode("latin-1").strip()
+        if name:
+            self._headers.append((name, value))
+        self._header_name.clear()
+        self._header_value.clear()
+
+    def _headers_finished(self) -> None:
+        if len(self._headers) > 16:
+            raise _bad_request("too many multipart headers")
+        disposition = next(
+            (value for name, value in self._headers if name == "content-disposition"),
+            None,
+        )
+        if disposition is None:
+            raise _bad_request("multipart part has no content-disposition")
+        try:
+            kind, params = parse_options_header(disposition)
+        except (ValueError, TypeError):
+            raise _bad_request("malformed multipart content-disposition") from None
+        if isinstance(kind, bytes):
+            kind = kind.decode("latin-1")
+        if kind.lower() != "form-data":
+            raise _bad_request("multipart parts must be form-data")
+        raw_field = params.get(b"name")
+        if raw_field is None:
+            raise _bad_request("multipart part has no name")
+        field_name = raw_field.decode("utf-8", "replace")
+        raw_filename = params.get(b"filename")
+        if raw_filename is not None:
+            if len(raw_filename) > 1024:
+                raise _bad_request("multipart filename is too long")
+            filename = _upload_filename(raw_filename.decode("utf-8", "replace"))
+        else:
+            filename = None
+        content_type = next(
+            (value for name, value in self._headers if name == "content-type"), None
+        )
+        if field_name in self.file_fields:
+            if filename is None:
+                raise _bad_request("multipart file part has no filename")
+            max_files, max_bytes = self.file_fields[field_name]
+            existing = self.files.get(field_name, [])
+            if len(existing) >= max_files:
+                raise _bad_request(
+                    f"multipart form accepts at most {max_files} file(s) for {field_name}"
+                )
+            descriptor, temporary = tempfile.mkstemp(
+                dir=self.tmp_dir, prefix="od-upload-", suffix=".part"
+            )
+            path = Path(temporary)
+            self._created.append(path)
+            try:
+                os.fchmod(descriptor, 0o600)
+                handle = os.fdopen(descriptor, "wb", buffering=1024 * 1024)
+            except BaseException:
+                os.close(descriptor)
+                path.unlink(missing_ok=True)
+                raise
+            self._field_kind = "file"
+            self._field_name = field_name
+            self._field_filename = filename
+            self._field_mime = content_type or "application/octet-stream"
+            self._file_handle = handle
+            self._file_path = path
+            self._file_size = 0
+            self._file_limit = max_bytes
+            return
+        if field_name in self.text_fields:
+            if filename is not None:
+                raise _bad_request("unexpected file part in multipart form")
+            if field_name in self.fields:
+                raise _bad_request(
+                    f"multipart field {field_name} is duplicated"
+                )
+            self._field_kind = "text"
+            self._field_name = field_name
+            self._field_value = bytearray()
+            self._field_limit = self.text_fields[field_name] * 4 + 64
+            return
+        raise _unknown_fields_error("multipart form", [field_name[:64]])
+
+    def _part_data(self, data: bytes, start: int, end: int) -> None:
+        length = end - start
+        if length <= 0:
+            return
+        if self._file_handle is not None:
+            if self._file_size + length > self._file_limit:
+                raise GatewayError(
+                    "payload_too_large",
+                    "uploaded file exceeds the size limit",
+                    retryable=False,
+                    status=413,
+                )
+            self.total += length
+            if self.total > self.max_total:
+                raise GatewayError(
+                    "payload_too_large",
+                    "multipart request body is too large",
+                    retryable=False,
+                    status=413,
+                )
+            self._file_handle.write(memoryview(data)[start:end])
+            self._file_size += length
+            return
+        if self._field_value is not None:
+            if len(self._field_value) + length > self._field_limit:
+                raise _bad_request("multipart text field is too large")
+            self._field_value.extend(data[start:end])
+
+    def _part_end(self) -> None:
+        if self._file_handle is not None:
+            self._file_handle.close()
+            self._file_handle = None
+        if self._field_kind == "file" and self._field_path() is not None:
+            assert self._field_name is not None
+            assert self._field_filename is not None
+            assert self._file_path is not None
+            self.files.setdefault(self._field_name, []).append(
+                _SpooledFile(
+                    field=self._field_name,
+                    filename=self._field_filename,
+                    content_type=self._field_mime,
+                    path=self._file_path,
+                    size=self._file_size,
+                )
+            )
+            self._file_path = None
+        elif self._field_kind == "text" and self._field_value is not None:
+            assert self._field_name is not None
+            try:
+                text = bytes(self._field_value).decode("utf-8")
+            except UnicodeDecodeError:
+                raise _bad_request("multipart text field is not valid UTF-8") from None
+            if len(text) > self.text_fields[self._field_name]:
+                raise _bad_request("multipart text field is too large")
+            self.fields[self._field_name] = text
+        self._field_kind = None
+        self._field_name = None
+        self._field_value = None
+        self._file_size = 0
+
+    def _field_path(self) -> Path | None:
+        return self._file_path
+
+    def _end(self) -> None:
+        self._ended = True
+
+    def abort(self) -> None:
+        if self._file_handle is not None:
+            try:
+                self._file_handle.close()
+            except OSError:
+                pass
+            self._file_handle = None
+        for path in self._created:
+            path.unlink(missing_ok=True)
+        self._created.clear()
+
+
+def _is_multipart_request(request: Request) -> bool:
+    content_type = request.headers.get("content-type") or ""
+    return content_type.split(";", 1)[0].strip().lower() == "multipart/form-data"
+
+
+async def _parse_multipart(
+    request: Request,
+    *,
+    text_fields: dict[str, int],
+    file_fields: dict[str, tuple[int, int]],
+    max_total: int,
+    max_parts: int = _MULTIPART_MAX_PARTS,
+) -> _MultipartResult:
+    content_type = request.headers.get("content-type")
+    if not content_type:
+        raise _bad_request("multipart/form-data body is required")
+    try:
+        media_type, params = parse_options_header(content_type)
+    except (ValueError, TypeError):
+        raise _bad_request("malformed Content-Type header") from None
+    if isinstance(media_type, bytes):
+        media_type = media_type.decode("latin-1")
+    if media_type.lower() != "multipart/form-data":
+        raise _bad_request("multipart/form-data body is required")
+    boundary = params.get(b"boundary")
+    if not boundary or len(boundary) > 200:
+        raise _bad_request("multipart boundary is missing")
+    declared = _declared_length(request)
+    if declared is not None and declared > max_total:
+        raise GatewayError(
+            "payload_too_large",
+            "multipart request body is too large",
+            retryable=False,
+            status=413,
+        )
+    tmp_dir = Path(request.app.state.data_dir) / "tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    receiver = _MultipartReceiver(
+        tmp_dir,
+        text_fields=text_fields,
+        file_fields=file_fields,
+        max_total=max_total,
+        max_parts=max_parts,
+    )
+    try:
+        parser = MultipartParser(
+            boundary,
+            receiver.callbacks(),
+            max_header_count=16,
+            max_header_size=8 * 1024,
+        )
+    except ValueError:
+        raise _bad_request("invalid multipart boundary") from None
+    batch = bytearray()
+    total = 0
+    try:
+        async for chunk in request.stream():
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > max_total:
+                raise GatewayError(
+                    "payload_too_large",
+                    "multipart request body is too large",
+                    retryable=False,
+                    status=413,
+                )
+            batch.extend(chunk)
+            if len(batch) >= _MULTIPART_BATCH_BYTES:
+                payload = bytes(batch)
+                batch.clear()
+                await run_in_threadpool(parser.write, payload)
+        if batch:
+            await run_in_threadpool(parser.write, bytes(batch))
+            batch.clear()
+        await run_in_threadpool(parser.finalize)
+    except GatewayError:
+        receiver.abort()
+        raise
+    except (MultipartParseError, ValueError):
+        receiver.abort()
+        raise _bad_request("malformed multipart body") from None
+    except BaseException:
+        receiver.abort()
+        raise
+    if not receiver._ended:
+        receiver.abort()
+        raise _bad_request("incomplete multipart body")
+    return _MultipartResult(receiver.fields, receiver.files)
+
+
+async def _send_json_proxy(
+    od: OpenDesign,
+    method: str,
+    path: str,
+    body: Any = _UNSET,
+    *,
+    query: list[tuple[str, str]] | None = None,
+    timeout: httpx.Timeout | float | None = None,
+    projector: Callable[[Any, OpenDesign], Any] | None = None,
+) -> Response:
+    stream = await od.open(
+        method,
+        path,
+        query=query,
+        body=body,
+        accept="application/json",
+        timeout=timeout if timeout is not None else _CALL_TIMEOUT,
+    )
+    status_code = stream.status_code
+    upstream_headers = stream.headers
+    try:
+        data = await stream.read(_MAX_JSON_BYTES)
+    finally:
+        await stream.aclose()
+    if data:
+        payload = _decode_json_body(data)
+        if projector is not None:
+            payload = projector(payload, od)
+        data = _json_bytes(_scrub(payload, od.daemon_url, od._secrets))
+    headers = _response_headers(upstream_headers)
+    if "content-type" not in headers and data:
+        headers["content-type"] = "application/json; charset=utf-8"
+    return Response(data, status_code=status_code, headers=headers)
+
+
+def _upload_json_response(
+    od: OpenDesign,
+    status_code: int,
+    upstream_headers: httpx.Headers,
+    body: bytes,
+    *,
+    projector: Callable[[Any, OpenDesign], Any] | None = None,
+) -> Response:
+    data = b""
+    if body:
+        payload = _decode_json_body(body)
+        if projector is not None:
+            payload = projector(payload, od)
+        data = _json_bytes(_scrub(payload, od.daemon_url, od._secrets))
+    headers = _response_headers(upstream_headers)
+    if "content-type" not in headers and data:
+        headers["content-type"] = "application/json; charset=utf-8"
+    return Response(data, status_code=status_code, headers=headers)
+
+
+async def _handle_project_file_create(request: Request) -> Response:
+    od = _od(request)
+    project_id = _project_id(request)
+    _filtered_query(request, "projectFileCreate")
+    path = f"/api/projects/{_quote_segment(project_id)}/files"
+    if _is_multipart_request(request):
+        result = await _parse_multipart(
+            request,
+            text_fields={
+                "name": 1024,
+                "versionSource": 16,
+                "source": 16,
+                "versionPrompt": 16384,
+                "versionLabel": 512,
+                "parentVersionId": 128,
+            },
+            file_fields={"file": (1, _MAX_SINGLE_FILE_BYTES)},
+            max_total=_MAX_SINGLE_FILE_BYTES + 256 * 1024,
+            max_parts=8,
+        )
+        try:
+            fields: list[tuple[str, str]] = []
+            if "name" in result.fields:
+                fields.append(("name", _project_relative_path(result.fields["name"])))
+            for key in ("versionSource", "source"):
+                if key in result.fields:
+                    value = result.fields[key]
+                    if value not in _FILE_VERSION_SOURCES:
+                        raise _bad_request(
+                            "project file version source must be one of ai, manual, restore"
+                        )
+                    fields.append((key, value))
+            if "versionPrompt" in result.fields:
+                fields.append(("versionPrompt", result.fields["versionPrompt"]))
+            if "versionLabel" in result.fields:
+                fields.append(("versionLabel", result.fields["versionLabel"]))
+            if "parentVersionId" in result.fields:
+                fields.append(
+                    ("parentVersionId", _version_id(result.fields["parentVersionId"]))
+                )
+            parts = result.files.get("file") or []
+            if len(parts) != 1:
+                raise _bad_request("multipart file field is required")
+            part = parts[0]
+            status_code, headers, body = await od.upload_many(
+                path,
+                fields=fields,
+                files=[
+                    (
+                        "file",
+                        part.filename,
+                        _safe_mime(part.content_type),
+                        None,
+                        part.path,
+                    )
+                ],
+                timeout=_UPLOAD_TIMEOUT,
+            )
+        finally:
+            result.cleanup()
+        return _upload_json_response(od, status_code, headers, body)
+    data = await _request_json(request, required=True)
+    payload = _validate_project_file_create(data)
+    return await _send_json_proxy(od, "POST", path, payload)
+
+
+async def _handle_project_upload(request: Request) -> Response:
+    od = _od(request)
+    project_id = _project_id(request)
+    _filtered_query(request, "projectUpload")
+    if not _is_multipart_request(request):
+        raise _bad_request("multipart/form-data body is required")
+    result = await _parse_multipart(
+        request,
+        text_fields={"dir": 1024},
+        file_fields={"files": (12, _MAX_PROJECT_UPLOAD_FILE_BYTES)},
+        max_total=_MAX_PROJECT_UPLOAD_TOTAL_BYTES,
+        max_parts=16,
+    )
+    try:
+        fields: list[tuple[str, str]] = []
+        if "dir" in result.fields:
+            fields.append(("dir", _project_relative_path(result.fields["dir"])))
+        parts = result.files.get("files") or []
+        if not parts:
+            raise _bad_request("multipart files field is required")
+        status_code, headers, body = await od.upload_many(
+            f"/api/projects/{_quote_segment(project_id)}/upload",
+            fields=fields,
+            files=[
+                (
+                    "files",
+                    part.filename,
+                    _safe_mime(part.content_type),
+                    None,
+                    part.path,
+                )
+                for part in parts
+            ],
+            timeout=_UPLOAD_TIMEOUT,
+        )
+    finally:
+        result.cleanup()
+    return _upload_json_response(od, status_code, headers, body)
+
+
+async def _handle_archive_batch(request: Request) -> Response:
+    od = _od(request)
+    project_id = _project_id(request)
+    _filtered_query(request, "archiveBatch")
+    data = await _request_json(request, required=True)
+    payload = _validate_archive_batch(data)
+    stream = await od.open(
+        "POST",
+        f"/api/projects/{_quote_segment(project_id)}/archive/batch",
+        body=payload,
+        accept="*/*",
+        timeout=_EXPORT_TIMEOUT,
+    )
+    return await _raw_response(stream, sandbox=False, limit=_MAX_EXPORT_BYTES)
+
+
+def _prefers_ndjson(accept: str | None) -> bool:
+    if not accept:
+        return False
+    best: tuple[float, int, str] | None = None
+    for index, part in enumerate(accept.split(",")):
+        token, *params = part.strip().split(";")
+        token = token.strip().lower()
+        if token not in {"application/json", "application/x-ndjson"}:
+            continue
+        quality = 1.0
+        for param in params:
+            name, _, value = param.strip().partition("=")
+            if name.strip().lower() == "q":
+                try:
+                    quality = float(value)
+                except ValueError:
+                    quality = 0.0
+        candidate = (quality, -index, token)
+        if best is None or candidate > best:
+            best = candidate
+    return best is not None and best[2] == "application/x-ndjson" and best[0] > 0
+
+
+async def _handle_conversation_messages(request: Request) -> Response:
+    od = _od(request)
+    project_id = _project_id(request)
+    conversation_id = _safe_id(request.path_params.get("cid"))
+    _filtered_query(request, "conversationMessages")
+    if _has_body(request):
+        raise _bad_request("Open Design route takes no request body")
+    path = (
+        f"/api/projects/{_quote_segment(project_id)}/conversations/"
+        f"{_quote_segment(conversation_id)}/messages"
+    )
+    ndjson = _prefers_ndjson(request.headers.get("accept"))
+    stream = await od.open(
+        "GET",
+        path,
+        accept="application/x-ndjson" if ndjson else "application/json",
+        timeout=_STREAM_TIMEOUT,
+    )
+    status_code = stream.status_code
+    headers = _response_headers(stream.headers)
+    url_pattern = _host_url_pattern(od.daemon_url)
+    secrets = od._secrets
+    content_type = headers.get("content-type", "")
+    if content_type.split(";", 1)[0].strip().lower() == "application/x-ndjson":
+        if "content-type" not in headers:
+            headers["content-type"] = "application/x-ndjson"
+
+        async def body() -> AsyncIterator[bytes]:
+            total = 0
+            buffer = bytearray()
+            try:
+                async for chunk in stream.iter_bytes():
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > _MAX_MESSAGES_STREAM_BYTES:
+                        return
+                    buffer.extend(chunk)
+                    while True:
+                        newline = buffer.find(b"\n")
+                        if newline < 0:
+                            if len(buffer) > _MAX_MESSAGE_RECORD_BYTES:
+                                return
+                            break
+                        line = bytes(buffer[:newline])
+                        del buffer[: newline + 1]
+                        if not line.strip():
+                            continue
+                        if len(line) > _MAX_MESSAGE_RECORD_BYTES:
+                            return
+                        try:
+                            record = json.loads(line.decode("utf-8"))
+                        except (ValueError, UnicodeError):
+                            return
+                        rendered = (
+                            _json_bytes(
+                                _scrub_value(
+                                    record,
+                                    url_pattern,
+                                    secrets,
+                                    content_fields=_MESSAGE_CONTENT_KEYS,
+                                )
+                            )
+                            + b"\n"
+                        )
+                        if len(rendered) > _MAX_MESSAGE_RECORD_BYTES:
+                            return
+                        yield rendered
+                if buffer.strip():
+                    if len(buffer) > _MAX_MESSAGE_RECORD_BYTES:
+                        return
+                    try:
+                        record = json.loads(bytes(buffer).decode("utf-8"))
+                    except (ValueError, UnicodeError):
+                        return
+                    rendered = (
+                        _json_bytes(
+                            _scrub_value(
+                                record,
+                                url_pattern,
+                                secrets,
+                                content_fields=_MESSAGE_CONTENT_KEYS,
+                            )
+                        )
+                        + b"\n"
+                    )
+                    if len(rendered) > _MAX_MESSAGE_RECORD_BYTES:
+                        return
+                    yield rendered
+            finally:
+                await stream.aclose()
+
+        return StreamingResponse(body(), status_code=status_code, headers=headers)
+    try:
+        data = await stream.read(_MAX_MESSAGES_JSON_BYTES)
+    finally:
+        await stream.aclose()
+    if data:
+        payload = _decode_json_body(data)
+        if isinstance(payload, dict) and isinstance(payload.get("messages"), list):
+            payload = {
+                **payload,
+                "messages": [
+                    _scrub_value(
+                        item,
+                        url_pattern,
+                        secrets,
+                        content_fields=_MESSAGE_CONTENT_KEYS,
+                    )
+                    for item in payload["messages"]
+                ],
+            }
+        else:
+            payload = _scrub_value(
+                payload,
+                url_pattern,
+                secrets,
+                content_fields=_MESSAGE_CONTENT_KEYS,
+            )
+        data = _json_bytes(payload)
+    if "content-type" not in headers and data:
+        headers["content-type"] = "application/json; charset=utf-8"
+    return Response(data, status_code=status_code, headers=headers)
+
+
+def _project_figma_import(payload: Any, od: OpenDesign) -> Any:
+    if not isinstance(payload, dict):
+        raise _upstream_invalid("Open Design Figma import response is invalid")
+    projected = dict(payload)
+    files = projected.get("files")
+    if isinstance(files, list) and len(files) > 2000:
+        projected["files"] = files[:2000]
+    prompt = projected.get("suggestedPrompt")
+    if isinstance(prompt, str) and len(prompt) > 16000:
+        projected["suggestedPrompt"] = prompt[:16000]
+    inventory = projected.get("inventory")
+    if isinstance(inventory, dict):
+        cleaned = dict(inventory)
+        for key, limit in (("warnings", 200), ("colors", 500), ("fonts", 200)):
+            value = cleaned.get(key)
+            if isinstance(value, list) and len(value) > limit:
+                cleaned[key] = value[:limit]
+        projected["inventory"] = cleaned
+    return projected
+
+
+async def _handle_figma_import(request: Request) -> Response:
+    od = _od(request)
+    project_id = _project_id(request)
+    _filtered_query(request, "figmaImport")
+    if not _is_multipart_request(request):
+        raise _bad_request("multipart/form-data body is required")
+    result = await _parse_multipart(
+        request,
+        text_fields={"notes": 8192, "subdir": 1024, "figmaUrl": 2048},
+        file_fields={"file": (1, _MAX_FIGMA_BYTES)},
+        max_total=_MAX_FIGMA_BYTES + 64 * 1024,
+        max_parts=8,
+    )
+    try:
+        figma_url = (result.fields.get("figmaUrl") or "").strip()
+        if figma_url:
+            raise GatewayError(
+                "conflict",
+                "Figma URL imports must run through the Figma migration flow; upload a .fig file",
+                detail={"daemonCode": "FIGMA_URL_NEEDS_MIGRATION"},
+                retryable=False,
+                status=409,
+            )
+        parts = result.files.get("file") or []
+        if len(parts) != 1:
+            raise _bad_request("multipart file field is required")
+        part = parts[0]
+        fields: list[tuple[str, str]] = []
+        notes = result.fields.get("notes")
+        if notes:
+            fields.append(("notes", notes))
+        status_code, headers, body = await od.upload_many(
+            f"/api/projects/{_quote_segment(project_id)}/figma/import",
+            fields=fields,
+            files=[
+                (
+                    "file",
+                    part.filename,
+                    _safe_mime(part.content_type),
+                    None,
+                    part.path,
+                )
+            ],
+            timeout=_UPLOAD_TIMEOUT,
+        )
+    finally:
+        result.cleanup()
+    return _upload_json_response(
+        od, status_code, headers, body, projector=_project_figma_import
+    )
+
+
 # ── Route definitions ───────────────────────────────────────────────────────
 
 #: Straight proxy actions: (method, gateway path, daemon action).
@@ -3616,6 +5197,37 @@ _PROXY_SPECS: tuple[tuple[str, str, str], ...] = (
     ("PATCH", "/v1/od/routines/{id}", "updateRoutine"),
     ("DELETE", "/v1/od/routines/{id}", "deleteRoutine"),
     ("GET", "/v1/od/routines/{id}/runs", "routineRuns"),
+    # Amendment 19: project file workspace, conversations and run UX surfaces.
+    ("GET", "/v1/od/projects/{id}/text-preview/{name:path}", "textPreview"),
+    ("GET", "/v1/od/projects/{id}/files/{name:path}/versions", "fileVersions"),
+    (
+        "GET",
+        "/v1/od/projects/{id}/files/{name:path}/versions/{versionId}",
+        "fileVersion",
+    ),
+    (
+        "POST",
+        "/v1/od/projects/{id}/files/{name:path}/versions/{versionId}/restore",
+        "restoreFileVersion",
+    ),
+    ("GET", "/v1/od/projects/{id}/tabs", "tabs"),
+    ("PUT", "/v1/od/projects/{id}/tabs", "updateTabs"),
+    ("POST", "/v1/od/projects/{id}/conversations", "createConversation"),
+    ("PATCH", "/v1/od/projects/{id}/conversations/{cid}", "updateConversation"),
+    ("DELETE", "/v1/od/projects/{id}/conversations/{cid}", "deleteConversation"),
+    (
+        "PUT",
+        "/v1/od/projects/{id}/conversations/{cid}/messages/{mid}",
+        "saveMessage",
+    ),
+    ("POST", "/v1/od/runs/{id}/feedback", "runFeedback"),
+    ("POST", "/v1/od/runs/{id}/steer", "steerRun"),
+    ("GET", "/v1/od/run-notices", "runNotices"),
+    (
+        "POST",
+        "/v1/od/projects/{id}/critique/{runId}/interrupt",
+        "interruptCritique",
+    ),
 )
 
 
@@ -3711,8 +5323,40 @@ routes: list[Route] = [
         _raw_endpoint("liveArtifactPreview"),
         methods=["GET"],
     ),
+    # Amendment 19: composed/raw/SSE routes before the straight proxy table.
+    Route("/v1/od/projects/{id}/files", _handle_project_file_create, methods=["POST"]),
+    Route("/v1/od/projects/{id}/upload", _handle_project_upload, methods=["POST"]),
+    Route(
+        "/v1/od/projects/{id}/archive/batch",
+        _handle_archive_batch,
+        methods=["POST"],
+    ),
+    Route(
+        "/v1/od/projects/{id}/conversations/{cid}/messages",
+        _handle_conversation_messages,
+        methods=["GET"],
+    ),
+    Route(
+        "/v1/od/projects/{id}/events",
+        _sse_endpoint("projectEvents", "GET"),
+        methods=["GET"],
+    ),
+    Route(
+        "/v1/od/projects/{id}/figma/import",
+        _handle_figma_import,
+        methods=["POST"],
+    ),
     *(
         Route(path, _proxy_endpoint(action, method), methods=[method])
         for method, path, action in _PROXY_SPECS
     ),
 ]
+
+# The raw project-file read shadows nested literal routes, so it is registered last.
+routes.append(
+    Route(
+        "/v1/od/projects/{id}/files/{name:path}",
+        _raw_endpoint("projectFile"),
+        methods=["GET"],
+    )
+)

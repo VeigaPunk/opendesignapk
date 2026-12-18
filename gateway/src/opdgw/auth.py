@@ -27,13 +27,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from cryptography import x509
-from cryptography.exceptions import UnsupportedAlgorithm
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -41,6 +36,9 @@ from starlette.routing import Route
 
 from . import NAME, VERSION
 from .errors import GatewayError, json_body, now, page, require_str
+
+if TYPE_CHECKING:
+    from cryptography import x509
 
 PAIR_CODE_TTL_SECONDS = 10 * 60
 PAIR_FAILURE_LIMIT = 5
@@ -484,18 +482,38 @@ class Auth:
             self._failures.pop(key, None)
         return {"token": token, "deviceId": device_id}
 
-    def authorize(self, token: str) -> str:
-        """Return the device id for a valid bearer token, or raise 401."""
+    def verify(self, token: str) -> str:
+        """Return the device id for a valid bearer token, or raise 401.
+
+        Purely in-memory: the device's ``lastSeenAt`` is left to :meth:`touch`.
+        """
         if not isinstance(token, str) or not token or len(token) > 256:
             raise _unauthorized()
         digest = _digest(token)
         with self._lock:
             for device in self._devices:
                 if hmac.compare_digest(digest, device["tokenHash"]):
-                    device_id = device["id"]
-                    self._touch_locked(device_id)
-                    return device_id
+                    return device["id"]
         raise _unauthorized()
+
+    def touch_due(self, device_id: str) -> bool:
+        """Return whether a known device's ``lastSeenAt`` needs refreshing."""
+        with self._lock:
+            for device in self._devices:
+                if device["id"] == device_id:
+                    return _last_seen_due(device["lastSeenAt"])
+            return False
+
+    def touch(self, device_id: str) -> None:
+        """Persist ``lastSeenAt`` when it is due, under the file lock."""
+        with self._lock:
+            self._touch_locked(device_id)
+
+    def authorize(self, token: str) -> str:
+        """Return the device id for a valid bearer token, or raise 401."""
+        device_id = self.verify(token)
+        self.touch(device_id)
+        return device_id
 
     def list_devices(
         self, current_device_id: str | None = None
@@ -570,6 +588,8 @@ def _dns_name(value: str) -> str | None:
 
 
 def _subject_alt_names(host: str | None) -> x509.SubjectAlternativeName:
+    from cryptography import x509
+
     dns_names = {"localhost"}
     ip_addresses = {
         ipaddress.ip_address("127.0.0.1"),
@@ -604,12 +624,18 @@ def _subject_alt_names(host: str | None) -> x509.SubjectAlternativeName:
 
 
 def _fingerprint(certificate: x509.Certificate) -> str:
+    from cryptography.hazmat.primitives import serialization
+
     der = certificate.public_bytes(serialization.Encoding.DER)
     return hashlib.sha256(der).hexdigest()
 
 
 def read_tls_identity(data_dir: Path | str) -> TLSIdentity | None:
     """Load an existing certificate/key pair, or return ``None``."""
+    from cryptography import x509
+    from cryptography.exceptions import UnsupportedAlgorithm
+    from cryptography.hazmat.primitives import serialization
+
     directory = Path(data_dir).expanduser()
     cert_path = directory / _TLS_DIR / _CERT_FILE
     key_path = directory / _TLS_DIR / _KEY_FILE
@@ -665,6 +691,11 @@ def ensure_tls(data_dir: Path | str, *, host: str | None = None) -> TLSIdentity:
 
 
 def _generate_tls(tls_dir: Path, host: str | None) -> TLSIdentity:
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     subject = x509.Name(
         [x509.NameAttribute(NameOID.COMMON_NAME, "OPD Studio gateway")]

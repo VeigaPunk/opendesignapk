@@ -81,7 +81,11 @@ def gateway(tmp_path, monkeypatch):
     # Never dialed: the transport is mocked, so the host only has to satisfy the daemon URL
     # policy (https off loopback).
     app = create_app(tmp_path, od_url="https://daemon.invalid", paid_per_day=1)
-    monkeypatch.setattr(app.state.od, "_client", lambda _: httpx.AsyncClient(transport=httpx.MockTransport(daemon.handle)))
+    monkeypatch.setattr(
+        app.state.od,
+        "_client",
+        lambda: httpx.AsyncClient(transport=httpx.MockTransport(daemon.handle)),
+    )
     with TestClient(app) as client:
         headers = bearer(client, tmp_path)
         yield client, headers, daemon

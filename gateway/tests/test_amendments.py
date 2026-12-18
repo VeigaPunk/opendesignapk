@@ -267,6 +267,15 @@ def _handler(upstream: _Upstream) -> type[BaseHTTPRequestHandler]:
         def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
             self._serve("POST")
 
+        def do_PUT(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+            self._serve("PUT")
+
+        def do_PATCH(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+            self._serve("PATCH")
+
+        def do_DELETE(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+            self._serve("DELETE")
+
         def _serve(self, method: str) -> None:
             parsed = urllib.parse.urlsplit(self.path)
             length = int(self.headers.get("content-length") or 0)
@@ -1328,3 +1337,381 @@ def test_settled_job_reports_no_progress(client: TestClient, headers: dict):
         job = client.get(f"/v1/jobs/{response.json()['id']}", headers=headers).json()
         if job["status"] in {"succeeded", "failed", "canceled"}:
             assert job["progress"] is None
+
+
+# --------------------------------------------------------------------------- Amendment 19
+
+
+def _raw_route(
+    upstream: _Upstream,
+    method: str,
+    path: str,
+    body: bytes,
+    content_type: str = "application/json",
+    status: int = 200,
+    extra: dict[str, str] | None = None,
+) -> None:
+    headers = {"content-type": content_type, **(extra or {})}
+    upstream.raw_routes[(method, path)] = (status, headers, body)
+
+
+def test_od_project_events_sse_is_scrubbed_without_cursor(
+    client: TestClient, headers: dict, upstream: _Upstream
+):
+    _raw_route(
+        upstream,
+        "GET",
+        "/api/projects/p1/events",
+        (
+            b'event: ready\ndata: {"projectId":"p1"}\n\n'
+            b'event: file-changed\ndata: {"type":"file-changed","path":"/srv/p1/x",'
+            b'"baseDir":"/srv/p1","accessToken":"daemon-access"}\n\n'
+        ),
+        content_type="text/event-stream; charset=utf-8",
+        extra={"x-internal": "secret"},
+    )
+    response = client.get(
+        "/v1/od/projects/p1/events",
+        headers={
+            **headers,
+            "Last-Event-ID": "9",
+            "Cookie": "private=1",
+            "Origin": "https://evil.example",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert "x-internal" not in response.headers
+    assert "event: ready" in response.text
+    assert "/srv/" not in response.text
+    assert "baseDir" not in response.text
+    assert "daemon-access" not in response.text
+    request = next(r for r in upstream.requests if r["path"] == "/api/projects/p1/events")
+    assert request["headers"]["accept"] == "text/event-stream"
+    for name in ("last-event-id", "cookie", "origin"):
+        assert name not in request["headers"]
+    assert request["headers"]["host"].startswith("127.0.0.1")
+
+    before = len(upstream.requests)
+    assert client.get("/v1/od/projects/p1/events?x=1", headers=headers).status_code == 400
+    assert (
+        client.request("GET", "/v1/od/projects/p1/events", content=b"{}", headers=headers).status_code
+        == 400
+    )
+    assert len(upstream.requests) == before
+
+
+def test_od_raw_project_file_streams_sandboxed_and_capped(
+    client: TestClient, headers: dict, upstream: _Upstream, monkeypatch: pytest.MonkeyPatch
+):
+    markup = b"<!doctype html><html><body>raw</body></html>"
+    _raw_route(
+        upstream,
+        "GET",
+        "/api/projects/p1/files/pages/a%20b.html",
+        markup,
+        content_type="text/html; charset=utf-8",
+        extra={
+            "content-disposition": 'inline; filename="a b.html"',
+            "set-cookie": "daemon=leak",
+        },
+    )
+    response = client.get("/v1/od/projects/p1/files/pages/a%20b.html", headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.content == markup
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert response.headers["content-security-policy"] == (
+        "sandbox allow-scripts; connect-src http: https:"
+    )
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["content-disposition"] == 'inline; filename="a b.html"'
+    assert "set-cookie" not in response.headers
+    request = upstream.requests[-1]
+    assert request["path"] == "/api/projects/p1/files/pages/a%20b.html"
+    assert request["headers"]["accept"] == "*/*"
+    assert client.get("/v1/od/projects/p1/files/pages/a%20b.html?x=1", headers=headers).status_code == 400
+
+    _raw_route(
+        upstream,
+        "GET",
+        "/api/projects/p1/files/big.bin",
+        b"x" * 16,
+        content_type="application/octet-stream",
+    )
+    monkeypatch.setattr(od_module, "_MAX_PROJECT_FILE_BYTES", 8)
+    capped = client.get("/v1/od/projects/p1/files/big.bin", headers=headers)
+    assert capped.status_code == 413, capped.text
+    assert error_of(capped)["code"] == "payload_too_large"
+
+
+def test_od_tabs_put_get_and_legacy_plain_errors(
+    client: TestClient, headers: dict, upstream: _Upstream
+):
+    state = {"tabs": ["index.html"], "active": "index.html", "hasSavedState": True}
+    upstream.json_routes[("GET", "/api/projects/p1/tabs")] = state
+    upstream.json_routes[("PUT", "/api/projects/p1/tabs")] = {
+        **state,
+        "localPath": "/srv/p1/x",
+    }
+    fetched = client.get("/v1/od/projects/p1/tabs", headers=headers)
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.json() == state
+    body = {
+        "tabs": ["index.html", "pages/a.html"],
+        "active": "index.html",
+        "browserTabs": [
+            {
+                "id": "t1",
+                "label": "Docs",
+                "title": "Docs",
+                "url": "https://example.com/a",
+                "iconUrl": "https://example.com/i.png",
+                "insertAfter": None,
+            }
+        ],
+    }
+    updated = client.put("/v1/od/projects/p1/tabs", json=body, headers=headers)
+    assert updated.status_code == 200, updated.text
+    assert updated.json() == state
+    put_requests = [
+        r for r in upstream.requests if r["method"] == "PUT" and r["path"] == "/api/projects/p1/tabs"
+    ]
+    assert len(put_requests) == 1
+    assert json.loads(put_requests[0]["body"]) == body
+    before = len(upstream.requests)
+    for invalid in (
+        {"tabs": ["/etc/passwd"]},
+        {"tabs": [".."]},
+        {"browserTabs": [{"id": "t", "label": "l", "url": "javascript:alert(1)"}]},
+        {"tabs": "index.html"},
+        {"extra": 1},
+    ):
+        refused = client.put("/v1/od/projects/p1/tabs", json=invalid, headers=headers)
+        assert refused.status_code == 400, (invalid, refused.text)
+        assert error_of(refused)["code"] == "invalid_request"
+    assert len(upstream.requests) == before
+
+    _raw_route(
+        upstream,
+        "GET",
+        "/api/projects/p1/tabs",
+        b'{"error":"project not found at /srv/p1/x"}',
+        status=404,
+    )
+    missing = client.get("/v1/od/projects/p1/tabs", headers=headers)
+    assert missing.status_code == 404, missing.text
+    assert error_of(missing)["code"] == "not_found"
+    assert error_of(missing)["message"] == "project not found at [path]"
+
+    _raw_route(
+        upstream,
+        "PUT",
+        "/api/projects/p1/tabs",
+        b'{"error":"tabs must be string[]"}',
+        status=400,
+    )
+    legacy = client.put(
+        "/v1/od/projects/p1/tabs", json={"tabs": ["index.html"]}, headers=headers
+    )
+    assert legacy.status_code == 400, legacy.text
+    assert error_of(legacy)["code"] == "invalid_request"
+    assert error_of(legacy)["message"] == "tabs must be string[]"
+
+
+def test_od_multipart_file_write_and_upload_spool(
+    client: TestClient, headers: dict, upstream: _Upstream, app
+):
+    _raw_route(
+        upstream,
+        "POST",
+        "/api/projects/p1/files",
+        b'{"file":{"name":"notes/a.txt","localPath":"/srv/p1/notes/a.txt"}}',
+    )
+    written = client.post(
+        "/v1/od/projects/p1/files",
+        data={"name": "notes/a.txt", "versionSource": "manual"},
+        files={"file": ("a.txt", b"hello-upload", "text/plain")},
+        headers=headers,
+    )
+    assert written.status_code == 200, written.text
+    assert written.json() == {"file": {"name": "notes/a.txt"}}
+    request = upstream.requests[-1]
+    assert request["path"] == "/api/projects/p1/files"
+    assert request["headers"]["content-type"].startswith("multipart/form-data")
+    assert request["body"].index(b'name="name"') < request["body"].index(b'name="file"')
+    assert b"notes/a.txt" in request["body"] and b"hello-upload" in request["body"]
+    assert not list((app.state.data_dir / "tmp").iterdir())
+
+    _raw_route(
+        upstream,
+        "POST",
+        "/api/projects/p1/upload",
+        b'{"files":[{"name":"media/b.txt","path":"media/b.txt","size":2,"mtime":1,'
+        b'"originalName":"b.txt","localPath":"/srv/p1/media/b.txt"}]}',
+    )
+    uploaded = client.post(
+        "/v1/od/projects/p1/upload",
+        data={"dir": "media"},
+        files=[
+            ("files", ("a.txt", b"aa", "text/plain")),
+            ("files", ("b.txt", b"bb", "text/plain")),
+        ],
+        headers=headers,
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    assert uploaded.json() == {
+        "files": [
+            {
+                "name": "media/b.txt",
+                "path": "media/b.txt",
+                "size": 2,
+                "mtime": 1,
+                "originalName": "b.txt",
+            }
+        ]
+    }
+    request = upstream.requests[-1]
+    assert request["path"] == "/api/projects/p1/upload"
+    assert request["body"].index(b'name="dir"') < request["body"].index(b'name="files"')
+    assert request["body"].count(b'name="files"') == 2
+    assert b"aa" in request["body"] and b"bb" in request["body"]
+    assert not list((app.state.data_dir / "tmp").iterdir())
+
+
+def test_od_messages_ndjson_stream_is_scrubbed_and_capped(
+    client: TestClient, headers: dict, upstream: _Upstream, monkeypatch: pytest.MonkeyPatch
+):
+    path = "/api/projects/p1/conversations/c1/messages"
+    _raw_route(
+        upstream,
+        "GET",
+        path,
+        (
+            b'{"type":"message","message":{"id":"m1","localPath":"/srv/p1/x",'
+            b'"content":"/home/user/project/index.html",'
+            b'"accessToken":"daemon-access"}}\n'
+            b'{"type":"end","count":1}\n'
+        ),
+        content_type="application/x-ndjson; charset=utf-8",
+        extra={"set-cookie": "daemon=leak"},
+    )
+    response = client.get(
+        "/v1/od/projects/p1/conversations/c1/messages",
+        headers={**headers, "Accept": "application/x-ndjson"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    assert "set-cookie" not in response.headers
+    request = upstream.requests[-1]
+    assert request["headers"]["accept"] == "application/x-ndjson"
+    lines = [json.loads(line) for line in response.text.splitlines() if line]
+    assert lines == [
+        {
+            "type": "message",
+            "message": {
+                "id": "m1",
+                "content": "/home/user/project/index.html",
+                "accessToken": "[redacted]",
+            },
+        },
+        {"type": "end", "count": 1},
+    ]
+    assert "/srv/" not in response.text
+    assert "daemon-access" not in response.text
+
+    monkeypatch.setattr(od_module, "_MAX_MESSAGE_RECORD_BYTES", 20)
+    capped = client.get(
+        "/v1/od/projects/p1/conversations/c1/messages",
+        headers={**headers, "Accept": "application/x-ndjson"},
+    )
+    assert capped.status_code == 200
+    assert capped.content == b""
+
+
+def test_od_feedback_steer_and_figma_contracts(
+    client: TestClient, headers: dict, upstream: _Upstream
+):
+    before = len(upstream.requests)
+    refused = client.post(
+        "/v1/od/runs/r1/feedback",
+        json={"rating": "positive", "projectId": "p1"},
+        headers=headers,
+    )
+    assert refused.status_code == 400, refused.text
+    error = error_of(refused)
+    assert error["code"] == "invalid_request"
+    assert error["detail"]["daemonCode"] == "INVALID_FEEDBACK_CONTEXT"
+    assert len(upstream.requests) == before
+
+    upstream.json_routes[("POST", "/api/runs/r1/feedback")] = (
+        202,
+        {"status": "skipped_no_sink"},
+    )
+    feedback = client.post(
+        "/v1/od/runs/r1/feedback",
+        json={"rating": "negative", "reasonCodes": ["too_slow", "other"]},
+        headers=headers,
+    )
+    assert feedback.status_code == 202, feedback.text
+    assert feedback.json() == {"status": "skipped_no_sink"}
+    request = upstream.requests[-1]
+    assert json.loads(request["body"]) == {
+        "rating": "negative",
+        "reasonCodes": ["too_slow", "other"],
+    }
+
+    upstream.json_routes[("POST", "/api/runs/r1/steer")] = (
+        409,
+        {"error": {"code": "RUN_STEERING_CLOSED", "message": "run already finished"}},
+    )
+    conflict = client.post("/v1/od/runs/r1/steer", json={"text": "later"}, headers=headers)
+    assert conflict.status_code == 409, conflict.text
+    error = error_of(conflict)
+    assert error["code"] == "conflict"
+    assert error["detail"]["daemonCode"] == "RUN_STEERING_CLOSED"
+    assert error["message"] == "run already finished"
+
+    _raw_route(
+        upstream,
+        "POST",
+        "/api/projects/p1/figma/import",
+        json.dumps(
+            {
+                "snapshotDir": "figma",
+                "files": [f"figma/f{i}.json" for i in range(2005)],
+                "inventory": {"decoded": True, "warnings": [f"w{i}" for i in range(250)]},
+                "contextPath": "figma/DESIGN-context.md",
+                "suggestedPrompt": "p" * 17000,
+                "label": "logo.fig",
+                "baseDir": "/srv/p1/figma",
+            }
+        ).encode(),
+    )
+    imported = client.post(
+        "/v1/od/projects/p1/figma/import",
+        data={"notes": "keep spacing", "subdir": "custom"},
+        files={"file": ("logo.fig", b"fig-bytes", "application/octet-stream")},
+        headers=headers,
+    )
+    assert imported.status_code == 200, imported.text
+    result = imported.json()
+    assert len(result["files"]) == 2000
+    assert len(result["inventory"]["warnings"]) == 200
+    assert len(result["suggestedPrompt"]) == 16000
+    assert "baseDir" not in result
+    request = upstream.requests[-1]
+    assert request["path"] == "/api/projects/p1/figma/import"
+    assert b"keep spacing" in request["body"] and b"fig-bytes" in request["body"]
+    assert b"subdir" not in request["body"]
+    assert not list((client.app.state.data_dir / "tmp").iterdir())
+
+    before = len(upstream.requests)
+    url_import = client.post(
+        "/v1/od/projects/p1/figma/import",
+        files={"figmaUrl": (None, "https://figma.com/file/x")},
+        headers=headers,
+    )
+    assert url_import.status_code == 409, url_import.text
+    assert error_of(url_import)["detail"]["daemonCode"] == "FIGMA_URL_NEEDS_MIGRATION"
+    assert len(upstream.requests) == before
