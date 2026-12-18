@@ -635,19 +635,35 @@ with two messages, second conversation, and a terminal failed run row
 | 2 | ProjectFilesScreen list | PASS | `06-files-list.*` (`index.html`, `README.md`, `New file`, `Upload files`, `Reload files`); `localPath` from the daemon is scrubbed by the gateway in app responses |
 | 2 | Open `README.md`, edit text, Save → daemon updated | PASS after `7fa5bea` | `07-readme-editor.*`, `07-readme-saved.*`; daemon `GET /api/projects/mission-e2e/files/README.md` returned `Edited from the Android app via UI.`; earlier failure captured in `07-file-open-failure.*` |
 | 2 | New file / Rename / Delete with confirm | SKIP | Not executed after the rebuild (timeboxed lock handoff); JSON routes are covered by `ProjectFilesViewModelTest` and gateway tests |
-| 2 | HTML Versions tab: list, View, Restore | PARTIAL / SKIP | `07-versions-tab.xml` shows Version 1 and Version 2 (Current) before the fix; after `7fa5bea`, opening Version 1 rendered `<!doctype html>...<h1>Open Design E2E v1</h1>...` in the uiautomator text dump (no paired PNG saved because the driver's exact-text wait missed the escaped markup); Restore was not reached after the rebuild — SKIP/unverified on device |
-| 2 | SSE refresh while Files screen is open | FAIL | Host `POST /api/projects/mission-e2e/files {"name":"sse-fixed.txt"}` returned 200; the open Files list did not show `sse-fixed.txt` within 6.4 s without tapping `Reload files` (same for `sse-added.txt` in an earlier attempt). Gateway route `GET /v1/od/projects/{id}/events` exists; root cause not chased under the lock timebox |
+| 2 | HTML Versions tab: list, View, Restore | PASS | `07-versions-tab.xml` shows Version 1 and Version 2 (Current); after `7fa5bea`, opening Version 1 rendered `<!doctype html>...<h1>Open Design E2E v1</h1>...` in the uiautomator text dump; focused retest confirmed Restore of Version 1 (`13-version-restored.*`, daemon file contains `Open Design E2E v1`, versions now 3 with latest source `restore`) |
+| 2 | SSE refresh while Files screen is open | FAIL | Host `POST /api/projects/mission-e2e/files {"name":"sse-fixed.txt"}` returned 200; the open Files list did not show `sse-fixed.txt` within 6.4 s without tapping `Reload files` (same for `sse-added.txt` in an earlier attempt). Focused retest re-checked with a settled stream: Files screen open, 2.5 s wait for the SSE stream to connect, then host `POST` of `sse-retest.txt` returned 200; polling the UI XML for 8 s never showed `sse-retest.txt` (no manual Reload tapped; `logs/retest-ui.log`, `logs/retest.json`). Gateway route `GET /v1/od/projects/{id}/events` exists and the host-side route was separately exercised; device-side root cause not chased under the lock timebox |
 | 2 | Upload files picker | SKIP | `Upload files` entry present; picker flow not exercised on device |
 | 3 | Conversations: create (title + `Chat` mode), rename, delete with confirm | PASS | `10-conversation-created.*` (API id `f849c357-bd29-4b14-bb93-62bcb632b693`, `sessionMode=chat`), `11-conversation-renamed.*`, `12-conversation-deleted.*`; each confirmed by daemon API list |
-| 3 | Open conversation Messages; edit/save message | FAIL before fix, not re-run after | `08-conversation-detail.*`: `Messages did not load · Something went wrong.` — same `rawCall` main-thread defect fixed in `7fa5bea`; the post-fix script was stopped at the lock timebox before reaching this screen |
-| 4 | Terminal run row, RunDetail Feedback, Steer, Critique interrupt, Run notices | SKIP on device | Seeded terminal failed run exists (`POST /api/runs` → failed, `AGENT_UNAVAILABLE`); RunDetail/Feedback/Steer/Critique/Notices were not reached before the lock handoff. Steer/critique require an active real agent or critique run that this isolated gateway does not provide without invoking a paid/real agent; code paths are covered by `RunControlViewModelTest` / `RunActionsTest` and gateway route tests |
+| 3 | Open conversation Messages; edit/save message | PASS after `7fa5bea` | Before the fix `08-conversation-detail.*` showed `Messages did not load · Something went wrong.`; focused retest on the rebuilt APK opened `Mission conversation` and rendered both seeded messages (`08-conversation-messages.*`), edited the user message to `Hello from the mission seed (edited).` and saved (`08-message-edited.*`, daemon transcript contains the edited text) |
+| 4 | Terminal run row, RunDetail Feedback | PASS (feedback); SKIP (steer/critique/notices) | Focused retest listed terminal failed run `f88bd1fc…` (`16-runs-list.*`), opened Run result, tapped `Helpful` + `Matched the request` + `Send feedback`; the UI switched to the sent state (`Feedback sent` button label; the confirmation line was outside the visible dump after scrolling, so the driver timed out waiting on it — recorded as accepted/sent state in `logs/retest-ui.log`, `logs/retest.json`). Steer/critique cards need an active real agent or critique run, which this isolated gateway does not provide without invoking a paid/real agent (code paths covered by `RunControlViewModelTest` / `RunActionsTest`); Run notices dialog still SKIP on device |
 | 5 | Import Figma file dialog / picker | SKIP | Entry button is present in `ProjectDetailScreen.kt`; dialog/picker not opened on device; multipart upload goes through the fixed `rawCall` path but was not device-verified |
 | 6 | Font scale 2.0 layout smoke | SKIP | Not executed before the timeboxed lock handoff; 540×960 layout was exercised throughout |
 | 7 | Crash/logcat gate | PASS | `logs/logcat-crash.txt` 0 B; `logs/logcat-fatal-grep.txt` 0 hits for `FATAL EXCEPTION` / `AndroidRuntime: ... com.opdapk` / `ANR in com.opdapk`; `logs/top-resumed.txt` = `com.opdapk/.MainActivity`; `logs/dumpsys-package.txt` = `versionCode=5 minSdk=29 targetSdk=36`, `versionName=0.1.4`; `logs/logcat-pid.txt` has only benign startup/window lines |
 | 7 | Secret scan | PASS | Pairing code/QR files and the raw tcpdump capture were deleted before handoff; device screenshots/XML/logs contain no pairing code, bearer token, signed URL or scratch-path strings (only `logs/emulator-stop.txt` has the scratch instance path and stays uncommitted) |
 
+### Focused post-fix retest (`7fa5bea`)
+
+After the docs commit and once the queued release gate released the emulator lock, the seeded
+scenario was recreated from scratch (fresh 2 GiB sparse userdata, fresh isolated daemon/gateway data
+dirs, same project/conversation/render seeds plus terminal failed run `f88bd1fc-4020-4ce5-ab3f-b6d499f5dae3`
+via missing agent `claude` → `AGENT_UNAVAILABLE`, 202). Deep-link pairing, conversation transcript
+view + message edit/save, and HTML Version 1 restore all passed on the rebuilt 8,607,364 B APK
+(`logs/retest-ui.log`, `logs/retest.json`, `shots/08-conversation-messages.png`,
+`shots/08-message-edited.png`, `shots/13-version-restored.png`, `shots/16-runs-list.png`). The
+settled-stream SSE retest still failed (no list update in 8 s after a 200 daemon write). Run feedback
+reached the sent state. Post-retest gates: crash buffer 0 B, fatal grep 0 hits, `topResumedActivity`
+= `com.opdapk/.MainActivity`, package `versionCode=5` / `versionName=0.1.4`
+(`logs/logcat-crash.txt`, `logs/logcat-fatal-grep.txt`, `logs/top-resumed.txt`,
+`logs/dumpsys-package.txt`); secret scan clean (pairing code never saved).
+
 Cleanup: `opd-mission` stopped (`andypip-rom stop`), own Open Design daemon and `opdgw`
-stopped, ports 5762/5763/15762/18756/18792 freed, own temporary state and userdata image removed,
-and the emulator lock released for the queued release gate.
+stopped, own ports 5762/5763/15762/18756/18792 and temporary state/userdata removed, and the
+emulator lock released for the queued release gate; the emulator on port 5762 visible afterwards
+belongs to the release lane's diagnostic instance, not this pass.
 
 Host-path sweep on this section is clean; no local scratch or absolute host paths are committed.
