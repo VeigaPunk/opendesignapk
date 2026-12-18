@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.JsonArray
@@ -481,14 +482,18 @@ private suspend fun GatewayApi.rawCall(
     }
     val client = if (streaming) streamHttpClient() else httpClient()
     val response = client.newCall(builder.build()).awaitResponse()
-    return response.use { r ->
-        if (!r.isSuccessful) throw r.toGatewayError()
-        val bytes = readCapped(r.body.byteStream(), cap)
-        OdRawContent(
-            bytes = bytes,
-            contentType = r.header("Content-Type"),
-            fileName = contentDispositionName(r.header("Content-Disposition")),
-        )
+    // The continuation resumes on the caller's dispatcher (Main in ViewModels); reading the
+    // response body is network I/O and must run off the main thread on Android.
+    return withContext(Dispatchers.IO) {
+        response.use { r ->
+            if (!r.isSuccessful) throw r.toGatewayError()
+            val bytes = readCapped(r.body.byteStream(), cap)
+            OdRawContent(
+                bytes = bytes,
+                contentType = r.header("Content-Type"),
+                fileName = contentDispositionName(r.header("Content-Disposition")),
+            )
+        }
     }
 }
 
