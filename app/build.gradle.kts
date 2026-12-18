@@ -64,6 +64,13 @@ android {
         buildConfig = true
     }
 
+    // The app's own strings are English-only. Dropping the dependency-provided translations keeps
+    // aapt2 from packing 84 locale configs of Material3/Media3/AppCompat strings into
+    // resources.arsc, without the non-determinism of the resource shrinker.
+    androidResources {
+        localeFilters.add("en")
+    }
+
     // AGP's JavaResCompressionTransform filters META-INF/LICENSE.txt out of every dependency with
     // its built-in default excludes, and its parameters are fixed before this project's packaging
     // options exist, so checker-qual's MIT text cannot arrive from its jar. The app contributes the
@@ -90,6 +97,10 @@ android {
             // it, because AGP's java-resource transform has already dropped every jar-provided copy
             // and only the app's own java resource is left to package.
             excludes.remove("/META-INF/LICENSE.txt")
+            // Coroutine debug probes are only read by kotlinx-coroutines-debug, which is not packaged.
+            excludes.add("/DebugProbesKt.bin")
+            // AndroidX version stamps are build metadata; nothing in the APK reads them at runtime.
+            excludes.add("/META-INF/*.version")
         }
     }
 
@@ -173,15 +184,11 @@ dependencies {
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.browser)
     implementation(libs.androidx.datastore.preferences)
-    implementation(libs.androidx.webkit)
-    implementation(libs.androidx.exifinterface)
-    implementation(libs.androidx.documentfile)
 
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
-    implementation(libs.androidx.camera.compose)
     implementation(libs.zxing.core)
 
     implementation(platform(libs.compose.bom))
@@ -191,8 +198,6 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material3.navigation.suite)
     implementation(libs.compose.material3.adaptive)
-    implementation(libs.compose.material3.adaptive.layout)
-    implementation(libs.compose.material3.adaptive.navigation)
     implementation(libs.compose.material.icons.extended)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)

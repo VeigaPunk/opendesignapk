@@ -63,16 +63,12 @@
     <string name="design_media_cancel_message">The gateway stops waiting for and reporting on this job. The provider may still finish it and charge for it.</string>
     <string name="design_media_canceled_note">The gateway stopped tracking this generation; the provider may still finish it.</string>
 
-    <string name="design_media_next_step">Next step: %1$s</string>
     <string name="design_media_dismiss">Dismiss</string>
-    <string name="design_media_retry">Try again</string>
 
     <string name="design_media_tasks">Media tasks on the service</string>
     <string name="design_media_tasks_refresh">Refresh</string>
     <string name="design_media_tasks_empty">No media task on the service yet.</string>
     <string name="design_media_tasks_failed">The media tasks did not load</string>
-    <string name="design_media_task_progress">%1$d progress lines</string>
-    <string name="design_media_task_file">File: %1$s</string>
     <string name="design_media_task_untitled">Media task</string>
     <string name="design_media_task_failed">The media task failed.</string>
 </resources>

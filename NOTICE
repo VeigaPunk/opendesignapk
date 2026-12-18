@@ -57,6 +57,7 @@ against the resolved classpath, so a new dependency cannot ship without a row.
 | AndroidX Autofill | 1.0.0 | Apache-2.0 | APK classes |
 | AndroidX Browser | 1.10.0 | Apache-2.0 | APK classes |
 | AndroidX CameraX | 1.7.0 | Apache-2.0 | APK classes |
+| AndroidX CameraX Viewfinder | 1.5.1 | Apache-2.0 | APK classes |
 | AndroidX Collection | 1.6.0 | Apache-2.0 | APK classes |
 | AndroidX Concurrent Futures | 1.1.0 | Apache-2.0 | APK classes |
 | AndroidX Core | 1.18.0 | Apache-2.0 | APK classes |
@@ -67,7 +68,7 @@ against the resolved classpath, so a new dependency cannot ship without a row.
 | AndroidX CustomView | 1.0.0 | Apache-2.0 | APK classes |
 | AndroidX DataStore | 1.3.0 | Apache-2.0 | APK classes |
 | Protocol Buffers runtime (bundled by DataStore preferences) | 1.3.0 | BSD-3-Clause | APK classes |
-| AndroidX DocumentFile | 1.1.0 | Apache-2.0 | APK classes |
+| AndroidX DocumentFile | 1.0.0 | Apache-2.0 | APK classes |
 | AndroidX DrawerLayout | 1.0.0 | Apache-2.0 | APK classes |
 | AndroidX DynamicAnimation | 1.0.0 | Apache-2.0 | APK classes |
 | AndroidX Emoji2 | 1.4.0 | Apache-2.0 | APK classes |
@@ -92,7 +93,6 @@ against the resolved classpath, so a new dependency cannot ship without a row.
 | AndroidX VectorDrawable | 1.1.0 | Apache-2.0 | APK classes |
 | AndroidX VersionedParcelable | 1.1.1 | Apache-2.0 | APK classes |
 | AndroidX ViewPager | 1.0.0 | Apache-2.0 | APK classes |
-| AndroidX WebKit | 1.18.0 | Apache-2.0 | APK classes |
 | AndroidX Window | 1.5.0 | Apache-2.0 | APK classes |
 
 ### Media

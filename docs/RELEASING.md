@@ -68,6 +68,37 @@ a checklist, not a policy: each item names the command that proves it.
   APK and its SHA-256 outside the repository for distribution; `adb install` it after uninstalling
   any differently signed copy.
 - The release build runs R8 and disables `vcsInfo`, so the APK does not embed the checkout's HEAD.
+- The eight bundled `jetbrains_mono_nl_*.ttf` weights are deterministic subsets of the full
+  upstream JetBrains Mono Nerd Font Mono NL 3.5.1 files: `tools/subset-fonts.py` keeps every
+  non-PUA BMP codepoint (1,570 codepoints / 1,605 glyphs per weight), hinting, layout tables,
+  the `.notdef` outline and the Windows name/licence records, and drops the 10,610 Nerd Font PUA
+  icon codepoints that no shipped source uses. Compose falls back to the system font for glyphs
+  outside the subset (including Nerd PUA icons) in free-form user text. The subset TTFs are
+  committed so the build never needs fontTools; regenerate in place with
+  `python3 tools/subset-fonts.py` (requires `fonttools`; it reads the full upstream files from
+  git tag `v0.1.3`, or `--source-dir DIR`, and verifies their pinned SHA-256), and verify the
+  committed bytes with `python3 tools/subset-fonts.py --check`.
+- Packaging trims dead weight without the resource shrinker: `androidResources.localeFilters`
+  keeps only the default/English configuration because the app has no localized resources;
+  `packaging.resources.excludes` drops `DebugProbesKt.bin` and `META-INF/*.version` stamps; the
+  unused `androidx.webkit` dependency and redundant direct declarations (`exifinterface`,
+  `documentfile`, `camera-compose`, `material3-adaptive-layout`, `material3-adaptive-navigation`,
+  `material3-window-size-class`) are not declared. Keep `META-INF/LICENSE.txt`,
+  `META-INF/NOTICE.md`, the eight androidx `LICENSE.txt` texts, the R8-renamed service descriptors
+  and `assets/` intact; dex and native libraries stay stored and all four ABIs stay in the one
+  universal APK.
+- Preflight checks for the packaging changes: `python3 tools/subset-fonts.py --check` and
+  `./gradlew :app:testDebugUnitTest --tests 'com.opdapk.licenses.*'`.
+- Measured packaging profile (v0.1.3 tree, signed universal release APK, 2026-12-17):
+  APK 19,972,196 B -> 8,459,908 B (-11,512,288 B, -57.6%). The eight font weights go from
+  19,949,068 B raw / 11,188,343 B deflated to 1,337,840 B raw / 628,025 B deflated;
+  `resources.arsc` goes from 1,074,836 B to 176,436 B stored (84 non-default dependency locales
+  dropped, 1,978 -> 1,959 resources); `classes.dex` goes from 6,989,868 B to 6,963,920 B stored;
+  `META-INF/` goes from 120 to 15 entries; `res/` non-font (400 files, 283,973 B raw / 163,354 B
+  deflated), 16 native libraries in four ABIs (235,844 B stored), all five licence texts,
+  `META-INF/LICENSE.txt`, `META-INF/NOTICE.md` and Media3's `roboto_medium_numbers.ttf` are
+  unchanged. All 525 unit tests across 62 files pass (including `com.opdapk.licenses.*`: 10
+  `LicensesTest` + 2 `NoticeTest`).
 - Inspect what actually shipped before publishing:
 
   ```sh
@@ -92,9 +123,12 @@ a checklist, not a policy: each item names the command that proves it.
   the screen. Media3 UI's font reaches the release artifact too, under an optimized name — `aapt2`,
   from the SDK's build-tools, resolves `font/roboto_medium_numbers` to `res/RV.ttf` with the debug
   build's bytes — so a `res/font` listing proves nothing either way. The eight bundled
-  `jetbrains_mono_nl_*.ttf` files are the app's signature family; check their entries after R8
-  resource optimization. The five texts are reproduced in `NOTICE`, and `NoticeTest` compares them
-  with the assets byte for byte.
+  `jetbrains_mono_nl_*.ttf` files are the app's signature family, committed as the deterministic
+  subsets produced by `tools/subset-fonts.py`; after R8 resource optimization `aapt2 dump
+  resources` resolves each weight to its `res/<name>.ttf` entry. Compose falls back to the system
+  font for text outside the subset (for example Nerd Font PUA icons); spot-check
+  `· — … → × – • − ≤ € £` and Latin/diacritic text on a device. The five texts are reproduced in
+  `NOTICE`, and `NoticeTest` compares them with the assets byte for byte.
 - A debug-signed and a release-signed build cannot replace each other: uninstall first, and expect to
   pair again.
 
