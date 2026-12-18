@@ -11,6 +11,7 @@ import com.opdapk.core.model.string
 import com.opdapk.core.model.strings
 import java.net.URI
 import java.util.Locale
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -63,8 +64,209 @@ internal class OdConversation(val raw: JsonObject) {
     val updatedAt: Long get() = raw.long("updatedAt") ?: 0L
 }
 
-internal fun JsonElement?.conversations(): List<OdConversation> =
-    (this as? JsonObject)?.objects("conversations")?.map(::OdConversation).orEmpty()
+internal fun JsonElement?.conversations(): List<OdConversation> = when (val root = this) {
+    is JsonObject -> root.objects("conversations").ifEmpty { root.objects("items") }.map(::OdConversation)
+    is JsonArray -> root.mapNotNull { it as? JsonObject }.map(::OdConversation)
+    else -> emptyList()
+}
+
+/** `{conversation: {...}}` from create/patch, or a bare conversation object. */
+internal fun JsonElement?.conversation(): OdConversation? {
+    val root = this as? JsonObject ?: return null
+    val wrapped = root.obj("conversation")
+    if (wrapped != null && wrapped.string("id") != null) return OdConversation(wrapped)
+    return if (root.string("id") != null) OdConversation(root) else null
+}
+
+/** One message of a conversation transcript (`GET .../conversations/{cid}/messages`). */
+internal class OdMessage(val raw: JsonObject) {
+    val id: String get() = raw.string("id").orEmpty()
+    val role: String get() = raw.string("role")?.lowercase().orEmpty()
+    val content: String get() = raw.string("content").orEmpty()
+    val agentId: String? get() = raw.string("agentId")
+    val agentName: String? get() = raw.string("agentName")?.takeIf { it.isNotBlank() }
+    val createdAt: Long? get() = raw.long("createdAt") ?: raw.double("createdAt")?.toLong()
+    val runId: String? get() = raw.string("runId")?.takeIf { it.isNotBlank() }
+    val runStatus: String? get() = raw.string("runStatus")?.takeIf { it.isNotBlank() }
+    val producedFiles: List<String>
+        get() = (raw["producedFiles"] as? JsonArray)?.mapNotNull { item ->
+            when (item) {
+                is JsonPrimitive -> item.takeIf { it.isString }?.content
+                is JsonObject -> item.string("name") ?: item.string("path")
+                else -> null
+            }
+        }.orEmpty()
+    val isUser: Boolean get() = role == "user"
+    val isAssistant: Boolean get() = role == "assistant"
+    val roleLabel: String get() = when {
+        isUser -> "You"
+        isAssistant -> agentName ?: "Assistant"
+        role.isBlank() -> "Message"
+        else -> role.replaceFirstChar { it.uppercase() }
+    }
+
+    /** A copy of the whole message with edited text, so fields this app does not show survive a save. */
+    fun withContent(text: String): JsonObject = JsonObject(raw + ("content" to JsonPrimitive(text)))
+}
+
+/**
+ * Parses a transcript answer. The gateway normalizes to `{messages: [...]}`; a bare array, a
+ * wrapped `{message}` or a single record is tolerated so mixed daemon shapes still render.
+ */
+internal fun JsonElement?.messages(): List<OdMessage> {
+    val list = when (val root = this) {
+        is JsonObject -> root["messages"] as? JsonArray
+            ?: (root.obj("message")?.let { listOf(it) }?.let(::JsonArray))
+            ?: if (root.string("role") != null) JsonArray(listOf(root)) else null
+        is JsonArray -> root
+        else -> null
+    }
+    return list?.mapNotNull { it as? JsonObject }?.map(::OdMessage).orEmpty()
+}
+
+/** `GET /projects/:id/text-preview/:name` — bounded text plus the metadata the editor needs. */
+internal class OdFileTextPreview(val raw: JsonObject) {
+    val text: String get() = raw.string("text").orEmpty()
+    val truncated: Boolean get() = raw.bool("truncated") ?: false
+    val size: Long? get() = raw.long("size") ?: raw.double("size")?.toLong()
+    val limit: Int? get() = raw.int("limit")
+    val mime: String? get() = raw.string("mime")?.takeIf { it.isNotBlank() }
+    val kind: String? get() = raw.string("kind")?.lowercase()?.takeIf { it.isNotBlank() }
+    val poweredPreviewRequired: Boolean get() = raw.obj("poweredPreview")?.bool("required") ?: false
+
+    /** True for payloads an editor should never load as text. */
+    val isBinary: Boolean
+        get() {
+            val m = mime?.lowercase().orEmpty()
+            if (m.startsWith("image/") || m.startsWith("video/") || m.startsWith("audio/") ||
+                m.startsWith("font/")
+            ) {
+                return true
+            }
+            if (m == "application/pdf" || m == "application/zip" || m == "application/octet-stream") {
+                return true
+            }
+            return kind in BINARY_KINDS
+        }
+
+    /** Editable only when the whole file was returned and it is not a binary payload. */
+    val editable: Boolean get() = !truncated && !isBinary
+
+    private companion object {
+        val BINARY_KINDS = setOf("binary", "image", "video", "audio", "font", "archive", "pdf")
+    }
+}
+
+internal fun JsonElement?.fileTextPreview(): OdFileTextPreview =
+    OdFileTextPreview((this as? JsonObject) ?: JsonObject(emptyMap()))
+
+/** One recorded version of an HTML project file. */
+internal class OdFileVersion(val raw: JsonObject) {
+    val id: String get() = raw.string("id").orEmpty()
+    val fileName: String? get() = raw.string("fileName")?.takeIf { it.isNotBlank() }
+    val number: Int get() = raw.int("version") ?: 0
+    val label: String? get() = raw.string("label")?.takeIf { it.isNotBlank() }
+    val createdAt: Long? get() = raw.long("createdAt") ?: raw.double("createdAt")?.toLong()
+    val source: String? get() = raw.string("source")?.takeIf { it.isNotBlank() }
+    val prompt: String? get() = raw.string("prompt")?.takeIf { it.isNotBlank() }
+    val size: Long? get() = raw.long("size") ?: raw.double("size")?.toLong()
+    val current: Boolean get() = raw.bool("current") ?: false
+
+    val title: String
+        get() = label ?: if (number > 0) "Version $number" else "Version"
+
+    val sourceLabel: String
+        get() = source?.replace('_', ' ')?.replaceFirstChar { it.uppercase() } ?: "Manual"
+}
+
+internal fun JsonElement?.fileVersions(): List<OdFileVersion> =
+    (this as? JsonObject)?.objects("versions")?.map(::OdFileVersion).orEmpty()
+
+internal fun JsonElement?.fileVersionContent(): String? =
+    (this as? JsonObject)?.string("content")
+
+internal fun JsonElement?.fileVersion(): OdFileVersion? =
+    (this as? JsonObject)?.obj("version")?.let(::OdFileVersion)
+
+internal fun JsonElement?.fileVersionWarning(): String? =
+    (this as? JsonObject)?.obj("versionWarning")?.string("message")?.takeIf { it.isNotBlank() }
+
+/** One entry of `GET /run-notices?after=`. */
+internal class OdRunNotice(val raw: JsonObject) {
+    val seq: Long get() = raw.long("seq") ?: 0L
+    val runId: String get() = raw.string("runId").orEmpty()
+    val projectId: String? get() = raw.string("projectId")?.takeIf { it.isNotBlank() }
+    val projectName: String? get() = raw.string("projectName")?.takeIf { it.isNotBlank() }
+    val conversationId: String? get() = raw.string("conversationId")?.takeIf { it.isNotBlank() }
+    val kind: String get() = raw.string("kind").orEmpty()
+    val at: Long get() = raw.long("at") ?: 0L
+
+    val label: String
+        get() = when (kind) {
+            "awaiting_input" -> "Needs your reply"
+            "new_reply" -> "Finished"
+            "failed" -> "Failed"
+            else -> kind.replace('_', ' ').replaceFirstChar { it.uppercase() }.ifBlank { "Update" }
+        }
+}
+
+internal class OdRunNotices(val raw: JsonObject) {
+    val epoch: String get() = raw.string("epoch").orEmpty()
+    val latestSeq: Long get() = raw.long("latestSeq") ?: 0L
+    val notices: List<OdRunNotice> get() = raw.objects("notices").map(::OdRunNotice)
+
+    /** `"unavailable"` (no log wired) is not a real epoch; it never triggers a reset. */
+    val hasRealEpoch: Boolean get() = epoch.isNotBlank() && epoch != "unavailable"
+}
+
+internal fun JsonElement?.runNotices(): OdRunNotices =
+    OdRunNotices((this as? JsonObject) ?: JsonObject(emptyMap()))
+
+/** `POST /projects/:id/figma/import` inventory. */
+internal class OdFigmaInventory(val raw: JsonObject) {
+    val decoded: Boolean get() = raw.bool("decoded") ?: false
+    val source: String? get() = raw.string("source")?.takeIf { it.isNotBlank() }
+    val nodeCount: Int get() = raw.int("nodeCount") ?: 0
+    val pageCount: Int get() = raw.int("pageCount") ?: 0
+    val frameCount: Int get() = raw.int("frameCount") ?: 0
+    val componentCount: Int get() = raw.int("componentCount") ?: 0
+    val assetCount: Int get() = raw.int("assetCount") ?: 0
+    val hasThumbnail: Boolean get() = raw.bool("hasThumbnail") ?: false
+    val warnings: List<String> get() = raw.strings("warnings").filter { it.isNotBlank() }
+
+    val summary: String
+        get() = buildList {
+            add(if (decoded) "Decoded" else "Partially decoded")
+            add("$pageCount page" + if (pageCount == 1) "" else "s")
+            add("$frameCount frame" + if (frameCount == 1) "" else "s")
+            add("$componentCount component" + if (componentCount == 1) "" else "s")
+            add("$assetCount asset" + if (assetCount == 1) "" else "s")
+        }.joinToString(" · ")
+}
+
+internal class OdFigmaImport(val raw: JsonObject) {
+    val snapshotDir: String? get() = raw.string("snapshotDir")?.takeIf { it.isNotBlank() }
+    val files: List<String> get() = raw.strings("files").filter { it.isNotBlank() }
+    val inventory: OdFigmaInventory? get() = raw.obj("inventory")?.let(::OdFigmaInventory)
+    val contextPath: String? get() = raw.string("contextPath")?.takeIf { it.isNotBlank() }
+    val thumbnailPath: String? get() = raw.string("thumbnailPath")?.takeIf { it.isNotBlank() }
+    val suggestedPrompt: String? get() = raw.string("suggestedPrompt")?.takeIf { it.isNotBlank() }
+    val label: String? get() = raw.string("label")?.takeIf { it.isNotBlank() }
+}
+
+/** Accepts the bare result, `{import: ...}` or `{result: ...}` from the gateway. */
+internal fun JsonElement?.figmaImport(): OdFigmaImport {
+    val root = this as? JsonObject ?: JsonObject(emptyMap())
+    val inner = root.obj("import") ?: root.obj("result") ?: root
+    return OdFigmaImport(inner)
+}
+
+/** `GET|PUT /projects/:id/tabs` — the daemon's saved workspace tab state. */
+internal class OdProjectTabs(val raw: JsonObject) {
+    val tabs: List<String> get() = raw.strings("tabs")
+    val active: String? get() = raw.string("active")?.takeIf { it.isNotBlank() }
+    val hasSavedState: Boolean get() = raw.bool("hasSavedState") ?: false
+}
 
 /** An agent as `/v1/od/agents` lists it. Only an available agent can start a run. */
 internal class OdAgent(val raw: JsonObject) {

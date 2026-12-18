@@ -267,6 +267,8 @@ class GatewayClient(
 
     override fun httpClient(): OkHttpClient = client
 
+    override fun streamHttpClient(): OkHttpClient = sseClient
+
     // --- AMR -------------------------------------------------------------------------------------
 
     override suspend fun amrModels(kind: String?): AmrModelList =

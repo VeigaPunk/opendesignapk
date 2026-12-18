@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.opdapk.feature.design
 
 import androidx.compose.foundation.background
@@ -5,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +19,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,13 +72,34 @@ private const val MAX_NOTES_SHOWN = 5
  * on screen. Only the bounded timeline is retained: raw payloads never survive a fold.
  */
 @Composable
-internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostController) {
+internal fun RunDetailScreen(
+    runId: String,
+    projectId: String?,
+    critique: Boolean = false,
+    nav: NavHostController,
+) {
     val api = rememberGatewayApi()
     val graph = LocalAppGraph.current
     val stopper: RunStopViewModel = viewModel(key = "run-stop:$runId") {
         RunStopViewModel(runId = runId, api = { graph.gateway.api?.asDesignRunApi() })
     }
     val stopState by stopper.state.collectAsStateWithLifecycle()
+    val feedbackVm: RunFeedbackViewModel = viewModel(key = "run-feedback:$runId") {
+        RunFeedbackViewModel(runId = runId, api = { graph.gateway.api?.asDesignRunApi() })
+    }
+    val feedbackState by feedbackVm.state.collectAsStateWithLifecycle()
+    val steerVm: RunSteerViewModel = viewModel(key = "run-steer:$runId") {
+        RunSteerViewModel(runId = runId, api = { graph.gateway.api?.asDesignRunApi() })
+    }
+    val steerState by steerVm.state.collectAsStateWithLifecycle()
+    val critiqueVm: RunCritiqueInterruptViewModel = viewModel(key = "run-critique:$runId") {
+        RunCritiqueInterruptViewModel(
+            projectId = projectId.orEmpty(),
+            runId = runId,
+            api = { graph.gateway.api?.asDesignRunApi() },
+        )
+    }
+    val critiqueState by critiqueVm.state.collectAsStateWithLifecycle()
 
     var run by remember(runId) { mutableStateOf<OdRun?>(null) }
     var loading by remember(runId) { mutableStateOf(api != null) }
@@ -86,6 +114,8 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
     var streamToken by remember(runId) { mutableIntStateOf(0) }
 
     var reasoningExpanded by rememberSaveable(runId) { mutableStateOf(false) }
+    var critiqueConfirm by rememberSaveable(runId) { mutableStateOf(false) }
+    var steerText by rememberSaveable(runId) { mutableStateOf("") }
 
     suspend fun refreshRun(): OdRun? {
         val client = api ?: return null
@@ -184,6 +214,10 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
         stopState.updatedRun?.let { run = it }
     }
 
+    LaunchedEffect(critiqueState.done) {
+        if (critiqueState.done) refreshRun()
+    }
+
     val currentRun = run
     val active = currentRun != null && !currentRun.isTerminal && !timeline.ended
     val effectiveStatus = if (currentRun != null && currentRun.isTerminal) {
@@ -224,7 +258,8 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
                 val normalizedStatus = effectiveStatus.orEmpty().trim().lowercase()
                 val isCanceled = normalizedStatus == "canceled" ||
                     normalizedStatus == "cancelled" ||
-                    normalizedStatus == "stopped"
+                    normalizedStatus == "stopped" ||
+                    normalizedStatus == "interrupted"
                 val isFailure = normalizedStatus == "failed" || normalizedStatus == "error"
                 val failureReason = currentRun.error?.takeIf { it.isNotBlank() }
                     ?: timeline.failure?.takeIf { it.isNotBlank() }
@@ -257,6 +292,41 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
                             exitCode = timeline.exitCode ?: currentRun.exitCode,
                             onStop = stopper::requestStop,
                         )
+                    }
+
+                    if (critique && active && knownProjectId != null) {
+                        item(key = "critique") {
+                            CritiqueInterruptCard(
+                                busy = critiqueState.busy,
+                                done = critiqueState.done,
+                                error = critiqueState.error,
+                                onInterrupt = { critiqueConfirm = true },
+                            )
+                        }
+                    }
+
+                    if (!steerState.unsupported && (active || steerState.closed)) {
+                        item(key = "steer") {
+                            SteerCard(
+                                state = steerState,
+                                text = steerText,
+                                onTextChange = { value ->
+                                    steerText = value
+                                    steerVm.clearDelivered()
+                                    steerVm.clearError()
+                                },
+                                onSend = { steerVm.send(steerText) },
+                                onNewMessage = if (knownProjectId != null && currentRun.conversationId != null) {
+                                    {
+                                        nav.navigate(
+                                            RunComposerRoute(knownProjectId, currentRun.conversationId),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
                     }
 
                     if (connectionError != null && (reconnecting || liveUpdatesStopped)) {
@@ -361,6 +431,18 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
                             }
                         }
                     }
+
+                    if (!active) {
+                        item(key = "feedback") {
+                            FeedbackCard(
+                                state = feedbackState,
+                                onRating = feedbackVm::setRating,
+                                onToggleReason = feedbackVm::toggleReason,
+                                onCustomReason = feedbackVm::setCustomReason,
+                                onSubmit = feedbackVm::submit,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -374,6 +456,20 @@ internal fun RunDetailScreen(runId: String, projectId: String?, nav: NavHostCont
             confirmLabel = "Stop run",
             onConfirm = stopper::confirmStop,
             onDismiss = stopper::dismissStop,
+            destructive = true,
+        )
+    }
+
+    if (critiqueConfirm && critique && active) {
+        ConfirmDialog(
+            title = "Interrupt this critique?",
+            message = "The critique stops before it finishes. Partial findings stay on the run.",
+            confirmLabel = "Interrupt",
+            onConfirm = {
+                critiqueConfirm = false
+                critiqueVm.interrupt()
+            },
+            onDismiss = { critiqueConfirm = false },
             destructive = true,
         )
     }
@@ -674,6 +770,7 @@ private fun runStatusLabel(status: String?, terminal: Boolean): String {
         "succeeded", "completed" -> "Succeeded"
         "failed", "error" -> "Failed"
         "canceled", "cancelled", "stopped" -> "Stopped"
+        "interrupted" -> "Interrupted"
         "" -> if (terminal) "Finished" else "Working"
         else -> status.orEmpty().trim()
             .replace('_', ' ')
@@ -696,3 +793,189 @@ private fun safeProjectPath(raw: String): String? {
 
 private fun String.isPreviewableHtml(): Boolean =
     endsWith(".html", ignoreCase = true) || endsWith(".htm", ignoreCase = true)
+
+@Composable
+private fun FeedbackCard(
+    state: RunFeedbackState,
+    onRating: (String) -> Unit,
+    onToggleReason: (String) -> Unit,
+    onCustomReason: (String) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    SectionCard(title = "Feedback", subtitle = "Tell this run's team how it did.") {
+        if (state.sent) {
+            Text(
+                text = "Feedback sent. Thanks.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+        ) {
+            listOf("positive" to "Helpful", "negative" to "Not helpful").forEach { (value, label) ->
+                FilterChip(
+                    selected = state.rating == value,
+                    onClick = { onRating(value) },
+                    label = { Text(label) },
+                    enabled = !state.sending,
+                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                )
+            }
+        }
+        val reasons = state.rating?.let(::feedbackReasons).orEmpty()
+        if (reasons.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+            ) {
+                reasons.forEach { (code, label) ->
+                    FilterChip(
+                        selected = code in state.selectedReasons,
+                        onClick = { onToggleReason(code) },
+                        label = { Text(label) },
+                        enabled = !state.sending,
+                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = state.customReason,
+                onValueChange = onCustomReason,
+                label = { Text("Anything else? (optional)") },
+                enabled = !state.sending,
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            FilledTonalButton(
+                onClick = onSubmit,
+                enabled = !state.sending && !state.sent,
+                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+            ) {
+                Text(
+                    when {
+                        state.sending -> "Sending…"
+                        state.sent -> "Feedback sent"
+                        else -> "Send feedback"
+                    },
+                )
+            }
+        }
+        state.error?.let { error ->
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SteerCard(
+    state: RunSteerState,
+    text: String,
+    onTextChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onNewMessage: (() -> Unit)?,
+) {
+    SectionCard(
+        title = "Steer this run",
+        subtitle = "Send an instruction to the agent while it works.",
+    ) {
+        if (state.closed) {
+            Text(
+                text = "This run can no longer take steering.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (onNewMessage != null) {
+                OutlinedButton(
+                    onClick = onNewMessage,
+                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                ) {
+                    Text("Send as a new message")
+                }
+            }
+        } else {
+            OutlinedTextField(
+                value = text,
+                onValueChange = onTextChange,
+                label = { Text("Instruction") },
+                enabled = !state.sending,
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+            ) {
+                FilledTonalButton(
+                    onClick = onSend,
+                    enabled = !state.sending && text.isNotBlank(),
+                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                ) {
+                    Text(if (state.sending) "Sending…" else "Send steering")
+                }
+            }
+            if (state.delivered) {
+                Text(
+                    text = "Steering delivered.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            state.error?.let { error ->
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CritiqueInterruptCard(
+    busy: Boolean,
+    done: Boolean,
+    error: String?,
+    onInterrupt: () -> Unit,
+) {
+    SectionCard(title = "Critique") {
+        Text(
+            text = if (done) {
+                "Critique interrupted."
+            } else {
+                "This run is a project critique. Interrupting stops it before it finishes; partial findings " +
+                    "stay on the run."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!done) {
+            OutlinedButton(
+                onClick = onInterrupt,
+                enabled = !busy,
+                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+            ) {
+                Text(
+                    text = if (busy) "Interrupting…" else "Interrupt critique",
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        error?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}

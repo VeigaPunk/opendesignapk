@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +51,18 @@ import kotlinx.serialization.json.JsonObject
 @Composable
 internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
     val api = rememberGatewayApi()
+    val graph = LocalAppGraph.current
+    val conversationActions: ConversationActionsViewModel = viewModel(key = "conversation-actions:$projectId") {
+        ConversationActionsViewModel(projectId) { graph.gateway.api?.asConversationApi() }
+    }
+    val conversationActionsState by conversationActions.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(conversationActionsState.messageId) {
+        val message = conversationActionsState.message ?: return@LaunchedEffect
+        val id = conversationActionsState.messageId
+        snackbar.showSnackbar(message)
+        conversationActions.messageShown(id)
+    }
     val projectLoad = rememberOdCachedLoad("project:$projectId", projectId) { client -> client.odProject(projectId).project }
     val manifestLoad = rememberOdCachedLoad("manifest:$projectId", projectId) { client ->
         client.odGet(OdPaths.projectExportManifest(projectId)) as? JsonObject
@@ -57,10 +70,14 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
     val filesLoad = rememberOdCachedLoad("files:$projectId", projectId) { client ->
         client.odGet(OdPaths.projectFiles(projectId))
     }
-    val conversationsLoad = rememberOdCachedLoad("conversations:$projectId", projectId) { client ->
+    val conversationsLoad = rememberOdCachedLoad(
+        "conversations:$projectId",
+        projectId,
+        conversationActionsState.revision,
+    ) { client ->
         client.odGet(OdPaths.projectConversations(projectId))
     }
-    val runsLoad = rememberOdCachedLoad("runs:$projectId", projectId) { client ->
+    val runsLoad = rememberOdCachedLoad("runs:$projectId", projectId, conversationActionsState.revision) { client ->
         client.odRuns(projectId = projectId, conversationId = null, status = null).runs
     }
 
@@ -68,7 +85,7 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
     val files = filesLoad.value?.files().orEmpty()
     val manifest = manifestLoad.value?.let(::OdExportManifest)
     val entry = manifest?.entryFile?.takeIf { it.isNotBlank() }
-        ?: files.firstOrNull { it.isHtml && !it.isDirectory }?.name
+        ?: files.firstOrNull { it.isHtml && !it.isDirectory }?.path
     val conversations = conversationsLoad.value?.conversations().orEmpty()
     val runs = runsLoad.value.orEmpty()
     val latestConversationId = conversations.maxByOrNull { it.updatedAt }?.id
@@ -77,7 +94,6 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
 
     var actionError by rememberSaveable { mutableStateOf<String?>(null) }
     var actionBusy by remember { mutableStateOf<String?>(null) }
-    val graph = LocalAppGraph.current
     val critique: RunStartViewModel = viewModel(key = "critique:$projectId") {
         RunStartViewModel(api = { graph.gateway.api?.asDesignRunApi() })
     }
@@ -87,14 +103,19 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
     LaunchedEffect(critiqueState.startedRunId) {
         val runId = critiqueState.startedRunId ?: return@LaunchedEffect
         critique.opened()
-        nav.navigate(RunDetailRoute(runId, projectId))
+        nav.navigate(RunDetailRoute(runId, projectId, critique = true))
     }
     var exportOpen by rememberSaveable { mutableStateOf(false) }
     var deleteOpen by rememberSaveable { mutableStateOf(false) }
+    var newConversationOpen by rememberSaveable { mutableStateOf(false) }
+    var renameConversation by remember { mutableStateOf<OdConversation?>(null) }
+    var deleteConversation by remember { mutableStateOf<OdConversation?>(null) }
+    var figmaOpen by rememberSaveable { mutableStateOf(false) }
 
     DesignScaffold(
         title = project?.name?.takeIf { it.isNotBlank() } ?: "Project",
         onBack = { nav.popBackStack() },
+        snackbar = snackbar,
     ) { contentModifier ->
         if (api == null) {
             UnpairedState(contentModifier)
@@ -230,7 +251,7 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                                     onOpen = when {
                                         file.isDirectory -> null
                                         file.isHtml || file.isImage -> {
-                                            { nav.navigate(PreviewRoute(projectId, file.name)) }
+                                            { nav.navigate(PreviewRoute(projectId, file.path)) }
                                         }
 
                                         else -> null
@@ -244,13 +265,33 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                             }
                         }
                     }
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+                    ) {
+                        ActionButton(
+                            label = "Manage files",
+                            onClick = {
+                                nav.navigate(ProjectFilesRoute(projectId)) { launchSingleTop = true }
+                            },
+                        )
+                        ActionButton(
+                            label = "Import Figma file",
+                            enabled = idle,
+                            onClick = { figmaOpen = true },
+                        )
+                    }
                 }
 
-                SectionCard(title = "Conversations") {
+                SectionCard(
+                    title = "Conversations",
+                    subtitle = if (conversations.isEmpty()) null else conversations.size.toString(),
+                ) {
                     OdLoadBox(
                         load = conversationsLoad,
                         emptyTitle = "No conversations yet",
-                        emptyMessage = "Start a run to begin the conversation this project is built from.",
+                        emptyMessage = "Start a run, or create a conversation to keep a transcript.",
                         skeletonRows = 2,
                         isEmpty = { it.conversations().isEmpty() },
                     ) { answer ->
@@ -258,12 +299,31 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                             answer.conversations().forEach { conversation ->
                                 ConversationRow(
                                     conversation = conversation,
+                                    busy = conversationActionsState.busy != null,
                                     onOpen = {
+                                        nav.navigate(
+                                            ConversationDetailRoute(projectId, conversation.id),
+                                        ) { launchSingleTop = true }
+                                    },
+                                    onFollowUp = {
                                         nav.navigate(RunComposerRoute(projectId, conversation.id))
                                     },
+                                    onRename = { renameConversation = conversation },
+                                    onDelete = { deleteConversation = conversation },
                                 )
                             }
                         }
+                    }
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+                    ) {
+                        ActionButton(
+                            label = "New conversation",
+                            enabled = conversationActionsState.busy == null,
+                            onClick = { newConversationOpen = true },
+                        )
                     }
                 }
 
@@ -383,6 +443,59 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
     if (exportOpen) {
         ExportSheet(projectId = projectId, nav = nav, onDismiss = { exportOpen = false })
     }
+
+    if (newConversationOpen) {
+        NewConversationDialog(
+            busy = conversationActionsState.busy != null,
+            onDismiss = { newConversationOpen = false },
+            onCreate = { title, mode ->
+                conversationActions.create(title, mode)
+                newConversationOpen = false
+            },
+        )
+    }
+
+    renameConversation?.let { conversation ->
+        RenameConversationDialog(
+            initialTitle = conversation.title.orEmpty(),
+            busy = conversationActionsState.busy != null,
+            onDismiss = { renameConversation = null },
+            onRename = { title ->
+                conversationActions.rename(conversation.id, title)
+                renameConversation = null
+            },
+        )
+    }
+
+    deleteConversation?.let { conversation ->
+        ConfirmDialog(
+            title = "Delete this conversation?",
+            message = "\"${conversation.title?.takeIf { it.isNotBlank() } ?: "This conversation"}\" and its " +
+                "messages will be removed. Any live run in this conversation is stopped.",
+            confirmLabel = "Delete",
+            destructive = true,
+            onConfirm = {
+                conversationActions.delete(conversation.id)
+                deleteConversation = null
+            },
+            onDismiss = { deleteConversation = null },
+        )
+    }
+
+    if (figmaOpen) {
+        FigmaImportDialog(
+            api = api,
+            projectId = projectId,
+            onDismiss = { figmaOpen = false },
+            onImported = {
+                filesLoad.reload()
+                manifestLoad.reload()
+            },
+            onOpenFiles = {
+                nav.navigate(ProjectFilesRoute(projectId)) { launchSingleTop = true }
+            },
+        )
+    }
 }
 
 @Composable
@@ -449,17 +562,25 @@ private fun FileRow(file: OdFile, onOpen: (() -> Unit)?, onPreview: String) {
 }
 
 @Composable
-private fun ConversationRow(conversation: OdConversation, onOpen: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = OpdSpacing.touchTarget)
-            .clickable(role = Role.Button, onClick = onOpen)
-            .padding(vertical = OpdSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+private fun ConversationRow(
+    conversation: OdConversation,
+    busy: Boolean,
+    onOpen: () -> Unit,
+    onFollowUp: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = OpdSpacing.touchTarget)
+                .clickable(role = Role.Button, onClick = onOpen)
+                .padding(vertical = OpdSpacing.xs),
+        ) {
             Text(
                 text = conversation.title?.takeIf { it.isNotBlank() } ?: "Untitled conversation",
                 style = MaterialTheme.typography.bodyLarge,
@@ -475,6 +596,38 @@ private fun ConversationRow(conversation: OdConversation, onOpen: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+        ) {
+            androidx.compose.material3.TextButton(
+                onClick = onOpen,
+                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+            ) {
+                Text("Messages")
+            }
+            androidx.compose.material3.TextButton(
+                onClick = onFollowUp,
+                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+            ) {
+                Text("Follow up")
+            }
+            androidx.compose.material3.TextButton(
+                onClick = onRename,
+                enabled = !busy,
+                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+            ) {
+                Text("Rename")
+            }
+            androidx.compose.material3.TextButton(
+                onClick = onDelete,
+                enabled = !busy,
+                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+            ) {
+                Text("Delete", color = MaterialTheme.colorScheme.error)
+            }
         }
     }
 }

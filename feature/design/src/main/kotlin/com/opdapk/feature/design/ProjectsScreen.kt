@@ -7,15 +7,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -26,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,13 +44,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.OdProject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -57,6 +67,7 @@ import kotlinx.serialization.json.JsonPrimitive
 @Composable
 internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
     val api = rememberGatewayApi()
+    val graph = LocalAppGraph.current
     val load = rememberOdCachedLoad("projects") { client -> client.odProjects() }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -64,6 +75,21 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
     var showImportZip by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<OdProject?>(null) }
     var duplicating by remember { mutableStateOf<String?>(null) }
+    var noticesOpen by rememberSaveable { mutableStateOf(false) }
+    val noticesVm: RunNoticesViewModel = viewModel(key = "run-notices") {
+        RunNoticesViewModel { graph.gateway.api?.asDesignRunApi() }
+    }
+    val noticesState by noticesVm.state.collectAsStateWithLifecycle()
+
+    // A modest 20 s poll while the Design home is on screen; refresh is single-flight and the
+    // cursor travels as `after=` so nothing is replayed twice.
+    LaunchedEffect(api) {
+        if (api == null) return@LaunchedEffect
+        while (isActive) {
+            noticesVm.refresh()
+            delay(RUN_NOTICES_POLL_MS)
+        }
+    }
 
     val projects = remember(load.value) { load.value?.projects.orEmpty() }
     val filter = query.trim()
@@ -121,7 +147,10 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
         snackbar = snackbar,
         actions = {
             IconButton(
-                onClick = { load.reload() },
+                onClick = {
+                    load.reload()
+                    noticesVm.refresh()
+                },
                 modifier = Modifier.size(OpdSpacing.touchTarget),
             ) {
                 Icon(Icons.Outlined.Refresh, contentDescription = "Reload projects")
@@ -139,6 +168,7 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
                 onClip = { nav.navigate(ClipRoute()) },
                 onCatalogs = { nav.navigate(CatalogsRoute) },
                 onRuns = { nav.navigate(RunsRoute()) },
+                onNotices = { noticesOpen = true },
             )
         },
     ) { content ->
@@ -194,6 +224,8 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
                         onPreview = { nav.navigate(PreviewRoute(it.id, it.entryFile)) },
                         onCreate = { nav.navigate(NewProjectRoute()) },
                         onClearSearch = { query = "" },
+                        notices = noticesState.notices,
+                        onOpenNotices = { noticesOpen = true },
                     )
                 }
             }
@@ -228,6 +260,19 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
             },
         )
     }
+
+    if (noticesOpen) {
+        RunNoticesDialog(
+            state = noticesState,
+            onDismiss = { noticesOpen = false },
+            onClear = noticesVm::clear,
+            onRefresh = noticesVm::refresh,
+            onOpenRun = { notice ->
+                noticesOpen = false
+                nav.navigate(RunDetailRoute(notice.runId, notice.projectId))
+            },
+        )
+    }
 }
 
 /** The top-bar overflow: everything that creates a project besides the plain create action. */
@@ -239,6 +284,7 @@ private fun ProjectMenu(
     onClip: () -> Unit,
     onCatalogs: () -> Unit,
     onRuns: () -> Unit,
+    onNotices: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -291,6 +337,13 @@ private fun ProjectMenu(
                     onRuns()
                 },
             )
+            DropdownMenuItem(
+                text = { Text("Run notices") },
+                onClick = {
+                    open = false
+                    onNotices()
+                },
+            )
         }
     }
 }
@@ -307,6 +360,8 @@ private fun ProjectList(
     onPreview: (OdProject) -> Unit,
     onCreate: () -> Unit,
     onClearSearch: () -> Unit,
+    notices: List<OdRunNotice>,
+    onOpenNotices: () -> Unit,
 ) {
     val bottomBar = rememberBottomBarPadding()
     LazyColumn(
@@ -319,6 +374,11 @@ private fun ProjectList(
         ),
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
     ) {
+        if (notices.isNotEmpty()) {
+            item(key = "notices") {
+                RunNoticesBanner(notices = notices, onClick = onOpenNotices)
+            }
+        }
         if (projects.isEmpty()) {
             item {
                 Box(
@@ -451,6 +511,124 @@ private fun ProjectRow(
             formatTime(project.updatedAt)?.let { KeyValue("Updated", it) }
         }
     }
+}
+
+@Composable
+private fun RunNoticesBanner(notices: List<OdRunNotice>, onClick: () -> Unit) {
+    val latest = notices.lastOrNull()
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(
+            modifier = Modifier.padding(OpdSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+        ) {
+            Text(
+                text = if (notices.size == 1) "1 run notice" else "${notices.size} run notices",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            if (latest != null) {
+                val project = latest.projectName ?: latest.projectId ?: "A project"
+                val whenText = formatTime(latest.at)
+                Text(
+                    text = listOfNotNull(project, latest.label, whenText).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunNoticesDialog(
+    state: RunNoticesState,
+    onDismiss: () -> Unit,
+    onClear: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenRun: (OdRunNotice) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Run notices") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+            ) {
+                state.error?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (state.notices.isEmpty()) {
+                    Text(
+                        text = if (state.loading) "Checking for notices…" else "No run notices right now.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    state.notices.reversed().forEach { notice ->
+                        Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
+                            Text(
+                                text = notice.projectName ?: notice.projectId ?: "A project",
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val meta = listOfNotNull(notice.label, formatTime(notice.at)).joinToString(" · ")
+                            Text(
+                                text = meta,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(
+                                onClick = { onOpenRun(notice) },
+                                enabled = notice.runId.isNotBlank(),
+                                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                            ) {
+                                Text("Open run")
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onRefresh,
+                enabled = !state.loading,
+                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+            ) {
+                Text("Refresh")
+            }
+        },
+        dismissButton = {
+            Row {
+                if (state.notices.isNotEmpty()) {
+                    TextButton(
+                        onClick = onClear,
+                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                    ) {
+                        Text("Clear")
+                    }
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                ) {
+                    Text("Close")
+                }
+            }
+        },
+    )
 }
 
 /** A project status in plain words: `not_started` reads as "Not started". */

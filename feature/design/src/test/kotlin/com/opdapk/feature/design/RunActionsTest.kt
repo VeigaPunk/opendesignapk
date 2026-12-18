@@ -190,6 +190,12 @@ class RunActionsTest {
         var cancelAnswer: suspend () -> JsonObject = {
             parseObject("""{"run":{"id":"r1","status":"canceled"}}""")
         }
+        var feedbackAnswer: suspend (JsonObject) -> JsonObject = { parseObject("""{"status":"accepted"}""") }
+        var steerAnswer: suspend (JsonObject) -> JsonObject = { parseObject("""{"ok":true,"delivered":true}""") }
+        var interruptAnswer: suspend () -> JsonObject = { parseObject("""{"accepted":true}""") }
+        var noticesAnswer: suspend (Long) -> JsonObject = {
+            parseObject("""{"epoch":"e1","latestSeq":0,"notices":[]}""")
+        }
 
         override suspend fun startRun(body: JsonObject): JsonObject {
             starts += body
@@ -210,5 +216,13 @@ class RunActionsTest {
             cancels += runId
             return cancelAnswer()
         }
+
+        override suspend fun feedback(runId: String, body: JsonObject): JsonObject = feedbackAnswer(body)
+
+        override suspend fun steer(runId: String, body: JsonObject): JsonObject = steerAnswer(body)
+
+        override suspend fun interruptCritique(projectId: String, runId: String): JsonObject = interruptAnswer()
+
+        override suspend fun notices(after: Long): JsonObject = noticesAnswer(after)
     }
 }

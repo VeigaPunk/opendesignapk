@@ -64,7 +64,8 @@ class OdRun(val raw: JsonObject) {
     val exitCode: Int? get() = raw.int("exitCode")
 
     val isActive: Boolean get() = status in setOf("queued", "running", "starting")
-    val isTerminal: Boolean get() = status in setOf("succeeded", "failed", "canceled", "cancelled", "error")
+    val isTerminal: Boolean
+        get() = status in setOf("succeeded", "failed", "canceled", "cancelled", "error", "interrupted")
 
     override fun equals(other: Any?): Boolean = other is OdRun && other.raw == raw
     override fun hashCode(): Int = raw.hashCode()

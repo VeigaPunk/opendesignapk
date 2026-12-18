@@ -17,4 +17,15 @@ internal fun NavGraphBuilder.projectDestinations(nav: NavHostController) {
     composable<ProjectMediaRoute> { entry ->
         ProjectMediaScreen(projectId = entry.toRoute<ProjectMediaRoute>().projectId, nav = nav)
     }
+    composable<ProjectFilesRoute> { entry ->
+        ProjectFilesScreen(projectId = entry.toRoute<ProjectFilesRoute>().projectId, nav = nav)
+    }
+    composable<ConversationDetailRoute> { entry ->
+        val route = entry.toRoute<ConversationDetailRoute>()
+        ConversationDetailScreen(
+            projectId = route.projectId,
+            conversationId = route.conversationId,
+            nav = nav,
+        )
+    }
 }

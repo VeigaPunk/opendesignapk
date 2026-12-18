@@ -5,6 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.opdapk.core.model.OdRun
 import com.opdapk.core.model.obj
 import com.opdapk.core.network.GatewayApi
+import com.opdapk.core.network.odInterruptCritique
+import com.opdapk.core.network.odRunFeedback
+import com.opdapk.core.network.odRunNotices
+import com.opdapk.core.network.odSteerRun
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +28,18 @@ internal interface DesignRunApi {
     suspend fun startRoutine(routineId: String): JsonObject
 
     suspend fun cancelRun(runId: String): JsonObject
+
+    /** `POST /runs/{id}/feedback` — body carries rating/reasons only, never run identity. */
+    suspend fun feedback(runId: String, body: JsonObject): JsonObject
+
+    /** `POST /runs/{id}/steer` — a 409 arrives as [com.opdapk.core.network.GatewayException]. */
+    suspend fun steer(runId: String, body: JsonObject): JsonObject
+
+    /** `POST /projects/{id}/critique/{runId}/interrupt` — no request body. */
+    suspend fun interruptCritique(projectId: String, runId: String): JsonObject
+
+    /** `GET /run-notices?after=` — `after` travels as a query key. */
+    suspend fun notices(after: Long): JsonObject
 }
 
 internal fun GatewayApi.asDesignRunApi(): DesignRunApi = GatewayRunApi(this)
@@ -39,6 +55,17 @@ private class GatewayRunApi(private val gateway: GatewayApi) : DesignRunApi {
         gateway.odPost(OdPaths.routineRun(routineId)) as? JsonObject ?: JsonObject(emptyMap())
 
     override suspend fun cancelRun(runId: String): JsonObject = gateway.odCancelRun(runId)
+
+    override suspend fun feedback(runId: String, body: JsonObject): JsonObject =
+        gateway.odRunFeedback(runId, body)
+
+    override suspend fun steer(runId: String, body: JsonObject): JsonObject =
+        gateway.odSteerRun(runId, body)
+
+    override suspend fun interruptCritique(projectId: String, runId: String): JsonObject =
+        gateway.odInterruptCritique(projectId, runId)
+
+    override suspend fun notices(after: Long): JsonObject = gateway.odRunNotices(after)
 }
 
 internal data class RunStartState(
