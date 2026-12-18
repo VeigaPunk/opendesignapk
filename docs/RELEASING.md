@@ -131,6 +131,15 @@ a checklist, not a policy: each item names the command that proves it.
   `NOTICE`, and `NoticeTest` compares them with the assets byte for byte.
 - A debug-signed and a release-signed build cannot replace each other: uninstall first, and expect to
   pair again.
+- Stage the signed APK outside the repository as `opd-studio-<version>-release.apk` with a
+  `SHA256SUMS.txt` (a `# <file> <bytes> bytes` comment line plus the canonical `sha256sum` line) and
+  a `release-notes-<version>.md`, and check `sha256sum -c SHA256SUMS.txt` before publishing. If a
+  release-blocking fix lands after the build, rebuild, rerun the unit tests, replace the staged APK
+  and update the checksum and notes; do not ship an older artifact with new docs.
+- Any change to a shared network helper needs a device/release smoke in addition to JVM unit tests:
+  Android throws on main-thread socket reads (`NetworkOnMainThreadException`), which JVM tests do
+  not exercise (v0.1.4's raw file and transcript reader hit this until `rawCall` wrapped its body
+  read in `Dispatchers.IO`).
 
 ## Gateway release checks
 

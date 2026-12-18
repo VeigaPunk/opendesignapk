@@ -595,3 +595,59 @@ scratch or absolute host paths are committed.
 | Device coverage note | Prior `b2f9617` build smoke on andypip and the v0.1.2 device pass | No new device install was run for this manifest-only bump. The v0.1.2 device pass covers the 0.1.2 APK; the rebuilt `b2f9617` APK (same app code as 0.1.3 apart from the version bump) was smoke-tested on andypip: `com.opdapk/.MainActivity` resumed, a screenshot was captured and the crash buffer stayed empty |
 
 Host-path sweep on this section is clean; no local scratch or absolute host paths are committed.
+
+## Wrapped APK pass — 2026-12-17 (v0.1.4)
+
+Isolated verification pass on the merged 0.1.4 tree (`tower/apkopt/opdapk-release`). Staged release
+files live outside the repository: `opd-studio-0.1.4-release.apk`,
+`SHA256SUMS.txt` (`# opd-studio-0.1.4-release.apk 8607364 bytes` plus the canonical
+`sha256sum` line; `sha256sum -c` OK), `release-notes-0.1.4.md`, and the raw logs
+`gateway-sync.log`, `gateway-ruff.log`, `gateway-pytest.log`, `android-build.log`,
+`android-tests-summary.txt`, `apk-verify.log`. Device evidence is under `lead-opdapk-verify/`
+(`shots/`, `ui/`, `logs/`) in the mission scratch area, not committed.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Gateway sync, lint and suite | `uv sync --frozen --offline`; `.venv/bin/ruff check .`; `.venv/bin/python -m pytest -q` | sync exit 0; `All checks passed!`; **378 passed** in 106.46 s, exit 0 |
+| Android unit tests and release build (first build, `f69e9a2`) | `./gradlew testDebugUnitTest :app:assembleRelease --console=plain --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2g -Dkotlin.compiler.execution.strategy=in-process` | `BUILD SUCCESSFUL`; **567 tests** across 67 test classes, 0 failures / 0 errors / 0 skipped; `LicensesTest` 10, `NoticeTest` 2; first APK 8,623,748 B, SHA-256 `ea4cf2be945151d04ba5ea0a9d35e74f73803966771c4dd87fbf642bf042c253` |
+| Raw-response defect found on device | `07-file-open-failure.png/.xml`, `08-conversation-detail.png/.xml` | Opening `README.md`, `index.html` and the seeded conversation's Messages on the API 36 release APK showed `That file did not open. Something went wrong.` / `Messages did not load · Something went wrong.` The gateway returned `HTTP/1.1 200 OK` with a valid chunked body (verified with curl and a raw socket probe). Cause: `OdWorkspace.kt` `rawCall` resumed on the caller's dispatcher (`viewModelScope` Main) and read the response body there; Android threw `NetworkOnMainThreadException` (empty message), which `describe()` maps to `Something went wrong.`. JVM tests did not exercise Android's main-thread network check. Fixed in `7fa5bea` (`fix(network): read raw response bodies off the main thread`), wrapping the body read in `withContext(Dispatchers.IO)`. |
+| Android unit tests and release build (final, `7fa5bea`) | same command under the Gradle lock | `BUILD SUCCESSFUL` in 1m52s; **567 tests**, 0 failures / 0 errors / 0 skipped across 67 XML test classes; `:core:network` 44 tests across 7 classes (`OdWorkspaceApiTest` 13); `LicensesTest` 10 + `NoticeTest` 2 pass |
+| Final APK inspection | build-tools 36.0.0 absolute-path `apksigner verify --verbose --print-certs`, `zipalign -c -P 16 4`, `aapt2 dump badging`, `unzip -l` | `com.opdapk` `versionCode='5' versionName='0.1.4'`, minSdk 29, targetSdk 36, non-debuggable, four ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`); **8,607,364 B**; SHA-256 `9f279fb82f3fa00ca6a857379cd8e83f04b4be741a8b9594121da1d8dca6e62f`; v3 signature verified (v1/v2 false), signer SHA-256 `1a5d4dc3ee0132999dbc467572466d00e1b3d360c35e4f0d56c2152cd831bf4f`; zipalign exit 0; 460 zip entries; 16 `.so`; single `classes.dex`; `resources.arsc` 176,436 B; `assets/licenses/{apache-2.0,bsd-3-clause,checker-framework-mit,jakarta-inject-notice.md,ofl-1.1}.txt` (+ `java-resources/META-INF/LICENSE.txt`), `META-INF/LICENSE.txt`, `META-INF/NOTICE.md` and eight androidx per-artifact licence files present |
+| Wrapped release assets | staged `opd-studio-0.1.4-release.apk`, `SHA256SUMS.txt`, `release-notes-0.1.4.md` | `sha256sum -c SHA256SUMS.txt` → OK; not published (no tag/push in this pass) |
+
+### Isolated andypip interactive e2e (v0.1.4)
+
+Setup: ROM copy at 2 GiB userdata, instance `opd-mission`, console 5762 / private adb 15762,
+540×960 API 36 (`Android/sdk_phone64_x86_64/emu64x:16/...:userdebug/test-keys`), SwiftShader,
+1024 MiB / 2 cores; Open Design 0.27.4 on loopback 18756 with a copied isolated data dir;
+`opdgw` on loopback 18792 with a fresh data dir, `--paid-per-day 0`, no AMR key; private
+`adb reverse tcp:18792`; paired by deep link `opdapk://pair?...&fp=none` (pairing screen XML/code
+was not saved). Seeded via the daemon API: project `mission-e2e` (`Mission E2E`), `index.html`
+(two writes → Version 1 + Version 2), `README.md`, tabs, conversation `Mission conversation`
+with two messages, second conversation, and a terminal failed run row
+`8eb191ea-b88d-47a8-85cf-157a2d9ef7a4` created with missing agent `claude` (202
+`AGENT_UNAVAILABLE` — no paid agent was invoked).
+
+| # | Interaction | Result | Evidence / note |
+| --- | --- | --- | --- |
+| 1 | Onboarding, deep-link pairing, Studio tabs | PASS | `01-onboarding.*`, `02-studio-paired.*`, `03-studio-{jobs,cover,history,generate}.*`; Studio tab strip rendered and each tap changed selection (distinct PNG sha); catalogue body is the expected `The host is not set up for this` error because this isolated gateway has no `AMR_API_KEY` |
+| 1 | Design projects list shows `Mission E2E`; project detail Overview / Preview / New run / Runs / Live artifacts / Critique / Project media / Files / Conversations / Project actions | PASS | `04-design-projects.*`, `05-project-detail-top.*`, `05-project-detail-conversations.*`; Files entry `Manage files` opened the Files screen (`06-files-list.*`); Settings/Catalogues/Memory navigation and the Figma dialog were not reached before the lock timebox — SKIP |
+| 2 | ProjectFilesScreen list | PASS | `06-files-list.*` (`index.html`, `README.md`, `New file`, `Upload files`, `Reload files`); `localPath` from the daemon is scrubbed by the gateway in app responses |
+| 2 | Open `README.md`, edit text, Save → daemon updated | PASS after `7fa5bea` | `07-readme-editor.*`, `07-readme-saved.*`; daemon `GET /api/projects/mission-e2e/files/README.md` returned `Edited from the Android app via UI.`; earlier failure captured in `07-file-open-failure.*` |
+| 2 | New file / Rename / Delete with confirm | SKIP | Not executed after the rebuild (timeboxed lock handoff); JSON routes are covered by `ProjectFilesViewModelTest` and gateway tests |
+| 2 | HTML Versions tab: list, View, Restore | PARTIAL / SKIP | `07-versions-tab.xml` shows Version 1 and Version 2 (Current) before the fix; after `7fa5bea`, opening Version 1 rendered `<!doctype html>...<h1>Open Design E2E v1</h1>...` in the uiautomator text dump (no paired PNG saved because the driver's exact-text wait missed the escaped markup); Restore was not reached after the rebuild — SKIP/unverified on device |
+| 2 | SSE refresh while Files screen is open | FAIL | Host `POST /api/projects/mission-e2e/files {"name":"sse-fixed.txt"}` returned 200; the open Files list did not show `sse-fixed.txt` within 6.4 s without tapping `Reload files` (same for `sse-added.txt` in an earlier attempt). Gateway route `GET /v1/od/projects/{id}/events` exists; root cause not chased under the lock timebox |
+| 2 | Upload files picker | SKIP | `Upload files` entry present; picker flow not exercised on device |
+| 3 | Conversations: create (title + `Chat` mode), rename, delete with confirm | PASS | `10-conversation-created.*` (API id `f849c357-bd29-4b14-bb93-62bcb632b693`, `sessionMode=chat`), `11-conversation-renamed.*`, `12-conversation-deleted.*`; each confirmed by daemon API list |
+| 3 | Open conversation Messages; edit/save message | FAIL before fix, not re-run after | `08-conversation-detail.*`: `Messages did not load · Something went wrong.` — same `rawCall` main-thread defect fixed in `7fa5bea`; the post-fix script was stopped at the lock timebox before reaching this screen |
+| 4 | Terminal run row, RunDetail Feedback, Steer, Critique interrupt, Run notices | SKIP on device | Seeded terminal failed run exists (`POST /api/runs` → failed, `AGENT_UNAVAILABLE`); RunDetail/Feedback/Steer/Critique/Notices were not reached before the lock handoff. Steer/critique require an active real agent or critique run that this isolated gateway does not provide without invoking a paid/real agent; code paths are covered by `RunControlViewModelTest` / `RunActionsTest` and gateway route tests |
+| 5 | Import Figma file dialog / picker | SKIP | Entry button is present in `ProjectDetailScreen.kt`; dialog/picker not opened on device; multipart upload goes through the fixed `rawCall` path but was not device-verified |
+| 6 | Font scale 2.0 layout smoke | SKIP | Not executed before the timeboxed lock handoff; 540×960 layout was exercised throughout |
+| 7 | Crash/logcat gate | PASS | `logs/logcat-crash.txt` 0 B; `logs/logcat-fatal-grep.txt` 0 hits for `FATAL EXCEPTION` / `AndroidRuntime: ... com.opdapk` / `ANR in com.opdapk`; `logs/top-resumed.txt` = `com.opdapk/.MainActivity`; `logs/dumpsys-package.txt` = `versionCode=5 minSdk=29 targetSdk=36`, `versionName=0.1.4`; `logs/logcat-pid.txt` has only benign startup/window lines |
+| 7 | Secret scan | PASS | Pairing code/QR files and the raw tcpdump capture were deleted before handoff; device screenshots/XML/logs contain no pairing code, bearer token, signed URL or scratch-path strings (only `logs/emulator-stop.txt` has the scratch instance path and stays uncommitted) |
+
+Cleanup: `opd-mission` stopped (`andypip-rom stop`), own Open Design daemon and `opdgw`
+stopped, ports 5762/5763/15762/18756/18792 freed, own temporary state and userdata image removed,
+and the emulator lock released for the queued release gate.
+
+Host-path sweep on this section is clean; no local scratch or absolute host paths are committed.
