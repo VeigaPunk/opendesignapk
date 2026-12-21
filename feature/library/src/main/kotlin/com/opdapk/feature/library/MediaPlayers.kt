@@ -58,6 +58,7 @@ import androidx.media3.ui.PlayerView
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.network.GatewayApi
+import com.opdapk.core.network.streamingClient
 import kotlinx.coroutines.delay
 
 /**

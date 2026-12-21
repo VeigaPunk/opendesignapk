@@ -37,6 +37,7 @@ import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.JobStatus
 import com.opdapk.core.network.GatewayApi
+import com.opdapk.core.network.streamingClient
 import com.opdapk.feature.studio.state.StudioMessage
 import com.opdapk.feature.studio.state.StudioTab
 import com.opdapk.feature.studio.state.StudioUiState
@@ -214,7 +215,7 @@ private fun JobDetail(
                     asset = asset,
                     contentUrl = api?.assetContentUrl(asset.id),
                     headers = api?.authHeaders().orEmpty(),
-                    httpClient = api?.httpClient(),
+                    httpClient = remember(api) { api?.streamingClient() },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

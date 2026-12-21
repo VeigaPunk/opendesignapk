@@ -7,6 +7,7 @@ import android.provider.MediaStore
 import com.opdapk.core.model.Asset
 import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.GatewayException
+import com.opdapk.core.network.streamingClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

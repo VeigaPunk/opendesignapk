@@ -275,7 +275,7 @@ suspend fun GatewayApi.odConversationMessages(projectId: String, conversationId:
         accept = "application/json, application/x-ndjson;q=0.9",
         cap = MAX_JSON_BYTES,
     )
-    return normalizeMessageList(raw.bytes)
+    return withContext(Dispatchers.Default) { normalizeMessageList(raw.bytes) }
 }
 
 /** `PUT /v1/od/projects/{id}/conversations/{cid}/messages/{mid}` — `id` always equals the path id. */
@@ -458,7 +458,7 @@ private suspend fun GatewayApi.multipartJson(path: String, multipart: MultipartB
         cap = MAX_JSON_BYTES,
         streaming = true,
     )
-    return parseJsonObjectBytes(raw.bytes)
+    return withContext(Dispatchers.Default) { parseJsonObjectBytes(raw.bytes) }
 }
 
 private suspend fun GatewayApi.rawCall(
@@ -487,7 +487,7 @@ private suspend fun GatewayApi.rawCall(
     return withContext(Dispatchers.IO) {
         response.use { r ->
             if (!r.isSuccessful) throw r.toGatewayError()
-            val bytes = readCapped(r.body.byteStream(), cap)
+            val bytes = r.readCapped(cap)
             OdRawContent(
                 bytes = bytes,
                 contentType = r.header("Content-Type"),
@@ -543,7 +543,7 @@ private fun mapRawFailure(e: IOException): GatewayException {
 
 private fun Response.toGatewayError(): GatewayException {
     val status = code
-    val text = runCatching { readPrefix(body.byteStream(), MAX_ERROR_BODY).decodeToString() }.getOrNull()
+    val text = runCatching { readPrefix(MAX_ERROR_BODY).decodeToString() }.getOrNull()
     val envelope = text
         ?.takeIf { it.isNotBlank() }
         ?.let { runCatching { OpdJson.decodeFromString<ErrorEnvelope>(it) }.getOrNull() }
@@ -618,54 +618,19 @@ private fun normalizeMessageList(bytes: ByteArray): JsonObject {
     return JsonObject(mapOf("messages" to JsonArray(messages)))
 }
 
+private val EXTENDED_FILE_NAME = Regex("""filename\*\s*=\s*([^']*)'[^']*'([^;]+)""", RegexOption.IGNORE_CASE)
+private val QUOTED_FILE_NAME = Regex("""filename\s*=\s*"([^"]+)"""", RegexOption.IGNORE_CASE)
+private val BARE_FILE_NAME = Regex("""filename\s*=\s*([^;]+)""", RegexOption.IGNORE_CASE)
+
 private fun contentDispositionName(header: String?): String? {
     if (header.isNullOrBlank()) return null
-    val star = Regex("""filename\*\s*=\s*([^']*)'[^']*'([^;]+)""", RegexOption.IGNORE_CASE).find(header)
+    val star = EXTENDED_FILE_NAME.find(header)
     if (star != null) {
         val encoded = star.groupValues[2].trim().trim('"')
         return runCatching { java.net.URLDecoder.decode(encoded, "UTF-8") }.getOrDefault(encoded)
     }
-    val plain = Regex("""filename\s*=\s*"([^"]+)"""", RegexOption.IGNORE_CASE).find(header)
-        ?: Regex("""filename\s*=\s*([^;]+)""", RegexOption.IGNORE_CASE).find(header)
+    val plain = QUOTED_FILE_NAME.find(header) ?: BARE_FILE_NAME.find(header)
     return plain?.groupValues?.get(1)?.trim()?.trim('"')?.takeIf { it.isNotEmpty() }
-}
-
-private fun readCapped(input: java.io.InputStream, cap: Long): ByteArray {
-    val out = java.io.ByteArrayOutputStream()
-    val buffer = ByteArray(RAW_BUFFER_SIZE)
-    var total = 0L
-    input.use { stream ->
-        while (true) {
-            val read = stream.read(buffer)
-            if (read == -1) break
-            total += read
-            if (total > cap) {
-                throw GatewayException.transport(
-                    GatewayException.PAYLOAD_TOO_LARGE,
-                    "The gateway's answer is larger than this app can load.",
-                    retryable = false,
-                )
-            }
-            out.write(buffer, 0, read)
-        }
-    }
-    return out.toByteArray()
-}
-
-private fun readPrefix(input: java.io.InputStream, cap: Long): ByteArray {
-    val out = java.io.ByteArrayOutputStream()
-    val buffer = ByteArray(RAW_BUFFER_SIZE)
-    input.use { stream ->
-        var total = 0L
-        while (total < cap) {
-            val want = minOf(buffer.size.toLong(), cap - total).toInt()
-            val read = stream.read(buffer, 0, want)
-            if (read == -1) break
-            out.write(buffer, 0, read)
-            total += read
-        }
-    }
-    return out.toByteArray()
 }
 
 /**
