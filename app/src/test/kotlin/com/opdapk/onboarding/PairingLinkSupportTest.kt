@@ -2,6 +2,7 @@ package com.opdapk.onboarding
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -33,5 +34,13 @@ class PairingLinkSupportTest {
     @Test
     fun `an empty link asks for the form`() {
         assertEquals(PAIRING_LINK_INCOMPLETE, pairingLinkProblem(null, null))
+    }
+
+    @Test
+    fun `the code field says how much of the code is missing`() {
+        assertTrue(pairingCodeHint("").startsWith("Run opdgw pair"))
+        assertEquals("3 more digits", pairingCodeHint("12345"))
+        assertEquals("1 more digit", pairingCodeHint("1234567"))
+        assertEquals("All 8 digits entered.", pairingCodeHint("12345678"))
     }
 }
