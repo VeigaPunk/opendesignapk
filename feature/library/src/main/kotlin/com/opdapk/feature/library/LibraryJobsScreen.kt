@@ -22,9 +22,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -66,7 +68,6 @@ internal fun LibraryJobsScreen(vm: LibraryViewModel, onOpenJob: (String) -> Unit
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     val query by vm.jobQuery.collectAsStateWithLifecycle()
     val page by vm.jobPage.collectAsStateWithLifecycle()
-    val offline by vm.offline.collectAsStateWithLifecycle()
 
     Column(modifier = Modifier.fillMaxSize()) {
         JobsFilterRow(
@@ -75,9 +76,6 @@ internal fun LibraryJobsScreen(vm: LibraryViewModel, onOpenJob: (String) -> Unit
             onStatus = vm::setJobStatus,
             onClear = vm::clearJobFilters,
         )
-        if (offline && jobs.isNotEmpty()) {
-            JobsOfflineBanner()
-        }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
                 jobs.isEmpty() && page.initialLoading -> JobsLoading()
@@ -92,6 +90,7 @@ internal fun LibraryJobsScreen(vm: LibraryViewModel, onOpenJob: (String) -> Unit
                 jobs.isEmpty() && !query.isDefault -> JobsStateFrame {
                     EmptyState(
                         title = "No jobs match these filters",
+                        icon = Icons.Outlined.SearchOff,
                         message = "Try a different kind or status.",
                         actionLabel = "Clear filters",
                         onAction = vm::clearJobFilters,
@@ -101,6 +100,7 @@ internal fun LibraryJobsScreen(vm: LibraryViewModel, onOpenJob: (String) -> Unit
                 jobs.isEmpty() -> JobsStateFrame {
                     EmptyState(
                         title = "No jobs yet",
+                        icon = Icons.Outlined.WorkOutline,
                         message = "Generation, pipeline and design jobs appear here as the gateway runs them.",
                     )
                 }
@@ -202,7 +202,7 @@ private fun JobsFilterChip(
     )
 }
 
-/** The list: pull to refresh, live rows, paging and the offline line above them. */
+/** The list: pull to refresh, live rows, and paging. */
 @Composable
 private fun JobsList(
     jobs: List<Job>,
@@ -262,20 +262,6 @@ private fun JobsList(
                 )
             }
         }
-    }
-}
-
-/** The same one-line banner the asset list shows above its cached rows. */
-@Composable
-private fun JobsOfflineBanner() {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Text(
-            text = "Offline — showing the last list this phone loaded",
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
-        )
     }
 }
 

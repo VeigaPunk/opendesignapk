@@ -13,19 +13,25 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,14 +67,24 @@ internal fun PipelineScreen(assetId: String?, onBrowseLibrary: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val api = graph.gateway.api
 
-    androidx.compose.runtime.LaunchedEffect(assetId) {
+    LaunchedEffect(assetId) {
         if (assetId != null && state.selection.assetId != assetId) model.selectAsset(assetId)
     }
 
     // The shell's navigation bar draws over the content, so the list reserves its own bottom inset;
     // without it the last control of a long step sits under the bar and cannot be reached.
     val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // A long step leaves the list far down; the next one starts at its own title.
+    val listState = rememberLazyListState()
+    var shownStep by rememberSaveable { mutableStateOf(state.step) }
+    LaunchedEffect(state.step) {
+        if (shownStep != state.step) {
+            shownStep = state.step
+            listState.scrollToItem(0)
+        }
+    }
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = OpdSpacing.lg,
@@ -81,8 +97,8 @@ internal fun PipelineScreen(assetId: String?, onBrowseLibrary: () -> Unit) {
         item {
             StepTabs(current = state.step, onSelect = model::goTo)
         }
-        item {
-            state.banner?.let { MessageRow(it, Tone.INFO) }
+        state.banner?.let { banner ->
+            item { MessageRow(banner, Tone.INFO) }
         }
         when (state.step) {
             PipelineStep.SETUP -> item {
@@ -233,11 +249,18 @@ private fun StepTabs(current: PipelineStep, onSelect: (PipelineStep) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
     ) {
         PipelineStep.entries.forEach { step ->
+            // "Next" moves the selection past the edge of a narrow phone; bring the chip along.
+            val intoView = remember { BringIntoViewRequester() }
+            if (step == current) {
+                LaunchedEffect(Unit) { intoView.bringIntoView() }
+            }
             FilterChip(
                 selected = step == current,
                 onClick = { onSelect(step) },
                 label = { Text(step.short) },
-                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                modifier = Modifier
+                    .bringIntoViewRequester(intoView)
+                    .heightIn(min = OpdSpacing.touchTarget),
             )
         }
     }

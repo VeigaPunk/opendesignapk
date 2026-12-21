@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +37,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.dropUnlessResumed
+import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.shell.openWebLink
@@ -148,7 +148,7 @@ private fun LicenceTextCard(text: LicenseText) {
             context.assets.open(text.assetPath).bufferedReader().use { it.readText() }
         }.getOrElse { "The bundled text could not be read." }
     }
-    Card(modifier = Modifier.fillMaxWidth()) {
+    OpdCard {
         Column(
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
@@ -173,7 +173,7 @@ private fun LicenceTextCard(text: LicenseText) {
 
 @Composable
 private fun LicenseRow(entry: LicenseEntry, refused: Boolean, onOpen: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    OpdCard {
         Column {
             Row(
                 modifier = Modifier

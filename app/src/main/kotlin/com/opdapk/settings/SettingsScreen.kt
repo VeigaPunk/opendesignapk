@@ -1,5 +1,6 @@
 package com.opdapk.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,28 +8,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.ui.text.style.LineBreak
-import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -40,18 +35,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.data.settings.Settings
 import com.opdapk.core.data.settings.ThemeMode
+import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.OpdSegmentedChoice
+import com.opdapk.core.designsystem.components.OpdSwitchRow
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ConnectionState
@@ -242,7 +243,7 @@ fun SettingsScreen(
                     },
                 )
                 val dynamicSupported = android.os.Build.VERSION.SDK_INT >= 31
-                SwitchRow(
+                OpdSwitchRow(
                     title = "Match the wallpaper",
                     subtitle = if (dynamicSupported) {
                         "Use the system's material colours instead of the studio palette."
@@ -256,7 +257,7 @@ fun SettingsScreen(
             }
 
             Section("Generation") {
-                SwitchRow(
+                OpdSwitchRow(
                     title = "Ask before paid calls",
                     subtitle = "Show the estimated cost before an image or video generation is sent.",
                     checked = settings.confirmPaidByDefault,
@@ -301,7 +302,7 @@ fun SettingsScreen(
                             )
                         }
                     },
-                ) { Text("Forget") }
+                ) { Text("Forget", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmUnpair = false }) { Text("Keep") } },
         )
@@ -360,7 +361,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.semantics { heading() },
         )
-        Card(modifier = Modifier.fillMaxWidth()) {
+        OpdCard {
             Column(
                 modifier = Modifier.padding(OpdSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
@@ -437,9 +438,9 @@ private fun ActionRow(title: String, subtitle: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = OpdSpacing.touchTarget)
-            .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) { role = Role.Button }
             .padding(vertical = OpdSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -456,25 +457,5 @@ private fun ActionRow(title: String, subtitle: String, onClick: () -> Unit) {
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun SwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    enabled: Boolean = true,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget).padding(vertical = OpdSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = OpdSpacing.md)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
