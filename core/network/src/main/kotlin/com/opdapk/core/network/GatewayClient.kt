@@ -942,54 +942,14 @@ class GatewayClient(
         if (response != null) "The gateway answered HTTP ${response.code}." else REASON_UNREACHABLE
 
     /**
-     * Reads SSE frames from [input] until it ends or [onFrame] returns false. `event:`, `data:` and
-     * `id:` are kept, multi-line data is joined with `\n`, comments and frames without data are
-     * skipped, and an unterminated last frame with data is still delivered. A frame above the
-     * per-event budget fails with [GatewayException.PAYLOAD_TOO_LARGE].
+     * Reads the design service's frames. A frame above the per-event budget, counted as UTF-8,
+     * fails with [GatewayException.PAYLOAD_TOO_LARGE] instead of being skipped.
      */
-    private fun readOdEventFrames(input: InputStream, onFrame: (OdEvent) -> Boolean) {
-        val reader = input.bufferedReader(Charsets.UTF_8)
-        var event: String? = null
-        var id: String? = null
-        var data = StringBuilder()
-        var hasData = false
-
-        fun dispatch(): Boolean {
-            val frame = OdEvent(event = event, data = data.toString(), id = id)
-            event = null
-            id = null
-            data = StringBuilder()
-            val deliver = hasData
-            hasData = false
-            if (!deliver) return true
+    private fun readOdEventFrames(input: InputStream, onFrame: (OdEvent) -> Boolean) =
+        readSseFrames(input, MAX_EVENT_DATA_BYTES, onOversized = { throw tooLarge() }) { frame ->
             if (isOversizedEventData(frame.data)) throw tooLarge()
-            return onFrame(frame)
+            onFrame(frame)
         }
-
-        while (true) {
-            val line = reader.readLine() ?: break
-            if (line.isEmpty()) {
-                if (!dispatch()) return
-                continue
-            }
-            if (line.startsWith(':')) continue
-            val colon = line.indexOf(':')
-            val field = if (colon < 0) line else line.substring(0, colon)
-            val raw = if (colon < 0) "" else line.substring(colon + 1)
-            val value = if (raw.startsWith(' ')) raw.substring(1) else raw
-            when (field) {
-                "event" -> event = value
-                "data" -> {
-                    if (hasData) data.append('\n')
-                    data.append(value)
-                    hasData = true
-                }
-                "id" -> if ('\u0000' !in value) id = value
-                else -> Unit // `retry` and unknown fields are ignored.
-            }
-        }
-        dispatch()
-    }
 
     /** True when [data] would exceed the 256 KiB per-event budget as UTF-8. */
     private fun isOversizedEventData(data: String): Boolean {

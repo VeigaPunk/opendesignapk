@@ -4,6 +4,7 @@ import com.opdapk.core.model.OpdJson
 import com.opdapk.core.model.string
 import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.GatewayException
+import com.opdapk.core.network.readSseFrames
 import com.opdapk.core.network.streamingClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -137,40 +138,19 @@ private fun readRunEvents(
 ): StreamOutcome {
     if (response.code == 401) return StreamOutcome.UNAUTHORIZED
     if (!response.isSuccessful) return StreamOutcome.FAILED
-    val source = response.body.source()
-    var id: Long? = null
-    var event: String? = null
-    val data = StringBuilder()
-    var oversized = false
-    while (true) {
-        val line = source.readUtf8Line() ?: break
-        if (line.isEmpty()) {
-            val payload = data.toString().trimEnd('\n')
-            if (!oversized && payload.isNotEmpty() && payload.length <= MAX_EVENT_DATA) {
-                id?.let { highestId.accumulateAndGet(it, ::maxOf) }
-                emit(OdRunEvent(id = id, event = event, data = payload))
-                if (event == "end") return StreamOutcome.ENDED
-            }
-            id = null
-            event = null
-            data.setLength(0)
-            oversized = false
-            continue
-        }
-        if (line.startsWith(":")) continue // keepalive comment
-        val colon = line.indexOf(':')
-        val field = if (colon < 0) line else line.substring(0, colon)
-        val value = if (colon < 0) "" else line.substring(colon + 1).removePrefix(" ")
-        when (field) {
-            "id" -> id = value.trim().toLongOrNull()
-            "event" -> event = value.trim()
-            "data" -> {
-                if (data.length + value.length > MAX_EVENT_DATA) oversized = true
-                else data.append(value).append('\n')
-            }
-        }
+    var outcome = StreamOutcome.CLOSED
+    // The tail of a dropped connection is left out: the reconnect asks for it again by id.
+    readSseFrames(response.body.byteStream(), MAX_EVENT_DATA, deliverUnterminated = false) { frame ->
+        val payload = frame.data.trimEnd('\n')
+        if (payload.isEmpty()) return@readSseFrames true
+        val id = frame.id?.trim()?.toLongOrNull()
+        val event = frame.event?.trim()
+        id?.let { highestId.accumulateAndGet(it, ::maxOf) }
+        emit(OdRunEvent(id = id, event = event, data = payload))
+        if (event == "end") outcome = StreamOutcome.ENDED
+        outcome != StreamOutcome.ENDED
     }
-    return StreamOutcome.CLOSED
+    return outcome
 }
 
 /**
