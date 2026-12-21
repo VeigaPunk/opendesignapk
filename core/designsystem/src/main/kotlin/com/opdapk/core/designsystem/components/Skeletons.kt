@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
@@ -46,7 +47,7 @@ fun SkeletonLine(
             .height(height)
             .clip(shape)
             .semantics(mergeDescendants = true) { contentDescription = "Loading" },
-        brush = shimmerBrush(),
+        position = rememberShimmer(),
     )
 }
 
@@ -57,7 +58,7 @@ fun SkeletonLine(
  */
 @Composable
 fun SkeletonCardList(count: Int, modifier: Modifier = Modifier) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -81,21 +82,21 @@ fun SkeletonCardList(count: Int, modifier: Modifier = Modifier) {
                             .fillMaxWidth(0.55f)
                             .height(18.dp)
                             .clip(RoundedCornerShape(6.dp)),
-                        brush = brush,
+                        position = shimmer,
                     )
                     ShimmerBlock(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(12.dp)
                             .clip(RoundedCornerShape(6.dp)),
-                        brush = brush,
+                        position = shimmer,
                     )
                     ShimmerBlock(
                         modifier = Modifier
                             .fillMaxWidth(0.8f)
                             .height(12.dp)
                             .clip(RoundedCornerShape(6.dp)),
-                        brush = brush,
+                        position = shimmer,
                     )
                 }
             }
@@ -103,28 +104,39 @@ fun SkeletonCardList(count: Int, modifier: Modifier = Modifier) {
     }
 }
 
+/** Where the highlight is on its way across, 0 to 1. Read it while drawing, never in composition. */
 @Composable
-private fun shimmerBrush(): Brush {
+private fun rememberShimmer(): State<Float> = rememberInfiniteTransition(label = "skeleton").animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 1400, easing = LinearEasing),
+        repeatMode = RepeatMode.Restart,
+    ),
+    label = "shimmer-position",
+)
+
+/**
+ * One placeholder bar. The position is read in the draw phase, so a moving highlight redraws the bar
+ * and never recomposes the list it stands in for.
+ */
+@Composable
+private fun ShimmerBlock(modifier: Modifier, position: State<Float>) {
     val base = MaterialTheme.colorScheme.surfaceContainerHighest
-    val highlight = base.copy(alpha = 0.45f)
-    val transition = rememberInfiniteTransition(label = "skeleton")
-    val position by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "shimmer-position",
-    )
-    return Brush.linearGradient(
-        colors = listOf(base, highlight, base),
-        start = Offset(x = position * 1200f - 400f, y = 0f),
-        end = Offset(x = position * 1200f + 400f, y = 0f),
+    val colors = remember(base) { listOf(base, base.copy(alpha = 0.45f), base) }
+    Box(
+        modifier = modifier.drawBehind {
+            val start = position.value * SHIMMER_TRAVEL - SHIMMER_REACH
+            drawRect(
+                Brush.linearGradient(
+                    colors = colors,
+                    start = Offset(x = start, y = 0f),
+                    end = Offset(x = start + SHIMMER_REACH * 2, y = 0f),
+                ),
+            )
+        },
     )
 }
 
-@Composable
-private fun ShimmerBlock(modifier: Modifier, brush: Brush) {
-    Box(modifier = modifier.background(brush))
-}
+private const val SHIMMER_TRAVEL = 1200f
+private const val SHIMMER_REACH = 400f

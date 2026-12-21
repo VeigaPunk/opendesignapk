@@ -6,21 +6,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -35,8 +31,8 @@ import kotlin.math.roundToInt
  * assets the job produced. The whole card is a single TalkBack node whose state description reads
  * the same information as one sentence; tapping it is optional.
  *
- * The card grows with its content (`heightIn(min = 96.dp)`), so a long failure message and font
- * scale 2.0 never clip the layout.
+ * The card is as tall as its content, so a settled job is one compact row and a long failure
+ * message at font scale 2.0 never clips.
  *
  * Progress (bar, percentage, phase) is shown only while the job can still move. A settled job
  * shows none, so a "Done" chip is never followed by a bar at 95% and a phase that is already over.
@@ -49,7 +45,6 @@ fun JobProgressCard(
 ) {
     val cardModifier = modifier
         .fillMaxWidth()
-        .heightIn(min = 96.dp)
         .semantics(mergeDescendants = true) { stateDescription = jobStateDescription(job) }
     val colors = jobCardColors()
     val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -97,7 +92,7 @@ private fun JobCardContent(job: Job) {
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(OpdSpacing.sm))
-            StatusChip(job.status)
+            StatusPill(job.status)
         }
 
         if (job.status.isActive || fraction != null) {
@@ -122,7 +117,7 @@ private fun JobCardContent(job: Job) {
         val phase = progress?.phase?.takeIf { it.isNotBlank() }
         if (phase != null) {
             Text(
-                text = phase,
+                text = OpdStatus.phase(phase),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -149,53 +144,17 @@ private fun JobCardContent(job: Job) {
 }
 
 @Composable
-private fun StatusChip(status: JobStatus) {
-    val (container, content) = statusColors(status)
-    Surface(
-        color = container,
-        contentColor = content,
-        shape = CircleShape,
-    ) {
-        Text(
-            text = statusLabel(status),
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = OpdSpacing.sm, vertical = OpdSpacing.xs),
-        )
-    }
-}
-
-@Composable
 private fun jobCardColors(): CardColors = CardDefaults.cardColors(
     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     contentColor = MaterialTheme.colorScheme.onSurface,
 )
 
-@Composable
-private fun statusColors(status: JobStatus): Pair<Color, Color> {
-    val scheme = MaterialTheme.colorScheme
-    return when (status) {
-        JobStatus.QUEUED, JobStatus.RUNNING -> scheme.secondaryContainer to scheme.onSecondaryContainer
-        JobStatus.SUCCEEDED -> scheme.primaryContainer to scheme.onPrimaryContainer
-        JobStatus.FAILED -> scheme.errorContainer to scheme.onErrorContainer
-        JobStatus.CANCELED, JobStatus.UNKNOWN -> scheme.surfaceContainerHighest to scheme.onSurfaceVariant
-    }
-}
-
-private fun statusLabel(status: JobStatus): String = when (status) {
-    JobStatus.QUEUED -> "Queued"
-    JobStatus.RUNNING -> "Running"
-    JobStatus.SUCCEEDED -> "Done"
-    JobStatus.FAILED -> "Failed"
-    JobStatus.CANCELED -> "Canceled"
-    JobStatus.UNKNOWN -> "Unknown"
-}
-
 private fun jobStateDescription(job: Job): String = buildList {
     add(JobKinds.label(job.kind))
-    add(statusLabel(job.status))
+    add(OpdStatus.label(job.status))
     job.progress.takeUnless { job.status.isTerminal }?.let { progress ->
         progress.clamped?.let { fraction -> add("${(fraction * 100).roundToInt()}% complete") }
-        progress.phase.takeIf { it.isNotBlank() }?.let(::add)
+        progress.phase.takeIf { it.isNotBlank() }?.let { add(OpdStatus.phase(it)) }
     }
     if (job.assetIds.isNotEmpty()) add(assetCountLabel(job.assetIds.size))
     if (job.status == JobStatus.FAILED) {
