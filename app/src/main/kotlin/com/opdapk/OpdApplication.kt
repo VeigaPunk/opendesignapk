@@ -9,6 +9,7 @@ import coil3.util.DebugLogger
 import coil3.video.VideoFrameDecoder
 import com.opdapk.core.data.AppGraph
 import com.opdapk.core.network.GatewayClient
+import okhttp3.Call
 import okhttp3.OkHttpClient
 
 class OpdApplication : Application() {
@@ -23,8 +24,12 @@ class OpdApplication : Application() {
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .components {
-                    // Thumbnails travel the same pinned, redirect-free client as every API call.
-                    add(OkHttpNetworkFetcherFactory(callFactory = { graph.currentClient ?: OkHttpClient() }))
+                    // Thumbnails travel the same pinned, redirect-free client as every API call. Coil
+                    // asks for its call factory once, so the client is looked up per call: a new
+                    // pairing brings a new pin.
+                    val unpaired by lazy { OkHttpClient() }
+                    val calls = Call.Factory { request -> (graph.currentClient ?: unpaired).newCall(request) }
+                    add(OkHttpNetworkFetcherFactory(callFactory = { calls }))
                     add(VideoFrameDecoder.Factory())
                 }
                 .crossfade(true)
