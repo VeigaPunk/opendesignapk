@@ -9,6 +9,7 @@ import com.opdapk.core.model.Status
 import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.GatewayEndpoint
 import com.opdapk.core.network.GatewayException
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Everything the UI may know about the gateway link. There is deliberately no token field: the
@@ -251,7 +251,6 @@ class GatewayRepository(
         }
     }
 
-    /** Called by any request that receives a 401: the token is stale, the pairing is not. */
     /**
      * Records that the gateway could not be reached by a real call, without dropping the pairing.
      * A later successful [refresh] moves the state back to ONLINE.
@@ -271,6 +270,7 @@ class GatewayRepository(
         }
     }
 
+    /** Called by any request that receives a 401: the token is stale, the pairing is not. */
     fun noteUnauthorized() {
         _state.update { snapshot ->
             if (snapshot.state == ConnectionState.UNPAIRED) {
@@ -316,10 +316,13 @@ class GatewayRepository(
         if (!sameDevice) epoch.incrementAndGet()
         _state.update { snapshot ->
             if (sameDevice) {
-                snapshot.copy(pairing = pairing)
+                snapshot.copy(pairing = pairing, loaded = true)
             } else {
                 snapshot.copy(
                     pairing = pairing,
+                    // The store has answered. A gate waiting on this must not also wait for the
+                    // network check below, which an unreachable gateway holds until its timeout.
+                    loaded = true,
                     state = if (snapshot.state == ConnectionState.UNPAIRED) ConnectionState.CONNECTING else snapshot.state,
                 )
             }
