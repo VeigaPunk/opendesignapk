@@ -2,8 +2,13 @@ package com.opdapk.feature.studio.state
 
 import com.opdapk.core.designsystem.schema.validate
 import com.opdapk.core.model.AmrModel
+import com.opdapk.core.model.Job
+import com.opdapk.core.model.JobKinds
 import com.opdapk.core.model.Platform
+import com.opdapk.core.model.double
 import com.opdapk.core.model.obj
+import com.opdapk.core.model.string
+import com.opdapk.core.model.strings
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -169,7 +174,7 @@ private fun referenceIssue(form: GenerateForm, model: AmrModel?): String? {
     if (model == null) return null
     if (!StudioModels.acceptsReferences(model)) return "This model does not accept reference images."
     val max = StudioModels.referenceMax(model) ?: return null
-    return if (count > max) "This model takes at most $max reference image(s)." else null
+    return if (count > max) "This model takes at most ${if (max == 1) "one reference image" else "$max reference images"}." else null
 }
 
 private fun paramsIssues(form: GenerateForm, model: AmrModel?): Map<String, String> {
@@ -250,5 +255,36 @@ fun buildSubmission(form: GenerateForm, model: AmrModel): GenerateSubmission {
         durationSec = if (form.kind == GenerationKind.VIDEO) form.durationSec else null,
         params = JsonObject(params),
         voice = if (audioKind == AudioKind.SPEECH) form.voice else null,
+    )
+}
+
+/**
+ * The form a finished generation was sent from, so it can be changed and sent again as a new one.
+ *
+ * Only what the job recorded is filled in; the gateway keeps an audio prompt inside `params`. Null
+ * for a job this form cannot describe, such as a cover.
+ */
+fun formOf(job: Job): GenerateForm? {
+    val kind = when (job.kind) {
+        JobKinds.AMR_IMAGE -> GenerationKind.IMAGE
+        JobKinds.AMR_VIDEO -> GenerationKind.VIDEO
+        JobKinds.AMR_AUDIO -> GenerationKind.AUDIO
+        else -> return null
+    }
+    val input = job.input ?: return null
+    val model = input.string("model") ?: return null
+    val params = input.obj("params") ?: JsonObject(emptyMap())
+    val promptField = AudioKind.entries.map { it.promptField }.distinct()
+        .firstOrNull { kind == GenerationKind.AUDIO && it in params }
+    return GenerateForm(
+        kind = kind,
+        modelId = model,
+        platformId = input.string("platform"),
+        prompt = if (promptField != null) params.string(promptField).orEmpty() else input.string("prompt").orEmpty(),
+        params = JsonObject(params.filterKeys { it != promptField }),
+        referenceIds = input.strings("refAssetIds"),
+        seedText = input.primitiveText("seed").orEmpty(),
+        durationSec = input.double("durationSec")?.toInt(),
+        voice = input.string("voice"),
     )
 }

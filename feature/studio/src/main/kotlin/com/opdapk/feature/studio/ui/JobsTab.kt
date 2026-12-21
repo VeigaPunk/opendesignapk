@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -88,19 +90,11 @@ private fun JobsOverview(state: StudioUiState, viewModel: StudioViewModel) {
             item(key = "empty") {
                 EmptyState(
                     title = "Nothing running",
+                    icon = Icons.Outlined.WorkOutline,
                     message = "Generations and cover compositions you start appear here while they run.",
                     actionLabel = "Generate something",
                     onAction = { viewModel.selectTab(StudioTab.GENERATE) },
                 )
-            }
-        }
-
-        if (finished.isNotEmpty()) {
-            item(key = "finished-heading") {
-                SectionHeading("Finished recently")
-            }
-            items(finished, key = { job -> "finished-${job.id}" }) { job ->
-                JobProgressCard(job = job, onClick = { viewModel.openJob(job.id) })
             }
         }
 
@@ -109,6 +103,15 @@ private fun JobsOverview(state: StudioUiState, viewModel: StudioViewModel) {
                 SectionHeading("Running now")
             }
             items(active, key = { job -> "active-${job.id}" }) { job ->
+                JobProgressCard(job = job, onClick = { viewModel.openJob(job.id) })
+            }
+        }
+
+        if (finished.isNotEmpty()) {
+            item(key = "finished-heading") {
+                SectionHeading("Finished recently")
+            }
+            items(finished, key = { job -> "finished-${job.id}" }) { job ->
                 JobProgressCard(job = job, onClick = { viewModel.openJob(job.id) })
             }
         }
@@ -126,8 +129,6 @@ private fun JobDetail(
     val asset = state.selectedAsset
     val provenance = state.selectedProvenance
     var projectChooserOpen by remember(job.id) { mutableStateOf(false) }
-    // A settled job's last phase ("Saving to the gateway") is over; only a running job says where it is.
-    val phase = job.progress?.takeUnless { job.status.isTerminal }?.phase?.takeIf { it.isNotBlank() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -145,16 +146,6 @@ private fun JobDetail(
 
         item(key = "card") {
             JobProgressCard(job = job)
-        }
-
-        if (phase != null) {
-            item(key = "phase") {
-                Text(
-                    text = phaseSentence(phase),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
 
         if (job.status.isActive) {
@@ -224,6 +215,19 @@ private fun JobDetail(
         if (provenance != null && provenance.hasAnything) {
             item(key = "provenance") {
                 ProvenanceCard(summary = provenance)
+            }
+        }
+
+        if (job.status.isTerminal && viewModel.canReuse(job)) {
+            item(key = "reuse") {
+                Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
+                    ActionButton(label = "Use these settings again", onClick = { viewModel.reuseJob(job) })
+                    Text(
+                        text = "Fills in the Generate form. Nothing is sent or charged until you generate.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
@@ -371,13 +375,3 @@ private fun SectionHeading(text: String) {
     )
 }
 
-/** The gateway phases, said the way a person would say them. */
-private fun phaseSentence(phase: String): String = when (phase) {
-    "submitting" -> "Sending the request"
-    "generating" -> "The model is generating"
-    "downloading" -> "Downloading the result"
-    "storing" -> "Saving to the gateway"
-    "compose" -> "Rendering the cover"
-    "store" -> "Saving to the gateway"
-    else -> phase
-}

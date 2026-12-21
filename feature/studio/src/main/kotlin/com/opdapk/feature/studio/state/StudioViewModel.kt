@@ -12,6 +12,7 @@ import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.BudgetStatus
 import com.opdapk.core.model.ComposeTemplate
+import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.CostConfirmation
 import com.opdapk.core.model.CostEstimate
 import com.opdapk.core.model.CoverRequest
@@ -25,14 +26,13 @@ import com.opdapk.core.model.Status
 import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.GatewayException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job as CoroutineJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.coroutines.Job as CoroutineJob
 
 /** What the Studio screen is showing right now. */
 data class StudioUiState(
@@ -167,11 +167,16 @@ class StudioViewModel(
             env.jobs.collect { jobs -> _state.update { it.withJobs(jobs) } }
         }
         viewModelScope.launch {
-            env.connection.collect {
+            var online = false
+            env.connection.collect { snapshot ->
                 val api = env.api
+                val cameBack = !online && snapshot.state == ConnectionState.ONLINE
+                online = snapshot.state == ConnectionState.ONLINE
                 // A quote from one gateway never confirms a submission on another.
                 if (pending != null && pending?.api !== api) dropPending()
-                if (api !== loadedFor && api != null) load(api)
+                if (api == null) return@collect
+                // A catalogue that failed while the gateway was away loads itself once it is back.
+                if (api !== loadedFor || (cameBack && _state.value.catalogueError != null)) load(api)
             }
         }
         env.api?.let { load(it) }
@@ -414,6 +419,39 @@ class StudioViewModel(
 
     private fun refuseReference(reason: String) {
         _state.update { it.copy(submitError = StudioMessage(title = "Reference not added", body = reason)) }
+    }
+
+    /** Whether [reuseJob] can fill the form from this job. */
+    fun canReuse(job: Job): Boolean = formOf(job) != null
+
+    /**
+     * Fills the Generate form with the settings of an earlier generation. It never submits: a paid
+     * run still goes through the form's own checks and the cost gate.
+     */
+    fun reuseJob(job: Job) {
+        val form = formOf(job) ?: return
+        dropQuote()
+        _state.update {
+            it.copy(
+                tab = StudioTab.GENERATE,
+                selectedJobId = null,
+                form = form,
+                draftNote = null,
+                submitError = null,
+                pushNote = null,
+            )
+        }
+        handle[KEY_TAB] = StudioTab.GENERATE.name
+        handle[KEY_JOB] = null
+        handle[KEY_KIND] = form.kind.wire
+        handle[KEY_MODEL] = form.modelId
+        handle[KEY_PLATFORM] = form.platformId
+        handle[KEY_PROMPT] = form.prompt
+        handle[KEY_PARAMS] = encodeParams(form.params)
+        handle[KEY_REFS] = ArrayList(form.referenceIds)
+        handle[KEY_SEED] = form.seedText
+        handle[KEY_DURATION] = form.durationSec
+        handle[KEY_VOICE] = form.voice
     }
 
     fun dismissDraftNote() = _state.update { it.copy(draftNote = null) }

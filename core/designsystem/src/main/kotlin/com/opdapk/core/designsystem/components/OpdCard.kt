@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 fun OpdCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
     selected: Boolean = false,
     border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -33,6 +34,7 @@ fun OpdCard(
     if (onClick != null) {
         Card(
             onClick = onClick,
+            enabled = enabled,
             modifier = width,
             shape = MaterialTheme.shapes.medium,
             colors = colors,
