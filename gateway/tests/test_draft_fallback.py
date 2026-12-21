@@ -112,7 +112,9 @@ def upstream(monkeypatch: pytest.MonkeyPatch):
     server = _DraftUpstream()
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), _handler(server))
     httpd.daemon_threads = True
-    thread = threading.Thread(target=httpd.serve_forever, name="fake-draft-upstream", daemon=True)
+    thread = threading.Thread(
+        target=httpd.serve_forever, args=(0.01,), name="fake-draft-upstream", daemon=True
+    )
     thread.start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     monkeypatch.setenv("AMR_API_KEY", _KEY)
