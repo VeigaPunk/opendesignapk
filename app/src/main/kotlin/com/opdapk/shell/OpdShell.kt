@@ -393,7 +393,7 @@ private fun ActivitySheet(
         // window does not guarantee; a collector here makes the sheet a direct observer, so a job
         // inserted while the sheet is open appears without closing it.
         val liveJobs by jobs.collectAsState(initial = initialJobs)
-        val ordered = activityRows(liveJobs)
+        val ordered = remember(liveJobs) { activityRows(liveJobs) }
         val listState = rememberLazyListState()
         // A keyed lazy list keeps the first visible row anchored when a job is inserted above it,
         // so a row added while the sheet is open would land just outside the viewport. Follow the

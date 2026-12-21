@@ -12,6 +12,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val MAX_JSON_CHARS = 24_000
+private val CAMEL_BOUNDARY = Regex("([a-z0-9])([A-Z])")
 
 // Built per call: a formatter bound to the locale at class load never follows a locale change.
 private fun timestampFormat(): DateTimeFormatter =
@@ -47,7 +48,7 @@ internal fun groupHex(value: String): String =
 /** `camelCase`, `snake_case` and `kebab-case` keys as a sentence. */
 internal fun humanLabel(key: String): String {
     val spaced = key
-        .replace(Regex("([a-z0-9])([A-Z])"), "$1 $2")
+        .replace(CAMEL_BOUNDARY, "$1 $2")
         .replace('_', ' ')
         .replace('-', ' ')
         .trim()
