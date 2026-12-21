@@ -1,10 +1,13 @@
 package com.opdapk.feature.design
 
+import com.opdapk.core.model.OpdJson
 import com.opdapk.core.model.string
 import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.GatewayException
+import com.opdapk.core.network.streamingClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -23,7 +26,10 @@ internal data class OdRunEvent(
     val id: Long?,
     val event: String?,
     val data: String,
-)
+) {
+    /** [data] as a JSON object, or null when it is anything else. */
+    fun payload(): JsonObject? = runCatching { OpdJson.parseToJsonElement(data) as? JsonObject }.getOrNull()
+}
 
 private enum class StreamOutcome { ENDED, CLOSED, FAILED, UNAUTHORIZED }
 
@@ -38,7 +44,8 @@ private fun backoffMillis(attempt: Int): Long = minOf(30_000L, 1_000L shl minOf(
  * It keeps what the contract asks a client to keep: numeric ids, event names and the framing, so a
  * drop can resume with `Last-Event-ID` and nothing is replayed twice. `end` completes the flow; a
  * stream that closes without `end` reconnects from the highest id seen. A rejected token ends the
- * flow with [GatewayException.STREAM_ENDED]; a bounded number of failed reconnects does the same.
+ * flow with [GatewayException.STREAM_ENDED]; a bounded number of reconnects in a row that deliver
+ * nothing new does the same. A slow collector holds the socket back instead of losing frames.
  *
  * [startAfterId] resumes a stream the caller already consumed. A single record larger than 256 KiB
  * is skipped rather than ending the stream.
@@ -49,7 +56,7 @@ internal fun odRunEventStream(
     startAfterId: Long = 0L,
     maxFailedReconnects: Int = 6,
 ): Flow<OdRunEvent> = callbackFlow {
-    val client = api.httpClient()
+    val client = api.streamingClient()
     val highestId = AtomicLong(startAfterId)
     val currentCall = AtomicReference<Call?>(null)
     var sawEnd = false
@@ -72,7 +79,7 @@ internal fun odRunEventStream(
                 currentCall.set(call)
                 val outcome = try {
                     call.execute().use { response ->
-                        readRunEvents(response, highestId) { frame -> trySend(frame) }
+                        readRunEvents(response, highestId) { frame -> trySendBlocking(frame) }
                     }
                 } catch (_: IOException) {
                     StreamOutcome.FAILED
@@ -95,6 +102,7 @@ internal fun odRunEventStream(
                     }
 
                     StreamOutcome.FAILED, StreamOutcome.CLOSED -> {
+                        if (highestId.get() > last) failedReconnects = 0
                         if (++failedReconnects > maxFailedReconnects) {
                             close(
                                 GatewayException.transport(

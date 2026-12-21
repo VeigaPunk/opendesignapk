@@ -593,7 +593,7 @@ internal class ProjectFilesViewModel(
 internal fun normalizeProjectFilePath(raw: String): String? {
     val path = raw.trim().replace('\\', '/')
     if (path.isEmpty() || path.length > 1024) return null
-    if (path.startsWith('/') || Regex("^[A-Za-z]:/").containsMatchIn(path)) return null
+    if (path.startsWith('/') || WINDOWS_DRIVE.containsMatchIn(path)) return null
     if (path.any { it.code < 0x20 || it == '\u007f' }) return null
     val segments = path.split('/')
     if (segments.any { it.isEmpty() || it == "." || it == ".." }) return null
