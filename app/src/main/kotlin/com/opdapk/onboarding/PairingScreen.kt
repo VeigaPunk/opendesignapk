@@ -1,8 +1,14 @@
 package com.opdapk.onboarding
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.view.ViewGroup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -52,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -65,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.lifecycle.viewModelScope
@@ -77,11 +86,11 @@ import com.opdapk.core.model.ErrorCodes
 import com.opdapk.core.model.int
 import com.opdapk.core.network.GatewayException
 import com.opdapk.nav.PairingLink
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 internal const val PAIRING_LINK_INCOMPLETE =
     "That link is missing the gateway address or the code — type them below."
@@ -100,6 +109,19 @@ private const val NOT_A_PAIRING_CODE = "That is not a pairing code from the gate
  */
 internal fun pairingLinkProblem(url: String?, code: String?): String? =
     if (url.isNullOrBlank() || code.isNullOrBlank()) PAIRING_LINK_INCOMPLETE else null
+
+/** The gateway prints eight digits, and a shorter code can only be refused. */
+internal const val PAIRING_CODE_LENGTH = 8
+
+/** What the code field says under itself: where the code comes from, then how much is missing. */
+internal fun pairingCodeHint(code: String): String {
+    val missing = PAIRING_CODE_LENGTH - code.length
+    return when {
+        code.isEmpty() -> "Run opdgw pair on the host to get one. It works once, for 10 minutes."
+        missing > 0 -> if (missing == 1) "1 more digit" else "$missing more digits"
+        else -> "All $PAIRING_CODE_LENGTH digits entered."
+    }
+}
 
 /**
  * Pairing: scan the terminal QR or type the address and the eight-digit code. The QR carries the
@@ -161,6 +183,16 @@ fun PairingScreen(
         scanning = false
         notice = pairingLinkProblem(url, code)
         pairing.detailsChanged()
+    }
+
+    val canPair = !pairing.pairing && url.isNotBlank() && code.length == PAIRING_CODE_LENGTH
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    fun submit() {
+        if (!canPair) return
+        // The keyboard would cover the answer, which appears under the fields.
+        keyboard?.hide()
+        pairing.pair(url, code, fingerprint)
     }
 
     LaunchedEffect(pairing.paired) {
@@ -257,15 +289,25 @@ fun PairingScreen(
                 OutlinedTextField(
                     value = url,
                     onValueChange = { value ->
-                        url = value
-                        notice = null
-                        pairing.detailsChanged()
+                        // The terminal prints the whole link under the QR; pasting it here fills in
+                        // the address, the code and the certificate pin together.
+                        val link = PairingLink.parse(value)
+                        if (link != null) {
+                            applyLink(link)
+                        } else {
+                            url = value
+                            notice = null
+                            pairing.detailsChanged()
+                        }
                     },
                     label = { Text("Gateway address") },
                     placeholder = { Text("https://studio.local:8790") },
                     singleLine = true,
-                    supportingText = { Text("Plain http:// is only for a gateway reached over USB.") },
+                    supportingText = {
+                        Text("Or paste the whole opdapk:// link. Plain http:// is only for a gateway reached over USB.")
+                    },
                     keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Next,
                     ),
@@ -274,13 +316,15 @@ fun PairingScreen(
                 OutlinedTextField(
                     value = code,
                     onValueChange = { value ->
-                        code = value.filter(Char::isDigit).take(8)
+                        code = value.filter(Char::isDigit).take(PAIRING_CODE_LENGTH)
                         notice = null
                         pairing.detailsChanged()
                     },
                     label = { Text("Pairing code") },
-                    placeholder = { Text("8 digits") },
+                    placeholder = { Text("$PAIRING_CODE_LENGTH digits") },
                     singleLine = true,
+                    supportingText = { Text(pairingCodeHint(code)) },
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.NumberPassword,
                         imeAction = ImeAction.Done,
@@ -307,8 +351,8 @@ fun PairingScreen(
                     )
                 }
                 Button(
-                    enabled = !pairing.pairing && url.isNotBlank() && code.length >= 6,
-                    onClick = { pairing.pair(url, code, fingerprint) },
+                    enabled = canPair,
+                    onClick = ::submit,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
@@ -414,7 +458,8 @@ private fun rateLimitedMessage(retryAfterSec: Int?): String {
 
 /**
  * Camera preview with one QR decoder. One frame is analysed at a time, so a slow device drops
- * frames instead of queueing them, and a decoded link is delivered once, on the main thread.
+ * frames instead of queueing them, and a decoded link is delivered once, on the main thread. A QR
+ * code that is not a pairing link is reported once and scanning goes on.
  *
  * A missing permission, a missing camera or a camera that cannot be bound all end on the manual
  * form with a plain explanation; the preview is never left as an empty box.
@@ -435,9 +480,22 @@ private fun ScannerPanel(
                 PackageManager.PERMISSION_GRANTED,
         )
     }
+    // After a second refusal Android stops showing the dialog, so asking again does nothing and the
+    // only way back is the app's own page in system settings.
+    var blocked by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { result -> granted = result }
+    ) { result ->
+        granted = result
+        blocked = !result && context.findActivity()
+            ?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false
+    }
+    LifecycleResumeEffect(Unit) {
+        // Coming back from system settings with the camera allowed opens the preview by itself.
+        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        onPauseOrDispose { }
+    }
 
     LaunchedEffect(Unit) {
         if (!granted) permissionLauncher.launch(Manifest.permission.CAMERA)
@@ -456,16 +514,27 @@ private fun ScannerPanel(
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
             ) {
                 Text(
-                    text = "The camera is only used to read the pairing code. You can type the details instead.",
+                    text = if (blocked) {
+                        "Android has blocked the camera for this app. Allow it in the app's settings, " +
+                            "or type the details instead."
+                    } else {
+                        "The camera is only used to read the pairing code. You can type the details instead."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Button(
-                    onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    onClick = {
+                        if (blocked) {
+                            context.openAppSettings()
+                        } else {
+                            permissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = OpdSpacing.touchTarget),
                 ) {
-                    Text("Allow camera")
+                    Text(if (blocked) "Open app settings" else "Allow camera")
                 }
                 TextButton(
                     onClick = onTypeInstead,
@@ -484,6 +553,7 @@ private fun ScannerPanel(
     val providerRef = remember { AtomicReference<ProcessCameraProvider?>(null) }
     val disposed = remember { AtomicBoolean(false) }
     val handled = remember { AtomicBoolean(false) }
+    val rejected = remember { AtomicReference<String?>(null) }
     val linkState = rememberUpdatedState(onLink)
     val unavailableState = rememberUpdatedState(onUnavailable)
 
@@ -550,8 +620,14 @@ private fun ScannerPanel(
                                             it.pixelStride,
                                         )
                                     }
-                                    if (text != null && handled.compareAndSet(false, true)) {
-                                        mainExecutor.execute { linkState.value(PairingLink.parse(text)) }
+                                    val link = text?.let(PairingLink::parse)
+                                    if (link != null) {
+                                        if (handled.compareAndSet(false, true)) {
+                                            mainExecutor.execute { linkState.value(link) }
+                                        }
+                                    } else if (text != null && rejected.getAndSet(text) != text) {
+                                        // Some other QR code in view: say so once and keep looking.
+                                        mainExecutor.execute { linkState.value(null) }
                                     }
                                 } finally {
                                     image.close()
@@ -568,6 +644,17 @@ private fun ScannerPanel(
             }
         },
     )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private fun Context.openAppSettings() {
+    val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+    runCatching { startActivity(page) }
 }
 
 /** Human-readable device name for the gateway's device list. */
