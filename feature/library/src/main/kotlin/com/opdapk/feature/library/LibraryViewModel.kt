@@ -145,11 +145,6 @@ internal class LibraryViewModel(
 
     val connection: StateFlow<ConnectionSnapshot> = env.connection
 
-    /** True while the gateway link is down or the token was rejected. */
-    val offline: StateFlow<Boolean> = env.connection
-        .map { it.state.isOffline() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, env.connection.value.state.isOffline())
-
     private val liveAssets: StateFlow<List<Asset>> = env.liveAssets
     private val liveJobs: StateFlow<List<Job>> = env.liveJobs
 
@@ -854,9 +849,6 @@ internal class GraphEnvironment(private val graph: AppGraph) : LibraryEnvironmen
 
     override suspend fun deleteAsset(id: String) = graph.jobs.deleteAsset(id)
 }
-
-private fun ConnectionState.isOffline(): Boolean =
-    this == ConnectionState.OFFLINE || this == ConnectionState.UNAUTHORIZED
 
 private fun kindFromName(name: String): AssetKind? = AssetKind.entries.firstOrNull { it.name == name }
 

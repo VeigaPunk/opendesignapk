@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -481,14 +482,22 @@ private fun ScannerPanel(
         )
     }
     // After a second refusal Android stops showing the dialog, so asking again does nothing and the
-    // only way back is the app's own page in system settings.
+    // only way back is the app's own page in system settings. Closing the dialog without an answer
+    // looks the same as that once, so a first refusal without a rationale is asked again.
     var blocked by rememberSaveable { mutableStateOf(false) }
+    var hadRationale by rememberSaveable { mutableStateOf(false) }
+    var refusals by rememberSaveable { mutableIntStateOf(0) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { result ->
         granted = result
-        blocked = !result && context.findActivity()
-            ?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false
+        val rationale = context.canExplainCamera()
+        if (!result) refusals++
+        blocked = !result && !rationale && (hadRationale || refusals > 1)
+    }
+    fun askForCamera() {
+        hadRationale = context.canExplainCamera()
+        permissionLauncher.launch(Manifest.permission.CAMERA)
     }
     LifecycleResumeEffect(Unit) {
         // Coming back from system settings with the camera allowed opens the preview by itself.
@@ -498,7 +507,7 @@ private fun ScannerPanel(
     }
 
     LaunchedEffect(Unit) {
-        if (!granted) permissionLauncher.launch(Manifest.permission.CAMERA)
+        if (!granted) askForCamera()
     }
 
     if (!granted) {
@@ -527,7 +536,7 @@ private fun ScannerPanel(
                         if (blocked) {
                             context.openAppSettings()
                         } else {
-                            permissionLauncher.launch(Manifest.permission.CAMERA)
+                            askForCamera()
                         }
                     },
                     modifier = Modifier
@@ -651,6 +660,10 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+/** True between the first refusal and the one after which Android stops asking. */
+private fun Context.canExplainCamera(): Boolean =
+    findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == true
 
 private fun Context.openAppSettings() {
     val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
