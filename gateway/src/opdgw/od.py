@@ -90,6 +90,9 @@ _MAX_ZIP_BYTES = 100 * 1024 * 1024
 #: A daemon JSON response; lists stay well below this.
 _MAX_JSON_BYTES = 16 * 1024 * 1024
 _MAX_SSE_BYTES = 1024 * 1024
+#: JSON bodies above this are decoded, scrubbed and re-encoded on a worker thread, so one
+#: large catalog or conversation never stalls the event streams sharing the loop.
+_INLINE_JSON_BYTES = 64 * 1024
 #: SSE line terminators: LF, CR and CRLF.
 _SSE_LINE = re.compile(rb"\r\n?|\n")
 #: A daemon error body only needs its first sentence.
@@ -314,6 +317,27 @@ def _normalized_key(key: str) -> str:
     return _NON_ALNUM_RE.sub("", lower)
 
 
+#: How :func:`_scrub_value` treats an object member, decided by its key alone.
+_KEEP, _DROP, _REDACT, _DONE_KEY, _BARE_KEY = range(5)
+#: Longer keys are classified without being remembered, so the cache stays small.
+_MAX_CACHED_KEY = 64
+
+
+def _classify_key(raw_key: str) -> tuple[str, int]:
+    key = _normalized_key(raw_key)
+    if key in _PATH_KEYS:
+        return key, _DROP
+    if key in _SECRET_KEYS or _SECRET_KEY_RE.search(key):
+        return key, _REDACT
+    if key == "donekey":
+        return key, _DONE_KEY
+    return key, _BARE_KEY if key == "key" else _KEEP
+
+
+#: Payloads repeat a small set of field names thousands of times.
+_classify_cached_key = functools.lru_cache(maxsize=2048)(_classify_key)
+
+
 def _is_secret_query_key(key: str) -> bool:
     normalized = _normalized_key(key)
     return normalized in _URL_SECRET_PARAMS or normalized.endswith(
@@ -396,67 +420,50 @@ def _scrub_value(
     text previews, file version contents) while still removing gateway
     credentials, daemon-host URLs, path keys and credential-shaped keys.
     """
-    if isinstance(value, dict):
-        done_key_event = value.get("kind") == "done_key" or value.get("type") == "done_key"
-        cleaned: dict[str, Any] = {}
-        for raw_key, item in value.items():
-            if not isinstance(raw_key, str):
-                continue
-            key = _normalized_key(raw_key)
-            if key in _PATH_KEYS:
-                continue
-            if key in _SECRET_KEYS or _SECRET_KEY_RE.search(key):
-                cleaned[raw_key] = _REDACTED if isinstance(item, str) else None
-                continue
-            if done_key_event and key == "key":
-                cleaned[raw_key] = _REDACTED if isinstance(item, str) else None
-                continue
-            if key == "donekey":
-                if isinstance(item, dict):
-                    nested = _scrub_value(
-                        item,
-                        url_pattern,
-                        secrets,
-                        preserve_paths=preserve_paths,
-                        content_fields=content_fields,
-                    )
-                    if isinstance(nested, dict) and "key" in nested:
-                        nested["key"] = _REDACTED
-                    cleaned[raw_key] = nested
-                elif isinstance(item, str):
-                    cleaned[raw_key] = _REDACTED
-                continue
-            cleaned[raw_key] = _scrub_value(
-                item,
-                url_pattern,
-                secrets,
-                preserve_paths=preserve_paths or key in content_fields,
-                content_fields=content_fields,
-            )
-        return cleaned
-    if isinstance(value, list):
-        return [
-            _scrub_value(
-                item,
-                url_pattern,
-                secrets,
-                preserve_paths=preserve_paths,
-                content_fields=content_fields,
-            )
-            for item in value
-        ]
-    if isinstance(value, str):
-        text = value
+
+    def scrub_text(text: str, keep_paths: bool) -> str:
         # Only the exact credentials the gateway sends: a pattern would also
         # rewrite ordinary design text such as "Basic layout".
         for secret in secrets:
             text = text.replace(secret, _REDACTED)
+        # Both patterns need a slash, which most ids, labels and statuses do not have.
+        if "/" not in text:
+            return text
         if url_pattern is not None:
             text = url_pattern.sub(_REDACTED, text)
-        if preserve_paths:
-            return text
-        return _HOST_PATH_RE.sub(_REDACTED, text)
-    return value
+        return text if keep_paths else _HOST_PATH_RE.sub(_REDACTED, text)
+
+    def walk(node: Any, keep_paths: bool) -> Any:
+        if isinstance(node, str):
+            return scrub_text(node, keep_paths)
+        if isinstance(node, list):
+            return [walk(item, keep_paths) for item in node]
+        if not isinstance(node, dict):
+            return node
+        done_key_event = node.get("kind") == "done_key" or node.get("type") == "done_key"
+        cleaned: dict[str, Any] = {}
+        for raw_key, item in node.items():
+            if not isinstance(raw_key, str):
+                continue
+            classify = _classify_cached_key if len(raw_key) <= _MAX_CACHED_KEY else _classify_key
+            key, treatment = classify(raw_key)
+            if treatment == _DROP:
+                continue
+            if treatment == _REDACT or (treatment == _BARE_KEY and done_key_event):
+                cleaned[raw_key] = _REDACTED if isinstance(item, str) else None
+            elif treatment == _DONE_KEY:
+                if isinstance(item, dict):
+                    nested = walk(item, keep_paths)
+                    if "key" in nested:
+                        nested["key"] = _REDACTED
+                    cleaned[raw_key] = nested
+                elif isinstance(item, str):
+                    cleaned[raw_key] = _REDACTED
+            else:
+                cleaned[raw_key] = walk(item, keep_paths or key in content_fields)
+        return cleaned
+
+    return walk(value, preserve_paths)
 
 
 _MESSAGE_CONTENT_KEYS = frozenset({"content", "events"})
@@ -623,6 +630,12 @@ def _upstream_invalid(message: str) -> GatewayError:
     return GatewayError("upstream_error", message, retryable=True, status=502)
 
 
+def _response_too_large() -> GatewayError:
+    return GatewayError(
+        "payload_too_large", "Open Design response is too large", retryable=False, status=413
+    )
+
+
 def _desktop_export_unavailable(format_name: str, renderer: str) -> GatewayError:
     """The requested export needs the daemon's desktop renderer, which is not there."""
     return GatewayError(
@@ -652,13 +665,6 @@ def _decode_json_body(data: bytes) -> Any:
 
 def _json_bytes(payload: Any) -> bytes:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-
-
-def _scrubbed_json_bytes(data: bytes, od: OpenDesign) -> bytes:
-    """Re-serialize a daemon JSON body with host paths and credentials removed."""
-    if not data:
-        return b""
-    return _json_bytes(_scrub(_decode_json_body(data), od.daemon_url, od._secrets))
 
 
 def _has_body(request: Request) -> bool:
@@ -712,11 +718,29 @@ def _response_headers(
     return headers
 
 
-def _json_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
-    headers = dict(_SECURITY_HEADERS)
-    if extra:
-        headers.update(extra)
-    return headers
+async def _render_json(
+    od: OpenDesign,
+    status_code: int,
+    upstream_headers: httpx.Headers,
+    data: bytes,
+    *,
+    transform: Callable[[Any], Any] | None = None,
+) -> Response:
+    """Answer with a daemon JSON body after ``transform``, which defaults to a plain scrub."""
+
+    def render() -> bytes:
+        payload = _decode_json_body(data)
+        if transform is None:
+            payload = _scrub(payload, od.daemon_url, od._secrets)
+        else:
+            payload = transform(payload)
+        return _json_bytes(payload)
+
+    headers = _response_headers(upstream_headers)
+    if data:
+        headers.setdefault("content-type", "application/json; charset=utf-8")
+        data = await run_in_threadpool(render) if len(data) > _INLINE_JSON_BYTES else render()
+    return Response(data, status_code=status_code, headers=headers)
 
 
 def _json_response(
@@ -724,7 +748,7 @@ def _json_response(
 ) -> JSONResponse:
     if od is not None:
         payload = _scrub(payload, od.daemon_url, od._secrets)
-    return JSONResponse(payload, status_code=status_code, headers=_json_headers())
+    return JSONResponse(payload, status_code=status_code, headers=_SECURITY_HEADERS)
 
 
 def _bare_not_found() -> Response:
@@ -1501,20 +1525,8 @@ class OpenDesign:
         return summary
 
     async def _probe(self, path: str) -> Any:
-        stream = await self.open(
-            "GET",
-            path,
-            accept="application/json",
-            timeout=_STATUS_TIMEOUT,
-        )
-        try:
-            data = await stream.read(_MAX_JSON_BYTES)
-        finally:
-            await stream.aclose()
-        try:
-            return json.loads(data.decode("utf-8"))
-        except (ValueError, UnicodeError):
-            raise _upstream_invalid("Open Design daemon returned invalid JSON") from None
+        _, _, data = await self.call("GET", path, timeout=_STATUS_TIMEOUT)
+        return _decode_json_body(data)
 
 
 # ── Route table ─────────────────────────────────────────────────────────────
@@ -2832,26 +2844,10 @@ def _fill_path(template: str, action: str, request: Request) -> str:
     return path
 
 
-async def _read_json(stream: UpstreamStream) -> Any:
-    return _decode_json_body(await stream.read(_MAX_JSON_BYTES))
-
-
-async def _raw_response(
-    stream: UpstreamStream, *, sandbox: bool, limit: int | None = None
+async def _relay(
+    stream: UpstreamStream, headers: dict[str, str], *, limit: int | None = None
 ) -> Response:
-    headers = _response_headers(stream.headers, sandbox=sandbox)
-    if sandbox:
-        headers["referrer-policy"] = "no-referrer"
-    if limit is not None:
-        declared = _content_length(stream.headers)
-        if declared is not None and declared > limit:
-            await stream.aclose()
-            raise GatewayError(
-                "payload_too_large",
-                "Open Design response is too large",
-                retryable=False,
-                status=413,
-            )
+    """Pass a daemon body through chunk by chunk, closing the upstream response at the end."""
     if stream.status_code in {204, 205}:
         await stream.aclose()
         return Response(b"", status_code=stream.status_code, headers=headers)
@@ -2860,20 +2856,27 @@ async def _raw_response(
         total = 0
         try:
             async for chunk in stream.iter_bytes():
-                if limit is not None:
-                    total += len(chunk)
-                    if total > limit:
-                        raise GatewayError(
-                            "payload_too_large",
-                            "Open Design response is too large",
-                            retryable=False,
-                            status=413,
-                        )
+                total += len(chunk)
+                if limit is not None and total > limit:
+                    raise _response_too_large()
                 yield chunk
         finally:
             await stream.aclose()
 
     return StreamingResponse(body(), status_code=stream.status_code, headers=headers)
+
+
+async def _raw_response(
+    stream: UpstreamStream, *, sandbox: bool, limit: int | None = None
+) -> Response:
+    headers = _response_headers(stream.headers, sandbox=sandbox)
+    if sandbox:
+        headers["referrer-policy"] = "no-referrer"
+    declared = _content_length(stream.headers)
+    if limit is not None and declared is not None and declared > limit:
+        await stream.aclose()
+        raise _response_too_large()
+    return await _relay(stream, headers, limit=limit)
 
 
 def _sse_event(
@@ -3030,18 +3033,7 @@ async def _handle_preview_file(request: Request) -> Response:
     content_type = stream.headers.get("content-type")
     if content_type:
         headers["content-type"] = content_type
-    if stream.status_code in {204, 205}:
-        await stream.aclose()
-        return Response(b"", status_code=stream.status_code, headers=headers)
-
-    async def body() -> AsyncIterator[bytes]:
-        try:
-            async for chunk in stream.iter_bytes():
-                yield chunk
-        finally:
-            await stream.aclose()
-
-    return StreamingResponse(body(), status_code=stream.status_code, headers=headers)
+    return await _relay(stream, headers)
 
 
 async def _handle_file_preview(request: Request) -> Response:
@@ -3063,17 +3055,8 @@ async def _handle_preview_url(request: Request) -> Response:
     project_id = _project_id(request)
     path = _fill_path(_DAEMON_PATHS["previewUrl"], "previewUrl", request)
     query = _filtered_query(request, "previewUrl")
-    stream = await od.open(
-        "GET",
-        path,
-        query=query,
-        accept="application/json",
-        timeout=_CALL_TIMEOUT,
-    )
-    try:
-        payload = await _read_json(stream)
-    finally:
-        await stream.aclose()
+    _, _, data = await od.call("GET", path, query=query)
+    payload = _decode_json_body(data)
     if not isinstance(payload, dict):
         raise _upstream_invalid("Open Design preview-url returned no file")
     file_name = payload.get("file")
@@ -3152,6 +3135,49 @@ async def _handle_sse_proxy(request: Request, action: str, method: str) -> Respo
     return await _sse_response(stream, od)
 
 
+#: Request bodies checked field by field; every other action forwards its JSON object as is.
+_BODY_VALIDATORS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    "createConversation": _validate_create_conversation,
+    "createProjectFolder": _validate_project_folder_create,
+    "memory": _validate_memory_update,
+    "rejectAutomationProposal": _validate_automation_rejection,
+    "renameProjectFile": _validate_project_file_rename,
+    "restoreFileVersion": _validate_file_version_restore,
+    "runFeedback": _validate_run_feedback,
+    "steerRun": _validate_steer_run,
+    "updateAppConfig": _validate_app_config_update,
+    "updateConversation": _validate_update_conversation,
+    "updateProject": _validate_project_update,
+    "updateTabs": _validate_update_tabs,
+}
+
+
+async def _proxy_body(request: Request, action: str, method: str) -> Any:
+    """The validated body to forward for one proxied call, or ``_UNSET`` for none."""
+    if action == "createProject":
+        project = dict(await _request_json(request, required=False))
+        supplied = project.get("id")
+        if supplied is None or supplied == "":
+            project["id"] = str(uuid.uuid4())
+        else:
+            project["id"] = _safe_id(supplied)
+        return project
+    if action == "deleteProjectFolder":
+        return _validate_project_folder_delete(await _request_json(request, required=True))
+    if method not in {"POST", "PUT", "PATCH"}:
+        return _UNSET
+    if action in _REQUIRED_BODY_ACTIONS or action == "memory" or _has_body(request):
+        supplied_body = await _request_json(request, required=True)
+    elif action in _DEFAULT_BODY_ACTIONS:
+        supplied_body = {}
+    else:
+        return _UNSET
+    if action == "saveMessage":
+        return _validate_save_message(supplied_body, _safe_id(request.path_params.get("mid")))
+    validate = _BODY_VALIDATORS.get(action)
+    return supplied_body if validate is None else validate(supplied_body)
+
+
 async def _handle_proxy(request: Request, action: str, method: str) -> Response:
     od = _od(request)
     path = _fill_path(_DAEMON_PATHS[action], action, request)
@@ -3160,79 +3186,11 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
         raise _bad_request("Open Design live-artifact refresh takes no request body")
     if action in _NO_BODY_ACTIONS and _has_body(request):
         raise _bad_request("Open Design route takes no request body")
-    body: Any = _UNSET
-    if action == "createProject":
-        project = dict(await _request_json(request, required=False))
-        supplied = project.get("id")
-        if supplied is None or supplied == "":
-            project["id"] = str(uuid.uuid4())
-        else:
-            project["id"] = _safe_id(supplied)
-        body = project
-    elif action == "deleteProjectFolder":
-        body = _validate_project_folder_delete(
-            await _request_json(request, required=True)
-        )
-    elif method in {"POST", "PUT", "PATCH"}:
-        required = action in _REQUIRED_BODY_ACTIONS or (
-            action == "memory" and method == "PUT"
-        )
-        if required:
-            supplied_body = await _request_json(request, required=True)
-        elif _has_body(request):
-            supplied_body = await _request_json(request, required=True)
-        elif action in _DEFAULT_BODY_ACTIONS:
-            supplied_body = {}
-        else:
-            supplied_body = None
-        if supplied_body is not None:
-            if action == "updateAppConfig":
-                body = _validate_app_config_update(supplied_body)
-            elif action == "updateProject":
-                body = _validate_project_update(supplied_body)
-            elif action == "renameProjectFile":
-                body = _validate_project_file_rename(supplied_body)
-            elif action == "createProjectFolder":
-                body = _validate_project_folder_create(supplied_body)
-            elif action == "memory" and method == "PUT":
-                body = _validate_memory_update(supplied_body)
-            elif action == "rejectAutomationProposal":
-                body = _validate_automation_rejection(supplied_body)
-            elif action == "createConversation":
-                body = _validate_create_conversation(supplied_body)
-            elif action == "updateConversation":
-                body = _validate_update_conversation(supplied_body)
-            elif action == "restoreFileVersion":
-                body = _validate_file_version_restore(supplied_body)
-            elif action == "updateTabs":
-                body = _validate_update_tabs(supplied_body)
-            elif action == "saveMessage":
-                body = _validate_save_message(
-                    supplied_body,
-                    _safe_id(request.path_params.get("mid")),
-                )
-            elif action == "runFeedback":
-                body = _validate_run_feedback(supplied_body)
-            elif action == "steerRun":
-                body = _validate_steer_run(supplied_body)
-            else:
-                body = supplied_body
-    stream = await od.open(
-        method,
-        path,
-        query=query,
-        body=body,
-        accept="application/json",
-        timeout=_CALL_TIMEOUT,
-    )
-    status_code = stream.status_code
-    upstream_headers = stream.headers
-    try:
-        data = await stream.read(_MAX_JSON_BYTES)
-    finally:
-        await stream.aclose()
-    if data:
-        payload = _decode_json_body(data)
+    body = await _proxy_body(request, action, method)
+    status_code, upstream_headers, data = await od.call(method, path, query=query, body=body)
+    summary = action in _SUMMARY_CATALOGS and request.query_params.get("summary") == "1"
+
+    def transform(payload: Any) -> Any:
         if action == "mediaTasks":
             tasks = payload.get("tasks") if isinstance(payload, dict) else None
             if not isinstance(tasks, list) or not all(isinstance(task, dict) for task in tasks):
@@ -3242,16 +3200,14 @@ async def _handle_proxy(request: Request, action: str, method: str) -> Response:
         list_key = _TEMPLATE_LIST_KEYS.get(action)
         if list_key is not None:
             payload = _template_list(payload, list_key)
-        elif action in _SUMMARY_CATALOGS and request.query_params.get("summary") == "1":
+        elif summary:
             payload = catalog_summary(payload, action)
         projector = _RESPONSE_PROJECTORS.get(action)
         if projector is not None:
             payload = projector(payload, od)
-        data = _json_bytes(_scrub_od_payload(payload, action, od))
-    headers = _response_headers(upstream_headers)
-    if "content-type" not in headers and data:
-        headers["content-type"] = "application/json; charset=utf-8"
-    return Response(data, status_code=status_code, headers=headers)
+        return _scrub_od_payload(payload, action, od)
+
+    return await _render_json(od, status_code, upstream_headers, data, transform=transform)
 
 
 async def _handle_export(request: Request) -> Response:
@@ -3281,7 +3237,7 @@ async def _handle_export(request: Request) -> Response:
         )
 
     job = jobs.submit("od.export", input_dto, work)
-    return JSONResponse(job, status_code=202, headers=_json_headers())
+    return JSONResponse(job, status_code=202, headers=_SECURITY_HEADERS)
 
 
 def _export_args(data: dict[str, Any]) -> tuple[str, str | None]:
@@ -3304,13 +3260,8 @@ def _export_args(data: dict[str, Any]) -> tuple[str, str | None]:
 
 async def _export_manifest(od: OpenDesign, project_id: str) -> dict[str, Any]:
     path = f"/api/projects/{_quote_segment(project_id)}/export/manifest"
-    stream = await od.open(
-        "GET", path, accept="application/json", timeout=_CALL_TIMEOUT
-    )
-    try:
-        payload = await _read_json(stream)
-    finally:
-        await stream.aclose()
+    _, _, data = await od.call("GET", path)
+    payload = _decode_json_body(data)
     if not isinstance(payload, dict):
         raise _upstream_invalid("Open Design export manifest is not a JSON object")
     return payload
@@ -3500,7 +3451,7 @@ async def _handle_push(request: Request) -> Response:
         )
 
     job = jobs.submit("od.push", input_dto, work)
-    return JSONResponse(job, status_code=202, headers=_json_headers())
+    return JSONResponse(job, status_code=202, headers=_SECURITY_HEADERS)
 
 
 async def _push_job(
@@ -3733,18 +3684,8 @@ async def _json_call(
     query: list[tuple[str, str]] | None = None,
     timeout: httpx.Timeout | float | None = None,
 ) -> dict[str, Any]:
-    stream = await od.open(
-        method,
-        path,
-        query=query,
-        body=body,
-        accept="application/json",
-        timeout=timeout if timeout is not None else _CALL_TIMEOUT,
-    )
-    try:
-        payload = await _read_json(stream)
-    finally:
-        await stream.aclose()
+    _, _, data = await od.call(method, path, query=query, body=body, timeout=timeout)
+    payload = _decode_json_body(data)
     if not isinstance(payload, dict):
         raise _upstream_invalid("Open Design daemon returned an unexpected JSON value")
     return payload
@@ -4306,12 +4247,7 @@ async def _handle_import_claude_design(request: Request) -> Response:
         )
     finally:
         temporary.unlink(missing_ok=True)
-    response_headers = _response_headers(headers)
-    return Response(
-        _scrubbed_json_bytes(body, od),
-        status_code=status_code,
-        headers=response_headers,
-    )
+    return await _render_json(od, status_code, headers, body)
 
 
 async def _handle_critique(request: Request) -> Response:
@@ -4724,61 +4660,6 @@ async def _parse_multipart(
     return _MultipartResult(receiver.fields, receiver.files)
 
 
-async def _send_json_proxy(
-    od: OpenDesign,
-    method: str,
-    path: str,
-    body: Any = _UNSET,
-    *,
-    query: list[tuple[str, str]] | None = None,
-    timeout: httpx.Timeout | float | None = None,
-    projector: Callable[[Any, OpenDesign], Any] | None = None,
-) -> Response:
-    stream = await od.open(
-        method,
-        path,
-        query=query,
-        body=body,
-        accept="application/json",
-        timeout=timeout if timeout is not None else _CALL_TIMEOUT,
-    )
-    status_code = stream.status_code
-    upstream_headers = stream.headers
-    try:
-        data = await stream.read(_MAX_JSON_BYTES)
-    finally:
-        await stream.aclose()
-    if data:
-        payload = _decode_json_body(data)
-        if projector is not None:
-            payload = projector(payload, od)
-        data = _json_bytes(_scrub(payload, od.daemon_url, od._secrets))
-    headers = _response_headers(upstream_headers)
-    if "content-type" not in headers and data:
-        headers["content-type"] = "application/json; charset=utf-8"
-    return Response(data, status_code=status_code, headers=headers)
-
-
-def _upload_json_response(
-    od: OpenDesign,
-    status_code: int,
-    upstream_headers: httpx.Headers,
-    body: bytes,
-    *,
-    projector: Callable[[Any, OpenDesign], Any] | None = None,
-) -> Response:
-    data = b""
-    if body:
-        payload = _decode_json_body(body)
-        if projector is not None:
-            payload = projector(payload, od)
-        data = _json_bytes(_scrub(payload, od.daemon_url, od._secrets))
-    headers = _response_headers(upstream_headers)
-    if "content-type" not in headers and data:
-        headers["content-type"] = "application/json; charset=utf-8"
-    return Response(data, status_code=status_code, headers=headers)
-
-
 async def _handle_project_file_create(request: Request) -> Response:
     od = _od(request)
     project_id = _project_id(request)
@@ -4839,10 +4720,10 @@ async def _handle_project_file_create(request: Request) -> Response:
             )
         finally:
             result.cleanup()
-        return _upload_json_response(od, status_code, headers, body)
-    data = await _request_json(request, required=True)
-    payload = _validate_project_file_create(data)
-    return await _send_json_proxy(od, "POST", path, payload)
+    else:
+        payload = _validate_project_file_create(await _request_json(request, required=True))
+        status_code, headers, body = await od.call("POST", path, body=payload)
+    return await _render_json(od, status_code, headers, body)
 
 
 async def _handle_project_upload(request: Request) -> Response:
@@ -4882,7 +4763,7 @@ async def _handle_project_upload(request: Request) -> Response:
         )
     finally:
         result.cleanup()
-    return _upload_json_response(od, status_code, headers, body)
+    return await _render_json(od, status_code, headers, body)
 
 
 async def _handle_archive_batch(request: Request) -> Response:
@@ -4924,6 +4805,27 @@ def _prefers_ndjson(accept: str | None) -> bool:
     return best is not None and best[2] == "application/x-ndjson" and best[0] > 0
 
 
+async def _bounded_lines(chunks: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
+    """Split an NDJSON body into lines, stopping at the stream or unfinished-record budget."""
+    total = 0
+    buffer = bytearray()
+    async for chunk in chunks:
+        total += len(chunk)
+        if total > _MAX_MESSAGES_STREAM_BYTES:
+            return
+        scanned = len(buffer)
+        buffer.extend(chunk)
+        while (newline := buffer.find(b"\n", scanned)) >= 0:
+            line = bytes(buffer[:newline])
+            del buffer[: newline + 1]
+            scanned = 0
+            yield line
+        if len(buffer) > _MAX_MESSAGE_RECORD_BYTES:
+            return
+    if buffer:
+        yield bytes(buffer)
+
+
 async def _handle_conversation_messages(request: Request) -> Response:
     od = _od(request)
     project_id = _project_id(request)
@@ -4942,114 +4844,55 @@ async def _handle_conversation_messages(request: Request) -> Response:
         accept="application/x-ndjson" if ndjson else "application/json",
         timeout=_STREAM_TIMEOUT,
     )
-    status_code = stream.status_code
-    headers = _response_headers(stream.headers)
-    url_pattern = _host_url_pattern(od.daemon_url)
-    secrets = od._secrets
-    content_type = headers.get("content-type", "")
-    if content_type.split(";", 1)[0].strip().lower() == "application/x-ndjson":
-        if "content-type" not in headers:
-            headers["content-type"] = "application/x-ndjson"
 
-        async def body() -> AsyncIterator[bytes]:
-            total = 0
-            buffer = bytearray()
-            try:
-                async for chunk in stream.iter_bytes():
-                    if not chunk:
-                        continue
-                    total += len(chunk)
-                    if total > _MAX_MESSAGES_STREAM_BYTES:
-                        return
-                    buffer.extend(chunk)
-                    while True:
-                        newline = buffer.find(b"\n")
-                        if newline < 0:
-                            if len(buffer) > _MAX_MESSAGE_RECORD_BYTES:
-                                return
-                            break
-                        line = bytes(buffer[:newline])
-                        del buffer[: newline + 1]
-                        if not line.strip():
-                            continue
-                        if len(line) > _MAX_MESSAGE_RECORD_BYTES:
-                            return
-                        try:
-                            record = json.loads(line.decode("utf-8"))
-                        except (ValueError, UnicodeError):
-                            return
-                        rendered = (
-                            _json_bytes(
-                                _scrub_value(
-                                    record,
-                                    url_pattern,
-                                    secrets,
-                                    content_fields=_MESSAGE_CONTENT_KEYS,
-                                )
-                            )
-                            + b"\n"
-                        )
-                        if len(rendered) > _MAX_MESSAGE_RECORD_BYTES:
-                            return
-                        yield rendered
-                if buffer.strip():
-                    if len(buffer) > _MAX_MESSAGE_RECORD_BYTES:
-                        return
-                    try:
-                        record = json.loads(bytes(buffer).decode("utf-8"))
-                    except (ValueError, UnicodeError):
-                        return
-                    rendered = (
-                        _json_bytes(
-                            _scrub_value(
-                                record,
-                                url_pattern,
-                                secrets,
-                                content_fields=_MESSAGE_CONTENT_KEYS,
-                            )
-                        )
-                        + b"\n"
-                    )
-                    if len(rendered) > _MAX_MESSAGE_RECORD_BYTES:
-                        return
-                    yield rendered
-            finally:
-                await stream.aclose()
+    def scrub_messages(payload: Any) -> Any:
+        return _scrub_value(
+            payload,
+            _host_url_pattern(od.daemon_url),
+            od._secrets,
+            content_fields=_MESSAGE_CONTENT_KEYS,
+        )
 
-        return StreamingResponse(body(), status_code=status_code, headers=headers)
-    try:
-        data = await stream.read(_MAX_MESSAGES_JSON_BYTES)
-    finally:
-        await stream.aclose()
-    if data:
-        payload = _decode_json_body(data)
-        if isinstance(payload, dict) and isinstance(payload.get("messages"), list):
-            payload = {
-                **payload,
-                "messages": [
-                    _scrub_value(
-                        item,
-                        url_pattern,
-                        secrets,
-                        content_fields=_MESSAGE_CONTENT_KEYS,
-                    )
-                    for item in payload["messages"]
-                ],
-            }
-        else:
-            payload = _scrub_value(
-                payload,
-                url_pattern,
-                secrets,
-                content_fields=_MESSAGE_CONTENT_KEYS,
-            )
-        data = _json_bytes(payload)
-    if "content-type" not in headers and data:
-        headers["content-type"] = "application/json; charset=utf-8"
-    return Response(data, status_code=status_code, headers=headers)
+    content_type = stream.headers.get("content-type", "")
+    if content_type.split(";", 1)[0].strip().lower() != "application/x-ndjson":
+        try:
+            data = await stream.read(_MAX_MESSAGES_JSON_BYTES)
+        finally:
+            await stream.aclose()
+        return await _render_json(
+            od, stream.status_code, stream.headers, data, transform=scrub_messages
+        )
+
+    def render(line: bytes) -> bytes:
+        return _json_bytes(scrub_messages(json.loads(line.decode("utf-8")))) + b"\n"
+
+    async def body() -> AsyncIterator[bytes]:
+        """Relay scrubbed records; an oversized or malformed one ends the stream."""
+        try:
+            async for line in _bounded_lines(stream.iter_bytes()):
+                if not line.strip():
+                    continue
+                if len(line) > _MAX_MESSAGE_RECORD_BYTES:
+                    return
+                try:
+                    if len(line) > _INLINE_JSON_BYTES:
+                        record = await run_in_threadpool(render, line)
+                    else:
+                        record = render(line)
+                except (ValueError, UnicodeError):
+                    return
+                if len(record) > _MAX_MESSAGE_RECORD_BYTES:
+                    return
+                yield record
+        finally:
+            await stream.aclose()
+
+    return StreamingResponse(
+        body(), status_code=stream.status_code, headers=_response_headers(stream.headers)
+    )
 
 
-def _project_figma_import(payload: Any, od: OpenDesign) -> Any:
+def _project_figma_import(payload: Any) -> Any:
     if not isinstance(payload, dict):
         raise _upstream_invalid("Open Design Figma import response is invalid")
     projected = dict(payload)
@@ -5117,8 +4960,14 @@ async def _handle_figma_import(request: Request) -> Response:
         )
     finally:
         result.cleanup()
-    return _upload_json_response(
-        od, status_code, headers, body, projector=_project_figma_import
+    return await _render_json(
+        od,
+        status_code,
+        headers,
+        body,
+        transform=lambda payload: _scrub(
+            _project_figma_import(payload), od.daemon_url, od._secrets
+        ),
     )
 
 
