@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -37,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.opdapk.core.data.LocalAppGraph
+import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.theme.OpdSpacing
 
 /**
@@ -211,7 +211,7 @@ internal fun MarketplaceScreen(nav: NavHostController) {
 
 @Composable
 private fun MarketplaceRow(marketplace: OdMarketplace, onOpen: () -> Unit) {
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+    OpdCard(onClick = onOpen) {
         Column(
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
@@ -249,7 +249,7 @@ private fun MarketplacePluginCard(
     installing: Boolean,
     onInstall: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    OpdCard {
         Column(
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),

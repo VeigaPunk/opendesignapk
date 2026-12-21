@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -32,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavHostController
 import com.opdapk.core.designsystem.components.EmptyState
+import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import kotlinx.serialization.json.JsonObject
 
@@ -118,7 +118,7 @@ private fun filterSkills(skills: List<OdSkillInfo>, query: String): List<OdSkill
 
 @Composable
 private fun SkillRow(skill: OdSkillInfo, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    OpdCard(onClick = onClick) {
         Column(
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),

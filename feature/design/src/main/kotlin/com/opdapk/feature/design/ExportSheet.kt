@@ -183,7 +183,7 @@ internal fun ExportSheet(projectId: String, nav: NavHostController, onDismiss: (
                         Text(
                             text = currentJob.error?.message?.takeIf { it.isNotBlank() }
                                 ?: if (currentJob.status == JobStatus.CANCELED) {
-                                    "The export was canceled."
+                                    "The export was cancelled."
                                 } else {
                                     "The export did not finish."
                                 },

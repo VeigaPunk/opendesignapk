@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavHostController
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
+import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.bool
@@ -146,13 +146,7 @@ internal fun PluginsScreen(nav: NavHostController) {
 
 @Composable
 private fun PluginCard(info: OdPluginInfo, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        enabled = info.id.isNotBlank(),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = OpdSpacing.touchTarget),
-    ) {
+    OpdCard(onClick = onClick, enabled = info.id.isNotBlank()) {
         Column(
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
