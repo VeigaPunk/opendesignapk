@@ -384,7 +384,10 @@ class OdWorkspaceApiTest {
         }
 
         val events = withTimeout(10_000) {
-            gateway().odProjectEvents("p1", reconnectDelayMs = { 0 }).take(2).toList()
+            gateway().odProjectEvents(
+                "p1",
+                reconnectDelayMs = { if (requests.get() < 2) 0 else 60_000 },
+            ).take(2).toList()
         }
 
         assertEquals(2, events.size)
