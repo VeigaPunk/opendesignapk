@@ -102,8 +102,12 @@ internal data class OdRunTimeline(
  */
 internal fun OdRunTimeline.fold(eventName: String?, data: String): OdRunTimeline {
     val payload = runCatching { OpdJson.parseToJsonElement(data) as? JsonObject }.getOrNull()
-        ?: return this
-    return when (eventName) {
+    return if (payload == null) this else fold(eventName, payload)
+}
+
+/** [fold] for a payload the caller already parsed. */
+internal fun OdRunTimeline.fold(eventName: String?, payload: JsonObject): OdRunTimeline =
+    when (eventName) {
         "pipeline_stage_started" -> stageStarted(payload)
         "pipeline_stage_completed" -> stageCompleted(payload)
         "start" -> copy(
@@ -126,7 +130,6 @@ internal fun OdRunTimeline.fold(eventName: String?, data: String): OdRunTimeline
         // An event name this app does not know about must never break a live run.
         else -> this
     }
-}
 
 private fun OdRunTimeline.stageStarted(payload: JsonObject): OdRunTimeline {
     val id = payload.string("stageId") ?: return this
@@ -201,7 +204,7 @@ private fun OdRunTimeline.appendAnswer(delta: String): OdRunTimeline {
     return copy(
         // The agent's own completion tag rides in the answer text; it is bookkeeping, never the
         // answer, so the reader never sees it.
-        answer = DONE_MARKER.replace(appended, ""),
+        answer = if ('<' in appended) DONE_MARKER.replace(appended, "") else appended,
         answerTruncated = answerTruncated || delta.length > room,
     )
 }
@@ -268,7 +271,7 @@ private fun excerptOf(value: kotlinx.serialization.json.JsonElement?): String {
         is kotlinx.serialization.json.JsonPrimitive -> value.content
         else -> value.toString()
     }
-    val flat = text.replace(Regex("\\s+"), " ").trim()
+    val flat = text.replace(WHITESPACE_RUN, " ").trim()
     return if (flat.length <= OdRunTimeline.MAX_EXCERPT) flat else flat.take(OdRunTimeline.MAX_EXCERPT - 1) + "…"
 }
 

@@ -467,12 +467,17 @@ internal fun JsonElement?.asId(): String? =
 internal fun JsonObject.firstId(vararg keys: String): String? =
     keys.firstNotNullOfOrNull { string(it)?.takeIf(String::isNotBlank) }
 
+internal val WHITESPACE_RUN = Regex("\\s+")
+
+/** A path that starts with a Windows drive letter. */
+internal val WINDOWS_DRIVE = Regex("^[A-Za-z]:/")
+
 /** `verified`, `needs_auth` and the like as a person reads them. */
 internal fun readableLabel(value: String): String =
     value.trim()
         .replace('_', ' ')
         .replace('-', ' ')
-        .replace(Regex("\\s+"), " ")
+        .replace(WHITESPACE_RUN, " ")
         .trim()
         .replaceFirstChar { it.uppercaseChar() }
 

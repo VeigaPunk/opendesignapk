@@ -9,6 +9,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -117,6 +118,43 @@ class OdRunStreamTest {
         assertEquals("one closed connection, one resume", 2, requests.size)
         assertNull(requests[0].lastEventId)
         assertEquals("2", requests[1].lastEventId)
+    }
+
+    @Test
+    fun slowCollectorReceivesEveryFrame() = runBlocking {
+        val count = 500L
+        responses += ResponseSpec(
+            code = 200,
+            body = buildString {
+                for (id in 1..count) append(frame(id, "agent", """{"type":"text_delta","delta":"$id"}"""))
+                append(frame(count + 1, "end", """{"status":"succeeded"}"""))
+            },
+        )
+
+        val received = mutableListOf<Long?>()
+        withTimeout(10_000) {
+            odRunEventStream(api(), RUN_ID).collect { frame ->
+                // Long enough for the whole body to arrive while nothing is being collected.
+                if (received.isEmpty()) delay(500)
+                received += frame.id
+            }
+        }
+
+        assertEquals((1L..count + 1).toList(), received)
+    }
+
+    @Test
+    fun dropsThatDeliveredFramesDoNotUseUpTheReconnects() = runBlocking {
+        for (id in 1L..3L) {
+            responses += ResponseSpec(code = 200, body = frame(id, "agent", """{"type":"text_delta","delta":"a"}"""))
+        }
+        responses += ResponseSpec(code = 200, body = frame(4, "end", """{"status":"succeeded"}"""))
+
+        val received = withTimeout(20_000) {
+            odRunEventStream(api(), RUN_ID, maxFailedReconnects = 1).toList()
+        }
+
+        assertEquals(listOf(1L, 2L, 3L, 4L), received.map { it.id })
     }
 
     @Test

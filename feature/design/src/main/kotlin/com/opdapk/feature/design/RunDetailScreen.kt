@@ -52,10 +52,12 @@ import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.OdRun
-import com.opdapk.core.model.OpdJson
 import com.opdapk.core.model.strings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.JsonObject
 
@@ -171,13 +173,15 @@ internal fun RunDetailScreen(
         while (isActive && !timeline.ended) {
             var failure: Throwable? = null
             try {
-                odRunEventStream(client, runId, startAfterId = lastEventId).collect { frame ->
+                val frames = odRunEventStream(client, runId, startAfterId = lastEventId)
+                    .map { frame -> frame to frame.payload() }
+                    .flowOn(Dispatchers.Default)
+                frames.collect { (frame, payload) ->
                     frame.id?.let { lastEventId = maxOf(lastEventId, it) }
                     if (reconnecting) reconnecting = false
-                    val payload = runCatching {
-                        OpdJson.parseToJsonElement(frame.data) as? JsonObject
-                    }.getOrNull()
-                    timeline = timeline.fold(frame.event ?: payload?.let(::inferEventName), frame.data)
+                    if (payload != null) {
+                        timeline = timeline.fold(frame.event ?: inferEventName(payload), payload)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -786,7 +790,7 @@ private fun stepLabel(raw: String): String {
 /** A project-relative artifact path; a host path is never shown or offered as a preview. */
 private fun safeProjectPath(raw: String): String? {
     val path = raw.trim().replace('\\', '/')
-    if (path.isEmpty() || path.startsWith('/') || Regex("^[A-Za-z]:/").containsMatchIn(path)) return null
+    if (path.isEmpty() || path.startsWith('/') || WINDOWS_DRIVE.containsMatchIn(path)) return null
     if (path.split('/').any { it.isEmpty() || it == "." || it == ".." }) return null
     return path
 }
