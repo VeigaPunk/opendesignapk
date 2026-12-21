@@ -13,21 +13,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.EmptyState
+import com.opdapk.core.designsystem.components.OpdCard
+import com.opdapk.core.designsystem.components.OpdStatus
+import com.opdapk.core.designsystem.components.StatusPill
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.JobKinds
@@ -71,10 +71,26 @@ fun HistoryTab(state: StudioUiState, viewModel: StudioViewModel) {
             val jobs = state.historyJobs
             if (jobs.isEmpty()) {
                 item(key = "empty") {
-                    EmptyState(
-                        title = "No jobs match",
-                        message = "Nothing in Studio's history matches these filters.",
-                    )
+                    if (state.historyKind == null && state.historyStatus == null) {
+                        EmptyState(
+                            title = "Nothing made yet",
+                            message = "Every image, clip, sound and cover you make in Studio is listed here.",
+                            icon = Icons.Outlined.History,
+                            actionLabel = "Generate something",
+                            onAction = { viewModel.selectTab(StudioTab.GENERATE) },
+                        )
+                    } else {
+                        EmptyState(
+                            title = "No jobs match these filters",
+                            message = "Try a different kind or status.",
+                            icon = Icons.Outlined.SearchOff,
+                            actionLabel = "Clear filters",
+                            onAction = {
+                                viewModel.setHistoryKind(null)
+                                viewModel.setHistoryStatus(null)
+                            },
+                        )
+                    }
                 }
             } else {
                 items(jobs, key = { it.id }) { job ->
@@ -134,7 +150,7 @@ private fun StatusFilters(selected: JobStatus?, onSelect: (JobStatus?) -> Unit) 
             FilterChip(
                 selected = selected == status,
                 onClick = { onSelect(status) },
-                label = { Text(statusLabel(status)) },
+                label = { Text(OpdStatus.label(status)) },
                 modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
             )
         }
@@ -143,17 +159,7 @@ private fun StatusFilters(selected: JobStatus?, onSelect: (JobStatus?) -> Unit) 
 
 @Composable
 private fun HistoryRow(job: Job, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 96.dp)
-            .semantics(mergeDescendants = true) {},
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
+    OpdCard(onClick = onClick) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -170,7 +176,7 @@ private fun HistoryRow(job: Job, onClick: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
-                StatusChip(status = job.status)
+                StatusPill(job.status)
             }
             Text(
                 text = rowSummary(job),
@@ -178,18 +184,6 @@ private fun HistoryRow(job: Job, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun StatusChip(status: JobStatus) {
-    val (container, content) = statusColors(status)
-    Surface(color = container, contentColor = content, shape = CircleShape) {
-        Text(
-            text = statusLabel(status),
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = OpdSpacing.sm, vertical = OpdSpacing.xs),
-        )
     }
 }
 
@@ -207,23 +201,3 @@ internal fun localTime(iso: String): String = runCatching {
         .withZone(ZoneId.systemDefault())
         .format(Instant.parse(iso))
 }.getOrDefault(iso)
-
-@Composable
-private fun statusColors(status: JobStatus): Pair<Color, Color> {
-    val scheme = MaterialTheme.colorScheme
-    return when (status) {
-        JobStatus.QUEUED, JobStatus.RUNNING -> scheme.secondaryContainer to scheme.onSecondaryContainer
-        JobStatus.SUCCEEDED -> scheme.primaryContainer to scheme.onPrimaryContainer
-        JobStatus.FAILED -> scheme.errorContainer to scheme.onErrorContainer
-        JobStatus.CANCELED, JobStatus.UNKNOWN -> scheme.surfaceContainerHighest to scheme.onSurfaceVariant
-    }
-}
-
-private fun statusLabel(status: JobStatus): String = when (status) {
-    JobStatus.QUEUED -> "Queued"
-    JobStatus.RUNNING -> "Running"
-    JobStatus.SUCCEEDED -> "Done"
-    JobStatus.FAILED -> "Failed"
-    JobStatus.CANCELED -> "Canceled"
-    JobStatus.UNKNOWN -> "Unknown"
-}

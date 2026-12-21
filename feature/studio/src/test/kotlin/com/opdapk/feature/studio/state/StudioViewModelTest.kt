@@ -6,11 +6,15 @@ import com.opdapk.core.model.AmrModelList
 import com.opdapk.core.model.AmrStatus
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
+import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.CostConfirmation
 import com.opdapk.core.model.CostEstimate
 import com.opdapk.core.model.DraftResponse
 import com.opdapk.core.model.Job
+import com.opdapk.core.model.JobKinds
+import com.opdapk.core.model.JobStatus
 import com.opdapk.core.model.Status
+import com.opdapk.core.model.parseObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -607,5 +611,110 @@ class StudioViewModelTest {
         assertEquals(listOf("img-1", "img-2"), vm.state.value.models.map { it.id })
         assertEquals("img-2", vm.state.value.form.modelId)
         assertEquals(status, vm.state.value.status)
+    }
+
+    @Test
+    fun aCatalogueThatFailedOfflineLoadsItselfWhenTheGatewayIsBack() = studioTest {
+        var reachable = false
+        val gateway = StudioGateway(
+            catalogue = { if (reachable) AmrModelList(listOf(imageModel())) else error("unreachable") },
+        )
+        val env = FakeStudioEnvironment(gateway, MutableStateFlow(connectionSnapshot(ConnectionState.OFFLINE)))
+        val vm = StudioViewModel(env, SavedStateHandle())
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.catalogueError)
+
+        reachable = true
+        env.connectionFlow.value = connectionSnapshot(ConnectionState.ONLINE)
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.catalogueError)
+        assertEquals("img-1", vm.state.value.form.modelId)
+
+        // Later snapshots of the same connection do not load it again.
+        val calls = gateway.catalogueCalls
+        env.connectionFlow.value = connectionSnapshot(ConnectionState.ONLINE, checkedAt = 5)
+        advanceUntilIdle()
+        assertEquals(calls, gateway.catalogueCalls)
+    }
+
+    // --- reuse -----------------------------------------------------------------------------------
+
+    private fun finished(kind: String, input: String) =
+        Job(id = "old", kind = kind, status = JobStatus.SUCCEEDED, input = parseObject(input))
+
+    @Test
+    fun reusingAnImageJobFillsTheFormAndSendsNothing() = studioTest {
+        val gateway = StudioGateway(catalogue = { twoImageModels() })
+        val handle = SavedStateHandle()
+        val env = FakeStudioEnvironment(gateway)
+        val vm = readyStudio(env, handle)
+        vm.selectTab(StudioTab.JOBS)
+
+        vm.reuseJob(
+            finished(
+                JobKinds.AMR_IMAGE,
+                """{"model":"img-2","prompt":"a lighthouse","platform":"youtube","refAssetIds":["a1"],
+                   "seed":42,"params":{"quality":"high"}}""",
+            ),
+        )
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertEquals(StudioTab.GENERATE, state.tab)
+        assertNull(state.selectedJobId)
+        assertEquals("img-2", state.form.modelId)
+        assertEquals("a lighthouse", state.form.prompt)
+        assertEquals("youtube", state.form.platformId)
+        assertEquals(listOf("a1"), state.form.referenceIds)
+        assertEquals("42", state.form.seedText)
+        assertEquals(parseObject("""{"quality":"high"}"""), state.form.params)
+        assertTrue(gateway.imageRequests.isEmpty())
+
+        // The filled form survives process death like a typed one.
+        val restored = StudioViewModel(env, handle)
+        assertEquals(state.form, restored.state.value.form)
+    }
+
+    @Test
+    fun reusingAJobWhileACostIsShownClosesTheQuote() = studioTest {
+        val gateway = StudioGateway()
+        val vm = readyStudio(FakeStudioEnvironment(gateway))
+        vm.submit()
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.confirm)
+
+        vm.reuseJob(finished(JobKinds.AMR_IMAGE, """{"model":"img-1","prompt":"other"}"""))
+        vm.confirmSubmit()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.confirm)
+        assertEquals(listOf(false), gateway.confirmFlags)
+    }
+
+    @Test
+    fun videoAndAudioJobsKeepTheirOwnSettings() {
+        val video = formOf(finished(JobKinds.AMR_VIDEO, """{"model":"v","prompt":"waves","durationSec":8.0}"""))!!
+        assertEquals(GenerationKind.VIDEO, video.kind)
+        assertEquals(8, video.durationSec)
+
+        val speech = formOf(
+            finished(JobKinds.AMR_AUDIO, """{"model":"s","voice":"ada","params":{"text":"Hello","speed":1.2}}"""),
+        )!!
+        assertEquals("Hello", speech.prompt)
+        assertEquals("ada", speech.voice)
+        assertEquals(parseObject("""{"speed":1.2}"""), speech.params)
+
+        val music = formOf(finished(JobKinds.AMR_AUDIO, """{"model":"m","params":{"prompt":"slow piano"}}"""))!!
+        assertEquals("slow piano", music.prompt)
+        assertTrue(music.params.isEmpty())
+    }
+
+    @Test
+    fun aJobTheFormCannotDescribeOffersNoReuse() = studioTest {
+        val vm = readyStudio(FakeStudioEnvironment(StudioGateway()))
+        assertFalse(vm.canReuse(finished(JobKinds.COMPOSE_COVER, """{"title":"T"}""")))
+        assertFalse(vm.canReuse(finished(JobKinds.AMR_IMAGE, """{"prompt":"no model"}""")))
+        assertFalse(vm.canReuse(Job(id = "x", kind = JobKinds.AMR_IMAGE, status = JobStatus.FAILED)))
     }
 }

@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -213,6 +214,7 @@ private fun ModelRow(option: ModelOption, isSelected: Boolean, onSelect: (String
         },
         modifier = Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
             .selectable(
                 selected = isSelected,
                 enabled = option.available,
@@ -660,7 +662,7 @@ private fun ReferencesSection(state: StudioUiState, viewModel: StudioViewModel) 
             val max = StudioModels.referenceMax(model)
             val summary = when {
                 !StudioModels.acceptsReferences(model) -> "This model does not take reference images."
-                max != null -> "Up to $max image(s)."
+                max != null -> if (max == 1) "One image." else "Up to $max images."
                 else -> "This model publishes no reference limit."
             }
             Text(
