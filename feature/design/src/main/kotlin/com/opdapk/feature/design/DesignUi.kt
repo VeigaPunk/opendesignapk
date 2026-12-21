@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,15 +20,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,15 +53,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import com.opdapk.core.designsystem.theme.OpdFontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -71,28 +71,32 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import com.opdapk.core.data.LocalAppGraph
+import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
+import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
+import com.opdapk.core.designsystem.theme.OpdFontFamily
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.string
 import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.GatewayException
-import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 
 /**
  * Shared chrome for every Design destination outside the app shell's four areas: a top bar with a
  * back action that cannot fire twice, safe-drawing insets applied before any scrolling content,
- * and an optional snackbar.
+ * and an optional snackbar. A destination directly under the shell's own top bar passes no [title]
+ * and gets no second bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DesignScaffold(
-    title: String,
+    title: String?,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     actions: @Composable () -> Unit = {},
@@ -109,7 +113,7 @@ internal fun DesignScaffold(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
+            if (title != null) TopAppBar(
                 expandedHeight = opdTopBarExpandedHeight(),
                 title = {
                     Text(
@@ -234,7 +238,7 @@ internal fun <T> OdLoadBox(
         )
 
         value == null -> Box(modifier = modifier)
-        isEmpty(value) -> com.opdapk.core.designsystem.components.EmptyState(
+        isEmpty(value) -> EmptyState(
             title = emptyTitle,
             message = emptyMessage,
             modifier = modifier,
@@ -253,10 +257,7 @@ internal fun SectionCard(
     trailing: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
+    OpdCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
@@ -291,6 +292,7 @@ internal fun SearchField(
     label: String,
     modifier: Modifier = Modifier,
 ) {
+    val focusManager = LocalFocusManager.current
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -307,7 +309,9 @@ internal fun SearchField(
                 }
             }
         },
-        keyboardActions = KeyboardActions.Default,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        // The list filters while typing, so Search only has to put the keyboard away.
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = OpdSpacing.touchTarget),
@@ -329,7 +333,9 @@ internal fun SwatchRow(colors: List<String>, modifier: Modifier = Modifier) {
                     .size(28.dp)
                     .clip(CircleShape)
                     .semantics { contentDescription = hex }
-                    .then(if (parsed != null) Modifier.background(parsed) else Modifier),
+                    .then(if (parsed != null) Modifier.background(parsed) else Modifier)
+                    // Without an edge, a swatch close to the card's own colour disappears.
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
             ) {
                 if (parsed == null) {
                     Text(
@@ -465,7 +471,7 @@ internal fun MarkdownBlock(text: String, modifier: Modifier = Modifier) {
                 is MarkdownPart.Code -> Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                 ) {
                     // No scroll inside this block: a detail screen is itself a vertical scroll, and
                     // a nested one is measured with an unbounded height and crashes the screen.

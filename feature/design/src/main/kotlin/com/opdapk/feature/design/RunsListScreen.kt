@@ -1,9 +1,9 @@
 package com.opdapk.feature.design
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,8 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,10 +30,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import com.opdapk.core.designsystem.theme.OpdFontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavHostController
+import com.opdapk.core.designsystem.components.OpdCard
+import com.opdapk.core.designsystem.components.OpdStatus
+import com.opdapk.core.designsystem.components.StatusPill
+import com.opdapk.core.designsystem.theme.OpdFontFamily
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.OdRun
 
@@ -46,7 +46,7 @@ private val RUN_FILTERS = listOf(
     RunFilter("running", "Running"),
     RunFilter("succeeded", "Succeeded"),
     RunFilter("failed", "Failed"),
-    RunFilter("canceled", "Canceled"),
+    RunFilter("canceled", "Cancelled"),
 )
 
 /**
@@ -75,7 +75,7 @@ internal fun RunsScreen(
     }
     val projectName = projectLoad.value?.name?.takeIf { it.isNotBlank() }
     val title = if (projectId == null) "Runs" else "Runs · ${projectName ?: projectId}"
-    val filterLabel = status?.let(::runStatusLabel)?.lowercase()
+    val filterLabel = status?.let { OpdStatus.label(it) }?.lowercase()
     val emptyMessage = when {
         filterLabel != null -> "No run is $filterLabel right now. Choose All to see every run."
         projectId != null -> "Runs started for this project appear here, newest first."
@@ -147,13 +147,7 @@ internal fun RunsScreen(
 
 @Composable
 private fun RunRow(run: OdRun, onOpen: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = OpdSpacing.touchTarget)
-            .clickable(onClick = onOpen),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
+    OpdCard(onClick = onOpen) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -161,10 +155,9 @@ private fun RunRow(run: OdRun, onOpen: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = runStatusLabel(run.status),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = runStatusColor(run.status),
+                StatusPill(
+                    text = OpdStatus.label(run.status).ifEmpty { "Unknown" },
+                    tone = OpdStatus.tone(run.status),
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
@@ -173,7 +166,7 @@ private fun RunRow(run: OdRun, onOpen: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md)) {
                 formatTime(run.createdAt)?.let { time ->
                     Text(
                         text = time,
@@ -204,20 +197,6 @@ private fun RunRow(run: OdRun, onOpen: () -> Unit) {
 private fun normalizeRunStatus(status: String?): String? {
     val value = status?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
     return RUN_FILTERS.firstOrNull { it.status == value }?.status
-}
-
-private fun runStatusLabel(status: String): String = when (status.lowercase()) {
-    "cancelled" -> "Canceled"
-    "" -> "Unknown"
-    else -> status.replaceFirstChar { it.uppercase() }
-}
-
-@Composable
-private fun runStatusColor(status: String): Color = when (status.lowercase()) {
-    "succeeded" -> MaterialTheme.colorScheme.primary
-    "failed", "error" -> MaterialTheme.colorScheme.error
-    "running", "queued", "starting" -> MaterialTheme.colorScheme.tertiary
-    else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 private fun shortRunId(id: String): String = if (id.length > 8) "${id.take(8)}…" else id.ifBlank { "Unknown" }

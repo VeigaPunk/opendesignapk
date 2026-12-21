@@ -1,7 +1,6 @@
 package com.opdapk.feature.design
 
 import android.net.Uri
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavHostController
 import com.opdapk.core.designsystem.components.EmptyState
+import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.obj
 import com.opdapk.core.model.string
@@ -123,12 +122,7 @@ internal fun BrandsScreen(nav: NavHostController) {
 
 @Composable
 private fun BrandRow(brand: OdBrand, onOpen: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = OpdSpacing.touchTarget)
-            .clickable(onClick = onOpen),
-    ) {
+    OpdCard(onClick = onOpen) {
         Column(
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),

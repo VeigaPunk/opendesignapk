@@ -13,22 +13,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -43,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -50,7 +51,10 @@ import androidx.navigation.NavHostController
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
+import com.opdapk.core.designsystem.components.OpdCard
+import com.opdapk.core.designsystem.components.OpdStatus
 import com.opdapk.core.designsystem.components.SkeletonCardList
+import com.opdapk.core.designsystem.components.StatusPill
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.OdProject
 import kotlinx.coroutines.CancellationException
@@ -142,37 +146,47 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
     }
 
     DesignScaffold(
-        title = "Design projects",
+        title = null,
         onBack = null,
         snackbar = snackbar,
-        actions = {
-            IconButton(
-                onClick = {
-                    load.reload()
-                    noticesVm.refresh()
-                },
-                modifier = Modifier.size(OpdSpacing.touchTarget),
-            ) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Reload projects")
-            }
-            IconButton(
-                onClick = { nav.navigate(NewProjectRoute()) },
-                modifier = Modifier.size(OpdSpacing.touchTarget),
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = "New project")
-            }
-            ProjectMenu(
-                onCreate = { nav.navigate(NewProjectRoute()) },
-                onImportZip = { showImportZip = true },
-                onImportFolder = { nav.navigate(ImportFolderRoute()) },
-                onClip = { nav.navigate(ClipRoute()) },
-                onCatalogs = { nav.navigate(CatalogsRoute) },
-                onRuns = { nav.navigate(RunsRoute()) },
-                onNotices = { noticesOpen = true },
-            )
-        },
     ) { content ->
         Column(modifier = Modifier.fillMaxSize().then(content)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = OpdSpacing.lg, end = OpdSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Projects",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                IconButton(
+                    onClick = {
+                        load.reload()
+                        noticesVm.refresh()
+                    },
+                    modifier = Modifier.size(OpdSpacing.touchTarget),
+                ) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "Reload projects")
+                }
+                IconButton(
+                    onClick = { nav.navigate(NewProjectRoute()) },
+                    modifier = Modifier.size(OpdSpacing.touchTarget),
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = "New project")
+                }
+                ProjectMenu(
+                    onCreate = { nav.navigate(NewProjectRoute()) },
+                    onImportZip = { showImportZip = true },
+                    onImportFolder = { nav.navigate(ImportFolderRoute()) },
+                    onClip = { nav.navigate(ClipRoute()) },
+                    onCatalogs = { nav.navigate(CatalogsRoute) },
+                    onRuns = { nav.navigate(RunsRoute()) },
+                    onNotices = { noticesOpen = true },
+                )
+            }
             if (projects.isNotEmpty() || query.isNotEmpty()) {
                 SearchField(
                     value = query,
@@ -193,6 +207,7 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
                     ) {
                         EmptyState(
                             title = "Not paired",
+                            icon = Icons.Outlined.LinkOff,
                             message = "Pair this phone with a design gateway to see its projects.",
                         )
                     }
@@ -275,7 +290,7 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
     }
 }
 
-/** The top-bar overflow: everything that creates a project besides the plain create action. */
+/** The header's overflow: everything that creates a project besides the plain create action. */
 @Composable
 private fun ProjectMenu(
     onCreate: () -> Unit,
@@ -388,6 +403,7 @@ private fun ProjectList(
                     if (emptyMessage == null) {
                         EmptyState(
                             title = "No projects yet",
+                            icon = Icons.Outlined.Dashboard,
                             message = "Create a project here, import one from a ZIP or a folder, or clip a link.",
                             actionLabel = "New project",
                             onAction = onCreate,
@@ -395,6 +411,7 @@ private fun ProjectList(
                     } else {
                         EmptyState(
                             title = "No matching projects",
+                            icon = Icons.Outlined.SearchOff,
                             message = emptyMessage,
                             actionLabel = "Clear search",
                             onAction = onClearSearch,
@@ -433,14 +450,7 @@ private fun ProjectRow(
     // At font scale 2.0 the status chip and the menu leave too little room for the name, which then
     // breaks mid-word ("Gatewa"/"y med…"). Give the name the row and put the status under it.
     val stackedHeader = LocalDensity.current.fontScale > 1.3f
-    Card(
-        onClick = onOpen,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
+    OpdCard(onClick = onOpen, selected = selected) {
         Column(
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
@@ -457,7 +467,7 @@ private fun ProjectRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (stackedHeader) {
-                        project.status?.let { StatusChip(it) }
+                        project.status?.let { StatusPill(OpdStatus.label(it), OpdStatus.tone(it)) }
                     }
                     if (selected) {
                         Text(
@@ -468,7 +478,7 @@ private fun ProjectRow(
                     }
                 }
                 if (!stackedHeader) {
-                    project.status?.let { StatusChip(it) }
+                    project.status?.let { StatusPill(OpdStatus.label(it), OpdStatus.tone(it)) }
                 }
                 Box {
                     IconButton(
@@ -497,7 +507,7 @@ private fun ProjectRow(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete") },
+                            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
                             onClick = {
                                 menuOpen = false
                                 onDelete()
@@ -516,11 +526,7 @@ private fun ProjectRow(
 @Composable
 private fun RunNoticesBanner(notices: List<OdRunNotice>, onClick: () -> Unit) {
     val latest = notices.lastOrNull()
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    ) {
+    OpdCard(onClick = onClick, selected = true) {
         Column(
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
@@ -629,27 +635,4 @@ private fun RunNoticesDialog(
             }
         },
     )
-}
-
-/** A project status in plain words: `not_started` reads as "Not started". */
-internal fun statusLabel(status: String?): String {
-    val raw = status?.trim().orEmpty()
-    if (raw.isEmpty()) return ""
-    return raw.replace('_', ' ').replaceFirstChar { it.uppercase() }
-}
-
-@Composable
-private fun StatusChip(status: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        shape = CircleShape,
-    ) {
-        Text(
-            text = statusLabel(status),
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = OpdSpacing.sm, vertical = OpdSpacing.xs),
-        )
-    }
 }

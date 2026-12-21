@@ -82,11 +82,11 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
     }
 
     val project = projectLoad.value
-    val files = filesLoad.value?.files().orEmpty()
+    val files = remember(filesLoad.value) { filesLoad.value?.files().orEmpty() }
     val manifest = manifestLoad.value?.let(::OdExportManifest)
     val entry = manifest?.entryFile?.takeIf { it.isNotBlank() }
         ?: files.firstOrNull { it.isHtml && !it.isDirectory }?.path
-    val conversations = conversationsLoad.value?.conversations().orEmpty()
+    val conversations = remember(conversationsLoad.value) { conversationsLoad.value?.conversations().orEmpty() }
     val runs = runsLoad.value.orEmpty()
     val latestConversationId = conversations.maxByOrNull { it.updatedAt }?.id
     val scope = rememberCoroutineScope()
@@ -238,9 +238,9 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                         emptyTitle = "No files yet",
                         emptyMessage = "A run writes the pages, styles and images it produces here.",
                         skeletonRows = 2,
-                        isEmpty = { it.files().isEmpty() },
+                        isEmpty = { files.isEmpty() },
                     ) { answer ->
-                        val rows = answer.files()
+                        val rows = files
                         Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
                             rows.forEach { file ->
                                 FileRow(
@@ -293,10 +293,10 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                         emptyTitle = "No conversations yet",
                         emptyMessage = "Start a run, or create a conversation to keep a transcript.",
                         skeletonRows = 2,
-                        isEmpty = { it.conversations().isEmpty() },
+                        isEmpty = { conversations.isEmpty() },
                     ) { answer ->
                         Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-                            answer.conversations().forEach { conversation ->
+                            conversations.forEach { conversation ->
                                 ConversationRow(
                                     conversation = conversation,
                                     busy = conversationActionsState.busy != null,
@@ -651,7 +651,7 @@ private fun projectStatusLabel(status: String?): String = when {
     status == "running" -> "A run is in progress"
     status == "succeeded" -> "The last run succeeded"
     status == "failed" -> "The last run failed"
-    status == "canceled" || status == "cancelled" -> "The last run was canceled"
+    status == "canceled" || status == "cancelled" -> "The last run was cancelled"
     status == "starting" -> "A run is starting"
     status == "not_started" -> "No runs yet"
     else -> status.replace('_', ' ').replaceFirstChar(Char::uppercase)
