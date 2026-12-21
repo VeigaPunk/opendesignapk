@@ -832,7 +832,7 @@ class PipelineViewModel(
         if (lines.isEmpty()) return emptyList()
         val chapters = mutableListOf<JsonObject>()
         for (line in lines) {
-            val parts = line.split(Regex("\\s+"), limit = 2)
+            val parts = line.split(WHITESPACE_RUN, limit = 2)
             if (parts.size < 2 || !CHAPTER_TIME.matches(parts[0]) || parts[1].isBlank()) return null
             chapters += buildJsonObject {
                 put("time", JsonPrimitive(parts[0]))
@@ -901,6 +901,7 @@ class PipelineViewModel(
         private const val DRAFT_TIMEOUT_MS = 90_000L
         private const val PLATFORM_RETRY_MS = 1_500L
         private const val MAX_POLLS = 600
+        private val WHITESPACE_RUN = Regex("\\s+")
         private val CHAPTER_TIME = Regex("^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}$")
 
         private const val KEY_ASSET = "assetId"

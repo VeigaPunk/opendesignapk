@@ -13,6 +13,8 @@ import com.opdapk.core.model.Platform
 import com.opdapk.core.network.GatewayApi
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** What the platform app situation looks like on this device, probed at runtime. */
 data class ShareTargets(
@@ -276,14 +278,16 @@ class AndroidShareGateway(
     override suspend fun contentUri(asset: Asset): Uri? {
         return try {
             val content = api.assetContent(asset.id)
-            val directory = File(context.cacheDir, "shared")
-            if (!directory.exists() && !directory.mkdirs()) return null
-            val file = File(directory, sharedFileName(asset))
-            // The fresh bytes always replace whatever a previous share left under this name, so a
-            // stale file can never be handed out; an open handle from an earlier share must not
-            // block the new one.
-            file.writeBytes(content.bytes)
-            FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+            withContext(Dispatchers.IO) {
+                val directory = File(context.cacheDir, "shared")
+                if (!directory.exists() && !directory.mkdirs()) return@withContext null
+                val file = File(directory, sharedFileName(asset))
+                // The fresh bytes always replace whatever a previous share left under this name, so a
+                // stale file can never be handed out; an open handle from an earlier share must not
+                // block the new one.
+                file.writeBytes(content.bytes)
+                FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

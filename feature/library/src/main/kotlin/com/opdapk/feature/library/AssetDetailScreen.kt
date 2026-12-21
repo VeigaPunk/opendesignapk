@@ -440,6 +440,23 @@ private fun NoConnectionBlock() {
     }
 }
 
+/**
+ * Decodes an image, halving it until it fits [MAX_BITMAP_PIXELS]. Android refuses to draw a bitmap
+ * above 100 MB, so a larger one would end the app instead of appearing.
+ */
+private fun decodeBounded(bytes: ByteArray): Bitmap? {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    var sample = 1
+    while ((options.outWidth / sample).toLong() * (options.outHeight / sample) > MAX_BITMAP_PIXELS) sample *= 2
+    options.inJustDecodeBounds = false
+    options.inSampleSize = sample
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
+
+/** 96 MB at four bytes a pixel. */
+private const val MAX_BITMAP_PIXELS = 24_000_000L
+
 @Composable
 private fun ImagePreview(asset: Asset, api: GatewayApi?) {
     var load by remember(asset.id) { mutableStateOf<ImageLoad>(ImageLoad.Loading) }
@@ -454,9 +471,7 @@ private fun ImagePreview(asset: Asset, api: GatewayApi?) {
         load = try {
             val content = client.assetContent(asset.id)
             val bitmap = withContext(Dispatchers.Default) {
-                runCatching {
-                    BitmapFactory.decodeByteArray(content.bytes, 0, content.bytes.size)
-                }.getOrNull()
+                runCatching { decodeBounded(content.bytes) }.getOrNull()
             }
             if (bitmap != null) {
                 ImageLoad.Ready(bitmap)
@@ -618,12 +633,13 @@ private fun JsonDocumentSection(asset: Asset, api: GatewayApi?) {
         load = DocumentLoad.Loading
         load = try {
             val content = client.assetContent(asset.id)
-            val text = String(content.bytes, Charsets.UTF_8)
-            val document = runCatching { parseObject(text) }.getOrNull()
-            if (document == null) {
-                DocumentLoad.Failed("This document is not valid JSON.")
-            } else {
-                DocumentLoad.Ready(prettyJson(document))
+            withContext(Dispatchers.Default) {
+                val document = runCatching { parseObject(content.bytes.decodeToString()) }.getOrNull()
+                if (document == null) {
+                    DocumentLoad.Failed("This document is not valid JSON.")
+                } else {
+                    DocumentLoad.Ready(prettyJson(document))
+                }
             }
         } catch (e: CancellationException) {
             throw e
