@@ -17,6 +17,7 @@ never logged or returned here.
 
 from __future__ import annotations
 
+import gzip
 import inspect
 import logging
 import os
@@ -28,6 +29,7 @@ from typing import Any
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, Response
@@ -38,7 +40,7 @@ from trndsttr_media.clients.amr import DEFAULT_BASE_URL as DEFAULT_AMR_BASE_URL
 from trndsttr_media.compose import ChromiumNotFound, find_chromium
 
 from . import NAME, VERSION
-from .amr import _amr_config
+from .amr import _amr_config, aclose_clients
 from .amr import routes as amr_routes
 from .assets import Assets
 from .assets import routes as assets_routes
@@ -56,12 +58,19 @@ logger = logging.getLogger("opdgw")
 DEFAULT_OD_DAEMON_URL = "http://127.0.0.1:7456"
 DEFAULT_DRAFT_MODEL = "deepseek-v4.1-flash"
 PREVIEW_PREFIX = "/v1/od/preview/"
+#: Bodies below this gain nothing from compression; larger ones than the second leave the loop.
+_GZIP_MIN_BYTES = 1024
+_GZIP_THREAD_BYTES = 64 * 1024
+_GZIP_LEVEL = 5
 _OD_RENDERERS = ("desktop", "headless", "none")
 
 _HEADER_NAMES = {
     "content-length": b"content-length",
     "content-type": b"content-type",
     "authorization": b"authorization",
+    "accept-encoding": b"accept-encoding",
+    "content-encoding": b"content-encoding",
+    "etag": b"etag",
 }
 
 _STATUS_CODES = {
@@ -118,18 +127,19 @@ def _media_type(headers: Iterable[tuple[bytes, bytes]]) -> bytes | None:
     return value.split(b";", 1)[0].strip().lower()
 
 
-def _is_json_content_type(headers: Iterable[tuple[bytes, bytes]]) -> bool:
+def _is_json(headers: Iterable[tuple[bytes, bytes]]) -> bool:
     media_type = _media_type(headers)
     if media_type is None:
         return False
     return media_type == b"application/json" or media_type.endswith(b"+json")
 
 
-def _is_json_response(headers: Iterable[tuple[bytes, bytes]]) -> bool:
-    media_type = _media_type(headers)
-    if media_type is None:
-        return False
-    return media_type == b"application/json" or media_type.endswith(b"+json")
+def _accepts_gzip(headers: Iterable[tuple[bytes, bytes]]) -> bool:
+    for part in (_header(headers, "accept-encoding") or b"").lower().split(b","):
+        coding, _, weight = part.partition(b";")
+        if coding.strip() == b"gzip":
+            return weight.replace(b" ", b"") not in {b"q=0", b"q=0.0", b"q=0.00", b"q=0.000"}
+    return False
 
 
 def _declared_length(headers: Iterable[tuple[bytes, bytes]]) -> int | None:
@@ -223,13 +233,65 @@ class JsonBodyLimitMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not _is_json_content_type(scope["headers"]):
+        if scope["type"] != "http" or not _is_json(scope["headers"]):
             await self.app(scope, receive, send)
             return
         declared = _declared_length(scope["headers"])
         if declared is not None and declared > MAX_JSON_BYTES:
             raise _json_too_large()
         await self.app(scope, _LimitedReceive(receive, MAX_JSON_BYTES), send)
+
+
+class GzipJsonMiddleware:
+    """Compress complete JSON answers for clients that accept gzip.
+
+    Only whole ``application/json`` bodies are touched. Event streams, NDJSON, stored asset
+    bytes and range responses keep their framing, and the pairing answer, which carries the one
+    token the gateway ever sends, is never compressed.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["path"] == "/v1/pair"
+            or not _accepts_gzip(scope["headers"])
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        held: Message | None = None
+
+        async def compressing_send(message: Message) -> None:
+            nonlocal held
+            if message["type"] == "http.response.start":
+                headers = message.get("headers", ())
+                # An entity tag names stored bytes that a client may resume by range.
+                if _is_json(headers) and not any(
+                    _header(headers, name) for name in ("content-encoding", "etag")
+                ):
+                    held = message
+                    return
+            elif held is not None:
+                start, held = held, None
+                body = message.get("body", b"")
+                if not message.get("more_body") and len(body) >= _GZIP_MIN_BYTES:
+                    if len(body) > _GZIP_THREAD_BYTES:
+                        body = await run_in_threadpool(gzip.compress, body, _GZIP_LEVEL)
+                    else:
+                        body = gzip.compress(body, _GZIP_LEVEL)
+                    headers = MutableHeaders(raw=list(start["headers"]))
+                    headers["Content-Encoding"] = "gzip"
+                    headers["Content-Length"] = str(len(body))
+                    headers.add_vary_header("Accept-Encoding")
+                    start = {**start, "headers": headers.raw}
+                    message = {**message, "body": body}
+                await send(start)
+            await send(message)
+
+        await self.app(scope, receive, compressing_send)
 
 
 def _error_for_status(status: int) -> GatewayError:
@@ -290,7 +352,7 @@ class ErrorMiddleware:
                 if (
                     message.get("status", 0) >= 400
                     and not _is_preview_path(path)
-                    and not _is_json_response(message.get("headers", ()))
+                    and not _is_json(message.get("headers", ()))
                 ):
                     started = True
                     suppressed = True
@@ -426,6 +488,7 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
             app.state.assets.close()
         finally:
             await app.state.od.aclose()
+            await aclose_clients()
 
 
 def create_app(
@@ -479,6 +542,7 @@ def create_app(
     state.od = OpenDesign(state.od_url, state.od_token)
 
     # Added innermost first: the last middleware added runs first.
+    app.add_middleware(GzipJsonMiddleware)
     app.add_middleware(JsonBodyLimitMiddleware)
     app.add_middleware(AuthMiddleware)
     app.add_middleware(ErrorMiddleware)
