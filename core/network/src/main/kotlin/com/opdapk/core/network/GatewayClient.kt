@@ -80,7 +80,6 @@ import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
 import okhttp3.sse.EventSources
 import okio.BufferedSink
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.SocketTimeoutException
@@ -220,7 +219,7 @@ class GatewayClient(
             val response = execute(request)
             response.use { r ->
                 if (!r.isSuccessful) throw errorFrom(r)
-                readCapped(r, MAX_JSON_BYTES).decodeToString()
+                r.readCapped(MAX_JSON_BYTES).decodeToString()
             }
         }
         return decodeJson(text)
@@ -239,7 +238,7 @@ class GatewayClient(
             val response = execute(request)
             response.use { r ->
                 if (!r.isSuccessful) throw errorFrom(r)
-                val bytes = readCapped(r, MAX_ASSET_BYTES)
+                val bytes = r.readCapped(MAX_ASSET_BYTES)
                 val total = r.header("Content-Range")
                     ?.substringAfter('/', missingDelimiterValue = "")
                     ?.trim()
@@ -348,7 +347,7 @@ class GatewayClient(
                                 type: String?,
                                 data: String,
                             ) {
-                                decodeEvent(type, data)?.let { trySend(it) }
+                                decodeEvent(type, data)?.let { trySendBlocking(it) }
                             }
 
                             override fun onClosed(eventSource: EventSource) {
@@ -542,11 +541,11 @@ class GatewayClient(
                                 id?.toLongOrNull()?.let { highestId.accumulateAndGet(it, ::maxOf) }
                                 if (type == "end") {
                                     sawEnd.set(true)
-                                    if (data.isNotEmpty() && !isOversizedEventData(data)) trySend(data)
+                                    if (data.isNotEmpty() && !isOversizedEventData(data)) trySendBlocking(data)
                                     outcome.complete(StreamOutcome(REASON_ENDED, unauthorized = false))
                                     return
                                 }
-                                if (data.isNotEmpty() && !isOversizedEventData(data)) trySend(data)
+                                if (data.isNotEmpty() && !isOversizedEventData(data)) trySendBlocking(data)
                             }
 
                             override fun onClosed(eventSource: EventSource) {
@@ -795,7 +794,7 @@ class GatewayClient(
             val response = execute(request)
             response.use { r ->
                 if (!r.isSuccessful) throw errorFrom(r)
-                readCapped(r, cap).decodeToString()
+                r.readCapped(cap).decodeToString()
             }
         }
 
@@ -863,50 +862,12 @@ class GatewayClient(
 
     private fun errorFrom(response: Response): GatewayException {
         val status = response.code
-        val text = runCatching { readPrefix(response, MAX_ERROR_BODY).decodeToString() }.getOrNull()
+        val text = runCatching { response.readPrefix(MAX_ERROR_BODY).decodeToString() }.getOrNull()
         val envelope = text
             ?.takeIf { it.isNotBlank() }
             ?.let { runCatching { OpdJson.decodeFromString<ErrorEnvelope>(it) }.getOrNull() }
         if (envelope != null) return GatewayException.fromErrorBody(envelope.error, status)
         return GatewayException.http(status, httpMessage(status))
-    }
-
-    /** Reads a body and fails with [GatewayException.PAYLOAD_TOO_LARGE] beyond [cap] bytes. */
-    private fun readCapped(response: Response, cap: Long): ByteArray {
-        val body = response.body
-        val declared = body.contentLength()
-        if (declared > cap) throw tooLarge()
-        val initial = if (declared in 0..cap) declared.toInt() else 0
-        val out = ByteArrayOutputStream(initial.coerceAtLeast(MIN_BUFFER))
-        val buffer = ByteArray(BUFFER_SIZE)
-        body.byteStream().use { input ->
-            var total = 0L
-            while (true) {
-                val read = input.read(buffer)
-                if (read == -1) break
-                total += read
-                if (total > cap) throw tooLarge()
-                out.write(buffer, 0, read)
-            }
-        }
-        return out.toByteArray()
-    }
-
-    /** Reads at most [cap] bytes, for an error body that may be absurdly large. */
-    private fun readPrefix(response: Response, cap: Long): ByteArray {
-        val out = ByteArrayOutputStream(MIN_BUFFER)
-        val buffer = ByteArray(BUFFER_SIZE)
-        response.body.byteStream().use { input ->
-            var total = 0L
-            while (total < cap) {
-                val want = minOf(buffer.size.toLong(), cap - total).toInt()
-                val read = input.read(buffer, 0, want)
-                if (read == -1) break
-                out.write(buffer, 0, read)
-                total += read
-            }
-        }
-        return out.toByteArray()
     }
 
     private fun tooLarge(): GatewayException = GatewayException.transport(
@@ -937,9 +898,10 @@ class GatewayClient(
     private suspend inline fun <reified T> postBody(url: HttpUrl, value: T): String =
         callJson("POST", url, body = requestJson.encodeToString(value))
 
-    private inline fun <reified T> decodeJson(text: String): T =
+    /** Decodes off the caller's thread: view models call this client from the main thread. */
+    private suspend inline fun <reified T> decodeJson(text: String): T =
         try {
-            OpdJson.decodeFromString<T>(text)
+            withContext(Dispatchers.Default) { OpdJson.decodeFromString<T>(text) }
         } catch (e: SerializationException) {
             throw badResponse(e)
         } catch (e: IllegalArgumentException) {
@@ -948,11 +910,10 @@ class GatewayClient(
             throw badResponse(e)
         }
 
-
-    private fun elementOf(text: String): JsonElement {
+    private suspend fun elementOf(text: String): JsonElement {
         if (text.isBlank()) return JsonNull
         return try {
-            OpdJson.parseToJsonElement(text)
+            withContext(Dispatchers.Default) { OpdJson.parseToJsonElement(text) }
         } catch (e: SerializationException) {
             throw badResponse(e)
         }
@@ -1095,8 +1056,6 @@ class GatewayClient(
         const val MAX_EVENT_DATA_BYTES = 256 * 1024
         const val MAX_OD_EVENT_RECONNECTS = 5
 
-        const val BUFFER_SIZE = 8 * 1024
-        const val MIN_BUFFER = 1024
         const val MAX_CAUSE_DEPTH = 8
 
         /** The fingerprint always comes from the gateway's pairing QR, just scanned or scanned before. */
