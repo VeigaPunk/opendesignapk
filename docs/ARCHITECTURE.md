@@ -61,7 +61,8 @@ registers them.
   exchange runs in a `PairingViewModel`, so a rotation mid-pairing keeps the button state and the
   reply still lands. A missing camera or a camera that cannot be bound stops the scanner and shows
   a plain notice over the form; a denied camera permission shows an explanation with
-  `Allow camera` and `Type the details instead`. An `opdapk://pair` link missing its URL or code
+  `Allow camera` (or `Open app settings` once Android has stopped asking) and
+  `Type the details instead`. Pasting the whole link into the address field fills the form. An `opdapk://pair` link missing its URL or code
   opens the form with an explanation, never as an empty form. `QrDecoder` is pure JVM code with no
   Android types, so the frame-to-text path is unit-testable.
 - **Settings and devices.** `SettingsScreen` shows the gateway address and certificate state, the

@@ -16,7 +16,7 @@ flowchart LR
 
 | Area | In the app | Behind it |
 | --- | --- | --- |
-| **Studio** | Generate images, video and audio from AMR models with a form built from each model's published schema; each model card carries output-only tags (Image, Video, Speech, Music, Sound effects) and curated use-case highlights; confirm cost before every paid call; compose a text cover on a generated background | AMR native `/api/v1/media/*`, local HTML templates rendered by headless Chromium |
+| **Studio** | Generate images, video and audio from AMR models with a form built from each model's published schema; each model card carries output-only tags (Image, Video, Speech, Music, Sound effects) and curated use-case highlights; confirm cost before every paid call; fill the form again from a finished job; compose a text cover on a generated background | AMR native `/api/v1/media/*`, local HTML templates rendered by headless Chromium |
 | **Design** | Open Design projects (including clip a page into an existing project), live design runs with a streaming transcript, project media generation (`od.media` jobs), sandboxed previews, exports, design systems (including import), templates, skills, plugins, brands, clips; an Automations hub (routines create/pause/resume/delete and run history, automation templates with detail, proposals apply/reject); and Open Design service surfaces: privacy and custom instructions, Vela account status, media providers, Orbit, Integrations (connectors and MCP servers), Memory (list, tree and edit) and Marketplace (catalogues and plugin install) | `opdgw` proxy to the Open Design daemon (the explicit allowlist in `CONTRACT.md` — Appendix A and Amendments 17–18 — header stripping, response projections/scrubbing, preview capabilities) |
 | **Pipeline** | Probe → plan → render → verify → loudness → metadata → upload or Android share, per platform profile, with the AI-disclosure gate | `trndsttr_media` library, FFmpeg/ffprobe, platform upload transports |
 | **Library** | Assets and jobs: thumbnails, playback, provenance, uploads, history | Gateway asset store with Range reads and provenance sidecars |
@@ -91,7 +91,7 @@ adb reverse tcp:8790 tcp:8790
 opdgw pair --url http://127.0.0.1:8790     # prints an 8-digit code and a QR
 ```
 
-Scan the QR, open the `opdapk://pair?…` link, or type the address and code. Codes last 10 minutes and work once.
+Scan the QR, open the `opdapk://pair?…` link, paste that link into the address field, or type the address and code. Codes last 10 minutes and work once.
 
 Over the LAN the gateway serves self-signed TLS and the app pins the certificate fingerprint carried in the QR:
 
