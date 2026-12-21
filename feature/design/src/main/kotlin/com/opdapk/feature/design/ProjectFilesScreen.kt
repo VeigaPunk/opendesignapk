@@ -24,8 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,8 +53,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.opdapk.core.data.LocalAppGraph
+import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.theme.OpdFontFamily
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.model.OdEvent
 import com.opdapk.core.model.OpdJson
 import com.opdapk.core.model.string
 import com.opdapk.core.network.OdWorkspaceLimits
@@ -65,6 +65,7 @@ import com.opdapk.core.network.odProjectEvents
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
 import kotlinx.serialization.json.JsonObject
 
 private enum class FilesTab(val label: String) {
@@ -79,6 +80,14 @@ private val PROJECT_FILE_EVENTS = setOf(
     "project-metadata-changed",
     "conversation-created",
 )
+
+/** Whether a project event, going by its frame's name or its payload's `type`, changes the files. */
+internal fun OdEvent.changesFiles(): Boolean {
+    val type = runCatching {
+        (OpdJson.parseToJsonElement(data) as? JsonObject)?.string("type")
+    }.getOrNull()
+    return listOfNotNull(event, type).any { it in PROJECT_FILE_EVENTS || it.startsWith("critique.") }
+}
 
 /**
  * One project's workspace files: browse, open and edit text, upload, create, rename and delete,
@@ -106,7 +115,7 @@ internal fun ProjectFilesScreen(projectId: String, nav: NavHostController) {
     val filesLoad = rememberOdCachedLoad("files:$projectId", projectId, state.filesRevision, liveToken) { client ->
         client.odGet(OdPaths.projectFiles(projectId))
     }
-    val files = filesLoad.value.files()
+    val files = remember(filesLoad.value) { filesLoad.value.files() }
     val htmlFiles = remember(files) {
         files.filter { !it.isDirectory && it.isHtml }.map { it.path }.distinct()
     }
@@ -136,14 +145,11 @@ internal fun ProjectFilesScreen(projectId: String, nav: NavHostController) {
     LaunchedEffect(api, projectId) {
         val client = api ?: return@LaunchedEffect
         try {
-            client.odProjectEvents(projectId).collectLatest { event ->
-                val name = event.event ?: runCatching {
-                    (OpdJson.parseToJsonElement(event.data) as? JsonObject)?.string("type")
-                }.getOrNull()
-                if (name != null && (name in PROJECT_FILE_EVENTS || name.startsWith("critique."))) {
-                    delay(400)
-                    liveToken++
-                }
+            // Only file events restart the wait, so a stream that also carries progress and
+            // keep-alive events cannot postpone the refresh for ever.
+            client.odProjectEvents(projectId).filter { it.changesFiles() }.collectLatest {
+                delay(400)
+                liveToken++
             }
         } catch (e: CancellationException) {
             throw e
@@ -401,10 +407,7 @@ private fun ProjectFileRow(
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
+    OpdCard {
         Column(
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),

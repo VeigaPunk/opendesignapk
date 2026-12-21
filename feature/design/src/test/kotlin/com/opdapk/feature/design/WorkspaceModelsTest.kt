@@ -1,5 +1,6 @@
 package com.opdapk.feature.design
 
+import com.opdapk.core.model.OdEvent
 import com.opdapk.core.model.parseObject
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -176,5 +177,16 @@ class WorkspaceModelsTest {
         assertNull(normalizeProjectFilePath(".file-versions/x.json"))
         assertNull(normalizeProjectFilePath("C:/windows.html"))
         assertNull(normalizeProjectFilePath(""))
+    }
+
+    @Test
+    fun onlyEventsThatTouchFilesRefreshTheList() {
+        fun event(name: String?, data: String = "{}") = OdEvent(event = name, data = data)
+        assertTrue(event("file-changed").changesFiles())
+        assertTrue(event("critique.finished").changesFiles())
+        assertTrue(event(null, """{"type":"file-changed"}""").changesFiles())
+        assertTrue(event("message", """{"type":"file-changed"}""").changesFiles())
+        assertFalse(event("run-progress", """{"type":"run-progress"}""").changesFiles())
+        assertFalse(event(null, "not json").changesFiles())
     }
 }
