@@ -10,8 +10,10 @@ import com.opdapk.core.model.Health
 import com.opdapk.core.model.PairResponse
 import com.opdapk.core.model.Status
 import com.opdapk.core.network.GatewayException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -93,6 +95,24 @@ class GatewayRepositoryTest {
         assertEquals(message, snapshot.error)
         assertEquals(pairing(), snapshot.pairing)
         assertNotNull(snapshot.checkedAt)
+    }
+
+    @Test
+    fun aStoredPairingIsLoadedBeforeTheGatewayAnswers() = runTest {
+        val store = FakePairingStore(initialPairing = pairing(), initialToken = "tok")
+        val answer = CompletableDeferred<Health>()
+        val api = object : FakeGatewayApi() {
+            override suspend fun health(): Health = answer.await()
+        }
+        val repository = GatewayRepository(store, { _, _ -> api }, repositoryScope())
+
+        runCurrent()
+
+        val snapshot = repository.state.value
+        assertTrue("the start gate must not wait for the network", snapshot.loaded)
+        assertEquals(ConnectionState.CONNECTING, snapshot.state)
+        assertEquals(pairing(), snapshot.pairing)
+        assertNotNull(repository.api)
     }
 
     @Test

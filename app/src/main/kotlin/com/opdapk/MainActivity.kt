@@ -3,6 +3,7 @@ package com.opdapk
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -11,8 +12,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.data.settings.Settings
 import com.opdapk.core.data.settings.ThemeMode
@@ -20,6 +23,7 @@ import com.opdapk.core.designsystem.theme.OpdTheme
 import com.opdapk.nav.AppNavHost
 import com.opdapk.nav.LaunchRequest
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -34,7 +38,13 @@ class MainActivity : ComponentActivity() {
      */
     private var launchConsumed = false
 
+    /** The stored look, collected before the first frame so a light theme never starts dark. */
+    private val themeSettings = MutableStateFlow(Settings())
+
+    private var settingsRead = false
+
     private companion object {
+        const val SPLASH_LIMIT_MILLIS = 1_500L
         const val STATE_LAUNCH_CONSUMED = "opdapk.launchConsumed"
     }
 
@@ -42,8 +52,9 @@ class MainActivity : ComponentActivity() {
         get() = (application as OpdApplication).graph
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        holdSplash(splash)
         enableEdgeToEdge()
         launchConsumed = savedInstanceState?.getBoolean(STATE_LAUNCH_CONSUMED) == true
         if (!launchConsumed) {
@@ -52,7 +63,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            val settings by graph.settings.settings.collectAsStateWithLifecycle(Settings())
+            val settings by themeSettings.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val dark = when (settings.themeMode) {
                 ThemeMode.SYSTEM -> systemDark
@@ -70,6 +81,25 @@ class MainActivity : ComponentActivity() {
                     val request by launch.collectAsStateWithLifecycle()
                     AppNavHost(launch = request, onLaunchHandled = { launch.value = null })
                 }
+            }
+        }
+    }
+
+    /**
+     * Keeps the splash up until the theme and the stored pairing are known, so the first frame is
+     * already the right colours and the right screen. A storage read that never answers must not
+     * keep the app closed, so the splash also lets go after [SPLASH_LIMIT_MILLIS].
+     */
+    private fun holdSplash(splash: SplashScreen) {
+        val startedAt = SystemClock.uptimeMillis()
+        splash.setKeepOnScreenCondition {
+            val ready = settingsRead && graph.gateway.state.value.loaded
+            !ready && SystemClock.uptimeMillis() - startedAt < SPLASH_LIMIT_MILLIS
+        }
+        lifecycleScope.launch {
+            graph.settings.settings.collect { settings ->
+                themeSettings.value = settings
+                settingsRead = true
             }
         }
     }
