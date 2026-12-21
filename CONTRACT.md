@@ -290,7 +290,7 @@ A single-file preview cannot carry its sibling assets, and a sandboxed iframe se
 
 DTO field names follow the OD daemon responses at the pinned commit; `contract.ts` cites the OD source.
 
-## Amendments (2026-12-11; Amendment 17 added 2026-12-16; Amendment 18 added 2026-12-17; Amendment 19 added 2026-12-17)
+## Amendments (2026-12-11; Amendment 17 added 2026-12-16; Amendment 18 added 2026-12-17; Amendment 19 added 2026-12-17; Amendment 20 added 2026-12-21)
 
 Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `research/SYNTHESIS.md`.
 
@@ -477,3 +477,7 @@ Normative; they resolve the gaps listed in `research/pipeline-api.md` §7 and `r
        `content`/`events`, and the saved-message response `content`/`events`) keep path-like prose intact
        (for example `/home/user/project/index.html`) while still redacting gateway credentials, daemon-host
        URLs and credential-shaped keys.
+20. **JSON compression.** A complete `application/json` answer of 1 KiB or more is gzip-encoded when the
+    request's `Accept-Encoding` allows it (OkHttp asks for it and decodes it by itself). `POST /v1/pair`, event
+    streams, NDJSON, stored asset bytes and ranges are never encoded. The decoded body is unchanged, and the
+    app's response caps apply to the decoded size.
