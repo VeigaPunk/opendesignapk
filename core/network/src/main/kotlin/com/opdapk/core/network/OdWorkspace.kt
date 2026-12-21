@@ -389,7 +389,7 @@ fun GatewayApi.odProjectEvents(
                         opened = true
                         failedReconnects = 0
                         attempt = 0
-                        readOdFrames(response.body.byteStream()) { frame ->
+                        readSseFrames(response.body.byteStream(), OdWorkspaceLimits.MAX_EVENT_DATA_BYTES) { frame ->
                             trySendBlocking(frame).isSuccess
                         }
                     }
@@ -631,60 +631,6 @@ private fun contentDispositionName(header: String?): String? {
     }
     val plain = QUOTED_FILE_NAME.find(header) ?: BARE_FILE_NAME.find(header)
     return plain?.groupValues?.get(1)?.trim()?.trim('"')?.takeIf { it.isNotEmpty() }
-}
-
-/**
- * Reads SSE frames from [input] until it ends. `event:`, `data:` and `id:` are kept, multi-line
- * data is joined with `\n`, comments and frames without data are skipped, and a frame above the
- * per-event budget is dropped without ending the stream.
- */
-private fun readOdFrames(input: java.io.InputStream, onFrame: (OdEvent) -> Boolean) {
-    val reader = input.bufferedReader(Charsets.UTF_8)
-    var event: String? = null
-    var id: String? = null
-    val data = StringBuilder()
-    var hasData = false
-    var oversized = false
-
-    fun dispatch(): Boolean {
-        val deliver = hasData && !oversized && data.length <= OdWorkspaceLimits.MAX_EVENT_DATA_BYTES
-        val frame = if (deliver) OdEvent(event = event, data = data.toString(), id = id) else null
-        event = null
-        id = null
-        data.setLength(0)
-        hasData = false
-        oversized = false
-        return frame == null || onFrame(frame)
-    }
-
-    while (true) {
-        val line = reader.readLine() ?: break
-        if (line.isEmpty()) {
-            if (!dispatch()) return
-            continue
-        }
-        if (line.startsWith(':')) continue
-        val colon = line.indexOf(':')
-        val field = if (colon < 0) line else line.substring(0, colon)
-        val raw = if (colon < 0) "" else line.substring(colon + 1)
-        val value = if (raw.startsWith(' ')) raw.substring(1) else raw
-        when (field) {
-            "event" -> event = value
-            "data" -> {
-                if (hasData) data.append('\n')
-                if (data.length + value.length > OdWorkspaceLimits.MAX_EVENT_DATA_BYTES) {
-                    oversized = true
-                } else {
-                    data.append(value)
-                }
-                hasData = true
-            }
-
-            "id" -> if ('\u0000' !in value) id = value
-            else -> Unit
-        }
-    }
-    dispatch()
 }
 
 /** A request part that streams one [UploadSource] and reports written bytes as it goes. */
