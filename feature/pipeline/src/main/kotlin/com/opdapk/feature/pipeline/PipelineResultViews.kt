@@ -13,8 +13,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,9 +23,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import com.opdapk.core.designsystem.theme.OpdFontFamily
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.JobProgressCard
+import com.opdapk.core.designsystem.components.OpdCard
+import com.opdapk.core.designsystem.theme.OpdFontFamily
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.JobStatus
@@ -52,11 +51,7 @@ internal fun StepCard(
     onSecondary: (() -> Unit)? = null,
     extra: @Composable (() -> Unit)? = null,
 ) {
-    Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    OpdCard {
         Column(
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),

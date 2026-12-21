@@ -26,9 +26,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items as listItems
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -37,11 +35,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Card
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,6 +79,7 @@ import com.opdapk.core.designsystem.components.AssetThumbnail
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.FileNameText
+import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.components.edgeFade
 import com.opdapk.core.designsystem.theme.OpdSpacing
@@ -85,6 +87,8 @@ import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.AssetOrigin
 import com.opdapk.core.network.GatewayApi
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.items as listItems
 
 /**
  * The gap the list leaves under its last row. The upload action is as tall as a large font scale
@@ -116,7 +120,6 @@ internal fun LibraryAssetsScreen(
     val query by vm.query.collectAsStateWithLifecycle()
     val layout by vm.layout.collectAsStateWithLifecycle()
     val page by vm.assetPage.collectAsStateWithLifecycle()
-    val offline by vm.offline.collectAsStateWithLifecycle()
     val connection by vm.connection.collectAsStateWithLifecycle()
 
     // Read on every composition: the client is replaced when the pairing changes.
@@ -138,18 +141,6 @@ internal fun LibraryAssetsScreen(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
     ) {
-        if (offline && assets.isNotEmpty()) {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Text(
-                    text = "Offline — showing the last list this phone loaded",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
-                )
-            }
-        }
-
         Box(modifier = Modifier.fillMaxSize()) {
             PullToRefreshBox(
                 isRefreshing = page.refreshing,
@@ -167,6 +158,7 @@ internal fun LibraryAssetsScreen(
 
                     notPaired -> EmptyState(
                         title = "Not paired yet",
+                        icon = Icons.Outlined.LinkOff,
                         message = "Pair this phone with a gateway to see generated and uploaded media.",
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -190,6 +182,7 @@ internal fun LibraryAssetsScreen(
 
                     assets.isEmpty() && !query.isDefault -> EmptyState(
                         title = "No assets match these filters",
+                        icon = Icons.Outlined.SearchOff,
                         message = "Try a different kind, origin or search.",
                         actionLabel = "Clear filters",
                         onAction = vm::clearAssetFilters,
@@ -200,6 +193,7 @@ internal fun LibraryAssetsScreen(
 
                     assets.isEmpty() -> EmptyState(
                         title = "Nothing here yet",
+                        icon = Icons.Outlined.PhotoLibrary,
                         message = "Generated images, renders and uploads appear here as the gateway stores them.",
                         actionLabel = "Upload a file",
                         onAction = {
@@ -389,6 +383,15 @@ private fun AssetsHeader(
                 singleLine = true,
                 placeholder = { Text("Search assets") },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                trailingIcon = if (query.search.isEmpty()) {
+                    null
+                } else {
+                    {
+                        IconButton(onClick = { vm.setSearch("") }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             )
@@ -559,10 +562,9 @@ private fun AssetGridCell(
     headers: Map<String, String>,
     onClick: () -> Unit,
 ) {
-    Card(
+    OpdCard(
         onClick = onClick,
         modifier = Modifier
-            .fillMaxWidth()
             .semantics(mergeDescendants = true) {
                 contentDescription = asset.contentDescription
             },
@@ -607,10 +609,9 @@ private fun AssetListRow(
     headers: Map<String, String>,
     onClick: () -> Unit,
 ) {
-    Card(
+    OpdCard(
         onClick = onClick,
         modifier = Modifier
-            .fillMaxWidth()
             .semantics(mergeDescendants = true) {
                 contentDescription = asset.contentDescription
             },
@@ -723,7 +724,7 @@ private val Asset.metadataLine: String
 private val Asset.contentDescription: String
     get() {
         val ai = if (requiresDisclosure) ", AI generated" else ""
-        return "${displayName}, ${sizeLabel}, ${kind.displayLabel}$ai, double tap to open"
+        return "${displayName}, ${sizeLabel}, ${kind.displayLabel}$ai"
     }
 
 private val AssetKind.displayLabel: String

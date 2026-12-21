@@ -14,8 +14,6 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,10 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
+import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.Platform
@@ -65,11 +64,7 @@ internal fun PublishStep(
     var askDisclosureFor by remember { mutableStateOf<DisclosureRequest?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg)) {
-        Card(
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        OpdCard {
             Column(
                 modifier = Modifier.padding(OpdSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
@@ -218,11 +213,7 @@ internal fun PublishStep(
             }
         }
 
-        Card(
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        OpdCard {
             Column(
                 modifier = Modifier.padding(OpdSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
@@ -389,6 +380,7 @@ private fun TransportChoice(row: TransportRow, selected: Boolean, onSelect: () -
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = OpdSpacing.touchTarget)
+            .clip(MaterialTheme.shapes.small)
             .selectable(
                 selected = selected,
                 enabled = row.available,

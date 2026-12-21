@@ -17,13 +17,12 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -36,15 +35,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
+import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.SkeletonCardList
+import com.opdapk.core.designsystem.components.StatusPill
+import com.opdapk.core.designsystem.components.StatusTone
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Device
@@ -140,7 +139,6 @@ fun DevicesScreen(
                             text = "Only the devices listed here can reach this gateway.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.semantics { heading() },
                         )
                     }
                     items(current.devices, key = { it.id }) { device ->
@@ -194,6 +192,7 @@ fun DevicesScreen(
                             }
                         }
                     },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) { Text("Revoke") }
             },
             dismissButton = {
@@ -210,7 +209,7 @@ private fun DeviceCard(
     revokeEnabled: Boolean,
     onRevoke: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    OpdCard {
         Column(
             modifier = Modifier.fillMaxWidth().padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
@@ -222,19 +221,7 @@ private fun DeviceCard(
                     modifier = Modifier.weight(1f),
                 )
                 if (isCurrent) {
-                    val badgeColor = MaterialTheme.colorScheme.secondaryContainer
-                    val badgeText = MaterialTheme.colorScheme.onSecondaryContainer
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = badgeColor,
-                    ) {
-                        Text(
-                            text = "This device",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = badgeText,
-                            modifier = Modifier.padding(horizontal = OpdSpacing.sm, vertical = OpdSpacing.xs),
-                        )
-                    }
+                    StatusPill(text = "This device", tone = StatusTone.Active)
                 }
             }
             Text(
@@ -252,6 +239,7 @@ private fun DeviceCard(
                     onClick = onRevoke,
                     enabled = revokeEnabled,
                     modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) { Text("Revoke") }
             }
         }
