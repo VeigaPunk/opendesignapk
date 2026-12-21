@@ -172,8 +172,21 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                     AppTransitions.overlayExit()
                 }
             },
-            popEnterTransition = { AppTransitions.overlayPopEnter() },
-            popExitTransition = { AppTransitions.overlayPopExit() },
+            // Back from one area to another is the same peer switch as tapping it, so it fades too.
+            popEnterTransition = {
+                if (AppTransitions.isAreaSwitch(initialState, targetState)) {
+                    AppTransitions.areaEnter()
+                } else {
+                    AppTransitions.overlayPopEnter()
+                }
+            },
+            popExitTransition = {
+                if (AppTransitions.isAreaSwitch(initialState, targetState)) {
+                    AppTransitions.areaExit()
+                } else {
+                    AppTransitions.overlayPopExit()
+                }
+            },
         ) {
             composable<StartRoute> {
                 StartGate(
@@ -192,12 +205,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                 )
             }
 
-            composable<PairingRoute>(
-                enterTransition = { AppTransitions.overlayEnter() },
-                exitTransition = { AppTransitions.overlayExit() },
-                popEnterTransition = { AppTransitions.overlayPopEnter() },
-                popExitTransition = { AppTransitions.overlayPopExit() },
-            ) { entry ->
+            composable<PairingRoute> { entry ->
                 val route = entry.toRoute<PairingRoute>()
                 PairingScreen(
                     initialUrl = route.url,
@@ -215,12 +223,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
             pipelineGraph(nav)
             libraryGraph(nav)
 
-            composable<SettingsAppRoute>(
-                enterTransition = { AppTransitions.overlayEnter() },
-                exitTransition = { AppTransitions.overlayExit() },
-                popEnterTransition = { AppTransitions.overlayPopEnter() },
-                popExitTransition = { AppTransitions.overlayPopExit() },
-            ) {
+            composable<SettingsAppRoute> {
                 SettingsScreen(
                     onBack = dropUnlessResumed { nav.popBackStack() },
                     onOpenLicences = { nav.navigate(LicensesRoute) { launchSingleTop = true } },
@@ -237,12 +240,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                 )
             }
 
-            composable<DevicesRoute>(
-                enterTransition = { AppTransitions.overlayEnter() },
-                exitTransition = { AppTransitions.overlayExit() },
-                popEnterTransition = { AppTransitions.overlayPopEnter() },
-                popExitTransition = { AppTransitions.overlayPopExit() },
-            ) {
+            composable<DevicesRoute> {
                 DevicesScreen(
                     onBack = dropUnlessResumed { nav.popBackStack() },
                     onDeviceRevoked = { currentDevice ->
@@ -252,12 +250,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                 )
             }
 
-            composable<LicensesRoute>(
-                enterTransition = { AppTransitions.overlayEnter() },
-                exitTransition = { AppTransitions.overlayExit() },
-                popEnterTransition = { AppTransitions.overlayPopEnter() },
-                popExitTransition = { AppTransitions.overlayPopExit() },
-            ) {
+            composable<LicensesRoute> {
                 LicensesScreen(onBack = dropUnlessResumed { nav.popBackStack() })
             }
         }
