@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
@@ -76,6 +79,7 @@ import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
+import com.opdapk.core.designsystem.text.readableTime
 import com.opdapk.core.designsystem.theme.OpdFontFamily
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.string
@@ -248,12 +252,16 @@ internal fun <T> OdLoadBox(
     }
 }
 
-/** A titled paper card. The title is a heading for screen readers. */
+/**
+ * A titled paper card. The title is a heading for screen readers, and a [count] of what the card
+ * lists sits beside it.
+ */
 @Composable
 internal fun SectionCard(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    count: Int? = null,
     trailing: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -265,7 +273,14 @@ internal fun SectionCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = title,
+                        text = buildAnnotatedString {
+                            append(title)
+                            if (count != null) {
+                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                                    append(" $count")
+                                }
+                            }
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.semantics { heading() },
                     )
@@ -371,7 +386,10 @@ internal fun swatchColor(hex: String): Color? {
     }
 }
 
-/** `label: value` on one line, wrapping instead of clipping at large font scales. */
+/** Fits "Authentication", so the values of neighbouring rows start at the same edge. */
+private val KEY_COLUMN_WIDTH = 124.sp
+
+/** A label and its value on one line, stacked instead of squeezed at large font scales. */
 @Composable
 internal fun KeyValue(label: String, value: String?, modifier: Modifier = Modifier) {
     if (value.isNullOrBlank()) return
@@ -398,8 +416,17 @@ internal fun KeyValue(label: String, value: String?, modifier: Modifier = Modifi
             text = label,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .widthIn(min = with(LocalDensity.current) { KEY_COLUMN_WIDTH.toDp() })
+                .alignByBaseline(),
         )
-        Text(text = value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier
+                .weight(1f)
+                .alignByBaseline(),
+        )
     }
 }
 
@@ -440,12 +467,14 @@ internal fun ConfirmDialog(
 }
 
 /**
- * A small Markdown reader for catalogue bodies: headings, bullets, fenced code and paragraphs.
+ * A small Markdown reader for catalogue bodies: headings, bullet and numbered
+ * lists, fenced code and paragraphs.
  * It never fetches anything, so a body can only show its own text.
  */
 @Composable
 internal fun MarkdownBlock(text: String, modifier: Modifier = Modifier) {
     val blocks = remember(text) { markdownBlocks(text) }
+    val cut = remember(text) { text.trimEnd().lineSequence().drop(MAX_MARKDOWN_LINES).any() }
     val codeBackground = MaterialTheme.colorScheme.surfaceContainerHighest
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -459,14 +488,22 @@ internal fun MarkdownBlock(text: String, modifier: Modifier = Modifier) {
                     modifier = Modifier.semantics { heading() },
                 )
 
-                is MarkdownPart.Bullet -> Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-                    Text(text = "•", style = MaterialTheme.typography.bodyMedium)
+                is MarkdownPart.ListItem -> Row(
+                    // Deeper levels stop indenting before a phone runs out of width for the text.
+                    modifier = Modifier
+                        .padding(start = OpdSpacing.lg * minOf(block.depth, MAX_LIST_INDENT))
+                        .semantics(mergeDescendants = true) {},
+                    horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+                ) {
+                    Text(text = block.marker, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         text = inlineMarkdownStyle(block.text, codeBackground),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
                 }
+
+                MarkdownPart.Rule -> HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 is MarkdownPart.Code -> Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -487,6 +524,13 @@ internal fun MarkdownBlock(text: String, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+        }
+        if (cut) {
+            Text(
+                text = "Only the first $MAX_MARKDOWN_LINES lines are shown.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -642,66 +686,7 @@ private fun findItalicClose(line: String, start: Int): Int {
     return -1
 }
 
-private const val MAX_MARKDOWN_LINES = 400
-
-private sealed interface MarkdownPart {
-    data class Heading(val level: Int, val text: String) : MarkdownPart
-    data class Bullet(val text: String) : MarkdownPart
-    data class Code(val text: String) : MarkdownPart
-    data class Paragraph(val text: String) : MarkdownPart
-}
-
-private fun markdownBlocks(text: String): List<MarkdownPart> {
-    val out = mutableListOf<MarkdownPart>()
-    val paragraph = StringBuilder()
-    val code = StringBuilder()
-    var inCode = false
-    fun flushParagraph() {
-        val value = paragraph.toString().trim()
-        if (value.isNotEmpty()) out += MarkdownPart.Paragraph(value)
-        paragraph.setLength(0)
-    }
-
-    text.lineSequence().take(MAX_MARKDOWN_LINES).forEach { rawLine ->
-        val line = rawLine.trimEnd()
-        when {
-            line.trimStart().startsWith("```") -> {
-                if (inCode) {
-                    out += MarkdownPart.Code(code.toString().trimEnd())
-                    code.setLength(0)
-                } else {
-                    flushParagraph()
-                }
-                inCode = !inCode
-            }
-
-            inCode -> {
-                if (code.isNotEmpty()) code.append('\n')
-                code.append(line)
-            }
-
-            line.isBlank() -> flushParagraph()
-            line.startsWith("#") -> {
-                flushParagraph()
-                val level = line.takeWhile { it == '#' }.length
-                out += MarkdownPart.Heading(level, line.drop(level).trim())
-            }
-
-            line.trimStart().startsWith("- ") || line.trimStart().startsWith("* ") -> {
-                flushParagraph()
-                out += MarkdownPart.Bullet(line.trimStart().drop(2).trim())
-            }
-
-            else -> {
-                if (paragraph.isNotEmpty()) paragraph.append(' ')
-                paragraph.append(line.trim())
-            }
-        }
-    }
-    if (inCode && code.isNotEmpty()) out += MarkdownPart.Code(code.toString().trimEnd())
-    flushParagraph()
-    return out
-}
+private const val MAX_LIST_INDENT = 3
 
 /** A message a person can act on, from any failure a gateway call can produce. */
 internal fun describe(error: Throwable): String {
@@ -755,6 +740,9 @@ internal fun formatTime(epochMillis: Long?): String? {
         Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(dateFormat)
     }.getOrNull()
 }
+
+/** The short time a list row shows ("3 h ago"), or null when the service sent none. */
+internal fun listTime(epochMillis: Long?): String? = epochMillis?.takeIf { it > 0L }?.let { readableTime(it) }
 
 /** The context a screen needs for links and pickers. */
 @Composable
