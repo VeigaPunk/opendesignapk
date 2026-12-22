@@ -24,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.JobProgressCard
+import com.opdapk.core.designsystem.components.OpdIcons
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Job
@@ -100,7 +100,7 @@ internal fun LibraryJobsScreen(vm: LibraryViewModel, onOpenJob: (String) -> Unit
                 jobs.isEmpty() -> JobsStateFrame {
                     EmptyState(
                         title = "No jobs yet",
-                        icon = Icons.Outlined.WorkOutline,
+                        icon = OpdIcons.Activity,
                         message = "Generation, pipeline and design jobs appear here as the gateway runs them.",
                     )
                 }

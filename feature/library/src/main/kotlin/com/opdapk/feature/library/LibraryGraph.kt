@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +27,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.opdapk.core.data.LocalAppGraph
+import com.opdapk.core.designsystem.components.OpdTab
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.LibraryRoute
 import com.opdapk.core.model.PipelineRoute
@@ -98,10 +97,10 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
         Column(modifier = Modifier.fillMaxSize()) {
             PrimaryTabRow(selectedTabIndex = tab.ordinal) {
                 LibraryTab.entries.forEach { candidate ->
-                    Tab(
+                    OpdTab(
                         selected = candidate == tab,
                         onClick = { vm.selectTab(candidate) },
-                        text = { Text(candidate.label) },
+                        label = candidate.label,
                     )
                 }
             }

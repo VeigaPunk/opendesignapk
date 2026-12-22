@@ -117,11 +117,12 @@ fun StudioMessageCard(
     onDismiss: (() -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
 ) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        color = if (message.needsSetup) scheme.secondaryContainer else scheme.errorContainer,
+        contentColor = if (message.needsSetup) scheme.onSecondaryContainer else scheme.onErrorContainer,
     ) {
         Column(
             modifier = Modifier
@@ -158,7 +159,7 @@ fun StudioMessageCard(
                     onClick = onRetry,
                     modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
                 ) {
-                    Text("Try again")
+                    Text(if (message.needsSetup) "Check again" else "Try again")
                 }
             }
         }

@@ -76,6 +76,7 @@ fun HistoryTab(state: StudioUiState, viewModel: StudioViewModel) {
         if (state.studioJobs.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
+                    modifier = Modifier.fillParentMaxHeight(),
                     title = "Nothing made yet",
                     message = "Every image, clip, sound and cover you make in Studio is listed here.",
                     icon = Icons.Outlined.History,

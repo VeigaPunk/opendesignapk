@@ -20,7 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,6 +34,7 @@ import androidx.navigation.NavHostController
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.OpdCard
+import com.opdapk.core.designsystem.components.OpdTab
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdFontFamily
 import com.opdapk.core.designsystem.theme.OpdSpacing
@@ -85,15 +85,15 @@ internal fun TemplatesScreen(pick: Boolean, nav: NavHostController) {
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
         ) {
             PrimaryTabRow(selectedTabIndex = tab) {
-                Tab(
+                OpdTab(
                     selected = tab == TAB_DESIGN,
                     onClick = { tab = TAB_DESIGN },
-                    text = { Text("Design") },
+                    label = "Design",
                 )
-                Tab(
+                OpdTab(
                     selected = tab == TAB_PROMPT,
                     onClick = { tab = TAB_PROMPT },
-                    text = { Text("Prompt") },
+                    label = "Prompt",
                 )
             }
             if (pick) {

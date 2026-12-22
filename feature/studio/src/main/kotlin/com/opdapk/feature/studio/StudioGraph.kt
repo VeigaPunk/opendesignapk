@@ -4,14 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +26,7 @@ import androidx.navigation.toRoute
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.ConfirmCostSheet
 import com.opdapk.core.designsystem.components.ErrorState
+import com.opdapk.core.designsystem.components.OpdTab
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.LibraryRoute
@@ -164,7 +162,12 @@ private fun CatalogueGate(
         ready -> content()
         state.loading -> SkeletonCardList(count = 4, modifier = Modifier.padding(OpdSpacing.lg))
         error != null -> Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-            ErrorState(title = error.title, message = error.body, onRetry = onRetry)
+            ErrorState(
+                title = error.title,
+                message = error.body,
+                onRetry = onRetry,
+                needsSetup = error.needsSetup,
+            )
         }
 
         else -> content()
@@ -181,16 +184,11 @@ private fun StudioTabs(selected: StudioTab, onSelect: (StudioTab) -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         tabs.forEach { tab ->
-            Tab(
+            OpdTab(
                 selected = tab == selected,
                 onClick = { onSelect(tab) },
-                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                text = {
-                    Text(
-                        text = tab.label,
-                        modifier = if (tab == selected) Modifier.semantics { heading() } else Modifier,
-                    )
-                },
+                label = tab.label,
+                modifier = if (tab == selected) Modifier.semantics { heading() } else Modifier,
             )
         }
     }

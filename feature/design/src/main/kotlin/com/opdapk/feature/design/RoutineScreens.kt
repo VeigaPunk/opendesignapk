@@ -33,7 +33,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +57,7 @@ import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.OpdCard
+import com.opdapk.core.designsystem.components.OpdTab
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdFontFamily
 import com.opdapk.core.designsystem.theme.OpdSpacing
@@ -195,18 +195,11 @@ private fun AutomationsTabs(selected: AutomationsTab, onSelect: (AutomationsTab)
         modifier = Modifier.fillMaxWidth(),
     ) {
         tabs.forEach { item ->
-            Tab(
+            OpdTab(
                 selected = item == selected,
                 onClick = { onSelect(item) },
-                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                text = {
-                    Text(
-                        text = item.label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = if (item == selected) Modifier.semantics { heading() } else Modifier,
-                    )
-                },
+                label = item.label,
+                modifier = if (item == selected) Modifier.semantics { heading() } else Modifier,
             )
         }
     }

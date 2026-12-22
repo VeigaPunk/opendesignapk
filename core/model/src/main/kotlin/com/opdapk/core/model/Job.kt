@@ -67,7 +67,7 @@ object JobKinds {
         AMR_IMAGE -> "Image generation"
         AMR_VIDEO -> "Video generation"
         AMR_AUDIO -> "Audio generation"
-        COMPOSE_COVER -> "Cover compose"
+        COMPOSE_COVER -> "Cover"
         MEDIA_PROBE -> "Probe"
         MEDIA_PLAN -> "Plan"
         MEDIA_RENDER -> "Render"
