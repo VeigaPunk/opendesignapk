@@ -252,6 +252,15 @@ internal class LibraryViewModel(
         _query.update { it.copy(sort = value) }
     }
 
+    /** Turns the three filters off and leaves the search and the order as they are. */
+    fun clearFilterChoices() {
+        saved[KEY_KIND] = null
+        saved[KEY_ORIGIN] = null
+        saved[KEY_SYNTHETIC] = SyntheticFilter.ANY.name
+        _query.update { it.copy(kind = null, origin = null, synthetic = SyntheticFilter.ANY) }
+        reloadAssets()
+    }
+
     fun clearAssetFilters() {
         saved[KEY_KIND] = null
         saved[KEY_ORIGIN] = null

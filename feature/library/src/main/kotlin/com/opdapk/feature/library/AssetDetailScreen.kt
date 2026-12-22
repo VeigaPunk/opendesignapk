@@ -723,7 +723,7 @@ private fun AssetFacts(asset: Asset) {
         if (asset.mime.isNotBlank()) {
             FactRow(label = "Type", value = asset.mime)
         }
-        FactRow(label = "Size", value = "${asset.sizeLabel} (${asset.bytes} bytes)")
+        FactRow(label = "Size", value = "${formatBytes(asset.bytes)} (${asset.bytes} bytes)")
         FactRow(
             label = "Dimensions",
             value = when {

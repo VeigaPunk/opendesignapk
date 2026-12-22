@@ -13,8 +13,8 @@ import com.opdapk.core.model.JobStatus
  */
 internal enum class SyntheticFilter(val label: String) {
     ANY("Any"),
-    ONLY_SYNTHETIC("AI only"),
-    NOT_SYNTHETIC("Not AI"),
+    ONLY_SYNTHETIC("Has AI content"),
+    NOT_SYNTHETIC("No AI content"),
     ;
 
     val wire: Boolean?
@@ -56,14 +56,33 @@ internal data class AssetQuery(
     val search: String = "",
     val sort: AssetSort = AssetSort.NEWEST,
 ) {
-    val serverFiltersActive: Boolean
-        get() = kind != null || origin != null || synthetic != SyntheticFilter.ANY
+    /** How many of the three filters are on; the number the filter button shows. */
+    val filterCount: Int
+        get() = listOf(kind != null, origin != null, synthetic != SyntheticFilter.ANY).count { it }
+
+    val serverFiltersActive: Boolean get() = filterCount > 0
+
+    /** True when the query can hide assets. The order never does, so it does not count. */
+    val isNarrowed: Boolean get() = serverFiltersActive || search.isNotBlank()
 
     val localFiltersActive: Boolean
         get() = search.isNotBlank() || !sort.isGatewayOrder
 
     val isDefault: Boolean get() = this == AssetQuery()
 }
+
+/**
+ * The origins the filter offers: every one the gateway stores. [AssetOrigin.UNKNOWN] is this app's
+ * word for one it does not know yet, which the gateway cannot filter on.
+ */
+internal val FILTER_ORIGINS: List<AssetOrigin> = AssetOrigin.entries - AssetOrigin.UNKNOWN
+
+/**
+ * An origin as a filter choice. It says where a file came from, which is not the same as holding AI
+ * content (a render or a cover can), so the Studio origin is not called "AI generated" here.
+ */
+internal val AssetOrigin.filterLabel: String
+    get() = if (this == AssetOrigin.AMR) "Generated in Studio" else label
 
 /** The same three server-side filters, applied locally to cached and live rows. */
 internal fun Asset.matchesServerFilters(query: AssetQuery): Boolean =

@@ -1,20 +1,16 @@
 package com.opdapk.feature.library
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -35,43 +31,48 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
-import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,7 +86,6 @@ import com.opdapk.core.designsystem.components.edgeFade
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
-import com.opdapk.core.model.AssetOrigin
 import com.opdapk.core.network.GatewayApi
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items as listItems
@@ -111,10 +111,10 @@ private const val LOAD_MORE_THRESHOLD = 4
 internal fun LibraryAssetsScreen(
     vm: LibraryViewModel,
     onOpenAsset: (String) -> Unit,
-    uploadFab: @Composable () -> Unit,
+    onShowUploads: () -> Unit,
 ) {
     // The action's height is only known once it has been laid out; the list's bottom gap follows it.
-    var uploadFabHeight by remember { mutableStateOf(0) }
+    var uploadFabHeight by remember { mutableIntStateOf(0) }
     val bottomGap = with(LocalDensity.current) { uploadFabHeight.toDp() } + listBottomGap
     val assets by vm.assets.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
@@ -127,27 +127,30 @@ internal fun LibraryAssetsScreen(
     val notPaired = api == null && connection.pairing == null && connection.loaded
     val pairingPending = api == null && connection.pairing == null && !connection.loaded
 
-    val context = LocalContext.current
-    val uploadLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            vm.enqueueUploads(context, uris)
-        }
-    }
+    val pickUploads = rememberUploadPicker(vm = vm, onShowStatus = onShowUploads)
+    val uploads by vm.uploads.collectAsStateWithLifecycle()
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+
+    val awaitingFirstPage = !page.loaded && page.error == null && assets.isEmpty()
+    val loading = page.initialLoading || awaitingFirstPage
+    // An empty library offers its own upload button; a floating one next to it would say it twice.
+    val libraryEmpty = !pairingPending && !notPaired && !loading && !page.failedEmpty &&
+        assets.isEmpty() && !query.isNarrowed
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
     ) {
+        uploadSummary(uploads)?.let { summary ->
+            UploadSummaryRow(text = summary, onClick = onShowUploads)
+        }
         Box(modifier = Modifier.fillMaxSize()) {
             PullToRefreshBox(
                 isRefreshing = page.refreshing,
                 onRefresh = { vm.refreshAssets() },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                val awaitingFirstPage = !page.loaded && page.error == null && assets.isEmpty()
                 when {
                     pairingPending -> SkeletonCardList(
                         count = 6,
@@ -163,7 +166,7 @@ internal fun LibraryAssetsScreen(
                         modifier = Modifier.fillMaxSize(),
                     )
 
-                    page.initialLoading || awaitingFirstPage -> SkeletonCardList(
+                    loading && !query.isNarrowed -> SkeletonCardList(
                         count = 6,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -171,7 +174,7 @@ internal fun LibraryAssetsScreen(
                             .padding(OpdSpacing.lg),
                     )
 
-                    page.failedEmpty -> ErrorState(
+                    page.failedEmpty && !query.isNarrowed -> ErrorState(
                         title = "The library did not load",
                         message = page.error,
                         onRetry = vm::reloadAssets,
@@ -180,25 +183,12 @@ internal fun LibraryAssetsScreen(
                             .verticalScroll(rememberScrollState()),
                     )
 
-                    assets.isEmpty() && !query.isDefault -> EmptyState(
-                        title = "No assets match these filters",
-                        icon = Icons.Outlined.SearchOff,
-                        message = "Try a different kind, origin or search.",
-                        actionLabel = "Clear filters",
-                        onAction = vm::clearAssetFilters,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                    )
-
-                    assets.isEmpty() -> EmptyState(
+                    libraryEmpty -> EmptyState(
                         title = "Nothing here yet",
                         icon = Icons.Outlined.PhotoLibrary,
                         message = "Generated images, renders and uploads appear here as the gateway stores them.",
                         actionLabel = "Upload a file",
-                        onAction = {
-                            uploadLauncher.launch(arrayOf("image/*", "video/*", "audio/*"))
-                        },
+                        onAction = pickUploads,
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState()),
@@ -212,6 +202,7 @@ internal fun LibraryAssetsScreen(
                         api = api,
                         bottomGap = bottomGap,
                         onOpenAsset = onOpenAsset,
+                        onOpenFilters = { showFilters = true },
                     )
 
                     else -> AssetsRows(
@@ -223,21 +214,61 @@ internal fun LibraryAssetsScreen(
                         api = api,
                         bottomGap = bottomGap,
                         onOpenAsset = onOpenAsset,
+                        onOpenFilters = { showFilters = true },
                     )
                 }
             }
 
-            if (api != null) {
+            if (api != null && !libraryEmpty) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(OpdSpacing.lg)
                         .onSizeChanged { uploadFabHeight = it.height },
                 ) {
-                    uploadFab()
+                    UploadFab(uploads = uploads, onClick = pickUploads)
                 }
             }
         }
+    }
+
+    if (showFilters) {
+        AssetFilterSheet(
+            query = query,
+            onKind = vm::setKind,
+            onOrigin = vm::setOrigin,
+            onSynthetic = vm::setSynthetic,
+            onClear = vm::clearFilterChoices,
+            onDismiss = { showFilters = false },
+        )
+    }
+}
+
+/**
+ * What stands in for the rows while a search or a filter has none to show. It is drawn inside the
+ * list, under the search field, so the field keeps its text and its focus and can be corrected.
+ */
+@Composable
+private fun NarrowedPlaceholder(vm: LibraryViewModel, page: PageState<Asset>) {
+    when {
+        page.failedEmpty -> ErrorState(
+            title = "The library did not load",
+            message = page.error,
+            onRetry = vm::reloadAssets,
+        )
+
+        !page.loaded && page.error == null -> SkeletonCardList(count = 4)
+
+        // Older pages may still hold a match; the footer below says they are loading.
+        page.hasMore -> Unit
+
+        else -> EmptyState(
+            title = "No assets match",
+            icon = Icons.Outlined.SearchOff,
+            message = "Try another search or fewer filters.",
+            actionLabel = "Clear search and filters",
+            onAction = vm::clearAssetFilters,
+        )
     }
 }
 
@@ -250,6 +281,7 @@ private fun AssetsGrid(
     api: GatewayApi?,
     bottomGap: Dp,
     onOpenAsset: (String) -> Unit,
+    onOpenFilters: () -> Unit,
 ) {
     val state = rememberLazyGridState()
     LoadMoreWhenNearGridEnd(state = state, page = page, onLoadMore = vm::loadMoreAssets)
@@ -274,7 +306,13 @@ private fun AssetsGrid(
                 query = query,
                 layout = AssetLayout.GRID,
                 hasMore = page.hasMore,
+                onOpenFilters = onOpenFilters,
             )
+        }
+        if (assets.isEmpty()) {
+            item(key = "placeholder", span = { GridItemSpan(maxLineSpan) }) {
+                NarrowedPlaceholder(vm = vm, page = page)
+            }
         }
         gridItems(items = assets, key = { asset -> asset.id }) { asset ->
             AssetGridCell(
@@ -288,7 +326,7 @@ private fun AssetsGrid(
             PagingFooter(
                 hasMore = page.hasMore,
                 loadingMore = page.loadingMore,
-                error = page.error,
+                error = page.error.takeUnless { page.failedEmpty },
                 loadedCount = page.items.size,
                 onLoadMore = vm::loadMoreAssets,
             )
@@ -306,6 +344,7 @@ private fun AssetsRows(
     api: GatewayApi?,
     bottomGap: Dp,
     onOpenAsset: (String) -> Unit,
+    onOpenFilters: () -> Unit,
 ) {
     val state = rememberLazyListState()
     LoadMoreWhenNearListEnd(state = state, page = page, onLoadMore = vm::loadMoreAssets)
@@ -328,7 +367,13 @@ private fun AssetsRows(
                 query = query,
                 layout = layout,
                 hasMore = page.hasMore,
+                onOpenFilters = onOpenFilters,
             )
+        }
+        if (assets.isEmpty()) {
+            item(key = "placeholder") {
+                NarrowedPlaceholder(vm = vm, page = page)
+            }
         }
         listItems(items = assets, key = { asset -> asset.id }) { asset ->
             AssetListRow(
@@ -342,7 +387,7 @@ private fun AssetsRows(
             PagingFooter(
                 hasMore = page.hasMore,
                 loadingMore = page.loadingMore,
-                error = page.error,
+                error = page.error.takeUnless { page.failedEmpty },
                 loadedCount = page.items.size,
                 onLoadMore = vm::loadMoreAssets,
             )
@@ -351,37 +396,40 @@ private fun AssetsRows(
 }
 
 /**
- * The search field, the order menu, the layout toggle and the three filter groups.
- *
- * The filter groups scroll horizontally, so a narrow phone or a doubled font scale scrolls the
- * chips instead of clipping them.
+ * One row: the search field, the order and layout menu, and the filters with how many are on. The
+ * filters themselves open in a sheet, so the assets start right under this row; the ones that are
+ * on stay visible as chips that turn them off.
  */
 @Composable
 private fun AssetsHeader(
     vm: LibraryViewModel,
     query: AssetQuery,
-    layout: AssetLayout = AssetLayout.GRID,
+    layout: AssetLayout,
     hasMore: Boolean,
+    onOpenFilters: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = OpdSpacing.xs),
+            .padding(vertical = OpdSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
         ) {
             OutlinedTextField(
                 value = query.search,
                 onValueChange = vm::setSearch,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = OpdSpacing.xs),
                 singleLine = true,
-                placeholder = { Text("Search assets") },
+                placeholder = {
+                    Text("Search assets", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 trailingIcon = if (query.search.isEmpty()) {
                     null
@@ -395,89 +443,20 @@ private fun AssetsHeader(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             )
-            IconButton(
-                onClick = {
-                    vm.setLayout(if (layout == AssetLayout.GRID) AssetLayout.LIST else AssetLayout.GRID)
-                },
-                modifier = Modifier.size(OpdSpacing.touchTarget),
-            ) {
-                if (layout == AssetLayout.GRID) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ViewList,
-                        contentDescription = "List view",
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.GridView,
-                        contentDescription = "Grid view",
-                    )
-                }
-            }
-        }
-
-        val sortState = rememberScrollState()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .edgeFade(sortState, horizontal = true, color = MaterialTheme.colorScheme.surface)
-                .horizontalScroll(sortState),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
-        ) {
-            SortMenu(sort = query.sort, onSort = vm::setSort)
-            if (!query.isDefault) {
-                TextButton(
-                    onClick = vm::clearAssetFilters,
-                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                ) {
-                    Text("Clear filters")
-                }
-            }
-        }
-
-        FilterRow(label = "Kind") {
-            FilterChip(
-                selected = query.kind == null,
-                onClick = { vm.setKind(null) },
-                label = { Text("Any") },
+            SortAndLayoutMenu(
+                sort = query.sort,
+                layout = layout,
+                onSort = vm::setSort,
+                onLayout = vm::setLayout,
             )
-            filterKinds.forEach { kind ->
-                FilterChip(
-                    selected = query.kind == kind,
-                    onClick = { vm.setKind(kind) },
-                    label = { Text(kind.displayLabel) },
-                )
-            }
+            FilterButton(count = query.filterCount, onClick = onOpenFilters)
         }
 
-        FilterRow(label = "Source") {
-            FilterChip(
-                selected = query.origin == null,
-                onClick = { vm.setOrigin(null) },
-                label = { Text("Any") },
-            )
-            AssetOrigin.entries.forEach { origin ->
-                FilterChip(
-                    selected = query.origin == origin,
-                    onClick = { vm.setOrigin(origin) },
-                    label = { Text(origin.label) },
-                )
-            }
-        }
-
-        FilterRow(label = "AI") {
-            SyntheticFilter.entries.forEach { filter ->
-                FilterChip(
-                    selected = query.synthetic == filter,
-                    onClick = { vm.setSynthetic(filter) },
-                    label = { Text(filter.label) },
-                )
-            }
-        }
+        ActiveFilters(vm = vm, query = query)
 
         if (!query.sort.isGatewayOrder && hasMore) {
             Text(
-                text = "Sorted within the assets loaded so far. Load more to include older ones.",
+                text = "${query.sort.label}, within the assets loaded so far.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -485,55 +464,68 @@ private fun AssetsHeader(
     }
 }
 
+/** Opens the filter sheet; the badge and the spoken name both say how many filters are on. */
 @Composable
-private fun FilterRow(
-    label: String,
-    content: @Composable RowScope.() -> Unit,
-) {
+private fun FilterButton(count: Int, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(OpdSpacing.touchTarget)) {
+        BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) {
+            Icon(
+                imageVector = Icons.Outlined.FilterList,
+                contentDescription = if (count > 0) "Filters, $count on" else "Filters",
+                tint = if (count > 0) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+            )
+        }
+    }
+}
+
+/** The filters that are on, each one tap from off. Nothing is drawn while none is. */
+@Composable
+private fun ActiveFilters(vm: LibraryViewModel, query: AssetQuery) {
+    if (!query.serverFiltersActive) return
+    val scroll = rememberScrollState()
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .edgeFade(scroll, horizontal = true, color = MaterialTheme.colorScheme.surface)
+            .horizontalScroll(scroll),
+        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(end = OpdSpacing.sm),
-        )
-        val chips = rememberScrollState()
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .edgeFade(chips, horizontal = true, color = MaterialTheme.colorScheme.surface)
-                .horizontalScroll(chips),
-            horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
+        query.kind?.let { kind -> ActiveFilterChip(kind.displayLabel) { vm.setKind(null) } }
+        query.origin?.let { origin -> ActiveFilterChip(origin.filterLabel) { vm.setOrigin(null) } }
+        if (query.synthetic != SyntheticFilter.ANY) {
+            ActiveFilterChip(query.synthetic.label) { vm.setSynthetic(SyntheticFilter.ANY) }
+        }
     }
 }
 
 @Composable
-private fun SortMenu(sort: AssetSort, onSort: (AssetSort) -> Unit) {
+private fun ActiveFilterChip(label: String, onRemove: () -> Unit) {
+    InputChip(
+        selected = true,
+        onClick = onRemove,
+        label = { Text(label) },
+        trailingIcon = {
+            Icon(Icons.Outlined.Close, contentDescription = "Remove filter", modifier = Modifier.size(18.dp))
+        },
+    )
+}
+
+@Composable
+private fun SortAndLayoutMenu(
+    sort: AssetSort,
+    layout: AssetLayout,
+    onSort: (AssetSort) -> Unit,
+    onLayout: (AssetLayout) -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
 
     Box {
-        OutlinedButton(
-            onClick = { expanded = true },
-            modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-        ) {
+        IconButton(onClick = { expanded = true }, modifier = Modifier.size(OpdSpacing.touchTarget)) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.Sort,
-                contentDescription = null,
-            )
-            Text(
-                text = "Sort: ${sort.label}",
-                modifier = Modifier.padding(start = OpdSpacing.xs),
-            )
-            Icon(
-                imageVector = Icons.Outlined.ArrowDropDown,
-                contentDescription = null,
-                modifier = Modifier.padding(start = OpdSpacing.xs),
+                contentDescription = "Sort and layout, ${sort.label}",
+                tint = if (sort.isGatewayOrder) LocalContentColor.current else MaterialTheme.colorScheme.primary,
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -544,13 +536,29 @@ private fun SortMenu(sort: AssetSort, onSort: (AssetSort) -> Unit) {
                         expanded = false
                         onSort(option)
                     },
-                    leadingIcon = if (option == sort) {
+                    modifier = Modifier.semantics { selected = option == sort },
+                    trailingIcon = if (option == sort) {
                         { Icon(Icons.Outlined.Check, contentDescription = null) }
                     } else {
                         null
                     },
                 )
             }
+            HorizontalDivider()
+            val isGrid = layout == AssetLayout.GRID
+            DropdownMenuItem(
+                text = { Text(if (isGrid) "Show as list" else "Show as grid") },
+                onClick = {
+                    expanded = false
+                    onLayout(if (isGrid) AssetLayout.LIST else AssetLayout.GRID)
+                },
+                trailingIcon = {
+                    Icon(
+                        imageVector = if (isGrid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
+                        contentDescription = null,
+                    )
+                },
+            )
         }
     }
 }
@@ -590,9 +598,12 @@ private fun AssetGridCell(
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    text = asset.metadataLine,
+                    text = "${formatBytes(asset.bytes)} · ${asset.kind.displayLabel}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // One line: wrapping would leave a separator dangling at the line's end.
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (asset.requiresDisclosure) {
                     AiTag()
@@ -643,6 +654,9 @@ private fun AssetListRow(
                     text = asset.metadataLine,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // One line: wrapping would leave a separator dangling at the line's end.
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (asset.requiresDisclosure) {
                     AiTag()
@@ -707,7 +721,7 @@ private fun LoadMoreWhenNearListEnd(
     }
 }
 
-private val filterKinds: List<AssetKind> = listOf(
+internal val filterKinds: List<AssetKind> = listOf(
     AssetKind.IMAGE,
     AssetKind.VIDEO,
     AssetKind.AUDIO,
@@ -719,15 +733,15 @@ private val Asset.displayName: String
     get() = name.ifBlank { "Untitled asset" }
 
 private val Asset.metadataLine: String
-    get() = "${sizeLabel} · ${kind.displayLabel} · ${origin.label}"
+    get() = "${formatBytes(bytes)} · ${kind.displayLabel} · ${origin.label}"
 
 private val Asset.contentDescription: String
     get() {
         val ai = if (requiresDisclosure) ", AI generated" else ""
-        return "${displayName}, ${sizeLabel}, ${kind.displayLabel}$ai"
+        return "${displayName}, ${formatBytes(bytes)}, ${kind.displayLabel}$ai"
     }
 
-private val AssetKind.displayLabel: String
+internal val AssetKind.displayLabel: String
     get() = when (this) {
         AssetKind.IMAGE -> "Image"
         AssetKind.VIDEO -> "Video"

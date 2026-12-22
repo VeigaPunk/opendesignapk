@@ -113,7 +113,7 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
                             vm.closeJob()
                             vm.openAsset(id)
                         },
-                        uploadFab = { UploadFab(vm = vm, onShowStatus = { showUploads = true }) },
+                        onShowUploads = { showUploads = true },
                     )
 
                     LibraryTab.JOBS -> LibraryJobsScreen(
