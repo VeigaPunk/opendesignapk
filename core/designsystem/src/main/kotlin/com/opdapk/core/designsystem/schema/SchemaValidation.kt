@@ -12,6 +12,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 
+/** Said under a field that must be filled in and is still empty. */
+const val REQUIRED_MESSAGE = "Required"
+
 /**
  * Per-field validation of one schema/values pair.
  *
@@ -50,7 +53,7 @@ private fun validateObject(
         val value = values[key]
         if (value == null || value.isMissing()) {
             // `const` is supplied by the app on every request, so its absence is not user-fixable.
-            if (key in required && spec["const"].primitiveOrNull() == null) messages[path] = "Required"
+            if (key in required && spec["const"].primitiveOrNull() == null) messages[path] = REQUIRED_MESSAGE
             continue
         }
         validateValue(spec, value, path, excludedKeys, unsupportedKeys, messages)
