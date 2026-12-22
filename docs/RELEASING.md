@@ -64,8 +64,9 @@ a checklist, not a policy: each item names the command that proves it.
   match. Never commit the keystore.
 - Sideload packaging is one **universal** release-signed APK (no App Bundle and no ABI splits):
   R8 minifies code, the resource shrinker stays off for reproducible builds, and all four ABIs are
-  kept so the same file installs on the x86_64 `andypip` guest and an arm64 phone. Copy the signed
-  APK and its SHA-256 outside the repository for distribution; `adb install` it after uninstalling
+  kept so the same file installs on the x86_64 `andypip` guest and an arm64 phone. Publish the
+  signed APK and its SHA-256 on the orphan `downloads` branch, which holds nothing else and which
+  the README links to, and keep APKs off `main`; `adb install` it after uninstalling
   any differently signed copy.
 - The release build runs R8 and disables `vcsInfo`, so the APK does not embed the checkout's HEAD.
 - The eight bundled `jetbrains_mono_nl_*.ttf` weights are deterministic subsets of the full
