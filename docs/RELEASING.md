@@ -131,6 +131,9 @@ a checklist, not a policy: each item names the command that proves it.
   `NOTICE`, and `NoticeTest` compares them with the assets byte for byte.
 - A debug-signed and a release-signed build cannot replace each other: uninstall first, and expect to
   pair again.
+- From 0.1.5 the release certificate is new. `apksigner verify --print-certs` must show SHA-256
+  `f04ff914a03dcb8da17715f2c0e22cb82f10f48b891d991d5da5639635448a3b`. A copy of 0.1.4 or older has to
+  be uninstalled before 0.1.5 installs; the gateway keeps every project, asset and job.
 - Stage the signed APK outside the repository as `opd-studio-<version>-release.apk` with a
   `SHA256SUMS.txt` (a `# <file> <bytes> bytes` comment line plus the canonical `sha256sum` line) and
   a `release-notes-<version>.md`, and check `sha256sum -c SHA256SUMS.txt` before publishing. If a
