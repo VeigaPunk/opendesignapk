@@ -224,14 +224,15 @@ class PipelineViewModel(
                 try {
                     val platforms = gateway.platforms()
                     _state.update { current ->
-                        val platformId = current.selection.platformId ?: platforms.firstOrNull()?.id
-                        val platform = platforms.firstOrNull { it.id == platformId }
+                        // Where a file goes is the person's choice: none is made for them, and a
+                        // restored one this gateway no longer lists is dropped.
+                        val platform = platforms.firstOrNull { it.id == current.selection.platformId }
                         current.copy(
                             loadingPlatforms = false,
                             platforms = platforms,
                             platformsError = null,
                             selection = current.selection.copy(
-                                platformId = platformId,
+                                platformId = platform?.id,
                                 frame = current.selection.frame ?: platform?.profile?.string("default_frame"),
                                 // A restored or default transport the platform does not offer would
                                 // send the upload down a path the gateway refuses.
@@ -629,7 +630,7 @@ class PipelineViewModel(
             setStep(step, StepState(message = "Pick an asset first."))
             return
         }
-        if (step != PipelineStep.PROBE && _state.value.selection.platformId == null) {
+        if (step.needsPlatform && _state.value.selection.platformId == null) {
             setStep(step, StepState(message = "Pick a platform first."))
             return
         }

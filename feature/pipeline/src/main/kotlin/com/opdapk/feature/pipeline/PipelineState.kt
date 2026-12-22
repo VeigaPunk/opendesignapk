@@ -5,6 +5,7 @@ import com.opdapk.core.model.Job
 import com.opdapk.core.model.JobStatus
 import com.opdapk.core.model.Platform
 import com.opdapk.core.model.UploadSurface
+import com.opdapk.core.model.string
 
 /**
  * What the publishing flow needs to remember. Every selection is plain data so the screen can keep
@@ -136,6 +137,54 @@ fun Platform.surfaceFor(current: String): String =
     } else {
         transports.firstOrNull { it.available }?.id ?: current
     }
+
+/** The platform's documented limits as sentences, only the ones its profile states. */
+internal fun Platform.limitSentences(): List<String> = buildList {
+    val text = listOfNotNull(
+        limits?.titleMaxChars?.let { "title up to ${grouped(it)}" },
+        limits?.descriptionMaxChars?.let { "description up to ${grouped(it)}" },
+        limits?.tagsMaxChars?.let { "tags up to ${grouped(it)}" },
+    )
+    if (text.isNotEmpty()) add(text.joinToString(", ").sentence() + " characters")
+    val video = listOfNotNull(
+        maxBytes?.let { formatBytes(it) },
+        maxDurationSec?.let { "${formatDuration(it)} long" },
+    )
+    if (video.isNotEmpty()) add("Video up to ${video.joinToString(", ")}")
+    val default = profile?.string("default_frame")
+    val frames = profiles.map { if (it == default) "$it (default)" else it }.ifEmpty { listOfNotNull(default) }
+    if (frames.isNotEmpty()) add("Frame: ${frames.joinToString(", ")}")
+}
+
+/**
+ * The platform's AI disclosure, once: what the person has to do, or the field the upload sets when
+ * the gateway gives no step. The acknowledgement sheet picks the same one.
+ */
+internal fun Platform.disclosureText(): String? =
+    disclosure?.operatorStep?.takeIf { it.isNotBlank() }
+        ?: disclosure?.field?.takeIf { it.isNotBlank() }?.let { "The upload sets the field $it." }
+
+/** One line for a platform that is not chosen yet: how a file can get there from this gateway. */
+internal fun Platform.uploadSummary(): String {
+    val ways = transportRows().filter { it.available }.map { it.label.replaceFirstChar(Char::lowercase) }
+    return if (ways.isEmpty()) "No upload from this gateway" else "Upload by ${ways.joinToString(" or ")}"
+}
+
+private fun grouped(value: Int): String = "%,d".format(value)
+
+private fun String.sentence(): String = replaceFirstChar { it.uppercase() }
+
+/** What is still to be chosen before the flow can go on, as an instruction, or null when nothing is. */
+internal fun missingChoice(assetId: String?, platformId: String?, needsPlatform: Boolean = true): String? = when {
+    assetId == null && platformId == null && needsPlatform -> "Choose a video and a platform"
+    assetId == null -> "Choose a video"
+    platformId == null && needsPlatform -> "Choose a platform"
+    else -> null
+}
+
+/** Reading a file needs no platform; every other step works to one platform's rules. */
+internal val PipelineStep.needsPlatform: Boolean
+    get() = this != PipelineStep.SETUP && this != PipelineStep.PROBE && this != PipelineStep.LOUDNESS
 
 /** The transport rows a picker shows, with a readable label for each id. */
 fun Platform.transportRows(): List<TransportRow> = transports.map { transport ->

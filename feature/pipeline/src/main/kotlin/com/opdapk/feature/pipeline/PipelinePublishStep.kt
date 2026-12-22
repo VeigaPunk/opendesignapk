@@ -9,13 +9,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -104,18 +100,22 @@ internal fun PublishStep(
                         Tone.ERROR,
                     )
                 }
-                platform.transportRows().forEach { row ->
+                val (available, unavailable) = platform.transportRows().partition { it.available }
+                available.forEach { row ->
                     TransportChoice(
                         row = row,
                         selected = state.selection.surface == row.id,
-                        onSelect = { if (row.available) onSurface(row.id) },
+                        onSelect = { onSurface(row.id) },
                     )
                 }
-                Text(
-                    text = transportExplanation(state.selection.surface),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (available.isNotEmpty()) {
+                    Text(
+                        text = transportExplanation(state.selection.surface),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                UnavailableTransports(platformId = platform.id, rows = unavailable)
 
                 if (state.selection.surface == UploadSurface.API.wire && platform.id == "vimeo") {
                     Text("Privacy", style = MaterialTheme.typography.labelLarge)
@@ -129,7 +129,7 @@ internal fun PublishStep(
                             FilterChip(
                                 selected = state.selection.privacy == value,
                                 onClick = { onPrivacy(value) },
-                                label = { Text(value) },
+                                label = { Text(value.replaceFirstChar { it.uppercase() }) },
                                 modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
                             )
                         }
@@ -383,7 +383,6 @@ private fun TransportChoice(row: TransportRow, selected: Boolean, onSelect: () -
             .clip(MaterialTheme.shapes.small)
             .selectable(
                 selected = selected,
-                enabled = row.available,
                 role = Role.RadioButton,
                 onClick = onSelect,
             ),
@@ -392,20 +391,9 @@ private fun TransportChoice(row: TransportRow, selected: Boolean, onSelect: () -
             modifier = Modifier.padding(horizontal = OpdSpacing.md, vertical = OpdSpacing.sm),
             verticalAlignment = Alignment.Top,
         ) {
-            RadioButton(selected = selected, onClick = null, enabled = row.available)
+            RadioButton(selected = selected, onClick = null)
             Column(modifier = Modifier.padding(start = OpdSpacing.sm)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = if (row.available) Icons.Outlined.Movie else Icons.Outlined.CloudOff,
-                        contentDescription = null,
-                        tint = if (row.available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(end = OpdSpacing.xs),
-                    )
-                    Text(
-                        text = if (row.available) row.label else "${row.label} — not available here",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
+                Text(text = row.label, style = MaterialTheme.typography.bodyMedium)
                 if (row.detail.isNotBlank()) {
                     Text(
                         text = row.detail,

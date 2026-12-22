@@ -3,6 +3,7 @@ package com.opdapk.feature.pipeline
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,11 +19,14 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -30,6 +34,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,24 +45,26 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.AssetThumbnail
 import com.opdapk.core.designsystem.components.EmptyState
+import com.opdapk.core.designsystem.components.FileNameText
 import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.Platform
-import com.opdapk.core.model.string
 import java.net.URI
 
 /**
  * Step 0: choose what to publish and where. The asset row is the gateway's own library, so nothing
- * is invented here; the platform cards show the profile's limits, the disclosure step and every
- * transport with whether it actually works on this host.
+ * is invented here. A platform is one short row until it is chosen; the chosen one shows its limits,
+ * its AI disclosure step and the ways to upload that work on this gateway.
  */
 @Composable
 internal fun SetupStep(
@@ -69,27 +79,25 @@ internal fun SetupStep(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg)) {
         SectionTitle("What to publish")
-        if (state.assets.isEmpty()) {
+        val videos = state.assets.filter { it.kind == AssetKind.VIDEO }
+        if (videos.isEmpty()) {
             EmptyState(
-                title = "Nothing to publish yet",
-                message = "Generate or upload a video in Studio or Library, then come back here.",
+                title = "No video to publish yet",
+                message = "Generate a clip in Studio or upload one in Library, then come back here.",
                 icon = Icons.Outlined.PhotoLibrary,
                 actionLabel = "Open Library",
                 onAction = onBrowseLibrary,
             )
         } else {
             AssetRow(
-                assets = state.assets.filter { it.kind == AssetKind.VIDEO },
+                assets = videos,
                 selectedId = state.selection.assetId,
                 headers = headers,
                 thumbnailUrl = thumbnailUrl,
                 onSelect = onSelectAsset,
             )
-            val selected = state.asset
-            if (selected != null) {
-                SelectedAssetCard(selected)
-            }
         }
+        state.asset?.let { SelectedAssetCard(it) }
 
         SectionTitle("Where it goes")
         when {
@@ -108,23 +116,30 @@ internal fun SetupStep(
                 }
             }
 
-            else -> state.platforms.forEach { platform ->
-                PlatformCard(
-                    platform = platform,
-                    selected = platform.id == state.selection.platformId,
-                    onSelect = { onSelectPlatform(platform.id) },
-                )
+            else -> Column(
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+            ) {
+                state.platforms.forEach { platform ->
+                    PlatformCard(
+                        platform = platform,
+                        selected = platform.id == state.selection.platformId,
+                        onSelect = { onSelectPlatform(platform.id) },
+                    )
+                }
             }
         }
 
+        // The button names what is still missing, so a disabled one is never a riddle.
+        val missing = missingChoice(state.selection.assetId, state.platform?.id)
         Button(
             onClick = onContinue,
-            enabled = state.selection.assetId != null && state.selection.platformId != null,
+            enabled = missing == null,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = OpdSpacing.touchTarget),
         ) {
-            Text("Continue to probe")
+            Text(missing ?: "Continue to probe")
         }
     }
 }
@@ -137,17 +152,8 @@ private fun AssetRow(
     thumbnailUrl: (String) -> String?,
     onSelect: (String) -> Unit,
 ) {
-    if (assets.isEmpty()) {
-        Text(
-            text = "The library holds no video yet. Generate a clip in Studio or upload one in Library.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
-    // A fixed 148 dp card is sized for one-line file names at 1.0; at font scale 2.0 "good720.mp4"
-    // is wider than that and breaks mid-word ("good720.m"/"p4"). Let the card grow with the text,
-    // up to the point where two cards still leave a hint of the next one.
+    // The card grows with the font, up to the point where two cards still leave a hint of the next
+    // one; a name that is still too long is shortened in the middle, never inside its extension.
     val cardWidth = 148.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     Row(
         modifier = Modifier
@@ -180,14 +186,12 @@ private fun AssetRow(
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f),
                 )
-                Text(
-                    text = asset.name.ifBlank { asset.kind.name.lowercase() },
+                FileNameText(
+                    name = asset.name.ifBlank { "Untitled video" },
                     style = MaterialTheme.typography.labelMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (selected) "Selected" else asset.sizeLabel,
+                    text = if (selected) "Selected" else formatBytes(asset.bytes),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -207,11 +211,11 @@ private fun SelectedAssetCard(asset: Asset) {
             modifier = Modifier.padding(OpdSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
         ) {
-            Text(asset.name.ifBlank { "Selected asset" }, style = MaterialTheme.typography.titleSmall)
+            FileNameText(asset.name.ifBlank { "Selected asset" }, style = MaterialTheme.typography.titleSmall)
             Text(
                 text = listOfNotNull(
                     asset.origin.label,
-                    asset.sizeLabel,
+                    formatBytes(asset.bytes),
                     asset.durationLabel,
                     asset.width?.let { w -> asset.height?.let { h -> "$w × $h" } },
                 ).joinToString(" · "),
@@ -238,64 +242,60 @@ private fun SelectedAssetCard(asset: Asset) {
 
 @Composable
 private fun PlatformCard(platform: Platform, selected: Boolean, onSelect: () -> Unit) {
-    val profile = platform.profile
-    val limits = platform.limits
     OpdCard(
         onClick = onSelect,
         selected = selected,
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = Modifier.semantics {
+            this.selected = selected
+            role = Role.RadioButton
+        },
     ) {
         Column(
-            modifier = Modifier.padding(OpdSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+            modifier = Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = platform.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = platform.name, style = MaterialTheme.typography.titleMedium)
+                    if (!selected) {
+                        Text(
+                            text = platform.uploadSummary(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 RadioButton(selected = selected, onClick = null)
             }
-
-            val frameNames = platform.profiles
-            val facts = buildList {
-                limits?.titleMaxChars?.let { add("title ≤ $it chars") }
-                limits?.descriptionMaxChars?.let { add("description ≤ $it chars") }
-                limits?.tagsMaxChars?.let { add("tags ≤ $it chars") }
-                platform.maxDurationSec?.let { add("max ${formatDuration(it)}") }
-                platform.maxBytes?.let { add("max ${formatBytes(it)}") }
-                if (frameNames.isNotEmpty()) add("frames: ${frameNames.joinToString(", ")}")
-                profile?.string("default_frame")?.let { add("default $it") }
-            }
-            if (facts.isNotEmpty()) {
-                Text(
-                    text = facts.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            platform.disclosure?.operatorStep?.takeIf { it.isNotBlank() }?.let { step ->
-                LabeledLine("Disclosure", step)
-            }
-            platform.disclosure?.field?.takeIf { it.isNotBlank() }?.let { field ->
-                LabeledLine("Disclosure field", field)
-            }
-
-            Text("Transports", style = MaterialTheme.typography.labelLarge)
-            if (platform.transports.isEmpty()) {
-                Text(
-                    text = "This gateway reports no upload path for ${platform.name}.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            } else {
-                platform.transportRows().forEach { row ->
-                    TransportLine(row)
-                }
-            }
+            if (selected) PlatformDetails(platform)
         }
+    }
+}
+
+/** What the chosen platform asks for: the disclosure step first in weight, never collapsed. */
+@Composable
+private fun PlatformDetails(platform: Platform) {
+    val facts = platform.limitSentences()
+    if (facts.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            facts.forEach { fact -> Text(text = fact, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+
+    platform.disclosureText()?.let { LabeledLine("AI disclosure", it) }
+
+    val (available, unavailable) = platform.transportRows().partition { it.available }
+    Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+        Text("Ways to upload", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (available.isEmpty()) {
+            Text(
+                text = "This gateway cannot upload to ${platform.name}. The Publish step shows how to hand the file over yourself.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        available.forEach { row -> TransportLine(row) }
+        UnavailableTransports(platformId = platform.id, rows = unavailable)
     }
 }
 
@@ -306,15 +306,16 @@ private fun TransportLine(row: TransportRow) {
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
-            imageVector = if (row.available) Icons.Outlined.Movie else Icons.Outlined.CloudOff,
+            imageVector = if (row.available) Icons.Outlined.CloudUpload else Icons.Outlined.CloudOff,
             contentDescription = null,
-            tint = if (row.available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(top = 2.dp, end = OpdSpacing.sm),
+            tint = if (row.available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = OpdSpacing.sm),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if (row.available) row.label else "${row.label} — not available here",
+                text = row.label,
                 style = MaterialTheme.typography.bodyMedium,
+                color = if (row.available) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (row.detail.isNotBlank()) {
                 Text(
@@ -327,6 +328,40 @@ private fun TransportLine(row: TransportRow) {
                 ExternalLink(text = "Upload documentation", url = docs)
             }
         }
+    }
+}
+
+/**
+ * The transports that do not work on this gateway: one quiet line that opens into the reasons, so
+ * they stay reachable without competing with the ones that work.
+ */
+@Composable
+internal fun UnavailableTransports(platformId: String, rows: List<TransportRow>) {
+    if (rows.isEmpty()) return
+    var expanded by rememberSaveable(platformId) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.small)
+                .clickable(role = Role.Button) { expanded = !expanded }
+                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+                .heightIn(min = OpdSpacing.touchTarget),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${rows.size} not available here",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (expanded) rows.forEach { row -> TransportLine(row) }
     }
 }
 

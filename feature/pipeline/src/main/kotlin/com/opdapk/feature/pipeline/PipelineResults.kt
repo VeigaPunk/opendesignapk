@@ -614,7 +614,7 @@ private fun bytesLabel(bytes: Long?): String {
     return when {
         bytes >= 1_000_000_000 -> "${decimal(bytes / 1_000_000_000.0)} GB"
         bytes >= 1_000_000 -> "${decimal(bytes / 1_000_000.0)} MB"
-        bytes >= 1_000 -> "${decimal(bytes / 1_000.0)} kB"
+        bytes >= 1_000 -> "${decimal(bytes / 1_000.0)} KB"
         else -> "$bytes B"
     }
 }
