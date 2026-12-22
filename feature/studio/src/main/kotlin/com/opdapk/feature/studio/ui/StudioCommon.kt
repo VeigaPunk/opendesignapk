@@ -218,4 +218,13 @@ fun TagChip(text: String, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * "812 / 1000" once the length starts to matter: always for a short limit, near the end of a long
+ * one. A count such as "0 / 20000" under an empty field tells nobody anything.
+ */
+internal fun counterText(length: Int, limit: Int): String? =
+    if (limit <= SHORT_LIMIT || length >= limit * 0.8) "$length / $limit" else null
+
+private const val SHORT_LIMIT = 300
+
 private val Int.dp get() = androidx.compose.ui.unit.Dp(this.toFloat())
