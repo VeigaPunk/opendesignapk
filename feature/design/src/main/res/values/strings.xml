@@ -3,8 +3,8 @@
     <!-- Project media: one project's generations on the Open Design service. -->
     <string name="design_media_title">Project media</string>
     <string name="design_media_section_title">Project media</string>
-    <string name="design_media_section_body">Generate images, video or audio into this project, and see every media task the design service ran.</string>
-    <string name="design_media_open">Generate and view media</string>
+    <string name="design_media_section_body">Generate images, video and audio into this project. Results also land in Library.</string>
+    <string name="design_media_open">Open media</string>
 
     <string name="design_media_catalogue_failed">The media models did not load</string>
     <string name="design_media_catalogue_account">Account models</string>

@@ -101,6 +101,11 @@ internal class RunStartViewModel(private val api: () -> DesignRunApi?) : ViewMod
         _state.update { if (it.started != null) RunStartState() else it }
     }
 
+    /** The screen has shown the failure, so a rotation does not show it again. */
+    fun errorShown() {
+        _state.update { it.copy(error = null) }
+    }
+
     private fun launchStart(needsRunId: Boolean = true, call: suspend DesignRunApi.() -> JsonObject) {
         val current = _state.value
         if (current.starting || current.started != null) return

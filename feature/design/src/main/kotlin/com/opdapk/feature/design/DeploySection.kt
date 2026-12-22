@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -68,15 +69,8 @@ internal fun DeploySection(projectId: String, entry: String?, projectName: Strin
 
     SectionCard(
         title = "Deploy",
-        subtitle = "Publish the project to its deployment provider.",
+        subtitle = "Publishes the entry page and every file it needs. This cannot be undone from this app.",
     ) {
-        Text(
-            text = "Check what will be uploaded first. A deploy publishes the entry page and every " +
-                "file it needs, and cannot be undone from this app.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
         if (entry == null) {
             Text(
                 text = "This project has no HTML page to deploy yet. Finish a run that writes one, " +
@@ -119,7 +113,7 @@ internal fun DeploySection(projectId: String, entry: String?, projectName: Strin
             ) {
                 Text(if (checking) "Checking…" else "Check what will deploy")
             }
-            Button(
+            FilledTonalButton(
                 onClick = { confirming = true },
                 enabled = entry != null && !checking && !deploying,
                 modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
@@ -302,7 +296,7 @@ private fun DeploymentRow(raw: JsonObject, onOpen: (String) -> Unit) {
         )
         val details = buildList {
             status?.takeIf { it.isNotBlank() }?.let { add(it.replaceFirstChar(Char::uppercase)) }
-            formatTime(createdAt)?.let(::add)
+            listTime(createdAt)?.let(::add)
         }.joinToString(" · ")
         if (details.isNotEmpty()) {
             Text(
