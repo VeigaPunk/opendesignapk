@@ -13,6 +13,7 @@ import com.opdapk.core.model.DraftResponse
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.JobKinds
 import com.opdapk.core.model.JobStatus
+import com.opdapk.core.model.Platform
 import com.opdapk.core.model.Status
 import com.opdapk.core.model.parseObject
 import kotlinx.coroutines.CompletableDeferred
@@ -531,6 +532,60 @@ class StudioViewModelTest {
         val restored = StudioViewModel(FakeStudioEnvironment(StudioGateway()), handle)
         assertNull(restored.state.value.selectedJobId)
         assertEquals(StudioTab.GENERATE, restored.state.value.tab)
+    }
+
+    // --- missing fields and the cover platform ---------------------------------------------------
+
+    @Test
+    fun sendingAnEmptyFormSaysWhatIsMissingAndSendsNothing() = studioTest {
+        val gateway = StudioGateway()
+        val vm = StudioViewModel(FakeStudioEnvironment(gateway), SavedStateHandle())
+        advanceUntilIdle()
+        assertNull(vm.state.value.shownIssues.first)
+
+        vm.submit()
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.shownIssues.prompt)
+        assertTrue(gateway.imageRequests.isEmpty())
+
+        vm.setPrompt("a harbour at dusk")
+        assertTrue(vm.state.value.shownIssues.isClean)
+    }
+
+    @Test
+    fun aCoverStartsWithoutAPlatformUntilOneWasUsed() = studioTest {
+        val gateway = StudioGateway().apply {
+            platformList = listOf(Platform(id = "alpha", name = "Alpha"), Platform(id = "youtube", name = "YouTube"))
+        }
+        val env = FakeStudioEnvironment(gateway)
+        val vm = StudioViewModel(env, SavedStateHandle())
+        advanceUntilIdle()
+        vm.selectTab(StudioTab.COVER)
+        assertNull(vm.state.value.cover.platformId)
+        assertNull(vm.state.value.shownCoverIssues.platform)
+
+        env.jobsFlow.value = JobsState(
+            jobs = listOf(finished(JobKinds.COMPOSE_COVER, """{"title":"Tide","platform":"youtube"}""")),
+        )
+        advanceUntilIdle()
+        vm.selectTab(StudioTab.GENERATE)
+        vm.selectTab(StudioTab.COVER)
+        assertEquals("youtube", vm.state.value.cover.platformId)
+
+        vm.setCoverPlatform("alpha")
+        vm.selectTab(StudioTab.COVER)
+        assertEquals("alpha", vm.state.value.cover.platformId)
+    }
+
+    @Test
+    fun aFailedDraftIsSaidUnderThePrompt() = studioTest {
+        val gateway = StudioGateway().apply { onDraft = { throw IllegalStateException("no text model") } }
+        val vm = readyStudio(FakeStudioEnvironment(gateway))
+        vm.improvePrompt()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.drafting)
+        assertTrue(vm.state.value.draftNote!!.contains("no text model"))
+        assertEquals("a harbour at dusk", vm.state.value.form.prompt)
     }
 
     // --- catalogue -------------------------------------------------------------------------------

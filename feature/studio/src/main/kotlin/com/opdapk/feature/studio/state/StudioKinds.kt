@@ -137,6 +137,13 @@ object StudioModels {
     }
 
     /**
+     * The tags that add something once the kind is already chosen: `Speech` under Audio does,
+     * `Image` under Image does not.
+     */
+    fun distinctTags(model: AmrModel, kind: GenerationKind): List<String> =
+        outputTags(model).filter { it != kind.label }
+
+    /**
      * One or two curated use cases where the model is best in slot or very good and efficient.
      * Unknown catalogue additions fall back to an honest generic line instead of invented claims.
      */

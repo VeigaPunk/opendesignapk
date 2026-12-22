@@ -69,12 +69,7 @@ object StudioErrors {
 
             ErrorCodes.INVALID_REQUEST -> invalid(gateway)
 
-            ErrorCodes.NOT_CONFIGURED -> StudioMessage(
-                title = "The host is not set up for this",
-                body = "The gateway has no provider credentials or tool configured for this step, " +
-                    "so nothing was sent.",
-                detail = gateway.message,
-            )
+            ErrorCodes.NOT_CONFIGURED -> notConfigured(gateway)
 
             ErrorCodes.UNAUTHORIZED -> StudioMessage(
                 title = "This device is no longer paired",
@@ -122,6 +117,36 @@ object StudioErrors {
                 title = "The gateway could not do that",
                 body = gateway.message,
                 retryable = gateway.retryable,
+            )
+        }
+    }
+
+    /**
+     * The gateway reads the AMR settings from its own environment, so each case names the variable
+     * to set and the restart that makes it count (see "Environment variables" in its README).
+     */
+    private fun notConfigured(gateway: GatewayException): StudioMessage {
+        val message = gateway.message
+        return when {
+            message.contains("AMR base URL", ignoreCase = true) -> StudioMessage(
+                title = "The AMR address on the host is wrong",
+                body = "On the computer that runs the gateway, correct AMR_BASE_URL or remove it to " +
+                    "use the default, then restart opdgw.",
+                detail = message,
+            )
+
+            message.contains("AMR", ignoreCase = true) -> StudioMessage(
+                title = "AMR needs a key on the host",
+                body = "On the computer that runs the gateway, set AMR_API_KEY to your AMR key and " +
+                    "restart opdgw. The key stays there; this phone never sees it.",
+                detail = message,
+            )
+
+            else -> StudioMessage(
+                title = "The host is not set up for this",
+                body = "The gateway is missing a tool this step needs, so nothing was sent. Install " +
+                    "it on the computer that runs the gateway, then try again.",
+                detail = message,
             )
         }
     }
