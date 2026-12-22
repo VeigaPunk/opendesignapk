@@ -1,5 +1,7 @@
 # OPD Studio
 
+**[Download the APK (0.1.5)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.1.5-release.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+
 OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and Pornhub — plus the small host-side gateway, `opdgw`, that does the work.
 
 The app never holds a provider secret. AMR keys, Open Design tokens and platform tokens stay on the host; the phone holds one per-device token for the gateway. It defaults to the dark studio palette and uses JetBrains Mono Nerd Font Mono NL throughout the Compose frontend (System and Light remain selectable in Settings).
