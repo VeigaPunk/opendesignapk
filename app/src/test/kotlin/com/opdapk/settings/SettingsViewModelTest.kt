@@ -131,7 +131,10 @@ class SettingsViewModelTest {
             vm.load()
             advanceUntilIdle()
 
-            assertEquals(DevicesUiState.Failed("Pair a gateway to see its devices."), vm.devices.value)
+            assertEquals(
+                DevicesUiState.Failed("Pair a gateway to see its devices.", needsPairing = true),
+                vm.devices.value,
+            )
             assertEquals(0, api.deviceCalls)
         }
 
