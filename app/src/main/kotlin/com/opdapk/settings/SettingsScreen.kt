@@ -1,9 +1,9 @@
 package com.opdapk.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,9 +16,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,11 +48,15 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.opdapk.core.data.LocalAppGraph
+import com.opdapk.core.data.connection.ConnectionSnapshot
 import com.opdapk.core.data.settings.Settings
 import com.opdapk.core.data.settings.ThemeMode
 import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.OpdSegmentedChoice
 import com.opdapk.core.designsystem.components.OpdSwitchRow
+import com.opdapk.core.designsystem.components.StatusPill
+import com.opdapk.core.designsystem.components.StatusTone
+import com.opdapk.core.designsystem.components.opdTopBarColors
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ConnectionState
@@ -102,11 +106,14 @@ fun SettingsScreen(
         pairedDevicesSubtitle(pairedDeviceCount)
     }
 
+    val scroll = rememberScrollState()
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Settings", maxLines = 2) },
                 expandedHeight = opdTopBarExpandedHeight(),
+                colors = opdTopBarColors(scrolled = scroll.canScrollBackward),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
@@ -119,87 +126,17 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg),
         ) {
             Section("Gateway") {
-                val endpoint = connection.pairing?.endpoint
-                InfoRow("Address", endpoint?.displayName ?: "Not paired")
-                InfoRow("Gateway", gatewayLabel(connection.status?.gateway?.let { "${it.name} ${it.version}" }, connection.pairing?.let { pairing ->
-                    listOfNotNull(pairing.gatewayName, pairing.gatewayVersion)
-                        .joinToString(" ")
-                        .takeIf { it.isNotBlank() }
-                }))
-                InfoRow("State", connectionStateLabel(connection.state))
-                InfoRow(
-                    "Certificate",
-                    when {
-                        endpoint == null -> "Not paired"
-                        endpoint.hasPin -> "Pinned certificate"
-                        endpoint.isEmulatorHost -> "No certificate pin — emulator host alias"
-                        endpoint.isLoopback -> "No certificate pin — loopback only"
-                        else -> "No certificate pin"
-                    },
+                GatewayCard(
+                    connection = connection,
+                    onReconnect = { scope.launch { graph.gateway.refresh() } },
+                    onPair = onPairDifferent,
+                    onUnpair = { confirmUnpair = true },
                 )
-                val status = connection.status
-                if (status != null) {
-                    InfoRow("AMR", if (status.amr.configured) "Configured" else "Not configured")
-                    InfoRow("Open Design", openDesignLabel(status.openDesign))
-                    InfoRow("Media tools", mediaToolsLabel(status.pipeline))
-                    InfoRow(
-                        "Paid allowance",
-                        formatDailyAllowance(
-                            usedToday = status.budget.usedToday,
-                            paidPerDay = status.budget.paidPerDay,
-                        ),
-                        supporting = status.budget.remaining?.let { "$it left today" },
-                    )
-                }
-                connection.error?.takeIf { it.isNotBlank() }?.let { message ->
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                val unpairEnabled = connection.pairing != null
-                val reconnectButton = @Composable { modifier: Modifier ->
-                    FilledTonalButton(
-                        onClick = { scope.launch { graph.gateway.refresh() } },
-                        modifier = modifier.heightIn(min = OpdSpacing.touchTarget),
-                        enabled = connection.pairing != null,
-                    ) { Text("Reconnect") }
-                }
-                val unpairButton = @Composable { modifier: Modifier ->
-                    OutlinedButton(
-                        onClick = { confirmUnpair = true },
-                        modifier = modifier.heightIn(min = OpdSpacing.touchTarget),
-                        enabled = unpairEnabled,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        border = BorderStroke(
-                            1.dp,
-                            if (unpairEnabled) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                            },
-                        ),
-                    ) { Text("Unpair") }
-                }
-                // Half a phone's width cannot hold "Reconnect" at a large font scale, so the two
-                // buttons stack there instead of breaking a label mid-word.
-                if (LocalDensity.current.fontScale > 1.3f) {
-                    Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-                        reconnectButton(Modifier.fillMaxWidth())
-                        unpairButton(Modifier.fillMaxWidth())
-                    }
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-                        reconnectButton(Modifier.weight(1f))
-                        unpairButton(Modifier.weight(1f))
-                    }
-                }
             }
 
             Section("Devices") {
@@ -277,17 +214,20 @@ fun SettingsScreen(
                 )
             }
 
-            OutlinedButton(
-                onClick = onPairDifferent,
-                modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
-            ) { Text("Pair a different gateway") }
+            // Without a pairing the Gateway card already offers this.
+            if (connection.pairing != null) {
+                OutlinedButton(
+                    onClick = onPairDifferent,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
+                ) { Text("Pair a different gateway") }
+            }
         }
     }
 
     if (confirmUnpair) {
         AlertDialog(
             onDismissRequest = { confirmUnpair = false },
-            title = { Text("Forget this gateway?") },
+            title = { Text("Unpair this gateway?") },
             text = { Text("The device token is removed from this phone. You can pair again with a new code.") },
             confirmButton = {
                 TextButton(
@@ -297,12 +237,12 @@ fun SettingsScreen(
                             viewModel.forget().fold(
                                 onSuccess = { onPairAgain() },
                                 onFailure = { e ->
-                                    onMessage(e.message?.takeIf { it.isNotBlank() } ?: "The gateway could not be forgotten.")
+                                    onMessage(e.message?.takeIf { it.isNotBlank() } ?: "The gateway could not be unpaired.")
                                 },
                             )
                         }
                     },
-                ) { Text("Forget", color = MaterialTheme.colorScheme.error) }
+                ) { Text("Unpair", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmUnpair = false }) { Text("Keep") } },
         )
@@ -325,9 +265,18 @@ private fun connectionStateLabel(state: ConnectionState): String = when (state) 
     ConnectionState.UNKNOWN -> "Unknown"
 }
 
+private fun connectionStateTone(state: ConnectionState): StatusTone = when (state) {
+    ConnectionState.ONLINE -> StatusTone.Success
+    ConnectionState.CONNECTING -> StatusTone.Active
+    ConnectionState.UNAUTHORIZED -> StatusTone.Failure
+    ConnectionState.OFFLINE, ConnectionState.UNPAIRED, ConnectionState.UNKNOWN -> StatusTone.Neutral
+}
+
 /** The gateway label from the live status, falling back to what pairing stored. */
-private fun gatewayLabel(live: String?, stored: String?): String =
-    live?.trim()?.takeIf { it.isNotEmpty() } ?: stored?.trim()?.takeIf { it.isNotEmpty() } ?: "—"
+private fun gatewayLabel(live: String?, stored: String?, paired: Boolean): String =
+    live?.trim()?.takeIf { it.isNotEmpty() }
+        ?: stored?.trim()?.takeIf { it.isNotEmpty() }
+        ?: if (paired) "Gateway" else "No gateway"
 
 /**
  * `Reachable · desktop`, `Reachable · no renderer` or `Unreachable`; the renderer decides which
@@ -347,7 +296,7 @@ private fun mediaToolsLabel(pipeline: PipelineStatus): String {
         if (!pipeline.chromium) add("Chromium")
     }
     return if (missing.isEmpty()) {
-        "ffmpeg, ffprobe, Chromium available"
+        "All available"
     } else {
         "Missing ${missing.joinToString(", ")}"
     }
@@ -373,63 +322,139 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 /**
- * A labelled value that wraps on both sides instead of clipping at a large font scale. The label
- * keeps its natural width (labels are one or two short words) so the value gets the rest of the
- * row, and values wrap as balanced paragraphs instead of leaving one word on the last line.
+ * The gateway: who it is and whether it answers first, then what it offers, then what can be done.
+ * Only a link that needs attention gets a filled button; while everything works both actions stay quiet.
  */
 @Composable
-private fun InfoRow(label: String, value: String, supporting: String? = null) {
-    // At 2.0 font scale a side-by-side label/value row breaks addresses and words mid-token.
-    if (LocalDensity.current.fontScale > 1.3f) {
-        Column(
-            modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget).padding(vertical = OpdSpacing.xs),
+private fun GatewayCard(
+    connection: ConnectionSnapshot,
+    onReconnect: () -> Unit,
+    onPair: () -> Unit,
+    onUnpair: () -> Unit,
+) {
+    val pairing = connection.pairing
+    val endpoint = pairing?.endpoint
+    val live = connection.status?.gateway?.let { "${it.name} ${it.version}" }
+    val stored = pairing?.let { listOfNotNull(it.gatewayName, it.gatewayVersion).joinToString(" ") }
+    Column(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
+                text = gatewayLabel(live, stored, paired = pairing != null),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(end = OpdSpacing.sm),
+            )
+            StatusPill(
+                text = connectionStateLabel(connection.state),
+                tone = connectionStateTone(connection.state),
+            )
+        }
+        if (endpoint != null) {
+            Text(
+                text = endpoint.displayName,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Paragraph),
-            )
-            if (supporting != null) {
-                Text(
-                    text = supporting,
-                    style = MaterialTheme.typography.bodySmall.copy(lineBreak = LineBreak.Paragraph),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
-        return
     }
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget).padding(vertical = OpdSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    connection.error?.takeIf { it.isNotBlank() }?.let { message ->
         Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.widthIn(max = 160.dp).padding(end = OpdSpacing.md),
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
         )
-        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Paragraph),
-                textAlign = TextAlign.End,
-            )
-            if (supporting != null) {
-                Text(
-                    text = supporting,
-                    style = MaterialTheme.typography.bodySmall.copy(lineBreak = LineBreak.Paragraph),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                )
+    }
+    if (endpoint != null) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            connection.status?.let { status ->
+                InfoRow("Paid allowance", formatDailyAllowance(status.budget))
+                InfoRow("AMR", if (status.amr.configured) "Configured" else "Not configured")
+                InfoRow("Open Design", openDesignLabel(status.openDesign))
+                InfoRow("Media tools", mediaToolsLabel(status.pipeline))
             }
+            InfoRow(
+                "Certificate",
+                when {
+                    endpoint.hasPin -> "Pinned"
+                    endpoint.isEmulatorHost -> "Not pinned (emulator host)"
+                    endpoint.isLoopback -> "Not pinned (loopback only)"
+                    else -> "Not pinned"
+                },
+            )
         }
     }
+    // The buttons wrap onto their own lines when a large font leaves no room side by side.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm, Alignment.End),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        val buttonHeight = Modifier.heightIn(min = OpdSpacing.touchTarget)
+        if (pairing != null) {
+            TextButton(
+                onClick = onUnpair,
+                modifier = buttonHeight,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text("Unpair") }
+        }
+        when {
+            pairing == null -> if (connection.loaded) {
+                Button(onClick = onPair, modifier = buttonHeight) { Text("Pair a gateway") }
+            }
+            connection.state == ConnectionState.UNAUTHORIZED ->
+                Button(onClick = onPair, modifier = buttonHeight) { Text("Pair again") }
+            connection.state == ConnectionState.OFFLINE ->
+                Button(onClick = onReconnect, modifier = buttonHeight) { Text("Reconnect") }
+            else -> TextButton(
+                onClick = onReconnect,
+                modifier = buttonHeight,
+                enabled = connection.state != ConnectionState.CONNECTING,
+            ) { Text("Reconnect") }
+        }
+    }
+}
+
+/**
+ * A labelled value on one compact line; it is read, not tapped, so it needs no touch-target height.
+ * The label keeps its natural width (one or two short words) and the value wraps in the rest.
+ * TalkBack reads the pair as one item.
+ */
+@Composable
+private fun InfoRow(label: String, value: String) {
+    val row = Modifier
+        .fillMaxWidth()
+        .padding(vertical = OpdSpacing.xs)
+        .semantics(mergeDescendants = true) {}
+    val valueStyle = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Paragraph)
+    // At 2.0 font scale a side-by-side label/value row breaks addresses and words mid-token.
+    if (LocalDensity.current.fontScale > 1.3f) {
+        Column(modifier = row) {
+            InfoLabel(label)
+            Text(text = value, style = valueStyle)
+        }
+    } else {
+        Row(modifier = row, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md)) {
+            InfoLabel(label, Modifier.widthIn(max = 160.dp))
+            Text(text = value, style = valueStyle, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun InfoLabel(label: String, modifier: Modifier = Modifier) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
 }
 
 /** A whole-row action with a chevron, so the touch target is the full width and at least 48 dp. */

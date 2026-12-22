@@ -81,6 +81,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.data.connection.GatewayRepository
+import com.opdapk.core.designsystem.components.opdTopBarColors
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ErrorCodes
@@ -188,6 +189,7 @@ fun PairingScreen(
 
     val canPair = !pairing.pairing && url.isNotBlank() && code.length == PAIRING_CODE_LENGTH
     val keyboard = LocalSoftwareKeyboardController.current
+    val scroll = rememberScrollState()
 
     fun submit() {
         if (!canPair) return
@@ -207,6 +209,7 @@ fun PairingScreen(
         topBar = {
             TopAppBar(
                 expandedHeight = opdTopBarExpandedHeight(),
+                colors = opdTopBarColors(scrolled = scroll.canScrollBackward),
                 title = {
                     Text(
                         text = "Pair a gateway",
@@ -235,7 +238,7 @@ fun PairingScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .padding(horizontal = OpdSpacing.xl, vertical = OpdSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
