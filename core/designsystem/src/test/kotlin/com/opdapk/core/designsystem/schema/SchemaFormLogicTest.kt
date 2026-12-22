@@ -73,9 +73,10 @@ class SchemaFormLogicTest {
         assertEquals(2147483647.0, seed.maximum!!, 0.0)
 
         val thinking = fields[5] as ChoiceField
-        assertEquals(listOf("minimal", "high"), thinking.options.map { it.label })
+        assertEquals(listOf("minimal", "high"), thinking.options.map { it.value.content })
+        assertEquals(listOf("Minimal", "High"), thinking.options.map { it.label })
         assertTrue(thinking.segmented)
-        assertEquals("minimal", thinking.default?.label)
+        assertEquals("minimal", thinking.default?.value?.content)
 
         val webSearch = fields[6] as SwitchField
         assertEquals(false, webSearch.default)
@@ -232,6 +233,36 @@ class SchemaFormLogicTest {
     }
 
     @Test
+    fun rawNamesGetReadableLabelsAndRealTitlesAreKept() {
+        assertEquals("Number of images", SchemaLabels.field("n", null))
+        assertEquals("Number of images", SchemaLabels.field("n", "N"))
+        assertEquals("Output format", SchemaLabels.field("output_format", "Output Format"))
+        assertEquals("Picture count", SchemaLabels.field("n", "Picture count"))
+        assertEquals("First frame", SchemaLabels.value(JsonPrimitive("first_frame")))
+        for (kept in listOf("16:9", "1080p", "1K", "en-us", "zh_female_vv2", "pNInz6obpgDQGcFmaJgB")) {
+            assertEquals(kept, SchemaLabels.value(JsonPrimitive(kept)))
+        }
+        assertEquals("44100", SchemaLabels.value(JsonPrimitive(44100)))
+    }
+
+    @Test
+    fun theFirstPressStartsAtTheMinimumAndTheEndsStopTheButtons() {
+        val schema = schemaOf("""{"type":"object","properties":{"n":{"type":"integer","minimum":1,"maximum":10}}}""")
+        val count = SchemaFields.extract(schema).single() as NumberField
+
+        assertEquals(1.0, SchemaSteps.next(count, null, up = true), 0.0)
+        assertEquals(2.0, SchemaSteps.next(count, 1.0, up = true), 0.0)
+        assertEquals(1.0, SchemaSteps.next(count, 2.0, up = false), 0.0)
+        assertFalse(SchemaSteps.canMove(count, 1.0, up = false))
+        assertFalse(SchemaSteps.canMove(count, 10.0, up = true))
+        assertTrue(SchemaSteps.canMove(count, null, up = false))
+        assertEquals("1 to 10", SchemaSteps.rangeHint(count))
+
+        val seed = SchemaFields.extract(schema("nano-banana-2")).first { it.key == "seed" } as NumberField
+        assertNull("a technical bound is not a hint", SchemaSteps.rangeHint(seed))
+    }
+
+    @Test
     fun unsupportedFieldsStayVisibleButAreNeverValidated() {
         val schema = schema("nano-banana-2")
         val reason = "The gateway cannot forward this field."
@@ -287,9 +318,10 @@ class SchemaFormLogicTest {
         assertEquals(listOf("text", "audio_params"), speechParameters.fields.map { it.key })
         assertTrue((speechParameters.fields[0] as TextField).required)
         val audioParams = speechParameters.fields[1] as GroupField
-        assertEquals("Audio Params", audioParams.title)
+        assertEquals("Audio settings", audioParams.title)
         val format = audioParams.fields.first { it.key == "format" } as ChoiceField
-        assertEquals("mp3", format.default?.label)
+        assertEquals("mp3", format.default?.value?.content)
+        assertEquals(listOf("MP3", "WAV", "PCM", "Ogg Opus"), format.options.map { it.label })
         val speechRate = audioParams.fields.first { it.key == "speech_rate" } as NumberField
         assertEquals(NumberControl.Stepper, speechRate.control)
         assertEquals(-50.0, speechRate.minimum!!, 0.0)
@@ -362,7 +394,9 @@ class SchemaFormLogicTest {
         val outputFormat = fields.first { it.key == "output_format" } as ChoiceField
         val values = JsonObject(emptyMap())
 
-        assertEquals("low", quality.default?.label)
+        assertEquals("low", quality.default?.value?.content)
+        assertEquals(listOf("Low", "Medium", "High"), quality.options.map { it.label })
+        assertEquals(listOf("low", "medium", "high"), quality.options.map { it.value.content })
         assertEquals(JsonPrimitive("low"), SchemaFormState.effective(quality, values))
         assertEquals("png", SchemaFormState.effective(outputFormat, values)?.let { (it as JsonPrimitive).content })
         assertFalse(SchemaFormState.isSet(values, "quality"))

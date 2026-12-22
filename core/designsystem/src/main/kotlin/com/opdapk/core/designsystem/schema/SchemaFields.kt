@@ -16,7 +16,8 @@ import kotlinx.serialization.json.contentOrNull
 
 /** One value offered by an `enum`, kept as the original primitive so integer options stay integers. */
 data class SchemaOption(val value: JsonPrimitive) {
-    val label: String get() = value.content
+    /** What the person reads; [value] is what is sent. */
+    val label: String get() = SchemaLabels.value(value)
 }
 
 /** How a bounded number is edited: a slider or a numeric field with explicit increment buttons. */
@@ -71,7 +72,7 @@ data class NumberField(
     val minimum: Double?,
     val maximum: Double?,
     val control: NumberControl,
-    /** Increment published by `multipleOf`, else 1 for integers and 0.1 for decimals. */
+    /** Increment published by `multipleOf`, else 1 (a second for `_ms` keys) or 0.1 for decimals. */
     val step: Double,
     /** True when [step] comes from `multipleOf`, which makes a slider discrete. */
     val stepped: Boolean,
@@ -166,7 +167,7 @@ object SchemaFields {
         required: Boolean,
         excludedKeys: Set<String>,
     ): SchemaField? {
-        val title = spec.string("title") ?: humanizeKey(key)
+        val title = SchemaLabels.field(key, spec.string("title"))
         val description = spec.string("description")?.trim()?.takeIf { it.isNotEmpty() }
 
         spec["const"].primitiveOrNull()?.let { fixed ->
@@ -194,7 +195,9 @@ object SchemaFields {
         }
 
         spec.array("enum")?.let { enumValues ->
-            val options = enumValues.mapNotNull { it.primitiveOrNull() }.map(::SchemaOption)
+            val options = SchemaLabels.ordered(
+                enumValues.mapNotNull { it.primitiveOrNull() }.map(::SchemaOption),
+            )
             if (options.isNotEmpty()) {
                 val publishedDefault = spec["default"].primitiveOrNull()
                 return ChoiceField(
@@ -244,8 +247,11 @@ object SchemaFields {
                 null
             } else {
                 // Audio entries nest their real fields under `parameters` without a title.
-                val groupTitle = spec.string("title")
-                    ?: if (key == "parameters") ADVANCED_PARAMETERS else humanizeKey(key)
+                val groupTitle = if (key == "parameters" && spec.string("title") == null) {
+                    ADVANCED_PARAMETERS
+                } else {
+                    title
+                }
                 GroupField(key, groupTitle, description, required, fields)
             }
         }
@@ -261,7 +267,12 @@ object SchemaFields {
                 !integer && span != null && span > 0.0 && span <= SLIDER_MAX_SPAN -> NumberControl.Slider
                 else -> NumberControl.Stepper
             }
-            val step = multipleOf ?: if (integer) 1.0 else 0.1
+            val step = multipleOf ?: when {
+                // One millisecond per press would never get anywhere.
+                integer && key.endsWith("_ms") -> 1000.0
+                integer -> 1.0
+                else -> 0.1
+            }
             return NumberField(
                 key = key,
                 title = title,
@@ -306,11 +317,8 @@ object SchemaFields {
         return OneOfOption(JsonObject(values), label)
     }
 
-    /** `top_p` → `Top p`, keeping titles readable when the catalogue omits `title`. */
-    fun humanizeKey(key: String): String = key
-        .split('_', '-', ' ')
-        .filter { it.isNotEmpty() }
-        .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
+    /** `output_format` → `Output format`, keeping titles readable when the catalogue omits `title`. */
+    fun humanizeKey(key: String): String = SchemaLabels.sentence(key.split('_', '-', ' '))
 }
 
 /** `"type"` may be a single string or an array that also allows `"null"`. */

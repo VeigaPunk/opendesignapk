@@ -61,14 +61,19 @@ import com.opdapk.core.designsystem.schema.MultiChoiceField
 import com.opdapk.core.designsystem.schema.NumberControl
 import com.opdapk.core.designsystem.schema.NumberField
 import com.opdapk.core.designsystem.schema.OneOfField
+import com.opdapk.core.designsystem.schema.REQUIRED_MESSAGE
 import com.opdapk.core.designsystem.schema.ReadOnlyField
 import com.opdapk.core.designsystem.schema.SchemaField
 import com.opdapk.core.designsystem.schema.SchemaFields
 import com.opdapk.core.designsystem.schema.SchemaFormState
+import com.opdapk.core.designsystem.schema.SchemaSteps
 import com.opdapk.core.designsystem.schema.SchemaValues
 import com.opdapk.core.designsystem.schema.SwitchField
 import com.opdapk.core.designsystem.schema.TextField
+import com.opdapk.core.designsystem.schema.snapNumber
+import com.opdapk.core.designsystem.schema.snapToStep
 import com.opdapk.core.designsystem.schema.validate
+import com.opdapk.core.designsystem.schema.visibleNumber
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.obj
 import kotlinx.serialization.json.JsonArray
@@ -85,7 +90,7 @@ import kotlin.math.roundToLong
  * with the complete updated object. Widget choice follows the schema rather than the key name —
  * `const` is read-only, small string enums are segmented buttons, larger or numeric enums are
  * dropdowns, bounded integers are steppers and floats up to a small span are sliders, a boolean
- * with a published default is a switch while one without stays tri-state (Unset/On/Off), enum
+ * with a published default is a switch while one without stays tri-state (Default/On/Off), enum
  * arrays are filter chips, nested objects become titled, collapsible groups, and an object `oneOf`
  * becomes a single dropdown that writes the whole object.
  *
@@ -99,6 +104,9 @@ import kotlin.math.roundToLong
  * only when the schema has none; neither is written into [values]. [onChange] keeps receiving the
  * complete current state, so untouched optional keys stay absent and the caller merges the defaults
  * it wants to send.
+ *
+ * [showMissing] false holds back the "Required" messages, so a form nobody has touched is not red.
+ * A value that is wrong is still reported at once.
  *
  * Validation messages come from the pure [validate] function and render under the field that
  * produced them. Every row keeps at least a 48 dp interactive height and no row fixes a height, so
@@ -114,11 +122,13 @@ fun SchemaForm(
     excludedKeys: Set<String> = emptySet(),
     unsupported: Map<String, String> = emptyMap(),
     defaults: JsonObject = JsonObject(emptyMap()),
+    showMissing: Boolean = true,
 ) {
     val fields = remember(schema, excludedKeys) { SchemaFields.extract(schema, excludedKeys) }
     val rows = remember(fields, unsupported) { SchemaFormState.rows(fields, unsupported) }
-    val errors = remember(schema, values, excludedKeys, unsupported) {
+    val errors = remember(schema, values, excludedKeys, unsupported, showMissing) {
         validate(schema, values, excludedKeys, unsupported)
+            .filterValues { showMissing || it != REQUIRED_MESSAGE }
     }
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -403,7 +413,12 @@ private fun NumericFieldRow(
             if (typed != external) text = externalText
         }
     }
-    val supporting = supportingText(error, field.description)
+    val supporting = supportingText(error, field.description ?: SchemaSteps.rangeHint(field))
+    val current = text.trim().toDoubleOrNull() ?: stored
+    val press: (Double) -> Unit = { next ->
+        text = visibleNumber(next, field.integer)
+        onChange(SchemaValues.set(values, field.key, SchemaValues.numberPrimitive(next, field.integer)))
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -441,50 +456,28 @@ private fun NumericFieldRow(
                 .onFocusChanged { focused = it.isFocused },
         )
 
-        IconButton(
-            onClick = {
-                val base = text.trim().toDoubleOrNull() ?: stored ?: field.minimum ?: 0.0
-                val next = clamp(
-                    snapToStep(base + field.step, field.minimum ?: base, field.step, field.integer),
-                    field.minimum,
-                    field.maximum,
-                )
-                text = visibleNumber(next, field.integer)
-                onChange(
-                    SchemaValues.set(
-                        values,
-                        field.key,
-                        SchemaValues.numberPrimitive(next, field.integer),
-                    ),
-                )
-            },
-            enabled = enabled,
-            modifier = Modifier.size(OpdSpacing.touchTarget),
-        ) {
-            Icon(Icons.Outlined.Add, contentDescription = "Increase ${field.title}")
-        }
-        IconButton(
-            onClick = {
-                val base = text.trim().toDoubleOrNull() ?: stored ?: field.minimum ?: 0.0
-                val next = clamp(
-                    snapToStep(base - field.step, field.minimum ?: base, field.step, field.integer),
-                    field.minimum,
-                    field.maximum,
-                )
-                text = visibleNumber(next, field.integer)
-                onChange(
-                    SchemaValues.set(
-                        values,
-                        field.key,
-                        SchemaValues.numberPrimitive(next, field.integer),
-                    ),
-                )
-            },
-            enabled = enabled,
-            modifier = Modifier.size(OpdSpacing.touchTarget),
-        ) {
-            Icon(Icons.Outlined.Remove, contentDescription = "Decrease ${field.title}")
-        }
+        StepButton(field, current, up = false, enabled = enabled, onStep = press)
+        StepButton(field, current, up = true, enabled = enabled, onStep = press)
+    }
+}
+
+@Composable
+private fun StepButton(
+    field: NumberField,
+    current: Double?,
+    up: Boolean,
+    enabled: Boolean,
+    onStep: (Double) -> Unit,
+) {
+    IconButton(
+        onClick = { onStep(SchemaSteps.next(field, current, up)) },
+        enabled = enabled && SchemaSteps.canMove(field, current, up),
+        modifier = Modifier.size(OpdSpacing.touchTarget),
+    ) {
+        Icon(
+            imageVector = if (up) Icons.Outlined.Add else Icons.Outlined.Remove,
+            contentDescription = if (up) "Increase ${field.title}" else "Decrease ${field.title}",
+        )
     }
 }
 
@@ -531,7 +524,7 @@ private fun SwitchRow(
 
 /**
  * A boolean with no published default: the user can leave the provider's own default in place
- * (Unset), or send an explicit On/Off. Guessing here would change provider behaviour.
+ * (Default), or send an explicit On/Off. Guessing here would change provider behaviour.
  */
 @Composable
 private fun TriStateRow(
@@ -541,7 +534,7 @@ private fun TriStateRow(
     enabled: Boolean,
     onChange: (JsonObject) -> Unit,
 ) {
-    // Unset is the absence of the key itself. A caller-supplied default must not make "Unset"
+    // Default is the absence of the key itself. A caller-supplied default must not make it
     // unrepresentable, so tri-state reads the controlled values only.
     val selected = (values[field.key] as? JsonPrimitive)?.booleanOrNull
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
@@ -562,7 +555,7 @@ private fun TriStateRow(
 }
 
 private enum class TriStateOption(val label: String, val value: Boolean?) {
-    UNSET("Unset", null),
+    UNSET("Default", null),
     ON("On", true),
     OFF("Off", false),
 }
@@ -616,18 +609,19 @@ private fun MultiChoiceRow(
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
         ) {
             for (option in field.options) {
-                val isSelected = option.label in selected
+                val raw = option.value.content
+                val isSelected = raw in selected
                 FilterChip(
                     selected = isSelected,
                     onClick = {
                         if (enabled) {
                             val next = if (isSelected) {
-                                selected - option.label
+                                selected - raw
                             } else {
-                                selected + option.label
+                                selected + raw
                             }
                             val items = field.options
-                                .filter { it.label in next }
+                                .filter { it.value.content in next }
                                 .map { it.value }
                             if (items.isEmpty()) {
                                 onChange(SchemaValues.remove(values, field.key))
@@ -852,27 +846,3 @@ private fun supportingText(error: String?, description: String?): (@Composable (
     } else {
         null
     }
-
-private fun snapNumber(value: Double, integer: Boolean): Double =
-    if (integer) value.roundToLong().toDouble() else (value * 1000.0).roundToLong() / 1000.0
-
-/** Snap a value onto [step] counted from [minimum], keeping integer values exact. */
-private fun snapToStep(value: Double, minimum: Double, step: Double, integer: Boolean): Double {
-    if (step <= 0.0) return snapNumber(value, integer)
-    val steps = ((value - minimum) / step).roundToLong()
-    val snapped = minimum + steps * step
-    return if (integer) snapped.roundToLong().toDouble() else snapNumber(snapped, integer)
-}
-
-private fun clamp(value: Double, minimum: Double?, maximum: Double?): Double {
-    var result = value
-    if (minimum != null && result < minimum) result = minimum
-    if (maximum != null && result > maximum) result = maximum
-    return result
-}
-
-private fun visibleNumber(value: Double, integer: Boolean): String {
-    if (integer) return value.roundToLong().toString()
-    val snapped = snapNumber(value, integer)
-    return if (snapped % 1.0 == 0.0) snapped.toLong().toString() else snapped.toString()
-}
