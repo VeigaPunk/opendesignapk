@@ -1,8 +1,7 @@
 package com.opdapk.onboarding
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -47,68 +46,82 @@ import com.opdapk.core.designsystem.theme.OpdSpacing
 @Composable
 fun OnboardingScreen(onScan: () -> Unit, onManual: () -> Unit) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing),
             contentAlignment = Alignment.TopCenter,
         ) {
+            // On a tall phone the buttons sit at the bottom, near the thumb; on a tablet they stay with
+            // the text instead of drifting to the far edge.
+            val fillHeight = minOf(maxHeight, BUTTONS_AT_BOTTOM_MAX_HEIGHT)
             Column(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = OpdSpacing.xl, vertical = OpdSpacing.xxl),
-                verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg),
+                    .heightIn(min = fillHeight)
+                    .padding(horizontal = OpdSpacing.xl)
+                    .padding(top = OpdSpacing.xxl, bottom = OpdSpacing.xl),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_splash_mark),
-                    contentDescription = null,
-                    modifier = Modifier.size(96.dp),
-                )
-                Text(
-                    text = "Your studio, on your desk",
-                    style = MaterialTheme.typography.displaySmall,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = "OPD Studio drives one gateway on the machine you already work on: image and video " +
-                        "generation, design projects, and publishing to the platforms you use.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "Nothing leaves this phone but the request itself — provider keys stay on the gateway.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                WhatYouNeed()
-                Button(
-                    onClick = onScan,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp),
+                Introduction()
+                Column(
+                    modifier = Modifier.padding(top = OpdSpacing.xl),
+                    verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
                 ) {
-                    Text("Scan the pairing code")
+                    Button(
+                        onClick = onScan,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp),
+                    ) {
+                        Text("Scan the pairing code")
+                    }
+                    OutlinedButton(
+                        onClick = onManual,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp),
+                    ) {
+                        Text("Enter the address instead")
+                    }
                 }
-                OutlinedButton(
-                    onClick = onManual,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp),
-                ) {
-                    Text("Enter the address instead")
-                }
-                Text(
-                    text = "Run opdgw pair on the host to get a code.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
     }
 }
+
+@Composable
+private fun Introduction() {
+    Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg)) {
+        Icon(
+            painter = painterResource(R.drawable.ic_open_design_mark),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(bottom = OpdSpacing.sm),
+        )
+        Text(
+            text = "Your studio, on your desk",
+            style = MaterialTheme.typography.displaySmall,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = "Make images and videos, run design projects and publish the results, all through " +
+                "a gateway on your own computer.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = "Your provider keys stay on that computer. This phone only sends it your requests.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        WhatYouNeed()
+    }
+}
+
+private val BUTTONS_AT_BOTTOM_MAX_HEIGHT = 880.dp
 
 /** The three things that must be true before a pairing can succeed. */
 @Composable
@@ -130,7 +143,7 @@ private fun WhatYouNeed() {
                 modifier = Modifier.semantics { heading() },
             )
             NeedRow(Icons.Outlined.Dns, "The gateway running on your computer.")
-            NeedRow(Icons.Outlined.Key, "A pairing code from opdgw pair on that computer.")
+            NeedRow(Icons.Outlined.Key, "A pairing code: run opdgw pair on that computer.")
             NeedRow(Icons.Outlined.Usb, "This phone on the same network, or connected over USB.")
         }
     }
