@@ -1,5 +1,6 @@
 package com.opdapk.feature.studio.state
 
+import com.opdapk.core.designsystem.schema.REQUIRED_MESSAGE
 import com.opdapk.core.designsystem.schema.validate
 import com.opdapk.core.model.AmrModel
 import com.opdapk.core.model.Job
@@ -56,6 +57,18 @@ data class FormIssues(
     val first: String?
         get() = model ?: platform ?: prompt ?: voice ?: duration ?: seed ?: references
             ?: params.values.firstOrNull()
+
+    /**
+     * The problems worth showing before the person tries to send: something they entered or chose
+     * is wrong. What they simply have not filled in yet is left out.
+     */
+    fun withoutMissing(form: GenerateForm): FormIssues = copy(
+        model = model.takeIf { form.modelId != null },
+        prompt = prompt.takeIf { form.prompt.isNotBlank() },
+        voice = voice.takeIf { !form.voice.isNullOrBlank() },
+        duration = duration.takeIf { form.durationSec != null },
+        params = params.filterValues { it != REQUIRED_MESSAGE },
+    )
 }
 
 /** The request the gateway route takes, already reduced to what it accepts. */

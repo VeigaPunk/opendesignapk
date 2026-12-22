@@ -6,6 +6,7 @@ import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.CostEstimate
 import com.opdapk.core.model.Platform
+import com.opdapk.core.network.GatewayException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -654,7 +655,31 @@ class StudioStateTest {
         assertTrue(StudioModels.schemaDisabled(model, hasReferences = false).isEmpty())
     }
 
+    @Test
+    fun `an untouched form shows no problem but still cannot be sent`() {
+        val model = speechModel()
+        val form = GenerateForm(kind = GenerationKind.AUDIO, modelId = model.id)
+        val issues = issuesOf(form, model, null)
+        assertFalse(issues.isClean)
+        assertTrue(issues.withoutMissing(form).isClean)
+    }
+
+    @Test
+    fun `a wrong value shows before any attempt to send`() {
+        val model = imageModel()
+        val form = GenerateForm(modelId = model.id, prompt = "x", seedText = "abc")
+        assertNotNull(issuesOf(form, model, null).withoutMissing(form).seed)
+    }
+
     // --- cover ---------------------------------------------------------------------------------
+
+    @Test
+    fun `an untouched cover shows no problem and a missing background file does`() {
+        val empty = CoverForm()
+        assertTrue(coverIssues(empty, listOf("title-band"), null, null).withoutMissing(empty).isClean)
+        val gone = CoverForm(backgroundAssetId = "as_gone")
+        assertNotNull(coverIssues(gone, emptyList(), null, null).withoutMissing(gone).background)
+    }
 
     @Test
     fun `a cover needs a platform, a background and a title`() {
@@ -946,6 +971,22 @@ class StudioStateTest {
             ),
         )
         assertEquals(listOf("Music"), StudioModels.outputTags(music))
+    }
+
+    @Test
+    fun `a tag that repeats the chosen kind is left out`() {
+        assertEquals(emptyList<String>(), StudioModels.distinctTags(imageModel(), GenerationKind.IMAGE))
+        assertEquals(listOf("Speech"), StudioModels.distinctTags(speechModel(), GenerationKind.AUDIO))
+    }
+
+    @Test
+    fun `an unconfigured host names the one thing to set`() {
+        fun body(message: String) = StudioErrors.from(
+            GatewayException(code = "not_configured", message = message, httpStatus = 503),
+        ).body
+        assertTrue(body("AMR is not configured").contains("AMR_API_KEY"))
+        assertTrue(body("AMR base URL is invalid").contains("AMR_BASE_URL"))
+        assertFalse(body("ffmpeg is not available").contains("AMR"))
     }
 
     @Test

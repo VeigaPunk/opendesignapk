@@ -63,6 +63,9 @@ data class StudioUiState(
     val designProjectsError: String? = null,
     val jobs: List<Job> = emptyList(),
     val assets: List<Asset> = emptyList(),
+    /** True once the person tried to send the form as it is, so empty fields may be called out. */
+    val attempted: Boolean = false,
+    val coverAttempted: Boolean = false,
 ) {
     val budget: BudgetStatus? get() = status?.budget
 
@@ -84,6 +87,12 @@ data class StudioUiState(
             assets.firstOrNull { it.id == cover.backgroundAssetId },
         )
 
+    /** What the screen may show in red now; [issues] still decides whether anything is sent. */
+    val shownIssues: FormIssues get() = if (attempted) issues else issues.withoutMissing(form)
+
+    val shownCoverIssues: CoverIssues
+        get() = if (coverAttempted) coverIssues else coverIssues.withoutMissing(cover)
+
     val canSubmit: Boolean get() = !submitting && issues.isClean && model != null
 
     val canSubmitCover: Boolean get() = !coverSubmitting && coverIssues.isClean
@@ -99,6 +108,10 @@ data class StudioUiState(
         get() = studioJobs
             .filter { historyKind == null || it.kind == historyKind }
             .filter { historyStatus == null || it.status == historyStatus }
+
+    /** Filters are worth their row once there are two jobs to tell apart, or one is already set. */
+    val historyFilterable: Boolean
+        get() = studioJobs.size > 1 || historyKind != null || historyStatus != null
 
     val selectedJob: Job? get() = studioJobs.firstOrNull { it.id == selectedJobId }
 
@@ -232,10 +245,8 @@ class StudioViewModel(
                     form = form.copy(modelId = nextModel),
                     cover = cover.copy(
                         templateId = cover.templateId ?: templates.firstOrNull()?.id,
-                        platformId = cover.platformId ?: current.form.platformId
-                            ?: platforms.firstOrNull()?.id,
                     ),
-                )
+                ).withCoverPlatform()
             }
             if (_state.value.form.modelId != modelBefore) dropQuote(MODEL_CHANGED)
         }
@@ -246,7 +257,8 @@ class StudioViewModel(
     fun selectTab(tab: StudioTab) {
         val keepJob = tab == StudioTab.JOBS
         _state.update {
-            it.copy(tab = tab, selectedJobId = if (keepJob) it.selectedJobId else null, pushNote = null)
+            val next = it.copy(tab = tab, selectedJobId = if (keepJob) it.selectedJobId else null, pushNote = null)
+            if (tab == StudioTab.COVER) next.withCoverPlatform() else next
         }
         handle[KEY_TAB] = tab.name
         if (!keepJob) handle[KEY_JOB] = null
@@ -271,6 +283,7 @@ class StudioViewModel(
 
     fun setKind(kind: GenerationKind) {
         dropQuote()
+        _state.update { it.copy(attempted = false) }
         updateForm { form ->
             val options = StudioModels.options(_state.value.models, kind)
             val available = options.firstOrNull { it.available }?.model
@@ -296,6 +309,7 @@ class StudioViewModel(
 
     fun setModel(modelId: String) {
         dropQuote()
+        _state.update { it.copy(attempted = false) }
         val model = _state.value.models.firstOrNull { it.id == modelId }
         updateForm { form ->
             form.copy(
@@ -436,6 +450,7 @@ class StudioViewModel(
                 tab = StudioTab.GENERATE,
                 selectedJobId = null,
                 form = form,
+                attempted = false,
                 draftNote = null,
                 submitError = null,
                 pushNote = null,
@@ -507,9 +522,9 @@ class StudioViewModel(
                 }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
-                _state.update {
-                    it.copy(drafting = false, submitError = StudioErrors.from(error))
-                }
+                // Said under the prompt, where the button was pressed, not by the send button.
+                val message = StudioErrors.from(error)
+                _state.update { it.copy(drafting = false, draftNote = "${message.title}. ${message.body}") }
             }
         }
     }
@@ -520,8 +535,11 @@ class StudioViewModel(
     fun submit() {
         val current = _state.value
         if (current.submitting) return
-        val model = current.model ?: return
-        if (!current.issues.isClean) return
+        val model = current.model
+        if (model == null || !current.issues.isClean) {
+            _state.update { it.copy(attempted = true) }
+            return
+        }
         val api = env.api
         if (api == null) {
             dropPending(NO_GATEWAY)
@@ -607,6 +625,7 @@ class StudioViewModel(
                         submitting = false,
                         tab = StudioTab.JOBS,
                         selectedJobId = job.id,
+                        attempted = false,
                         form = it.form.copy(gatewayUnsupported = emptyMap()),
                     )
                 }
@@ -713,7 +732,7 @@ class StudioViewModel(
     fun useAsCoverBackground(assetId: String) {
         updateCover { it.copy(backgroundAssetId = assetId) }
         handle[KEY_COVER_BACKGROUND] = assetId
-        _state.update { it.copy(tab = StudioTab.COVER, selectedJobId = null) }
+        _state.update { it.copy(tab = StudioTab.COVER, selectedJobId = null).withCoverPlatform() }
         handle[KEY_TAB] = StudioTab.COVER.name
         handle[KEY_JOB] = null
     }
@@ -722,7 +741,11 @@ class StudioViewModel(
 
     fun submitCover() {
         val current = _state.value
-        if (!current.coverIssues.isClean) return
+        if (current.coverSubmitting) return
+        if (!current.coverIssues.isClean) {
+            _state.update { it.copy(coverAttempted = true) }
+            return
+        }
         val api = env.api
         if (api == null) {
             _state.update {
@@ -751,6 +774,7 @@ class StudioViewModel(
                 _state.update {
                     it.copy(
                         coverSubmitting = false,
+                        coverAttempted = false,
                         tab = StudioTab.JOBS,
                         selectedJobId = job.id,
                     )
@@ -845,6 +869,16 @@ class StudioViewModel(
 
     private fun StudioUiState.withJobs(jobs: JobsState): StudioUiState =
         copy(jobs = jobs.jobs, assets = jobs.assets)
+
+    /**
+     * Fills in the platform of the last cover, or the one chosen in Generate. With neither, the
+     * choice stays open: the first name in the alphabet is not something anyone picked.
+     */
+    private fun StudioUiState.withCoverPlatform(): StudioUiState {
+        if (cover.platformId != null) return this
+        val platformId = StudioJobs.lastCoverPlatform(jobs, platforms) ?: form.platformId
+        return if (platformId == null) this else copy(cover = cover.copy(platformId = platformId))
+    }
 
     private companion object {
         const val KEY_TAB = "studio.tab"

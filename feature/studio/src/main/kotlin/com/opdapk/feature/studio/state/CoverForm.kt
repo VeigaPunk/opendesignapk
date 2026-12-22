@@ -2,6 +2,8 @@ package com.opdapk.feature.studio.state
 
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
+import com.opdapk.core.model.Job
+import com.opdapk.core.model.JobKinds
 import com.opdapk.core.model.Platform
 import com.opdapk.core.model.array
 import com.opdapk.core.model.double
@@ -34,7 +36,14 @@ data class CoverIssues(
             subtitle == null
 
     val first: String?
-        get() = template ?: platform ?: background ?: title ?: subtitle
+        get() = template ?: platform ?: title ?: subtitle ?: background
+
+    /** The same split as [FormIssues.withoutMissing]: wrong values now, empty fields on send. */
+    fun withoutMissing(form: CoverForm): CoverIssues = copy(
+        platform = platform.takeIf { form.platformId != null },
+        background = background.takeIf { form.backgroundAssetId != null },
+        title = title.takeIf { form.title.isNotBlank() },
+    )
 }
 
 /** The body `POST /v1/compose/cover` takes. */
@@ -99,18 +108,7 @@ fun coverIssues(
             null
         },
         notes = buildList {
-            if (target != null && platform != null) {
-                val label = target.dimensionLabel
-                val formats = target.formats.joinToString(", ").takeIf { it.isNotBlank() }
-                if (label != null) {
-                    add(
-                        buildString {
-                            append("${platform.name} covers are $label")
-                            if (formats != null) append(" ($formats)")
-                            append(".")
-                        },
-                    )
-                }
+            if (target != null) {
                 target.maxBytes?.let { add("The cover must stay under ${it / 1_000_000} MB.") }
             }
             if (background?.requiresDisclosure == true) {
@@ -141,6 +139,23 @@ object StudioJobs {
     val KINDS = setOf("amr.image", "amr.video", "amr.audio", "compose.cover")
 
     fun isStudio(kind: String): Boolean = kind in KINDS
+
+    /** One word for a kind, for the filter menu; the full label is for a job's own card. */
+    fun shortLabel(kind: String): String = when (kind) {
+        JobKinds.AMR_IMAGE -> "Images"
+        JobKinds.AMR_VIDEO -> "Videos"
+        JobKinds.AMR_AUDIO -> "Audio"
+        JobKinds.COMPOSE_COVER -> "Covers"
+        else -> JobKinds.label(kind)
+    }
+
+    /** The platform of the newest cover on this gateway, if it is still one the gateway offers. */
+    fun lastCoverPlatform(jobs: List<Job>, platforms: List<Platform>): String? {
+        val offered = platforms.map { it.id }.toSet()
+        return jobs.filter { it.kind == JobKinds.COMPOSE_COVER }
+            .sortedByDescending { it.createdAt.orEmpty() }
+            .firstNotNullOfOrNull { job -> jobInputOf(job.input).platform?.takeIf { it in offered } }
+    }
 }
 
 /** Provenance of one asset, reduced to the rows the result screen shows. */
