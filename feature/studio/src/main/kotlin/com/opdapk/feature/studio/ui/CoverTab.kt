@@ -21,6 +21,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,8 +29,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.AssetThumbnail
@@ -54,7 +57,7 @@ import com.opdapk.feature.studio.state.coverTitleLimit
 @Composable
 fun CoverTab(state: StudioUiState, viewModel: StudioViewModel, api: GatewayApi?) {
     val cover = state.cover
-    val issues = state.coverIssues
+    val issues = state.shownCoverIssues
     val platform = state.coverPlatform
     val titleLimit = coverTitleLimit(platform)
     val subtitleLimit = coverSubtitleLimit()
@@ -127,8 +130,7 @@ fun CoverTab(state: StudioUiState, viewModel: StudioViewModel, api: GatewayApi?)
 
         item(key = "text") {
             StudioSection(
-                title = "Title",
-                subtitle = "Shown on the cover. The platform may cap the length.",
+                title = "Text",
             ) {
                 OutlinedTextField(
                     value = cover.title,
@@ -136,24 +138,8 @@ fun CoverTab(state: StudioUiState, viewModel: StudioViewModel, api: GatewayApi?)
                     label = { Text("Title") },
                     minLines = 2,
                     isError = issues.title != null,
-                    supportingText = {
-                        Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-                            Text(
-                                text = "${cover.title.length} / $titleLimit",
-                                color = if (cover.title.length > titleLimit) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            issues.title?.let { problem ->
-                                Text(
-                                    text = problem,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                    },
+                    supportingText = (issues.title ?: counterText(cover.title.length, titleLimit))
+                        ?.let { text -> { Text(text) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -162,24 +148,8 @@ fun CoverTab(state: StudioUiState, viewModel: StudioViewModel, api: GatewayApi?)
                     label = { Text("Subtitle") },
                     minLines = 2,
                     isError = issues.subtitle != null,
-                    supportingText = {
-                        Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-                            Text(
-                                text = "${cover.subtitle.length} / $subtitleLimit",
-                                color = if (cover.subtitle.length > subtitleLimit) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            issues.subtitle?.let { problem ->
-                                Text(
-                                    text = problem,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                    },
+                    supportingText = (issues.subtitle ?: counterText(cover.subtitle.length, subtitleLimit))
+                        ?.let { text -> { Text(text) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -188,18 +158,23 @@ fun CoverTab(state: StudioUiState, viewModel: StudioViewModel, api: GatewayApi?)
         item(key = "background") {
             StudioSection(
                 title = "Background",
-                subtitle = "An image the gateway already holds.",
+                subtitle = "An image from Library, uploaded or generated.",
             ) {
                 when {
-                    cover.backgroundAssetId == null -> EmptyState(
-                        title = "No background chosen",
-                        message = "Pick an image from the library, or generate one in Generate.",
-                        actionLabel = "Choose an image",
-                        onAction = { viewModel.setBackgroundPicker(true) },
-                    )
+                    cover.backgroundAssetId == null -> OutlinedButton(
+                        onClick = { viewModel.setBackgroundPicker(true) },
+                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                    ) {
+                        Text("Choose an image")
+                    }
 
                     // The issue line below says the chosen background is gone and why submit waits.
-                    background == null -> Unit
+                    background == null -> OutlinedButton(
+                        onClick = { viewModel.setBackgroundPicker(true) },
+                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                    ) {
+                        Text("Choose another image")
+                    }
 
                     else -> {
                         AssetThumbnail(
@@ -220,14 +195,6 @@ fun CoverTab(state: StudioUiState, viewModel: StudioViewModel, api: GatewayApi?)
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (background.requiresDisclosure) {
-                            Text(
-                                text = "This background is AI-generated, so the cover is " +
-                                    "disclosed as synthetic too.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                         TextButton(
                             onClick = { viewModel.setBackgroundPicker(true) },
                             modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
@@ -240,8 +207,10 @@ fun CoverTab(state: StudioUiState, viewModel: StudioViewModel, api: GatewayApi?)
             }
         }
 
-        item(key = "notes") {
-            NoteList(issues.notes)
+        if (issues.notes.isNotEmpty()) {
+            item(key = "notes") {
+                NoteList(issues.notes)
+            }
         }
 
         item(key = "submit") {
@@ -249,9 +218,17 @@ fun CoverTab(state: StudioUiState, viewModel: StudioViewModel, api: GatewayApi?)
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
+                state.coverError?.let { message ->
+                    StudioMessageCard(
+                        message = message,
+                        onDismiss = viewModel::dismissCoverError,
+                    )
+                }
+                issues.first?.let { FieldIssue(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                // The button answers even when something is missing: pressing it says what.
                 Button(
                     onClick = viewModel::submitCover,
-                    enabled = state.canSubmitCover,
+                    enabled = !state.coverSubmitting && state.templates.isNotEmpty(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = OpdSpacing.touchTarget),
@@ -267,15 +244,6 @@ fun CoverTab(state: StudioUiState, viewModel: StudioViewModel, api: GatewayApi?)
                         Spacer(Modifier.width(OpdSpacing.sm))
                     }
                     Text("Compose cover")
-                }
-                if (!issues.isClean) {
-                    issues.first?.let { FieldIssue(it) }
-                }
-                state.coverError?.let { message ->
-                    StudioMessageCard(
-                        message = message,
-                        onDismiss = viewModel::dismissCoverError,
-                    )
                 }
             }
         }
@@ -327,11 +295,11 @@ private fun TemplateRow(
 
 /** A field problem, in the error colour, wrapping instead of clipping at large text sizes. */
 @Composable
-private fun FieldIssue(text: String) {
+private fun FieldIssue(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     )
 }
