@@ -137,7 +137,7 @@ private fun LiveArtifactRow(
                 artifact.status?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() },
                 artifact.kind?.takeIf { it.isNotBlank() },
                 artifact.variant?.takeIf { it.isNotBlank() },
-                formatTime(artifact.updatedAt),
+                listTime(artifact.updatedAt),
             )
             if (meta.isNotEmpty()) {
                 Text(

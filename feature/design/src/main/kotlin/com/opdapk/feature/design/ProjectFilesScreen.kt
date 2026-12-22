@@ -408,18 +408,23 @@ private fun ProjectFileRow(
     onDelete: () -> Unit,
 ) {
     OpdCard {
-        Column(
-            modifier = Modifier.padding(OpdSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+        Row(
+            modifier = Modifier.padding(start = OpdSpacing.lg, end = OpdSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .heightIn(min = OpdSpacing.touchTarget)
                     .then(
-                        if (file.isDirectory) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen),
-                    ),
-                verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+                        if (file.isDirectory) {
+                            Modifier
+                        } else {
+                            Modifier.clickable(onClickLabel = "Open file", role = Role.Button, onClick = onOpen)
+                        },
+                    )
+                    .padding(vertical = OpdSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs, Alignment.CenterVertically),
             ) {
                 Text(
                     text = file.path.ifBlank { "Unnamed file" },
@@ -427,58 +432,23 @@ private fun ProjectFileRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val details = buildList {
-                    if (file.isDirectory) add("Folder")
-                    file.kind?.takeIf { it.isNotBlank() }?.let(::add)
-                    file.mime?.takeIf { it.isNotBlank() }?.let(::add)
-                    formatBytes(file.size)?.let(::add)
-                }.joinToString(" · ")
+                val details = file.details
                 if (details.isNotEmpty()) {
                     Text(
                         text = details,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
-            ) {
-                if (!file.isDirectory) {
-                    TextButton(
-                        onClick = onOpen,
-                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                    ) {
-                        Text("Open")
-                    }
-                }
-                if (file.isHtml && !file.isDirectory) {
-                    TextButton(
-                        onClick = onVersions,
-                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                    ) {
-                        Text("Versions")
-                    }
-                }
-                TextButton(
-                    onClick = onRename,
-                    enabled = !busy,
-                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                ) {
-                    Text("Rename")
-                }
-                TextButton(
-                    onClick = onDelete,
-                    enabled = !busy,
-                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
-            }
+            OverflowMenu(
+                description = "Actions for ${file.path.ifBlank { "this file" }}",
+                actions = buildList {
+                    if (file.isHtml && !file.isDirectory) add(MenuAction("Versions", onClick = onVersions))
+                    add(MenuAction("Rename", enabled = !busy, onClick = onRename))
+                    add(MenuAction("Delete", enabled = !busy, destructive = true, onClick = onDelete))
+                },
+            )
         }
     }
 }
@@ -509,9 +479,7 @@ private fun FileEditorPane(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val details = listOfNotNull(formatBytes(file.size), file.mime, file.kind)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
+                val details = fileDetails(file.kind, file.mime, file.size)
                 if (details.isNotEmpty()) {
                     Text(
                         text = details,
@@ -831,7 +799,7 @@ private fun VersionRow(
                 )
                 if (version.current) ServicePositiveBadge("Current")
             }
-            val meta = listOfNotNull(formatTime(version.createdAt), version.sourceLabel, formatBytes(version.size))
+            val meta = listOfNotNull(listTime(version.createdAt), version.sourceLabel, formatBytes(version.size))
                 .joinToString(" · ")
             if (meta.isNotBlank()) {
                 Text(
