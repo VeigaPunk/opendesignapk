@@ -36,16 +36,20 @@ import kotlin.math.roundToInt
  *
  * Progress (bar, percentage, phase) is shown only while the job can still move. A settled job
  * shows none, so a "Done" chip is never followed by a bar at 95% and a phase that is already over.
+ *
+ * [time] is when the job started, already worded; a list of many jobs of one kind needs it to tell
+ * them apart.
  */
 @Composable
 fun JobProgressCard(
     job: Job,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    time: String? = null,
 ) {
     val cardModifier = modifier
         .fillMaxWidth()
-        .semantics(mergeDescendants = true) { stateDescription = jobStateDescription(job) }
+        .semantics(mergeDescendants = true) { stateDescription = jobStateDescription(job, time) }
     val colors = jobCardColors()
     val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     if (onClick != null) {
@@ -56,7 +60,7 @@ fun JobProgressCard(
             colors = colors,
             border = border,
         ) {
-            JobCardContent(job)
+            JobCardContent(job, time)
         }
     } else {
         Card(
@@ -65,13 +69,13 @@ fun JobProgressCard(
             colors = colors,
             border = border,
         ) {
-            JobCardContent(job)
+            JobCardContent(job, time)
         }
     }
 }
 
 @Composable
-private fun JobCardContent(job: Job) {
+private fun JobCardContent(job: Job, time: String?) {
     // The gateway reports no progress for a settled job. A row cached before it settled must not
     // show a bar and a phase that contradict the status chip.
     val progress = job.progress.takeUnless { job.status.isTerminal }
@@ -133,9 +137,10 @@ private fun JobCardContent(job: Job) {
             }
         }
 
-        if (job.assetIds.isNotEmpty()) {
+        val facts = jobFacts(job, time)
+        if (facts.isNotEmpty()) {
             Text(
-                text = assetCountLabel(job.assetIds.size),
+                text = facts.joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -149,14 +154,20 @@ private fun jobCardColors(): CardColors = CardDefaults.cardColors(
     contentColor = MaterialTheme.colorScheme.onSurface,
 )
 
-private fun jobStateDescription(job: Job): String = buildList {
+/** The quiet last line: when it started and what it made. */
+private fun jobFacts(job: Job, time: String?): List<String> = listOfNotNull(
+    time?.takeIf { it.isNotBlank() },
+    job.assetIds.size.takeIf { it > 0 }?.let(::assetCountLabel),
+)
+
+private fun jobStateDescription(job: Job, time: String?): String = buildList {
     add(JobKinds.label(job.kind))
     add(OpdStatus.label(job.status))
     job.progress.takeUnless { job.status.isTerminal }?.let { progress ->
         progress.clamped?.let { fraction -> add("${(fraction * 100).roundToInt()}% complete") }
         progress.phase.takeIf { it.isNotBlank() }?.let { add(OpdStatus.phase(it)) }
     }
-    if (job.assetIds.isNotEmpty()) add(assetCountLabel(job.assetIds.size))
+    addAll(jobFacts(job, time))
     if (job.status == JobStatus.FAILED) {
         job.error?.message?.takeIf { it.isNotBlank() }?.let(::add)
     }
