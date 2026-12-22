@@ -7,25 +7,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -49,7 +55,6 @@ import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
-import com.opdapk.core.model.string
 
 /**
  * One conversation's transcript: every message in order, an editor for a message's text, a link
@@ -76,7 +81,7 @@ internal fun ConversationDetailScreen(
         client.odGet(OdPaths.projectConversations(projectId))
     }
     val conversation = conversationsLoad.value.conversations().firstOrNull { it.id == conversationId }
-    val bottomBar = rememberBottomBarPadding()
+    val hasFollowUpBar = api != null && state.messages.isNotEmpty()
     var draft by remember { mutableStateOf("") }
 
     LaunchedEffect(api) {
@@ -103,33 +108,30 @@ internal fun ConversationDetailScreen(
                 Icon(Icons.Outlined.Refresh, contentDescription = "Reload messages")
             }
         },
+        bottomBar = {
+            // The empty state offers the same action, so the bar waits for a first message.
+            if (hasFollowUpBar) {
+                Button(
+                    onClick = { nav.navigate(RunComposerRoute(projectId, conversationId)) },
+                    modifier = Modifier
+                        .windowInsetsPadding(
+                            WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                        )
+                        .fillMaxWidth()
+                        .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)
+                        .heightIn(min = OpdSpacing.touchTarget),
+                ) {
+                    Text("Follow up")
+                }
+            }
+        },
     ) { modifier ->
         if (api == null) {
             UnpairedState(modifier)
             return@DesignScaffold
         }
         Column(modifier = modifier.fillMaxSize()) {
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
-            ) {
-                FilledTonalButton(
-                    onClick = { nav.navigate(RunComposerRoute(projectId, conversationId)) },
-                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                ) {
-                    Text("Follow up")
-                }
-                OutlinedButton(
-                    onClick = { viewModel.load() },
-                    enabled = !state.loading,
-                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                ) {
-                    Text("Refresh")
-                }
-            }
             when {
                 state.loading && state.messages.isEmpty() -> SkeletonCardList(
                     count = 4,
@@ -163,7 +165,7 @@ internal fun ConversationDetailScreen(
                         start = OpdSpacing.lg,
                         end = OpdSpacing.lg,
                         top = OpdSpacing.sm,
-                        bottom = OpdSpacing.lg + bottomBar,
+                        bottom = OpdSpacing.lg,
                     ),
                     verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
                 ) {
@@ -290,59 +292,40 @@ private fun MessageCard(
         },
         shape = MaterialTheme.shapes.small,
     ) {
-        Column(
-            modifier = Modifier.padding(OpdSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
-        ) {
+        Column(modifier = Modifier.padding(start = OpdSpacing.lg, bottom = OpdSpacing.lg)) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = OpdSpacing.xs, end = OpdSpacing.xs)
+                    .heightIn(min = OpdSpacing.touchTarget),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
             ) {
-                Text(
-                    text = message.roleLabel,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f),
-                )
-                formatTime(message.createdAt)?.let { time ->
-                    Text(
-                        text = time,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = message.roleLabel, style = MaterialTheme.typography.titleSmall)
+                    listTime(message.createdAt)?.let { time ->
+                        Text(
+                            text = time,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (message.id.isNotBlank()) {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(OpdSpacing.touchTarget)) {
+                        Icon(
+                            Icons.Outlined.Edit,
+                            contentDescription = "Edit message from ${message.roleLabel}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
-            if (message.content.isBlank()) {
-                Text(
-                    text = "(empty message)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else if (message.isAssistant) {
-                MarkdownBlock(message.content)
-            } else {
-                Text(message.content, style = MaterialTheme.typography.bodyMedium)
-            }
-            if (message.producedFiles.isNotEmpty()) {
-                Text(
-                    text = "Files: " + message.producedFiles.take(8).joinToString(", "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+            Column(
+                modifier = Modifier.padding(top = OpdSpacing.xs, end = OpdSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
             ) {
-                TextButton(
-                    onClick = onEdit,
-                    enabled = message.id.isNotBlank(),
-                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                ) {
-                    Text("Edit")
-                }
+                MessageBody(message)
                 if (message.runId != null) {
                     TextButton(
                         onClick = onOpenRun,
@@ -354,6 +337,30 @@ private fun MessageCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MessageBody(message: OdMessage) {
+    if (message.content.isBlank()) {
+        Text(
+            text = "(empty message)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else if (message.isAssistant) {
+        MarkdownBlock(message.content)
+    } else {
+        Text(message.content, style = MaterialTheme.typography.bodyMedium)
+    }
+    if (message.producedFiles.isNotEmpty()) {
+        Text(
+            text = "Files: " + message.producedFiles.take(8).joinToString(", "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
