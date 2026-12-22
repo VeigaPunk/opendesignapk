@@ -34,7 +34,6 @@ import androidx.compose.material.icons.outlined.KeyOff
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -51,7 +50,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -66,7 +64,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -79,8 +76,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.JobProgressCard
+import com.opdapk.core.designsystem.components.OpdIcons
 import com.opdapk.core.designsystem.components.OpdNavigationLabels
 import com.opdapk.core.designsystem.components.imeOverlapPadding
+import com.opdapk.core.designsystem.components.opdTopBarColors
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.Job
@@ -131,7 +130,7 @@ fun OpdShell(
         return
     }
 
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val contentScroll = remember { ContentScroll() }
     val direction = LocalLayoutDirection.current
     // The bar's height belongs to the icon, not the label: a label that does not fit one line is
     // cut in half ("Pipelin"/"e" at font scale 2.0). Measure each label against the narrowest
@@ -186,7 +185,6 @@ fun OpdShell(
         },
     ) {
         Scaffold(
-            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
             topBar = {
                 TopAppBar(
                     title = {
@@ -201,12 +199,16 @@ fun OpdShell(
                             BadgedBox(
                                 badge = {
                                     if (active > 0) {
-                                        Badge { Text(active.toString()) }
+                                        // Running work is normal, so not the default alarm red.
+                                        Badge(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        ) { Text(active.toString()) }
                                     }
                                 },
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.WorkOutline,
+                                    imageVector = OpdIcons.Activity,
                                     contentDescription = if (active > 0) {
                                         "Activity, $active running"
                                     } else {
@@ -219,11 +221,7 @@ fun OpdShell(
                             Icon(Icons.Outlined.Settings, contentDescription = "Settings")
                         }
                     },
-                    scrollBehavior = scrollBehavior,
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
+                    colors = opdTopBarColors(scrolled = contentScroll.isScrolled),
                 )
             },
             snackbarHost = { SnackbarHost(snackbar) },
@@ -247,7 +245,7 @@ fun OpdShell(
                     .consumeWindowInsets(padding),
             ) {
                 ConnectionStatus(connection, connectionMessage, onRetry, onPairAgain)
-                Box(modifier = Modifier.weight(1f).imeOverlapPadding()) {
+                ContentScrollHost(contentScroll, Modifier.weight(1f).imeOverlapPadding()) {
                     content(remaining)
                 }
             }
@@ -426,15 +424,17 @@ private fun ActivitySheet(
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.semantics { heading() },
             )
-            Text(
-                text = "Cancelling stops the gateway's work and its status checks. " +
-                    "The provider may still finish a cancelled job and charge for it.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (ordered.any { it.status.isActive }) {
+                Text(
+                    text = "Cancelling stops the gateway's work and its status checks. " +
+                        "The provider may still finish a cancelled job and charge for it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (ordered.isEmpty()) {
                 EmptyState(
-                    icon = Icons.Outlined.WorkOutline,
+                    icon = OpdIcons.Activity,
                     title = "Nothing running",
                     message = "Generations, renders and uploads started from any area appear here.",
                 )
@@ -448,7 +448,7 @@ private fun ActivitySheet(
                 ) {
                     items(ordered, key = { it.id }) { job ->
                         Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-                            JobProgressCard(job = job)
+                            JobProgressCard(job = job, time = readableTimestamp(job.createdAt))
                             if (job.status.isActive) {
                                 TextButton(
                                     onClick = { onCancel(job.id) },

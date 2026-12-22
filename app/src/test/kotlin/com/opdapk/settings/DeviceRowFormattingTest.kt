@@ -1,5 +1,6 @@
 package com.opdapk.settings
 
+import com.opdapk.core.model.BudgetStatus
 import com.opdapk.core.model.Device
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,18 +53,25 @@ class DeviceRowFormattingTest {
     }
 
     @Test
-    fun `daily allowance with a cap`() {
-        assertEquals("12 of 40 used today", formatDailyAllowance(usedToday = 12, paidPerDay = 40))
+    fun `daily allowance with a cap says what is left`() {
+        assertEquals("28 of 40 left today", formatDailyAllowance(BudgetStatus(paidPerDay = 40, usedToday = 12)))
+        assertEquals("20 of 20 left today", formatDailyAllowance(BudgetStatus(paidPerDay = 20, usedToday = 0)))
+    }
+
+    @Test
+    fun `daily allowance never goes below zero or above the cap`() {
+        assertEquals("0 of 20 left today", formatDailyAllowance(BudgetStatus(paidPerDay = 20, usedToday = 25)))
+        assertEquals("20 of 20 left today", formatDailyAllowance(BudgetStatus(paidPerDay = 20, usedToday = -3)))
     }
 
     @Test
     fun `daily allowance without a cap`() {
-        assertEquals("12 used today", formatDailyAllowance(usedToday = 12, paidPerDay = null))
+        assertEquals("12 used today", formatDailyAllowance(BudgetStatus(paidPerDay = null, usedToday = 12)))
     }
 
     @Test
     fun `a zero cap stays visible`() {
-        assertEquals("0 of 0 used today", formatDailyAllowance(usedToday = 0, paidPerDay = 0))
+        assertEquals("0 of 0 left today", formatDailyAllowance(BudgetStatus(paidPerDay = 0, usedToday = 0)))
     }
 
     @Test

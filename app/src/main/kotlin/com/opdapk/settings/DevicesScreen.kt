@@ -1,6 +1,7 @@
 package com.opdapk.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,10 +46,11 @@ import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.components.StatusPill
 import com.opdapk.core.designsystem.components.StatusTone
+import com.opdapk.core.designsystem.components.opdTopBarColors
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Device
-import com.opdapk.shell.formatTimestamp
+import com.opdapk.shell.readableTimestampInline
 import kotlinx.coroutines.launch
 
 /**
@@ -78,11 +81,14 @@ fun DevicesScreen(
     val loaded = state as? DevicesUiState.Loaded
     val pendingDevice = pendingRevokeId?.let { id -> loaded?.devices?.firstOrNull { it.id == id } }
 
+    val listState = rememberLazyListState()
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Paired devices", maxLines = 2) },
                 expandedHeight = opdTopBarExpandedHeight(),
+                colors = opdTopBarColors(scrolled = listState.canScrollBackward),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
@@ -100,20 +106,24 @@ fun DevicesScreen(
         },
     ) { padding ->
         when (val current = state) {
-            DevicesUiState.Loading -> StateColumn(padding) {
-                SkeletonCardList(count = 3)
-            }
+            DevicesUiState.Loading -> SkeletonCardList(
+                count = 3,
+                modifier = Modifier
+                    .padding(padding)
+                    .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md),
+            )
 
-            is DevicesUiState.Failed -> StateColumn(padding) {
+            is DevicesUiState.Failed -> CenteredState(padding) {
                 ErrorState(
-                    title = "Couldn't load devices",
+                    title = if (current.needsPairing) "No gateway yet" else "Couldn't load devices",
                     message = current.message,
                     onRetry = { viewModel.refresh() },
+                    needsSetup = current.needsPairing,
                 )
             }
 
             is DevicesUiState.Loaded -> if (current.devices.isEmpty()) {
-                StateColumn(padding) {
+                CenteredState(padding) {
                     EmptyState(
                         title = "No paired devices",
                         message = "Devices that pair with this gateway appear here.",
@@ -126,6 +136,7 @@ fun DevicesScreen(
                 LazyColumn(
                     // Window insets are consumed before the list scrolls, not inside its items.
                     modifier = Modifier.fillMaxSize().padding(padding),
+                    state = listState,
                     contentPadding = PaddingValues(
                         start = OpdSpacing.lg,
                         end = OpdSpacing.lg,
@@ -224,16 +235,16 @@ private fun DeviceCard(
                     StatusPill(text = "This device", tone = StatusTone.Active)
                 }
             }
-            Text(
-                text = "Paired ${formatTimestamp(device.createdAt)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "Last seen ${formatTimestamp(device.lastSeenAt, "not yet")}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            listOfNotNull(
+                "Last seen ${readableTimestampInline(device.lastSeenAt) ?: "never"}",
+                readableTimestampInline(device.createdAt)?.let { "Paired $it" },
+            ).forEach { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(
                     onClick = onRevoke,
@@ -246,16 +257,10 @@ private fun DeviceCard(
     }
 }
 
-/** A full-width state body whose insets are applied before the content scrolls. */
+/** A state in the middle of the screen, which scrolls when a large font makes it taller than that. */
 @Composable
-private fun StateColumn(padding: PaddingValues, content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md),
-    ) {
-        content()
+private fun CenteredState(padding: PaddingValues, content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) { content() }
     }
 }

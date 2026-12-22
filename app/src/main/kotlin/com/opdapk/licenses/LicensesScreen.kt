@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.dropUnlessResumed
 import com.opdapk.core.designsystem.components.OpdCard
+import com.opdapk.core.designsystem.components.opdTopBarColors
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.shell.openWebLink
@@ -60,6 +61,7 @@ fun LicensesScreen(onBack: () -> Unit) {
             TopAppBar(
                 title = { Text("Open-source licences", maxLines = 2) },
                 expandedHeight = opdTopBarExpandedHeight(),
+                colors = opdTopBarColors(scrolled = listState.canScrollBackward),
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")

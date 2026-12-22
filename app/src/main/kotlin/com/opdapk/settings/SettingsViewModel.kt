@@ -3,6 +3,7 @@ package com.opdapk.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.opdapk.core.data.connection.GatewayRepository
+import com.opdapk.core.model.BudgetStatus
 import com.opdapk.core.model.Device
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -17,7 +18,8 @@ import kotlinx.coroutines.launch
 sealed interface DevicesUiState {
     data object Loading : DevicesUiState
     data class Loaded(val devices: List<Device>) : DevicesUiState
-    data class Failed(val message: String) : DevicesUiState
+    /** [needsPairing] means nothing broke: there is no gateway to ask yet. */
+    data class Failed(val message: String, val needsPairing: Boolean = false) : DevicesUiState
 }
 
 /** How a revoke ended, so the screen knows whether to route this phone back to pairing. */
@@ -66,7 +68,7 @@ class SettingsViewModel(private val gateway: GatewayRepository) : ViewModel() {
             gateway.state.first { it.loaded || it.pairing != null }
             val api = gateway.api
             if (api == null) {
-                _devices.value = DevicesUiState.Failed("Pair a gateway to see its devices.")
+                _devices.value = DevicesUiState.Failed("Pair a gateway to see its devices.", needsPairing = true)
                 return@launch
             }
             if (_devices.value !is DevicesUiState.Loaded) _devices.value = DevicesUiState.Loading
@@ -155,16 +157,12 @@ internal fun isCurrentDevice(device: Device, pairedDeviceId: String?): Boolean =
     device.current == true || (!pairedDeviceId.isNullOrBlank() && device.id == pairedDeviceId)
 
 /**
- * The daily paid allowance as one honest line: `12 of 40 used today` with a cap, `12 used today`
- * without one. A zero cap stays visible (`0 of 0 used today`) instead of pretending there is none.
+ * The daily paid allowance as one honest line: `28 of 40 left today` with a cap, `12 used today`
+ * without one. A zero cap stays visible (`0 of 0 left today`) instead of pretending there is none.
  */
-internal fun formatDailyAllowance(usedToday: Int, paidPerDay: Int?): String {
-    val used = usedToday.coerceAtLeast(0)
-    return if (paidPerDay == null) {
-        "$used used today"
-    } else {
-        "$used of ${paidPerDay.coerceAtLeast(0)} used today"
-    }
+internal fun formatDailyAllowance(budget: BudgetStatus): String {
+    val cap = budget.paidPerDay?.coerceAtLeast(0) ?: return "${budget.usedToday.coerceAtLeast(0)} used today"
+    return "${(budget.remaining ?: 0).coerceAtMost(cap)} of $cap left today"
 }
 
 /** The paired-devices row's supporting line; null means the count is not known yet. */
