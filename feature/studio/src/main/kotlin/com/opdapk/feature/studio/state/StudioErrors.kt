@@ -14,6 +14,8 @@ data class StudioMessage(
     val unsupported: List<String> = emptyList(),
     /** The gateway's own words, kept for the detail line; never shown instead of [body]. */
     val detail: String? = null,
+    /** Nothing failed; the host still has to be set up. Shown calmly instead of in red. */
+    val needsSetup: Boolean = false,
 )
 
 /**
@@ -133,6 +135,7 @@ object StudioErrors {
                 body = "On the computer that runs the gateway, correct AMR_BASE_URL or remove it to " +
                     "use the default, then restart opdgw.",
                 detail = message,
+                needsSetup = true,
             )
 
             message.contains("AMR", ignoreCase = true) -> StudioMessage(
@@ -140,6 +143,7 @@ object StudioErrors {
                 body = "On the computer that runs the gateway, set AMR_API_KEY to your AMR key and " +
                     "restart opdgw. The key stays there; this phone never sees it.",
                 detail = message,
+                needsSetup = true,
             )
 
             else -> StudioMessage(
@@ -147,6 +151,7 @@ object StudioErrors {
                 body = "The gateway is missing a tool this step needs, so nothing was sent. Install " +
                     "it on the computer that runs the gateway, then try again.",
                 detail = message,
+                needsSetup = true,
             )
         }
     }

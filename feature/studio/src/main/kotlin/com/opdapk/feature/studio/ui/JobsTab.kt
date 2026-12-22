@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.JobProgressCard
+import com.opdapk.core.designsystem.components.OpdIcons
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
@@ -88,8 +87,9 @@ private fun JobsOverview(state: StudioUiState, viewModel: StudioViewModel) {
         if (active.isEmpty() && finished.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
+                    modifier = Modifier.fillParentMaxHeight(),
                     title = "Nothing running",
-                    icon = Icons.Outlined.WorkOutline,
+                    icon = OpdIcons.Activity,
                     message = "Generations and cover compositions you start appear here while they run.",
                     actionLabel = "Generate something",
                     onAction = { viewModel.selectTab(StudioTab.GENERATE) },

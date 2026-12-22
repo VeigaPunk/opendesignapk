@@ -84,7 +84,7 @@ registers them.
   credentials is opened, in a Custom Tab whose intent carries `CATEGORY_BROWSABLE` and pins no
   browser; anything else is refused. It is the only Custom Tab path: Design (`externalWebLink`)
   and Pipeline (`safeExternalUrl`) validate their links to the same rule and open them with a
-  plain `ACTION_VIEW` intent. `Timestamps.kt` holds `formatTimestamp`, which turns a gateway UTC
+  plain `ACTION_VIEW` intent. `Timestamps.kt` holds `readableTimestamp`, which turns a gateway UTC
   ISO-8601 timestamp into the device's local date and time (or a fallback, never a raw server
   string).
 - **Share targets.** A shared `text/plain` URL opens the clip screen with the address and title

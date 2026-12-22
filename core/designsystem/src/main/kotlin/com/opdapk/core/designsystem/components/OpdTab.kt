@@ -6,6 +6,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import com.opdapk.core.designsystem.theme.OpdSpacing
 
 /**
@@ -25,6 +26,6 @@ fun OpdTab(
         modifier = modifier.heightIn(min = OpdSpacing.touchTarget),
         selectedContentColor = MaterialTheme.colorScheme.primary,
         unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        text = { Text(label) },
+        text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     )
 }
