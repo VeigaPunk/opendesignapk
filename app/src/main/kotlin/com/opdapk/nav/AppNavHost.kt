@@ -1,5 +1,6 @@
 package com.opdapk.nav
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -19,8 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -28,9 +27,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.opdapk.core.data.LocalAppGraph
-import com.opdapk.core.model.DesignRoute
-import com.opdapk.core.model.LibraryRoute
-import com.opdapk.core.model.PipelineRoute
 import com.opdapk.core.model.ShellArea
 import com.opdapk.core.model.StudioRoute
 import com.opdapk.core.network.UriUploadSource
@@ -119,7 +115,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                     snackbar.showMessage("Pair a gateway before sending links.")
                     nav.toOnboarding()
                 } else {
-                    nav.toDesign()
+                    nav.navigateToArea(ShellArea.DESIGN)
                     nav.navigate(ClipRoute(url = request.url, title = request.title)) { launchSingleTop = true }
                 }
             }
@@ -130,11 +126,16 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                     snackbar.showMessage("Pair a gateway before sharing media.")
                     nav.toOnboarding()
                 } else {
-                    nav.toLibrary()
+                    nav.navigateToArea(ShellArea.LIBRARY)
                     sharing.share(request.uris)
                 }
             }
         }
+    }
+
+    // Each area is a root of its own. Back returns to Studio first, and leaves the app from there.
+    BackHandler(enabled = area != null && area != ShellArea.STUDIO && nav.previousBackStackEntry == null) {
+        nav.navigateToArea(ShellArea.STUDIO)
     }
 
     OpdShell(
@@ -290,57 +291,12 @@ private fun StartGate(
 }
 
 /** Onboarding replaces everything: there is no paired content to go back to. */
-private fun NavHostController.toOnboarding() {
-    navigate(OnboardingRoute) {
-        popUpTo(graph.findStartDestination().id) { inclusive = true }
-        launchSingleTop = true
-    }
-}
+private fun NavHostController.toOnboarding() = startOver(OnboardingRoute)
 
-private fun NavHostController.toDesign() {
-    navigate(DesignRoute()) {
-        popUpTo(graph.findStartDestination().id) { inclusive = true }
-        launchSingleTop = true
-    }
-}
-
-private fun NavHostController.toLibrary() {
-    navigate(LibraryRoute()) {
-        popUpTo(graph.findStartDestination().id) { inclusive = true }
-        launchSingleTop = true
-    }
-}
-
-private fun NavHostController.toStudio() {
-    navigate(StudioRoute()) {
-        popUpTo(graph.findStartDestination().id) { inclusive = true }
-        launchSingleTop = true
-    }
-}
+private fun NavHostController.toStudio() = startOver(StudioRoute())
 
 @Composable
 private fun NavHostController.currentArea(): ShellArea? {
     val entry by currentBackStackEntryAsState()
-    val destination = entry?.destination ?: return null
-    return when {
-        destination.hasRoute<StudioRoute>() -> ShellArea.STUDIO
-        destination.hasRoute<DesignRoute>() -> ShellArea.DESIGN
-        destination.hasRoute<PipelineRoute>() -> ShellArea.PIPELINE
-        destination.hasRoute<LibraryRoute>() -> ShellArea.LIBRARY
-        else -> null
-    }
-}
-
-private fun NavHostController.navigateToArea(area: ShellArea) {
-    val options = androidx.navigation.NavOptions.Builder()
-        .setPopUpTo(graph.findStartDestination().id, inclusive = false, saveState = true)
-        .setLaunchSingleTop(true)
-        .setRestoreState(true)
-        .build()
-    when (area) {
-        ShellArea.STUDIO -> navigate(StudioRoute(), options)
-        ShellArea.DESIGN -> navigate(DesignRoute(), options)
-        ShellArea.PIPELINE -> navigate(PipelineRoute(), options)
-        ShellArea.LIBRARY -> navigate(LibraryRoute(), options)
-    }
+    return entry?.destination?.area()
 }

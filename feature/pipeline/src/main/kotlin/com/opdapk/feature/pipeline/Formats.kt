@@ -14,6 +14,16 @@ internal fun formatDuration(seconds: Double?): String {
     return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, secs) else "%d:%02d".format(minutes, secs)
 }
 
+/** A platform's length limit: whole hours are words, because "24:00:00" reads like a time of day. */
+internal fun formatDurationLimit(seconds: Double): String {
+    val total = if (seconds.isFinite()) seconds.roundToLong() else 0
+    return when {
+        total <= 0 || total % 3600 != 0L -> formatDuration(seconds)
+        total == 3600L -> "1 hour"
+        else -> "${total / 3600} hours"
+    }
+}
+
 /** Seconds with one decimal, for a value a reader compares against a limit. */
 internal fun formatSeconds(seconds: Double?): String {
     val value = seconds ?: return "—"
