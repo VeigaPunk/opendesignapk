@@ -21,16 +21,21 @@ internal fun formatSeconds(seconds: Double?): String {
     return "%.1f s".format(value)
 }
 
-/** Decimal kB/MB/GB, matching the asset store's own labels. */
+/** Decimal KB/MB/GB, on the asset store's own scale; a round value drops its ".0". */
 internal fun formatBytes(bytes: Long?): String {
     val value = bytes ?: return "—"
     if (value < 0) return "—"
     return when {
-        value >= 1_000_000_000L -> "%.1f GB".format(value / 1_000_000_000.0)
-        value >= 1_000_000L -> "%.1f MB".format(value / 1_000_000.0)
-        value >= 1_000L -> "%.0f kB".format(value / 1_000.0)
+        value >= 1_000_000_000L -> "${oneDecimal(value / 1_000_000_000.0)} GB"
+        value >= 1_000_000L -> "${oneDecimal(value / 1_000_000.0)} MB"
+        value >= 1_000L -> "%.0f KB".format(value / 1_000.0)
         else -> "$value B"
     }
+}
+
+private fun oneDecimal(value: Double): String {
+    val tenths = (value * 10).roundToLong()
+    return if (tenths % 10 == 0L) "${tenths / 10}" else "%.1f".format(value)
 }
 
 /** A signed loudness value with the true minus sign, so a negative number is not a hyphen. */

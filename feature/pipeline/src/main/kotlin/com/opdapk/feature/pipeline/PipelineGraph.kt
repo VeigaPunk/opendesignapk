@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +42,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.opdapk.core.data.LocalAppGraph
+import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.edgeFade
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.LibraryRoute
@@ -99,6 +101,14 @@ internal fun PipelineScreen(assetId: String?, onBrowseLibrary: () -> Unit) {
         }
         state.banner?.let { banner ->
             item { MessageRow(banner, Tone.INFO) }
+        }
+        val missing = missingChoice(
+            assetId = state.selection.assetId,
+            platformId = state.selection.platformId,
+            needsPlatform = state.step.needsPlatform,
+        ).takeIf { state.step != PipelineStep.SETUP }
+        missing?.let { text ->
+            item { MissingChoiceCard(text = "$text first.", onGoToSetup = { model.goTo(PipelineStep.SETUP) }) }
         }
         when (state.step) {
             PipelineStep.SETUP -> item {
@@ -220,7 +230,8 @@ internal fun PipelineScreen(assetId: String?, onBrowseLibrary: () -> Unit) {
                 MetadataStep(state = state, model = model)
             }
 
-            PipelineStep.PUBLISH -> item {
+            // Without a file and a platform there is nothing here but the card above.
+            PipelineStep.PUBLISH -> if (missing == null) item {
                 PublishStep(
                     state = state,
                     onSurface = model::selectSurface,
@@ -233,6 +244,27 @@ internal fun PipelineScreen(assetId: String?, onBrowseLibrary: () -> Unit) {
                     onAcknowledge = model::acknowledgeDisclosure,
                     onDismissDisclosure = model::dismissDisclosure,
                 )
+            }
+        }
+    }
+}
+
+/** A step opened before its choices were made: it says what is missing and leads there. */
+@Composable
+private fun MissingChoiceCard(text: String, onGoToSetup: () -> Unit) {
+    OpdCard {
+        Column(
+            modifier = Modifier.padding(OpdSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
+        ) {
+            MessageRow(text, Tone.INFO)
+            Button(
+                onClick = onGoToSetup,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = OpdSpacing.touchTarget),
+            ) {
+                Text("Go to Set up")
             }
         }
     }
@@ -349,7 +381,7 @@ private fun MetadataEditor(state: PipelineUiState, limits: MetadataLimits, model
                 if (state.draft.running) {
                     MessageRow("Drafting with the text model…", Tone.INFO)
                 }
-                androidx.compose.material3.Button(
+                Button(
                     onClick = model::draftMetadata,
                     enabled = !state.draft.running,
                     modifier = Modifier

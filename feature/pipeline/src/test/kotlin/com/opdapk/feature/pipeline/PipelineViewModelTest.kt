@@ -57,7 +57,7 @@ class PipelineViewModelTest {
     private fun pipelineTest(body: suspend TestScope.() -> Unit) =
         runTest(mainDispatcher.scheduler) { body() }
 
-    /** A pipeline with its platforms loaded and [assetId] picked. */
+    /** A pipeline with its platforms loaded, the first one (or the restored one) chosen and [assetId] picked. */
     private fun TestScope.pipeline(
         gateway: PipelineGateway,
         env: FakePipelineEnvironment = FakePipelineEnvironment(gateway),
@@ -67,6 +67,9 @@ class PipelineViewModelTest {
     ): PipelineViewModel {
         val vm = PipelineViewModel(env, handle)
         advanceUntilIdle()
+        if (vm.state.value.selection.platformId == null) {
+            vm.state.value.platforms.firstOrNull()?.let { vm.selectPlatform(it.id) }
+        }
         if (assetId != null) vm.selectAsset(assetId)
         vm.setTitle(title)
         return vm
@@ -365,8 +368,77 @@ class PipelineViewModelTest {
 
         assertEquals(3, gateway.platformCalls)
         assertNull(vm.state.value.platformsError)
+        assertEquals(listOf("vimeo"), vm.state.value.platforms.map { it.id })
+    }
+
+    // --- platform choice -------------------------------------------------------------------------
+
+    @Test
+    fun noPlatformIsChosenForThePersonAndNothingIsSentWithoutOne() = pipelineTest {
+        val gateway = PipelineGateway(platformList = listOf(vimeo(), tiktok()))
+        val handle = SavedStateHandle()
+        val vm = PipelineViewModel(FakePipelineEnvironment(gateway), handle)
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.selection.platformId)
+        assertNull(vm.state.value.selection.frame)
+        assertNull(handle.get<String>("platformId"))
+
+        vm.selectAsset("src-1")
+        vm.setTitle("Harbour")
+        vm.runPlan()
+        vm.runVerify()
+        vm.runUpload(execute = false)
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), gateway.routes())
+        assertEquals("Pick a platform first.", vm.state.value.plan.message)
+        assertEquals("Pick a platform first.", vm.state.value.upload.message)
+
+        vm.selectPlatform("vimeo")
         assertEquals("vimeo", vm.state.value.selection.platformId)
         assertEquals("16:9", vm.state.value.selection.frame)
+    }
+
+    @Test
+    fun probeAndLoudnessReadTheFileWithoutAPlatform() = pipelineTest {
+        val gateway = PipelineGateway()
+        val vm = PipelineViewModel(FakePipelineEnvironment(gateway), SavedStateHandle())
+        advanceUntilIdle()
+        vm.selectAsset("src-1")
+
+        vm.runProbe()
+        vm.runLoudness()
+        advanceUntilIdle()
+
+        assertEquals(listOf(PipelineGateway.PROBE, PipelineGateway.LOUDNESS), gateway.routes())
+    }
+
+    @Test
+    fun aRestoredPlatformTheGatewayNoLongerListsIsDropped() = pipelineTest {
+        val handle = SavedStateHandle(mapOf("platformId" to "gone"))
+        val vm = PipelineViewModel(FakePipelineEnvironment(PipelineGateway()), handle)
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.selection.platformId)
+        assertNull(handle.get<String>("platformId"))
+    }
+
+    @Test
+    fun anAcknowledgementGivenBeforeAPlatformIsChosenDoesNotCountForIt() = pipelineTest {
+        val gateway = PipelineGateway()
+        val vm = PipelineViewModel(FakePipelineEnvironment(gateway, assets = listOf(syntheticVideo())), SavedStateHandle())
+        advanceUntilIdle()
+        vm.selectAsset("gen-1")
+        vm.setTitle("Harbour")
+        assertTrue(vm.state.value.disclosurePending)
+
+        vm.acknowledgeDisclosure()
+        vm.selectPlatform("vimeo")
+        assertTrue(vm.state.value.disclosurePending)
+
+        vm.runUpload(execute = false)
+        advanceUntilIdle()
+        assertEquals(emptyList<UploadRequest>(), gateway.uploads)
     }
 
     // --- stale answers ---------------------------------------------------------------------------
