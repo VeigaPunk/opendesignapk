@@ -40,7 +40,6 @@ import com.opdapk.core.model.Job
 import com.opdapk.core.model.JobStatus
 import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.streamingClient
-import com.opdapk.feature.studio.state.StudioMessage
 import com.opdapk.feature.studio.state.StudioTab
 import com.opdapk.feature.studio.state.StudioUiState
 import com.opdapk.feature.studio.state.StudioViewModel
@@ -86,7 +85,7 @@ private fun JobsOverview(state: StudioUiState, viewModel: StudioViewModel) {
         contentPadding = listPadding,
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
     ) {
-        if (active.isEmpty()) {
+        if (active.isEmpty() && finished.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
                     title = "Nothing running",
@@ -190,13 +189,10 @@ private fun JobDetail(
 
         if (job.status == JobStatus.FAILED) {
             item(key = "failure") {
-                StudioMessageCard(
-                    message = StudioMessage(
-                        title = "The job failed",
-                        body = job.error?.message ?: "The gateway reported no reason.",
-                        detail = job.error?.code,
-                    ),
-                )
+                // The card above already shows the reason when there is one.
+                val code = job.error?.code?.takeIf { it.isNotBlank() }
+                val reason = "The gateway reported no reason.".takeIf { job.error?.message.isNullOrBlank() }
+                NoteList(listOfNotNull(reason, code?.let { "Gateway code: $it" }))
             }
         }
 
@@ -263,9 +259,6 @@ private fun JobResultActions(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
     ) {
-        if (asset.kind == AssetKind.IMAGE) {
-            ActionButton(label = "Use as cover background", onClick = { viewModel.useAsCoverBackground(asset.id) })
-        }
         Button(
             onClick = { onSendToPipeline(asset.id) },
             modifier = Modifier
@@ -273,6 +266,9 @@ private fun JobResultActions(
                 .heightIn(min = OpdSpacing.touchTarget),
         ) {
             Text("Send to Pipeline")
+        }
+        if (asset.kind == AssetKind.IMAGE) {
+            ActionButton(label = "Use as cover background", onClick = { viewModel.useAsCoverBackground(asset.id) })
         }
         ActionButton(label = "Send to a Design project", onClick = onToggleProjectChooser)
         if (projectChooserOpen) {

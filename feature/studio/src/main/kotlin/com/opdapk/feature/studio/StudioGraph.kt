@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
@@ -32,7 +34,6 @@ import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.LibraryRoute
 import com.opdapk.core.model.PipelineRoute
 import com.opdapk.core.model.StudioRoute
-import com.opdapk.core.network.GatewayApi
 import com.opdapk.feature.studio.state.GraphStudioEnvironment
 import com.opdapk.feature.studio.state.StudioTab
 import com.opdapk.feature.studio.state.StudioUiState
@@ -83,31 +84,28 @@ internal fun StudioScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         StudioTabs(selected = state.tab, onSelect = viewModel::selectTab)
-        val catalogueError = state.catalogueError
-        when {
-            state.loading && state.models.isEmpty() -> SkeletonCardList(
-                count = 4,
-                modifier = Modifier.padding(OpdSpacing.lg),
-            )
-
-            catalogueError != null && state.models.isEmpty() -> ErrorState(
-                title = catalogueError.title,
-                message = catalogueError.body,
-                onRetry = viewModel::refresh,
-            )
-
-            else -> when (state.tab) {
-                StudioTab.GENERATE -> GenerateTab(state = state, viewModel = viewModel)
-                StudioTab.JOBS -> JobsTab(
-                    state = state,
-                    viewModel = viewModel,
-                    api = api,
-                    onSendToPipeline = onSendToPipeline,
-                )
-
-                StudioTab.COVER -> CoverTab(state = state, viewModel = viewModel, api = api)
-                StudioTab.HISTORY -> HistoryTab(state = state, viewModel = viewModel)
+        when (state.tab) {
+            StudioTab.GENERATE -> CatalogueGate(state, ready = state.models.isNotEmpty(), onRetry = viewModel::refresh) {
+                GenerateTab(state = state, viewModel = viewModel)
             }
+
+            StudioTab.JOBS -> JobsTab(
+                state = state,
+                viewModel = viewModel,
+                api = api,
+                onSendToPipeline = onSendToPipeline,
+            )
+
+            // Covers are composed on the host itself, so they work without the model catalogue.
+            StudioTab.COVER -> CatalogueGate(
+                state = state,
+                ready = state.templates.isNotEmpty() && state.platforms.isNotEmpty(),
+                onRetry = viewModel::refresh,
+            ) {
+                CoverTab(state = state, viewModel = viewModel, api = api)
+            }
+
+            StudioTab.HISTORY -> HistoryTab(state = state, viewModel = viewModel)
         }
     }
 
@@ -147,6 +145,29 @@ internal fun StudioScreen(
             onConfirm = viewModel::confirmSubmit,
             onDismiss = viewModel::dismissConfirm,
         )
+    }
+}
+
+/**
+ * Holds one tab back while the lists it is built from are loading or could not be read. Jobs and
+ * History never wait: they show what this phone already has.
+ */
+@Composable
+private fun CatalogueGate(
+    state: StudioUiState,
+    ready: Boolean,
+    onRetry: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val error = state.catalogueError
+    when {
+        ready -> content()
+        state.loading -> SkeletonCardList(count = 4, modifier = Modifier.padding(OpdSpacing.lg))
+        error != null -> Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            ErrorState(title = error.title, message = error.body, onRetry = onRetry)
+        }
+
+        else -> content()
     }
 }
 
