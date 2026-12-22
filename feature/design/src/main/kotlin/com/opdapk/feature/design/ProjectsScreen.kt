@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,12 +19,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.LinkOff
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,8 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -107,6 +103,11 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
         if (message != null && load.value != null) snackbar.showSnackbar(message)
     }
 
+    fun reload() {
+        load.reload()
+        noticesVm.refresh()
+    }
+
     fun duplicate(project: OdProject) {
         if (duplicating != null) return
         val client = api ?: return
@@ -151,53 +152,26 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
         snackbar = snackbar,
     ) { content ->
         Column(modifier = Modifier.fillMaxSize().then(content)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = OpdSpacing.lg, end = OpdSpacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Projects",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
-                IconButton(
-                    onClick = {
-                        load.reload()
-                        noticesVm.refresh()
-                    },
-                    modifier = Modifier.size(OpdSpacing.touchTarget),
-                ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "Reload projects")
-                }
-                IconButton(
-                    onClick = { nav.navigate(NewProjectRoute()) },
-                    modifier = Modifier.size(OpdSpacing.touchTarget),
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = "New project")
-                }
-                ProjectMenu(
-                    onCreate = { nav.navigate(NewProjectRoute()) },
-                    onImportZip = { showImportZip = true },
-                    onImportFolder = { nav.navigate(ImportFolderRoute()) },
-                    onClip = { nav.navigate(ClipRoute()) },
-                    onCatalogs = { nav.navigate(CatalogsRoute) },
-                    onRuns = { nav.navigate(RunsRoute()) },
-                    onNotices = { noticesOpen = true },
-                )
-            }
-            if (projects.isNotEmpty() || query.isNotEmpty()) {
-                SearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = "Search projects",
-                    modifier = Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
-                )
-            }
+            ProjectsToolbar(
+                query = query,
+                // Hidden only when there is nothing to search, so it does not jump in after loading.
+                searchable = query.isNotEmpty() || projects.isNotEmpty() ||
+                    (api != null && load.value == null && load.error == null),
+                onQueryChange = { query = it },
+                onCreate = { nav.navigate(NewProjectRoute()) },
+                actions = listOf(
+                    MenuAction("Import ZIP") { showImportZip = true },
+                    MenuAction("Import folder (advanced)") { nav.navigate(ImportFolderRoute()) },
+                    MenuAction("Clip a page") { nav.navigate(ClipRoute()) },
+                    MenuAction("Catalogues") { nav.navigate(CatalogsRoute) },
+                    MenuAction("Runs") { nav.navigate(RunsRoute()) },
+                    MenuAction("Run notices") { noticesOpen = true },
+                    MenuAction("Reload projects", onClick = ::reload),
+                ),
+            )
             PullToRefreshBox(
                 isRefreshing = refreshing,
-                onRefresh = { load.reload() },
+                onRefresh = ::reload,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when {
@@ -290,77 +264,36 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
     }
 }
 
-/** The header's overflow: everything that creates a project besides the plain create action. */
+/**
+ * Search, create and the overflow in one row. The shell's bar above already names the area, so this
+ * row carries no title of its own.
+ */
 @Composable
-private fun ProjectMenu(
+private fun ProjectsToolbar(
+    query: String,
+    searchable: Boolean,
+    onQueryChange: (String) -> Unit,
     onCreate: () -> Unit,
-    onImportZip: () -> Unit,
-    onImportFolder: () -> Unit,
-    onClip: () -> Unit,
-    onCatalogs: () -> Unit,
-    onRuns: () -> Unit,
-    onNotices: () -> Unit,
+    actions: List<MenuAction>,
 ) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(
-            onClick = { open = true },
-            modifier = Modifier.size(OpdSpacing.touchTarget),
-        ) {
-            Icon(Icons.Outlined.MoreVert, contentDescription = "More actions")
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text("New project") },
-                onClick = {
-                    open = false
-                    onCreate()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Import ZIP") },
-                onClick = {
-                    open = false
-                    onImportZip()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Import folder (advanced)") },
-                onClick = {
-                    open = false
-                    onImportFolder()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Clip a link") },
-                onClick = {
-                    open = false
-                    onClip()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Catalogues") },
-                onClick = {
-                    open = false
-                    onCatalogs()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Runs") },
-                onClick = {
-                    open = false
-                    onRuns()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Run notices") },
-                onClick = {
-                    open = false
-                    onNotices()
-                },
-            )
-        }
+    // At large text the field needs the full width, so the buttons move above it.
+    val stacked = LocalDensity.current.fontScale > 1.3f
+    val search: @Composable (Modifier) -> Unit = { modifier ->
+        SearchField(value = query, onValueChange = onQueryChange, label = "Search projects", modifier = modifier)
     }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = OpdSpacing.lg, end = OpdSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (searchable && !stacked) search(Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+        IconButton(onClick = onCreate, modifier = Modifier.size(OpdSpacing.touchTarget)) {
+            Icon(Icons.Outlined.Add, contentDescription = "New project")
+        }
+        OverflowMenu(description = "More actions", actions = actions)
+    }
+    if (searchable && stacked) search(Modifier.padding(horizontal = OpdSpacing.lg))
 }
 
 @Composable
@@ -446,7 +379,6 @@ private fun ProjectRow(
     onDelete: () -> Unit,
     onPreview: () -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
     // At font scale 2.0 the status chip and the menu leave too little room for the name, which then
     // breaks mid-word ("Gatewa"/"y med…"). Give the name the row and put the status under it.
     val stackedHeader = LocalDensity.current.fontScale > 1.3f
@@ -480,45 +412,18 @@ private fun ProjectRow(
                 if (!stackedHeader) {
                     project.status?.let { StatusPill(OpdStatus.label(it), OpdStatus.tone(it)) }
                 }
-                Box {
-                    IconButton(
-                        onClick = { menuOpen = true },
-                        modifier = Modifier.size(OpdSpacing.touchTarget),
-                    ) {
-                        Icon(
-                            Icons.Outlined.MoreVert,
-                            contentDescription = "Actions for ${project.name.ifBlank { "this project" }}",
-                        )
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Duplicate") },
-                            onClick = {
-                                menuOpen = false
-                                onDuplicate()
-                            },
-                            enabled = canDuplicate,
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Open preview") },
-                            onClick = {
-                                menuOpen = false
-                                onPreview()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                menuOpen = false
-                                onDelete()
-                            },
-                        )
-                    }
-                }
+                OverflowMenu(
+                    description = "Actions for ${project.name.ifBlank { "this project" }}",
+                    actions = listOf(
+                        MenuAction("Open preview", onClick = onPreview),
+                        MenuAction("Duplicate", enabled = canDuplicate, onClick = onDuplicate),
+                        MenuAction("Delete", destructive = true, onClick = onDelete),
+                    ),
+                )
             }
             KeyValue("Design system", project.designSystemId)
             KeyValue("Skill", project.skillId)
-            formatTime(project.updatedAt)?.let { KeyValue("Updated", it) }
+            listTime(project.updatedAt)?.let { KeyValue("Updated", it) }
         }
     }
 }
@@ -538,7 +443,7 @@ private fun RunNoticesBanner(notices: List<OdRunNotice>, onClick: () -> Unit) {
             )
             if (latest != null) {
                 val project = latest.projectName ?: latest.projectId ?: "A project"
-                val whenText = formatTime(latest.at)
+                val whenText = listTime(latest.at)
                 Text(
                     text = listOfNotNull(project, latest.label, whenText).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
@@ -589,7 +494,7 @@ private fun RunNoticesDialog(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val meta = listOfNotNull(notice.label, formatTime(notice.at)).joinToString(" · ")
+                            val meta = listOfNotNull(notice.label, listTime(notice.at)).joinToString(" · ")
                             Text(
                                 text = meta,
                                 style = MaterialTheme.typography.bodySmall,
