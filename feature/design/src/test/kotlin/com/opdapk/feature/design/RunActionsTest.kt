@@ -93,6 +93,19 @@ class RunActionsTest {
     }
 
     @Test
+    fun aShownErrorIsNotShownAgain() = runTest(dispatcher) {
+        val api = FakeRunApi()
+        api.startAnswer = { throw GatewayException("upstream_error", "The daemon refused the run.") }
+        val viewModel = RunStartViewModel { api }
+
+        viewModel.critique("p1")
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.error.orEmpty().contains("refused"))
+        viewModel.errorShown()
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
     fun anAnswerWithoutARunIdIsAFailureNotASuccess() = runTest(dispatcher) {
         val api = FakeRunApi()
         api.startAnswer = { parseObject("""{"conversationId":"c1"}""") }

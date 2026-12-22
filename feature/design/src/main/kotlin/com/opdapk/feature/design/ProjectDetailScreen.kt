@@ -2,6 +2,7 @@ package com.opdapk.feature.design
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -9,9 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
@@ -28,7 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -105,6 +111,16 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
         critique.opened()
         nav.navigate(RunDetailRoute(runId, projectId, critique = true))
     }
+    LaunchedEffect(critiqueState.error) {
+        val message = critiqueState.error ?: return@LaunchedEffect
+        snackbar.showSnackbar(message)
+        critique.errorShown()
+    }
+    LaunchedEffect(actionError) {
+        val message = actionError ?: return@LaunchedEffect
+        snackbar.showSnackbar(message)
+        actionError = null
+    }
     var exportOpen by rememberSaveable { mutableStateOf(false) }
     var deleteOpen by rememberSaveable { mutableStateOf(false) }
     var newConversationOpen by rememberSaveable { mutableStateOf(false) }
@@ -112,10 +128,62 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
     var deleteConversation by remember { mutableStateOf<OdConversation?>(null) }
     var figmaOpen by rememberSaveable { mutableStateOf(false) }
 
+    fun duplicate() {
+        val client = api ?: return
+        if (actionBusy != null) return
+        actionError = null
+        actionBusy = "duplicate"
+        scope.launch {
+            try {
+                val answer = client.odPost(OdPaths.projectDuplicate(projectId), JsonObject(emptyMap()))
+                val copyId = (answer as? JsonObject)?.obj("project")?.string("id")
+                if (copyId.isNullOrBlank()) {
+                    actionError = "The design service did not return the copy."
+                } else {
+                    nav.navigate(ProjectDetailRoute(copyId))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                actionError = describe(e)
+            } finally {
+                actionBusy = null
+            }
+        }
+    }
+
     DesignScaffold(
         title = project?.name?.takeIf { it.isNotBlank() } ?: "Project",
         onBack = { nav.popBackStack() },
         snackbar = snackbar,
+        actions = {
+            when {
+                api == null || project == null -> Unit
+                !idle -> Box(
+                    modifier = Modifier.size(OpdSpacing.touchTarget),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .semantics { contentDescription = "Working on this project" },
+                        strokeWidth = 2.dp,
+                    )
+                }
+
+                else -> OverflowMenu(
+                    description = "Project actions",
+                    actions = listOf(
+                        MenuAction("Runs") { nav.navigate(RunsRoute(projectId)) },
+                        MenuAction("Live artifacts") { nav.navigate(LiveArtifactsRoute(projectId)) },
+                        MenuAction("Clip a page") { nav.navigate(ClipRoute(projectId = projectId)) },
+                        MenuAction("Start a critique") { critique.critique(projectId) },
+                        MenuAction("Duplicate", onClick = ::duplicate),
+                        MenuAction("Delete", destructive = true) { deleteOpen = true },
+                    ),
+                )
+            }
+        },
     ) { contentModifier ->
         if (api == null) {
             UnpairedState(contentModifier)
@@ -147,10 +215,6 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                     KeyValue("Design system", project?.designSystemId?.takeIf { it.isNotBlank() })
                     KeyValue("Skill", project?.skillId?.takeIf { it.isNotBlank() })
                     KeyValue(
-                        "Conversations",
-                        if (conversations.isEmpty()) null else conversations.size.toString(),
-                    )
-                    KeyValue(
                         "Entry page",
                         project?.entryFile?.takeIf { it.isNotBlank() } ?: entry,
                     )
@@ -159,49 +223,29 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                         horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
                         verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
                     ) {
-                        ActionButton(
-                            label = "Preview",
-                            primary = true,
-                            enabled = entry != null,
-                            onClick = {
-                                val target = entry ?: return@ActionButton
-                                nav.navigate(PreviewRoute(projectId, target))
-                            },
-                        )
-                        ActionButton(
-                            label = "New run",
-                            onClick = { nav.navigate(RunComposerRoute(projectId, latestConversationId)) },
-                        )
-                        ActionButton(
-                            label = "Clip a page",
-                            onClick = { nav.navigate(ClipRoute(projectId = projectId)) },
-                        )
-                        ActionButton(label = "Runs", onClick = { nav.navigate(RunsRoute(projectId)) })
-                        ActionButton(
-                            label = "Live artifacts",
-                            onClick = { nav.navigate(LiveArtifactsRoute(projectId)) },
-                        )
-                        ActionButton(
-                            label = "Critique",
-                            enabled = idle,
-                            onClick = {
-                                actionError = null
-                                critique.critique(projectId)
-                            },
-                        )
+                        val newRun = { nav.navigate(RunComposerRoute(projectId, latestConversationId)) }
+                        if (entry != null) {
+                            Button(
+                                onClick = { nav.navigate(PreviewRoute(projectId, entry)) },
+                                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                            ) {
+                                Text("Preview")
+                            }
+                            ActionButton(label = "New run", onClick = newRun)
+                        } else {
+                            Button(
+                                onClick = newRun,
+                                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                            ) {
+                                Text("New run")
+                            }
+                        }
                     }
                     if (entry == null) {
                         Text(
-                            text = "A preview turns on once a run has written an HTML page.",
+                            text = "A preview appears here once a run has written an HTML page.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    (actionError ?: critiqueState.error)?.let { message ->
-                        Text(
-                            text = message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                 }
@@ -210,28 +254,15 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                     title = stringResource(R.string.design_media_section_title),
                     subtitle = stringResource(R.string.design_media_section_body),
                 ) {
-                    Text(
-                        text = "Images, video and audio are generated into this project and imported " +
-                            "into Library.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ActionButton(
+                        label = stringResource(R.string.design_media_open),
+                        onClick = { nav.navigate(ProjectMediaRoute(projectId)) },
                     )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
-                    ) {
-                        ActionButton(
-                            label = stringResource(R.string.design_media_open),
-                            primary = true,
-                            onClick = { nav.navigate(ProjectMediaRoute(projectId)) },
-                        )
-                    }
                 }
 
                 SectionCard(
                     title = "Files",
-                    subtitle = if (files.isEmpty()) null else fileCountLabel(files.size),
+                    count = files.size.takeIf { it > 0 },
                 ) {
                     OdLoadBox(
                         load = filesLoad,
@@ -286,7 +317,7 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
 
                 SectionCard(
                     title = "Conversations",
-                    subtitle = if (conversations.isEmpty()) null else conversations.size.toString(),
+                    count = conversations.size.takeIf { it > 0 },
                 ) {
                     OdLoadBox(
                         load = conversationsLoad,
@@ -329,13 +360,8 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
 
                 SectionCard(
                     title = "Export",
-                    subtitle = "Turn the project into a file that lands in Library.",
+                    subtitle = "Turn this project into a file you can open or send. It is kept in Library.",
                 ) {
-                    Text(
-                        text = "Choose a format and this project becomes a file you can open, send or keep.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     OutlinedButton(
                         onClick = {
                             actionError = null
@@ -352,61 +378,6 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                     entry = entry,
                     projectName = project?.name.orEmpty(),
                 )
-
-                SectionCard(title = "Project actions") {
-                    Text(
-                        text = "Duplicate keeps a copy of every file. Delete removes this project and " +
-                            "everything in it from the design service.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
-                    ) {
-                        ActionButton(
-                            label = "Duplicate",
-                            enabled = idle,
-                            onClick = {
-                                actionError = null
-                                actionBusy = "duplicate"
-                                scope.launch {
-                                    try {
-                                        val answer = api.odPost(
-                                            OdPaths.projectDuplicate(projectId),
-                                            JsonObject(emptyMap()),
-                                        )
-                                        val copyId = (answer as? JsonObject)
-                                            ?.obj("project")
-                                            ?.string("id")
-                                        if (copyId.isNullOrBlank()) {
-                                            actionError = "The design service did not return the copy."
-                                        } else {
-                                            nav.navigate(ProjectDetailRoute(copyId))
-                                        }
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Throwable) {
-                                        actionError = describe(e)
-                                    } finally {
-                                        actionBusy = null
-                                    }
-                                }
-                            },
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                actionError = null
-                                deleteOpen = true
-                            },
-                            enabled = idle,
-                            modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                        ) {
-                            Text("Delete", color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
             }
         }
     }
@@ -499,21 +470,13 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
 }
 
 @Composable
-private fun ActionButton(
-    label: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    primary: Boolean = false,
-) {
-    val modifier = Modifier.heightIn(min = OpdSpacing.touchTarget)
-    if (primary) {
-        FilledTonalButton(onClick = onClick, enabled = enabled, modifier = modifier) {
-            Text(label)
-        }
-    } else {
-        OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier) {
-            Text(label)
-        }
+private fun ActionButton(label: String, onClick: () -> Unit, enabled: Boolean = true) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+    ) {
+        Text(label)
     }
 }
 
@@ -535,12 +498,7 @@ private fun FileRow(file: OdFile, onOpen: (() -> Unit)?, onPreview: String) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val details = buildList {
-                if (file.isDirectory) add("Folder")
-                file.kind?.takeIf { it.isNotBlank() }?.let(::add)
-                file.mime?.takeIf { it.isNotBlank() }?.let(::add)
-                formatBytes(file.size)?.let(::add)
-            }.joinToString(" · ")
+            val details = file.details
             if (details.isNotEmpty()) {
                 Text(
                     text = details,
@@ -561,6 +519,7 @@ private fun FileRow(file: OdFile, onOpen: (() -> Unit)?, onPreview: String) {
     }
 }
 
+/** One conversation. The row opens its messages; everything else sits in the menu. */
 @Composable
 private fun ConversationRow(
     conversation: OdConversation,
@@ -570,65 +529,42 @@ private fun ConversationRow(
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Column(
+    val title = conversation.title?.takeIf { it.isNotBlank() } ?: "Untitled conversation"
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .weight(1f)
                 .heightIn(min = OpdSpacing.touchTarget)
-                .clickable(role = Role.Button, onClick = onOpen)
+                .clickable(onClickLabel = "Open messages", role = Role.Button, onClick = onOpen)
                 .padding(vertical = OpdSpacing.xs),
+            verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                text = conversation.title?.takeIf { it.isNotBlank() } ?: "Untitled conversation",
+                text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val details = buildList {
-                add(messageCountLabel(conversation.messageCount))
-                formatTime(conversation.updatedAt)?.let(::add)
-            }.joinToString(" · ")
             Text(
-                text = details,
+                text = listOfNotNull(
+                    messageCountLabel(conversation.messageCount),
+                    listTime(conversation.updatedAt),
+                ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
-        ) {
-            androidx.compose.material3.TextButton(
-                onClick = onOpen,
-                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-            ) {
-                Text("Messages")
-            }
-            androidx.compose.material3.TextButton(
-                onClick = onFollowUp,
-                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-            ) {
-                Text("Follow up")
-            }
-            androidx.compose.material3.TextButton(
-                onClick = onRename,
-                enabled = !busy,
-                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-            ) {
-                Text("Rename")
-            }
-            androidx.compose.material3.TextButton(
-                onClick = onDelete,
-                enabled = !busy,
-                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-            ) {
-                Text("Delete", color = MaterialTheme.colorScheme.error)
-            }
-        }
+        OverflowMenu(
+            description = "Actions for $title",
+            actions = listOf(
+                MenuAction("Follow up", onClick = onFollowUp),
+                MenuAction("Rename", enabled = !busy, onClick = onRename),
+                MenuAction("Delete", enabled = !busy, destructive = true, onClick = onDelete),
+            ),
+        )
     }
 }
 
@@ -637,21 +573,23 @@ private fun runsStatusLabel(runs: List<OdRun>, fallback: String?): String? {
     if (runs.isEmpty()) return projectStatusLabel(fallback)
     val status = runs.maxByOrNull { if (it.updatedAt > 0L) it.updatedAt else it.createdAt }?.status
     if (status.isNullOrBlank()) return projectStatusLabel(fallback)
-    val total = if (runs.size == 1) "1 run in total" else "${runs.size} runs in total"
-    return "${projectStatusLabel(status)} · $total"
+    val label = projectStatusLabel(status)
+    return if (runs.size == 1) label else "$label · ${runs.size} runs"
 }
 
-private fun fileCountLabel(count: Int): String = if (count == 1) "1 file" else "$count files"
-
-private fun messageCountLabel(count: Int): String = if (count == 1) "1 message" else "$count messages"
+private fun messageCountLabel(count: Int): String = when (count) {
+    0 -> "No messages"
+    1 -> "1 message"
+    else -> "$count messages"
+}
 
 private fun projectStatusLabel(status: String?): String = when {
     status.isNullOrBlank() -> "No runs yet"
     status == "queued" -> "A run is queued"
     status == "running" -> "A run is in progress"
-    status == "succeeded" -> "The last run succeeded"
-    status == "failed" -> "The last run failed"
-    status == "canceled" || status == "cancelled" -> "The last run was cancelled"
+    status == "succeeded" -> "Last run succeeded"
+    status == "failed" -> "Last run failed"
+    status == "canceled" || status == "cancelled" -> "Last run cancelled"
     status == "starting" -> "A run is starting"
     status == "not_started" -> "No runs yet"
     else -> status.replace('_', ' ').replaceFirstChar(Char::uppercase)
