@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -791,10 +790,7 @@ private fun Outputs(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     result.files.forEach { file ->
-        val details = buildList {
-            file.mime?.takeIf { it.isNotBlank() }?.let(::add)
-            formatBytes(file.bytes)?.let(::add)
-        }.joinToString(" · ")
+        val details = fileDetails(kind = null, mime = file.mime, size = file.bytes)
         Text(
             text = file.name.ifBlank { file.path },
             style = MaterialTheme.typography.bodyMedium,
@@ -918,7 +914,7 @@ private fun MediaTaskRow(task: OdMediaTask) {
         task.surface?.takeIf { it.isNotBlank() }?.let { add(OdMediaSurfaces.label(it)) }
         task.model?.takeIf { it.isNotBlank() }?.let(::add)
         if (task.progressCount > 0) add("${task.progressCount} progress lines")
-        formatTime(task.startedAt ?: task.endedAt)?.let(::add)
+        listTime(task.startedAt ?: task.endedAt)?.let(::add)
     }.joinToString(" · ")
     Column(
         modifier = Modifier
@@ -937,10 +933,11 @@ private fun MediaTaskRow(task: OdMediaTask) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        task.file?.size?.let { bytes ->
-            formatBytes(bytes)?.let { size ->
+        task.file?.let { file ->
+            val details = fileDetails(kind = null, mime = file.mime, size = file.size)
+            if (details.isNotEmpty()) {
                 Text(
-                    text = "$size · ${task.file?.mime.orEmpty()}",
+                    text = details,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

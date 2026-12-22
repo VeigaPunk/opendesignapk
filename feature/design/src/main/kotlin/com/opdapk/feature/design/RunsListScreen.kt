@@ -167,7 +167,7 @@ private fun RunRow(run: OdRun, onOpen: () -> Unit) {
                 )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md)) {
-                formatTime(run.createdAt)?.let { time ->
+                listTime(run.createdAt)?.let { time ->
                     Text(
                         text = time,
                         style = MaterialTheme.typography.bodySmall,
