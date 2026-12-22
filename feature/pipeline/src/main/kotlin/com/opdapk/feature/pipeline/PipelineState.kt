@@ -148,7 +148,7 @@ internal fun Platform.limitSentences(): List<String> = buildList {
     if (text.isNotEmpty()) add(text.joinToString(", ").sentence() + " characters")
     val video = listOfNotNull(
         maxBytes?.let { formatBytes(it) },
-        maxDurationSec?.let { "${formatDuration(it)} long" },
+        maxDurationSec?.let { "${formatDurationLimit(it)} long" },
     )
     if (video.isNotEmpty()) add("Video up to ${video.joinToString(", ")}")
     val default = profile?.string("default_frame")

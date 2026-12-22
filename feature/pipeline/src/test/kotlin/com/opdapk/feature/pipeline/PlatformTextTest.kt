@@ -55,6 +55,14 @@ class PlatformTextTest {
     }
 
     @Test
+    fun wholeHourLimitsAreWords() = inEnglish {
+        assertEquals("24 hours", formatDurationLimit(86_400.0))
+        assertEquals("1 hour", formatDurationLimit(3_600.0))
+        assertEquals("1:30:00", formatDurationLimit(5_400.0))
+        assertEquals("10:00", formatDurationLimit(600.0))
+    }
+
+    @Test
     fun theDisclosureIsSaidOnceAndNeverDropped() {
         val step = "Tick the AI box."
         fun text(field: String?, operatorStep: String?) =
