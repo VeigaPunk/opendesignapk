@@ -2,6 +2,7 @@ package com.opdapk.feature.library
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,10 +18,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -46,17 +47,12 @@ import com.opdapk.core.designsystem.components.FileNameText
 import com.opdapk.core.designsystem.theme.OpdSpacing
 
 /**
- * Opens the system file picker and queues what the user picked for upload.
- *
- * The unfinished count is spoken as the button's state rather than drawn as a number, so it can
- * never clip at a large font scale and is still announced by TalkBack.
+ * Opens the system file picker and queues what the user picked for upload. Every upload button
+ * shares it, so each of them shows the queue once something was picked.
  */
 @Composable
-internal fun UploadFab(vm: LibraryViewModel, onShowStatus: () -> Unit) {
-    val uploads by vm.uploads.collectAsStateWithLifecycle()
-    val activeCount = uploads.count { !it.status.isFinished }
+internal fun rememberUploadPicker(vm: LibraryViewModel, onShowStatus: () -> Unit): () -> Unit {
     val context = LocalContext.current
-
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
@@ -65,34 +61,52 @@ internal fun UploadFab(vm: LibraryViewModel, onShowStatus: () -> Unit) {
             onShowStatus()
         }
     }
+    return { picker.launch(arrayOf("image/*", "video/*", "audio/*")) }
+}
 
-    val onClick = { picker.launch(arrayOf("image/*", "video/*", "audio/*")) }
-    val semantics = Modifier.semantics {
-        contentDescription = "Upload files"
-        if (activeCount > 0) {
-            stateDescription = if (activeCount == 1) {
-                "Uploading 1 file"
-            } else {
-                "Uploading $activeCount files"
-            }
-        }
+/** The floating upload action. Icon only, so it hides as little of the row under it as it can. */
+@Composable
+internal fun UploadFab(uploads: List<UploadItem>, onClick: () -> Unit) {
+    val summary = uploadSummary(uploads)
+    FloatingActionButton(
+        onClick = onClick,
+        modifier = Modifier.semantics {
+            contentDescription = "Upload files"
+            if (summary != null) stateDescription = summary
+        },
+    ) {
+        Icon(imageVector = Icons.Outlined.UploadFile, contentDescription = null)
     }
-    // The wide "Upload" label at font scale 2.0 makes the action cover the filter chips it floats
-    // over. A small icon-only action keeps the same touch target and spoken name without the label.
-    if (LocalDensity.current.fontScale > 1.3f) {
-        SmallFloatingActionButton(
-            onClick = onClick,
-            modifier = semantics,
-        ) {
-            Icon(imageVector = Icons.Outlined.UploadFile, contentDescription = null)
-        }
-    } else {
-        ExtendedFloatingActionButton(
-            onClick = onClick,
-            icon = { Icon(imageVector = Icons.Outlined.UploadFile, contentDescription = null) },
-            text = { Text("Upload") },
-            modifier = semantics,
-        )
+}
+
+/** What the upload queue still needs the person to know, or null when it is empty or done. */
+internal fun uploadSummary(uploads: List<UploadItem>): String? {
+    val active = uploads.count { !it.status.isFinished }
+    val failed = uploads.count { it.status == UploadStatus.FAILED }
+    return listOfNotNull(
+        when (active) {
+            0 -> null
+            1 -> "Uploading 1 file"
+            else -> "Uploading $active files"
+        },
+        if (failed > 0) "$failed failed" else null,
+    ).joinToString(", ").takeIf { it.isNotEmpty() }
+        ?.let { if (active == 0) "Uploads: $it" else it }
+}
+
+/** The way back to the upload queue after its sheet was closed. */
+@Composable
+internal fun UploadSummaryRow(text: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = "Show uploads", onClick = onClick)
+            .heightIn(min = OpdSpacing.touchTarget)
+            .padding(horizontal = OpdSpacing.lg),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
     }
 }
 

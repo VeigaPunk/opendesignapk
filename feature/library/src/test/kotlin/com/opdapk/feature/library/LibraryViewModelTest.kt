@@ -123,6 +123,33 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun clearingTheFiltersKeepsTheSearchAndTheOrder() = libraryTest {
+        val gateway = TestGateway()
+        gateway.onAssets = { Page(items = listOf(asset("a1", name = "First")), nextCursor = null) }
+        val saved = SavedStateHandle()
+        val vm = LibraryViewModel(FakeLibraryEnvironment(gateway), saved)
+        startCollecting(vm)
+        advanceUntilIdle()
+        vm.setKind(AssetKind.AUDIO)
+        vm.setOrigin(AssetOrigin.RENDER)
+        vm.setSynthetic(SyntheticFilter.ONLY_SYNTHETIC)
+        vm.setSearch("first")
+        vm.setSort(AssetSort.NAME)
+        advanceUntilIdle()
+
+        vm.clearFilterChoices()
+        advanceUntilIdle()
+
+        val expected = AssetQuery(search = "first", sort = AssetSort.NAME)
+        assertEquals(expected, vm.query.value)
+        val last = gateway.assetCalls.last()
+        assertNull(last.kind)
+        assertNull(last.origin)
+        assertNull(last.synthetic)
+        assertEquals(expected, LibraryViewModel(FakeLibraryEnvironment(gateway), saved).query.value)
+    }
+
+    @Test
     fun aLiveAssetAppearsWithoutAFetchAndADeletedAssetStaysGone() = libraryTest {
         val gateway = TestGateway()
         gateway.onAssets = { Page(items = listOf(asset("a1", name = "First")), nextCursor = null) }

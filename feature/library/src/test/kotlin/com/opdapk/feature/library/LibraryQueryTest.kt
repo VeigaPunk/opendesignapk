@@ -4,11 +4,11 @@ import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.AssetOrigin
 import com.opdapk.core.model.JobKinds
 import com.opdapk.core.model.JobStatus
+import java.lang.reflect.Modifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.lang.reflect.Modifier
 
 /** The local filters, search and orders the Library applies to the assets it has loaded. */
 class LibraryQueryTest {
@@ -85,6 +85,47 @@ class LibraryQueryTest {
             listOf("real"),
             assets.applyQuery(AssetQuery(synthetic = SyntheticFilter.NOT_SYNTHETIC)).map { it.id },
         )
+    }
+
+    @Test
+    fun onlyFiltersAreCountedAndTheOrderNeverNarrowsTheList() {
+        val sorted = AssetQuery(sort = AssetSort.NAME)
+        assertEquals(0, sorted.filterCount)
+        assertEquals(false, sorted.isNarrowed)
+
+        val searched = AssetQuery(search = "beach")
+        assertEquals(0, searched.filterCount)
+        assertTrue(searched.isNarrowed)
+
+        val filtered = AssetQuery(
+            kind = AssetKind.IMAGE,
+            origin = AssetOrigin.UPLOAD,
+            synthetic = SyntheticFilter.NOT_SYNTHETIC,
+        )
+        assertEquals(3, filtered.filterCount)
+        assertTrue(filtered.isNarrowed)
+    }
+
+    @Test
+    fun everyOriginFilterHasItsOwnWordsAndNoneIsTheUnknownOne() {
+        assertTrue(AssetOrigin.UNKNOWN !in FILTER_ORIGINS)
+        val labels = FILTER_ORIGINS.map { it.filterLabel } + SyntheticFilter.entries.map { it.label }
+        assertEquals(labels.size, labels.toSet().size)
+    }
+
+    @Test
+    fun theUploadSummarySpeaksOnlyOfUnfinishedAndFailedFiles() {
+        fun item(id: Long, status: UploadStatus) =
+            UploadItem(id = id, fileName = "f$id", mimeType = "image/png", totalBytes = 1, status = status)
+
+        assertEquals(null, uploadSummary(emptyList()))
+        assertEquals(null, uploadSummary(listOf(item(1, UploadStatus.DONE), item(2, UploadStatus.CANCELED))))
+        assertEquals("Uploading 1 file", uploadSummary(listOf(item(1, UploadStatus.RUNNING))))
+        assertEquals(
+            "Uploading 2 files, 1 failed",
+            uploadSummary(listOf(item(1, UploadStatus.RUNNING), item(2, UploadStatus.QUEUED), item(3, UploadStatus.FAILED))),
+        )
+        assertEquals("Uploads: 1 failed", uploadSummary(listOf(item(1, UploadStatus.FAILED))))
     }
 
     @Test
