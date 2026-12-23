@@ -1,12 +1,19 @@
 package com.opdapk.core.network.cloud
 
 import com.opdapk.core.model.Asset
+import com.opdapk.core.model.GatewayEvent
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.OpdJson
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -43,19 +50,54 @@ internal data class CloudJobRecord(
  * file per asset; every write replaces a list in one step, so a crash leaves the old or the new one.
  *
  * One instance per folder: it is the only writer. It never sees the key.
+ *
+ * Several clients can share it, one for each key that still has work. They report to the same
+ * [changes], and [isFor] decides which of them may touch a job.
  */
-class CloudStore(private val directory: File) {
+class CloudStore(private val directory: File) : CloudWork {
 
     private val lock = Any()
     private val files = File(directory, "files")
     private val incoming = File(directory, "incoming")
 
+    internal val changes = MutableSharedFlow<GatewayEvent>(extraBufferCapacity = 256)
+    internal val workers = HashMap<String, CloudWorker>()
+
+    private val _unfinished = MutableStateFlow<Map<String, Int>>(emptyMap())
+    override val unfinished: StateFlow<Map<String, Int>> = _unfinished.asStateFlow()
+
+    /** Null until somebody said which keys are saved: then a client is alone and every job is its own. */
+    @Volatile
+    private var accounts: Accounts? = null
+
+    private class Accounts(val saved: Set<String>, val active: String?)
+
     private val jobs: LinkedHashMap<String, CloudJobRecord> by lazy {
         read(JOBS, CloudJobRecord.serializer()).associateByTo(LinkedHashMap()) { it.job.id }
+            .also { count(it.values) }
     }
     private val assets: LinkedHashMap<String, Asset> by lazy {
         incoming.deleteRecursively()
         read(ASSETS, Asset.serializer()).filter { contentFile(it.id) != null }.associateByTo(LinkedHashMap()) { it.id }
+    }
+
+    override suspend fun load() {
+        withContext(Dispatchers.IO) { jobs() }
+    }
+
+    override fun setAccounts(saved: Set<String>, active: String?) {
+        accounts = Accounts(saved, active)
+    }
+
+    /** True when the key marked [account] may work on [record]. */
+    internal fun isFor(record: CloudJobRecord, account: String?): Boolean {
+        val known = accounts ?: return true
+        val owner = record.account?.takeIf { it in known.saved } ?: known.active
+        return owner == account
+    }
+
+    private fun count(records: Collection<CloudJobRecord>) {
+        _unfinished.value = records.filter { !it.job.isTerminal }.groupingBy { it.account.orEmpty() }.eachCount()
     }
 
     internal fun jobs(): List<CloudJobRecord> = synchronized(lock) { jobs.values.sortedByDescending { it.job.createdAt } }
@@ -65,6 +107,7 @@ class CloudStore(private val directory: File) {
     internal fun save(record: CloudJobRecord): CloudJobRecord = synchronized(lock) {
         jobs[record.job.id] = record
         write(JOBS, CloudJobRecord.serializer(), jobs.values.toList())
+        count(jobs.values)
         record
     }
 

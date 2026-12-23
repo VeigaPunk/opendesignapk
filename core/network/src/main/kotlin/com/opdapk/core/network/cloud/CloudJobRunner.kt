@@ -72,10 +72,15 @@ private fun digestOf(file: File): FileDigest {
 
 /**
  * A short mark that tells one key from another. Eight hex digits of a hash say nothing about a
- * random key, so it can be kept beside the jobs.
+ * random key, so it can be kept beside the jobs and the saved connections.
  */
-internal fun accountOf(key: String?): String? =
-    key?.let { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).toHex().take(8) }
+fun keyFingerprint(key: String): String =
+    MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).toHex().take(8)
+
+internal fun accountOf(key: String?): String? = key?.let(::keyFingerprint)
+
+/** A job in progress and the runner that has its key. */
+internal class CloudWorker(val runner: CloudJobRunner, val job: CoroutineJob)
 
 private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
@@ -99,24 +104,27 @@ internal class CloudJobRunner(
     private val onKeyRejected: () -> Unit,
     private val emit: suspend (GatewayEvent) -> Unit,
 ) {
-    private val running = HashMap<String, CoroutineJob>()
+    /** Shared by every client of the store, so no job is ever worked on twice at the same time. */
+    private val running = store.workers
 
     suspend fun start(confirmed: CloudJobRecord): Job {
-        val record = store.save(confirmed.copy(account = accountOf(key())))
+        val account = accountOf(key())
+        val record = store.save(confirmed.copy(account = account, job = confirmed.job.copy(account = account)))
         emit(GatewayEvent.JobChanged(record.job))
         launchWork(record.job.id)
         return record.job
     }
 
-    /** Picks up every unfinished job, after a start of the app or once the key works again. */
+    /** Picks up this key's unfinished jobs, after a start of the app or once the key works again. */
     fun resumeAll() {
-        store.jobs().filter { !it.job.isTerminal }.forEach { launchWork(it.job.id) }
+        val account = accountOf(key())
+        store.jobs().filter { !it.job.isTerminal && store.isFor(it, account) }.forEach { launchWork(it.job.id) }
     }
 
     private fun launchWork(id: String) {
         val work = synchronized(running) {
-            if (running[id]?.isActive == true) return
-            scope.launch(start = CoroutineStart.LAZY) { run(id) }.also { running[id] = it }
+            if (running[id]?.job?.isActive == true) return
+            scope.launch(start = CoroutineStart.LAZY) { run(id) }.also { running[id] = CloudWorker(this, it) }
         }
         work.start()
     }
@@ -126,6 +134,22 @@ internal class CloudJobRunner(
      * waits in its queue; anything further on will finish and be charged, and the person is told so.
      */
     suspend fun cancel(id: String): Job {
+        val other = synchronized(running) { running[id] }?.takeIf { it.job.isActive && it.runner !== this }
+        return if (other == null) cancelOwn(id) else other.runner.cancelForAnother(id)
+    }
+
+    /** Cancels for the connection in use now, which must not be blamed when it is this key that is refused. */
+    private suspend fun cancelForAnother(id: String): Job = try {
+        cancelOwn(id)
+    } catch (e: GatewayException) {
+        throw if (!e.isUnauthorized) e else GatewayException(
+            code = ErrorCodes.CONFLICT,
+            message = "Open Design no longer accepts the key this was started with, so it could not be cancelled.",
+            httpStatus = 409,
+        )
+    }
+
+    private suspend fun cancelOwn(id: String): Job {
         val before = store.job(id) ?: throw GatewayException(ErrorCodes.NOT_FOUND, "That job is not on this phone.", httpStatus = 404)
         if (before.job.isTerminal) return before.job
         // The worker marks the moment of sending in the store, so this one step decides who was first.
@@ -137,7 +161,7 @@ internal class CloudJobRunner(
             }
         } ?: before
         if (asked.job.isTerminal) {
-            synchronized(running) { running[id] }?.cancel()
+            synchronized(running) { running[id] }?.job?.cancel()
             emit(GatewayEvent.JobChanged(asked.job))
             return asked.job
         }
@@ -150,7 +174,7 @@ internal class CloudJobRunner(
             store.update(id) { it.copy(cancelRequested = false) }
             throw if (e.httpStatus == 409 || e.httpStatus == 404) started("This generation has already started.") else e
         }
-        synchronized(running) { running[id] }?.cancel()
+        synchronized(running) { running[id] }?.job?.cancel()
         val done = store.update(id) { if (it.job.isTerminal) it else it.finished(JobStatus.CANCELED) } ?: asked
         emit(GatewayEvent.JobChanged(done.job))
         return done.job
@@ -314,7 +338,7 @@ internal class CloudJobRunner(
             val manifest = manifest(record, name, digest, facts, type)
             val asset = store(
                 part = part, digest = digest, mime = type.mime, kind = type.kind, name = name,
-                origin = AssetOrigin.AMR, facts = facts, provenance = manifest, jobId = id,
+                origin = AssetOrigin.AMR, facts = facts, provenance = manifest, jobId = id, account = record.account,
             )
             change(id) {
                 it.copy(
@@ -384,6 +408,7 @@ internal class CloudJobRunner(
         facts: MediaFacts = inspector.facts(part, mime),
         provenance: JsonObject? = null,
         jobId: String? = null,
+        account: String? = null,
     ): Asset {
         val still = store.temporary()
         try {
@@ -404,6 +429,7 @@ internal class CloudJobRunner(
                     synthetic = origin == AssetOrigin.AMR,
                     provenance = provenance,
                     jobId = jobId,
+                    account = account,
                 ),
                 content = part,
                 thumbnail = still.takeIf { hasStill },
