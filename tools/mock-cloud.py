@@ -255,7 +255,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def refused(self):
         given = self.headers.get("Authorization", "")
-        if given == "Bearer " + self.key:
+        if given in ("Bearer " + key for key in self.key.split(",")):
             return False
         code, words = ("invalid_api_key", "This key is not valid.") if given else ("missing_api_key", "Send a key.")
         self.reply(401, failure(code, words))
@@ -313,11 +313,11 @@ def self_test(port, key):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--key", help="the only key to accept, at least 8 characters")
+    parser.add_argument("--key", help="the key to accept, at least 8 characters; several, separated by commas, to try more than one account")
     parser.add_argument("--port", type=int, default=8899)
     parser.add_argument("--self-test", action="store_true", help="play one task of each kind and exit")
     options = parser.parse_args()
-    if not options.self_test and len(options.key or "") < 8:
+    if not options.self_test and any(len(key) < 8 for key in (options.key or "").split(",")):
         parser.error("give the key to accept with --key, at least 8 characters")
     Handler.key = options.key or "pretend-key-1234"
     server = ThreadingHTTPServer(("127.0.0.1", 0 if options.self_test else options.port), Handler)
