@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -62,7 +63,7 @@ import java.io.InputStream
 fun DesignSystemPicker(selected: String?, onPick: (String?) -> Unit, onBack: () -> Unit) {
     val systems = LocalGraph.current.catalogue.index.systems
     PickerScreen(
-        title = "Design system", search = "Search ${systems.size} design systems", entries = systems, category = { it.category },
+        title = "Design system", search = "Search ${systems.size} systems", entries = systems, category = { it.category },
         text = { "${it.name} ${it.category} ${it.description}" }, id = { it.id },
         intro = "Colours, type and spacing for the model to follow. The named ones are aesthetic inspiration, not official or affiliated with any brand.",
         noneTitle = "No design system", noneText = "The model picks a look that fits the request.",
@@ -205,18 +206,30 @@ private fun TemplateExample(catalogue: Catalogue, template: Template, onUse: () 
         },
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
-        AndroidView(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            factory = { context ->
-                WebView(context).apply {
-                    secure(this)
-                    webViewClient = object : ProjectWebClient(server) {
-                        override fun onFailedRequest(description: String) = Unit
+        var loading by remember { mutableStateOf(true) }
+        var drawn by remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    WebView(context).apply {
+                        secure(this)
+                        webViewClient = object : ProjectWebClient(server) {
+                            override fun onFailedRequest(description: String) = Unit
+                            override fun onPageCommitVisible(view: WebView, url: String) {
+                                drawn = true
+                            }
+                            override fun onPageFinished(view: WebView, url: String) {
+                                loading = false
+                            }
+                        }
+                        loadUrl(server.url("example.html"))
                     }
-                    loadUrl(server.url("example.html"))
-                }
-            },
-            onRelease = { it.destroy() },
-        )
+                },
+                onRelease = { it.destroy() },
+            )
+            if (!drawn) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest))
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
     }
 }

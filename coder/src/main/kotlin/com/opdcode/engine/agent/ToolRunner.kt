@@ -33,7 +33,12 @@ data class PreviewReport(
         get() = errors.size + failedRequests.size + (if (overflowPx > 0) 1 else 0) + if (loaded) 0 else 1
 
     fun describe(path: String, width: PreviewWidth): String = buildString {
-        if (!loaded) return "$path did not finish loading at ${width.label} width."
+        if (!loaded) {
+            appendLine("$path did not finish loading at ${width.label} width. A script may be stuck, or this phone may be busy.")
+            section("Script errors", errors)
+            section("Failed or blocked requests", failedRequests)
+            return@buildString
+        }
         appendLine("$path at ${width.label} width (${width.dp}px): title \"$title\", $elementCount elements, $visibleTextLength characters of visible text.")
         section("Script errors", errors)
         section("Failed or blocked requests", failedRequests)
@@ -180,7 +185,7 @@ class ToolRunner(
         if (!files.exists(safe)) throw FileRuleException("There is no page $safe to check.")
         val width = PreviewWidth.entries.firstOrNull { it.label == arguments["width"].text } ?: PreviewWidth.PHONE
         val report = preview.check(safe, width)
-        val found = if (report.problems == 0) "no problems" else "${report.problems} problem${if (report.problems == 1) "" else "s"}"
+        val found = if (!report.loaded) "it did not finish loading" else if (report.problems == 0) "no problems" else "${report.problems} problem${if (report.problems == 1) "" else "s"}"
         return ToolOutcome(report.describe(safe, width), false, "Checked $safe: $found")
     }
 

@@ -49,7 +49,7 @@ fun KeysScreen(onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Unit) 
     Scaffold(
         topBar = { OpdBar("Keys", list.canScrollBackward, onBack) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Outlined.Add, contentDescription = null) }, text = { Text("Add a key") })
+            ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Outlined.Add, contentDescription = "Add a key") }, text = { Text("Add a key") })
         },
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->

@@ -172,6 +172,11 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
                 if (firstRun) Introduction()
                 if (existing == null) ProviderChoice(preset, ::choose)
                 preset.note?.let { Quiet(it) }
+                if (preset.customAddress) AddressField(address, problem) {
+                    address = it
+                    problem = null
+                    result = null
+                }
 
                 OutlinedTextField(
                     value = secret,
@@ -186,7 +191,7 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
                             when {
                                 existing?.sealed != null -> "New key (leave empty to keep the saved one)"
                                 preset.needsKey -> "${preset.name} key"
-                                else -> "Key (if the server asks for one)"
+                                else -> "Key, if it needs one"
                             },
                         )
                     },
@@ -206,16 +211,11 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
                 )
                 preset.keysUrl?.let { url -> KeyPageLink(preset.name, url) }
 
-                if (preset.customAddress) AddressField(address, problem) {
-                    address = it
-                    problem = null
-                    result = null
-                }
-                DetailsToggle(showDetails) { showDetails = !showDetails }
+                DetailsToggle(if (preset.customAddress) "Name and request format" else "Name and address", showDetails) { showDetails = !showDetails }
                 if (showDetails) {
                     OutlinedTextField(
                         value = label, onValueChange = { label = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text("Name") }, placeholder = { Text(preset.name) },
+                        label = { Text("Name") }, placeholder = { Text(if (preset.baseUrl.isEmpty()) "Left empty, the server's address" else preset.name) },
                         supportingText = { Text("Tells two keys of one provider apart") },
                     )
                     if (!preset.customAddress) AddressField(address, problem) {
@@ -285,7 +285,10 @@ private fun ProviderChoice(selected: Preset, onChoose: (Preset) -> Unit) {
     Text("Provider", style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
         shown.forEach { preset ->
-            FilterChip(selected = preset.id == selected.id, onClick = { onChoose(preset) }, label = { Text(preset.name) })
+            FilterChip(selected = preset.id == selected.id, onClick = {
+                all = false
+                onChoose(preset)
+            }, label = { Text(preset.name) })
         }
         if (!all) FilterChip(selected = false, onClick = { all = true }, label = { Text("${Presets.all.size - shown.size} more") })
     }
@@ -313,13 +316,13 @@ private fun KeyPageLink(name: String, url: String) {
 }
 
 @Composable
-private fun DetailsToggle(open: Boolean, onToggle: () -> Unit) {
+private fun DetailsToggle(title: String, open: Boolean, onToggle: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (open) "Hide" else "Show", onClick = onToggle)
             .heightIn(min = OpdSpacing.touchTarget),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Name and address", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
         Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
     }
 }

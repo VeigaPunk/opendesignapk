@@ -152,7 +152,7 @@ fun NewProjectScreen(onBack: () -> Unit, onCreated: (String) -> Unit, onAddKey: 
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                 )
                 ChoiceChips(
-                    model = model, system = system, template = template,
+                    model = model, system = system, template = template, wrap = true,
                     onModel = {
                         startAfterModel = false
                         choosing = Choosing.MODEL

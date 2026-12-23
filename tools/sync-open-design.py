@@ -38,24 +38,57 @@ SYSTEMS = {
     ],
 }
 
-# id: (origin, label, category, a first request a person could send as it is)
+# id: (origin, label, category, what the picker says about it, a first request a person could send as it is).
+# The picker's text is ours: the originals are written for an agent and name files a person never sees.
 TEMPLATES = {
-    "web-prototype": ("open-design", "Web page", "Sites", "Build a landing page for a neighbourhood bakery that takes pre-orders for weekend sourdough."),
-    "saas-landing": ("open-design", "Product landing", "Sites", "Build a landing page for a tool that turns meeting recordings into decisions, with pricing."),
-    "waitlist-page": ("open-design", "Waitlist", "Sites", "Build a waitlist page for a design tool: minimal, one email field and one call to action."),
-    "pricing-page": ("open-design", "Pricing page", "Sites", "Build a pricing page with three plans, a yearly toggle, a comparison table and an FAQ."),
-    "blog-post": ("open-design", "Article", "Sites", "Build a long-form article about how a small team rebuilt its release process."),
-    "docs-page": ("open-design", "Documentation", "Sites", "Build a documentation page for a payments API: navigation, code samples and a table of contents."),
-    "dashboard": ("open-design", "Dashboard", "Apps", "Build an analytics dashboard for an online shop with KPIs, a sales chart and recent orders."),
-    "kanban-board": ("open-design", "Kanban board", "Apps", "Build a working kanban board for a five-person team, with cards that move between columns."),
-    "mobile-app": ("open-design", "Mobile app screen", "Apps", "Build the home screen of a running app with today's plan and weekly progress."),
-    "mobile-onboarding": ("open-design", "Mobile onboarding", "Apps", "Build a three-screen onboarding for a meditation app: welcome, benefits and sign in."),
-    "gamified-app": ("open-design", "Gamified app", "Apps", "Build a habit app with daily quests, XP and a streak counter that works."),
-    "contact-widget": ("open-design", "Contact widget", "Apps", "Build a floating contact widget with a short form and clear success and error states."),
-    "web-prototype-taste-editorial": ("taste-skill", "Editorial page", "Styles", "Build an editorial homepage for an independent architecture studio."),
-    "web-prototype-taste-soft": ("taste-skill", "Soft premium page", "Styles", "Build a calm, premium product page for a pair of wireless headphones."),
-    "web-prototype-taste-brutalist": ("taste-skill", "Brutalist page", "Styles", "Build a brutalist event page for a two-day typography conference."),
-    "kami-landing": ("kami", "Paper one-pager", "Styles", "Build a print-like one-pager for an indie studio that ships a soundscape app for focus."),
+    "web-prototype": ("open-design", "Web page", "Sites",
+        "A complete page for almost anything: landing, marketing or docs. Built from ready-made section layouts.",
+        "Build a landing page for a neighbourhood bakery that takes pre-orders for weekend sourdough."),
+    "saas-landing": ("open-design", "Product landing", "Sites",
+        "A product page with a strong opening, features, customer proof, pricing and one clear call to action.",
+        "Build a landing page for a tool that turns meeting recordings into decisions, with pricing."),
+    "waitlist-page": ("open-design", "Waitlist", "Sites",
+        "A minimal page before a launch: what is coming, an email field and nothing else.",
+        "Build a waitlist page for a design tool: minimal, one email field and one call to action."),
+    "pricing-page": ("open-design", "Pricing page", "Sites",
+        "Plans side by side, a feature comparison table and answers to common questions.",
+        "Build a pricing page with three plans, a yearly toggle, a comparison table and an FAQ."),
+    "blog-post": ("open-design", "Article", "Sites",
+        "A long read with figures, pull quotes, a byline and related posts.",
+        "Build a long-form article about how a small team rebuilt its release process."),
+    "docs-page": ("open-design", "Documentation", "Sites",
+        "Navigation on one side, the article in the middle and its contents on the other side.",
+        "Build a documentation page for a payments API: navigation, code samples and a table of contents."),
+    "dashboard": ("open-design", "Dashboard", "Apps",
+        "A sidebar, key figures, one or two charts and a table. For admin and analytics pages.",
+        "Build an analytics dashboard for an online shop with KPIs, a sales chart and recent orders."),
+    "kanban-board": ("open-design", "Kanban board", "Apps",
+        "Task columns with cards, assignees, swimlanes and a filter bar.",
+        "Build a working kanban board for a five-person team, with cards that move between columns."),
+    "mobile-app": ("open-design", "Mobile app screen", "Apps",
+        "One app screen shown inside a drawn phone. Good for trying out an app idea.",
+        "Build the home screen of a running app with today's plan and weekly progress."),
+    "mobile-onboarding": ("open-design", "Mobile onboarding", "Apps",
+        "Welcome, benefits and sign in: three app screens in drawn phones, side by side.",
+        "Build a three-screen onboarding for a meditation app: welcome, benefits and sign in."),
+    "gamified-app": ("open-design", "Gamified app", "Apps",
+        "Three app screens with quests, experience points and a level bar, on a dark stage.",
+        "Build a habit app with daily quests, XP and a streak counter that works."),
+    "contact-widget": ("open-design", "Contact widget", "Apps",
+        "A floating chat button that opens a greeting, contact links and a message field.",
+        "Build a floating contact widget with a short form and clear success and error states."),
+    "web-prototype-taste-editorial": ("taste-skill", "Editorial page", "Styles",
+        "Warm and quiet: serif headlines, hairline borders, pale accents and a lot of white space.",
+        "Build an editorial homepage for an independent architecture studio."),
+    "web-prototype-taste-soft": ("taste-skill", "Soft premium page", "Styles",
+        "Silver and cream, layered cards, large round corners and gentle spring motion.",
+        "Build a calm, premium product page for a pair of wireless headphones."),
+    "web-prototype-taste-brutalist": ("taste-skill", "Brutalist page", "Styles",
+        "Swiss print: newsprint background, huge black type, thin grid lines and a hazard-red accent.",
+        "Build a brutalist event page for a two-day typography conference."),
+    "kami-landing": ("kami", "Paper one-pager", "Styles",
+        "Reads like a printed white paper: parchment background, ink-blue accent and one serif weight.",
+        "Build a print-like one-pager for an indie studio that ships a soundscape app for focus."),
 }
 
 CRAFT = [
@@ -95,15 +128,6 @@ def description(text: str) -> str:
     return re.sub(r"[*`]", "", " ".join(quoted[:3])).strip()
 
 
-def frontmatter_description(text: str) -> str:
-    head = text.split("---", 2)[1]
-    found = re.search(r"^description:\s*(?:[|>]-?\s*\n((?:  .*\n)+)|(.+)\n)", head, re.M)
-    if not found:
-        return ""
-    text = " ".join((found[1] or found[2]).split()).strip('"')
-    return re.split(r" (?:Use (?:this )?when|Trigger keywords|Distilled from|Built by copying)", text)[0]
-
-
 def craft_slugs(text: str) -> list[str]:
     head = text.split("---", 2)[1]
     found = re.search(r"craft:\s*\n\s+requires:\s*\[([^\]]*)\]", head)
@@ -140,7 +164,7 @@ def main() -> None:
             })
 
     templates = []
-    for slug, (origin, label, category, starter) in TEMPLATES.items():
+    for slug, (origin, label, category, about, starter) in TEMPLATES.items():
         folder = source / "design-templates" / slug
         skill = (folder / "SKILL.md").read_text(encoding="utf-8")
         files = sorted(
@@ -150,7 +174,7 @@ def main() -> None:
         for path in ["SKILL.md", "example.html", *files]:
             write(OUT / "templates" / slug / path, (folder / path).read_text(encoding="utf-8"))
         templates.append({
-            "id": slug, "name": label, "category": category, "description": frontmatter_description(skill),
+            "id": slug, "name": label, "category": category, "description": about,
             "starter": starter, "craft": craft_slugs(skill), "files": files, "origin": ORIGINS[origin],
         })
 

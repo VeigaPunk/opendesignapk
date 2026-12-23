@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -88,6 +89,10 @@ class PreviewController(private val context: Context, private val server: Previe
         private set
     var crashed by mutableStateOf(false)
         private set
+
+    /** False until the WebView has something of the page to draw; before that it is a black or white block. */
+    var drawn by mutableStateOf(false)
+        private set
     var leavingTo by mutableStateOf<Uri?>(null)
 
     /** The state of the project the page shows; -1 before the first page. */
@@ -120,6 +125,7 @@ class PreviewController(private val context: Context, private val server: Previe
             destroy()
         }
         view = null
+        drawn = false
     }
 
     private fun log(text: String, error: Boolean) {
@@ -138,6 +144,9 @@ class PreviewController(private val context: Context, private val server: Previe
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 loading = true
                 page = server.pathOf(url)
+            }
+            override fun onPageCommitVisible(view: WebView, url: String) {
+                drawn = true
             }
             override fun onPageFinished(view: WebView, url: String) {
                 loading = false
@@ -208,7 +217,7 @@ private fun PreviewBar(
     var choosing by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = OpdSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            TextButton(onClick = { choosing = true }, enabled = pages.size > 1) {
+            TextButton(onClick = { choosing = true }, enabled = pages.size > 1, contentPadding = PaddingValues(horizontal = OpdSpacing.sm)) {
                 Text(controller.page ?: pages.first(), maxLines = 1, overflow = TextOverflow.StartEllipsis)
             }
             DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
@@ -227,7 +236,7 @@ private fun PreviewBar(
         val errors = controller.errors.size
         IconToggleButton(checked = showConsole, onCheckedChange = onConsole) {
             BadgedBox(badge = { if (errors > 0) Badge { Text(errors.toString()) } }) {
-                Icon(Icons.Outlined.Terminal, contentDescription = if (errors > 0) "Messages from the page, $errors problems" else "Messages from the page")
+                Icon(Icons.Outlined.Terminal, contentDescription = if (errors > 0) "Messages from the page, $errors ${if (errors == 1) "problem" else "problems"}" else "Messages from the page")
             }
         }
     }
@@ -255,6 +264,7 @@ private fun ScaledPage(controller: PreviewController, width: PreviewWidth, modif
             },
             factory = { controller.view().also { view -> (view.parent as? ViewGroup)?.removeView(view) } },
         )
+        if (!controller.drawn) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest))
     }
 }
 

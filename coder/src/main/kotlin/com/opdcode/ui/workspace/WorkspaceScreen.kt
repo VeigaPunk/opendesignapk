@@ -148,7 +148,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
 
     Scaffold(
         topBar = {
-            OpdBar(project.name, scrolled = false, onBack = navigator::back) {
+            OpdBar(project.name, scrolled = false, onBack = navigator::back, small = true) {
                 ProjectMenu(project.name, project.allowNetwork, busy = run.running, hasFiles = files.isNotEmpty(), sharing,
                     onRename = { name -> graph.projects.update(projectId) { it.copy(name = name) } },
                     onVersions = { navigator.open(Screen.Versions(projectId)) },

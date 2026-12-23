@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** One configured provider key. The key itself is only here in its sealed form. */
@@ -76,7 +77,7 @@ class KeyRing(folder: File, private val cipher: SecretCipher) {
         val key = ApiKey(
             id = old?.id ?: UUID.randomUUID().toString(),
             presetId = draft.presetId,
-            label = draft.label.trim().take(60).ifEmpty { freeLabel(Presets.of(draft.presetId).name, old?.id) },
+            label = draft.label.trim().take(60).ifEmpty { freeLabel(ownName(draft.presetId, address), old?.id) },
             protocol = draft.protocol,
             baseUrl = address,
             sealed = if (secret.isEmpty()) null else cipher.encrypt(secret),
@@ -127,6 +128,12 @@ class KeyRing(folder: File, private val cipher: SecretCipher) {
         val left = a.toHttpUrlOrNull() ?: return false
         val right = b.toHttpUrlOrNull() ?: return false
         return left.scheme == right.scheme && left.host == right.host && left.port == right.port
+    }
+
+    /** What a key is called when nobody named it: its provider, or the server for an address of the person's own. */
+    private fun ownName(presetId: String, address: String): String {
+        val server = address.toHttpUrlOrNull()?.takeIf { Presets.of(presetId).baseUrl.isEmpty() } ?: return Presets.of(presetId).name
+        return if (server.port == HttpUrl.defaultPort(server.scheme)) server.host else "${server.host}:${server.port}"
     }
 
     private fun freeLabel(name: String, ownId: String?): String {

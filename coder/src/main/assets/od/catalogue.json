@@ -409,7 +409,7 @@
    "id": "web-prototype",
    "name": "Web page",
    "category": "Sites",
-   "description": "General-purpose desktop web prototype. Single self-contained HTML file built by copying the seed `assets/template.html` and pasting section layouts from `references/layouts.md`. Default for any landing / marketing / docs / SaaS page when no more specific skill matches.",
+   "description": "A complete page for almost anything: landing, marketing or docs. Built from ready-made section layouts.",
    "starter": "Build a landing page for a neighbourhood bakery that takes pre-orders for weekend sourdough.",
    "craft": [
     "anti-ai-slop"
@@ -425,7 +425,7 @@
    "id": "saas-landing",
    "name": "Product landing",
    "category": "Sites",
-   "description": "Single-page SaaS landing with hero, features, social proof, pricing, and CTA. Respects the active DESIGN.md color/typography/layout tokens.",
+   "description": "A product page with a strong opening, features, customer proof, pricing and one clear call to action.",
    "starter": "Build a landing page for a tool that turns meeting recordings into decisions, with pricing.",
    "craft": [
     "typography",
@@ -440,7 +440,7 @@
    "id": "waitlist-page",
    "name": "Waitlist",
    "category": "Sites",
-   "description": "Minimal pre-launch landing with email capture, brand logo, and optional decorative layer. Reads DESIGN.md for colors, typography, and layout rules. Best for: product launches, beta signups, early access programs, indie projects.",
+   "description": "A minimal page before a launch: what is coming, an email field and nothing else.",
    "starter": "Build a waitlist page for a design tool: minimal, one email field and one call to action.",
    "craft": [
     "anti-ai-slop"
@@ -455,7 +455,7 @@
    "id": "pricing-page",
    "name": "Pricing page",
    "category": "Sites",
-   "description": "A standalone pricing page — header, plan tiers, feature comparison table, and an FAQ.",
+   "description": "Plans side by side, a feature comparison table and answers to common questions.",
    "starter": "Build a pricing page with three plans, a yearly toggle, a comparison table and an FAQ.",
    "craft": [
     "laws-of-ux"
@@ -467,7 +467,7 @@
    "id": "blog-post",
    "name": "Article",
    "category": "Sites",
-   "description": "A long-form article / blog post — masthead, hero image placeholder, article body with figures and pull quotes, author byline, related posts.",
+   "description": "A long read with figures, pull quotes, a byline and related posts.",
    "starter": "Build a long-form article about how a small team rebuilt its release process.",
    "craft": [
     "typography",
@@ -482,7 +482,7 @@
    "id": "docs-page",
    "name": "Documentation",
    "category": "Sites",
-   "description": "A documentation page — inline-start nav, scrollable article body, inline-end table of contents.",
+   "description": "Navigation on one side, the article in the middle and its contents on the other side.",
    "starter": "Build a documentation page for a payments API: navigation, code samples and a table of contents.",
    "craft": [
     "typography",
@@ -497,7 +497,7 @@
    "id": "dashboard",
    "name": "Dashboard",
    "category": "Apps",
-   "description": "Admin / analytics dashboard in a single HTML file. Fixed left sidebar, top bar with user/search, main grid of KPI cards and one or two charts.",
+   "description": "A sidebar, key figures, one or two charts and a table. For admin and analytics pages.",
    "starter": "Build an analytics dashboard for an online shop with KPIs, a sales chart and recent orders.",
    "craft": [
     "state-coverage",
@@ -511,7 +511,7 @@
    "id": "kanban-board",
    "name": "Kanban board",
    "category": "Apps",
-   "description": "Kanban / task board with columns (To do / In progress / In review / Done), draggable-looking cards, assignee avatars, swimlanes, and a top filter bar.",
+   "description": "Task columns with cards, assignees, swimlanes and a filter bar.",
    "starter": "Build a working kanban board for a five-person team, with cards that move between columns.",
    "craft": [
     "state-coverage",
@@ -524,7 +524,7 @@
    "id": "mobile-app",
    "name": "Mobile app screen",
    "category": "Apps",
-   "description": "A mobile-app screen rendered inside a pixel-accurate iPhone 15 Pro frame on the page.",
+   "description": "One app screen shown inside a drawn phone. Good for trying out an app idea.",
    "starter": "Build the home screen of a running app with today's plan and weekly progress.",
    "craft": [
     "state-coverage",
@@ -541,7 +541,7 @@
    "id": "mobile-onboarding",
    "name": "Mobile onboarding",
    "category": "Apps",
-   "description": "A multi-screen mobile onboarding flow rendered as three phone frames side by side — splash, value-prop, sign-in. Status bar, swipe dots, primary CTA.",
+   "description": "Welcome, benefits and sign in: three app screens in drawn phones, side by side.",
    "starter": "Build a three-screen onboarding for a meditation app: welcome, benefits and sign in.",
    "craft": [
     "state-coverage",
@@ -557,7 +557,7 @@
    "id": "gamified-app",
    "name": "Gamified app",
    "category": "Apps",
-   "description": "A multi-frame gamified mobile-app prototype — three phone frames on a dark showcase stage. Frame 1: cover / poster, Frame 2: today's quests with XP ribbons and a level bar, Frame 3: quest detail. Vivid quest tiles, level ribbon, bottom tab bar.",
+   "description": "Three app screens with quests, experience points and a level bar, on a dark stage.",
    "starter": "Build a habit app with daily quests, XP and a streak counter that works.",
    "craft": [
     "state-coverage",
@@ -570,7 +570,7 @@
    "id": "contact-widget",
    "name": "Contact widget",
    "category": "Apps",
-   "description": "Self-contained floating chat widget with welcome screen, social links, meeting button, and message input. Single HTML file, zero dependencies.",
+   "description": "A floating chat button that opens a greeting, contact links and a message field.",
    "starter": "Build a floating contact widget with a short form and clear success and error states.",
    "craft": [
     "anti-ai-slop"
@@ -582,7 +582,7 @@
    "id": "web-prototype-taste-editorial",
    "name": "Editorial page",
    "category": "Styles",
-   "description": "Editorial-minimalist web prototype. Warm monochrome canvas, serif display + grotesque body, 1px hairline borders, muted pastel chips, generous macro-whitespace, ambient micro-motion.",
+   "description": "Warm and quiet: serif headlines, hairline borders, pale accents and a lot of white space.",
    "starter": "Build an editorial homepage for an independent architecture studio.",
    "craft": [
     "anti-ai-slop"
@@ -594,7 +594,7 @@
    "id": "web-prototype-taste-soft",
    "name": "Soft premium page",
    "category": "Styles",
-   "description": "Apple-tier soft web prototype. Silver/cream canvas, double-bezel cards, button-in-button CTAs, generous squircle radii, spring motion, ambient mesh.",
+   "description": "Silver and cream, layered cards, large round corners and gentle spring motion.",
    "starter": "Build a calm, premium product page for a pair of wireless headphones.",
    "craft": [
     "anti-ai-slop"
@@ -606,7 +606,7 @@
    "id": "web-prototype-taste-brutalist",
    "name": "Brutalist page",
    "category": "Styles",
-   "description": "Swiss industrial-print web prototype. Newsprint canvas, monolithic black grotesque, viewport-bleeding numerals, hairline grid dividers, hazard-red accent, ASCII syntax decoration.",
+   "description": "Swiss print: newsprint background, huge black type, thin grid lines and a hazard-red accent.",
    "starter": "Build a brutalist event page for a two-day typography conference.",
    "craft": [
     "anti-ai-slop"
@@ -618,7 +618,7 @@
    "id": "kami-landing",
    "name": "Paper one-pager",
    "category": "Styles",
-   "description": "Produce a print-grade single-page kami (紙 / 纸) document — warm parchment canvas, ink-blue accent, serif at one weight, no italic, no cool grays. The output reads like a professional white paper or studio one-pager, not an app UI. Multilingual by design (EN · zh-CN · ja). One self-contained HTML file, zero dependencies.",
+   "description": "Reads like a printed white paper: parchment background, ink-blue accent and one serif weight.",
    "starter": "Build a print-like one-pager for an indie studio that ships a soundscape app for focus.",
    "craft": [
     "anti-ai-slop"

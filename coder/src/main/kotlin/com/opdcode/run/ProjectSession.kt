@@ -116,17 +116,17 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
     fun undo(turnId: Long, onDone: (String) -> Unit) = whenIdle {
         val turn = log.value?.turns?.firstOrNull { it.id == turnId } as? Turn.Assistant ?: return@whenIdle
         val version = turn.version ?: return@whenIdle
-        goBack(folder.versions.before(version), onDone)
+        goBack(folder.versions.before(version), "Undone. Versions still has these changes.", onDone)
         write(current().let { chat -> chat.copy(turns = chat.turns.map { if (it.id == turnId && it is Turn.Assistant) it.copy(version = null) else it }) })
     }
 
-    fun restore(versionId: Long, onDone: (String) -> Unit) = whenIdle { goBack(versionId, onDone) }
+    fun restore(versionId: Long, onDone: (String) -> Unit) = whenIdle { goBack(versionId, "The files are back to that version", onDone) }
 
-    private suspend fun goBack(versionId: Long, onDone: (String) -> Unit) {
+    private suspend fun goBack(versionId: Long, done: String, onDone: (String) -> Unit) {
         val message = try {
             folder.versions.restore(versionId)
             tellModel("[The person went back to an earlier version, so the files changed. Read them again before editing.]")
-            "The files are back to that version"
+            done
         } catch (e: FileRuleException) {
             e.message.orEmpty()
         }

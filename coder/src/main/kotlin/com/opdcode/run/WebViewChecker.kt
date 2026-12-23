@@ -100,7 +100,8 @@ class WebViewChecker(private val context: Context, private val server: PreviewSe
         /** One hidden page at a time; a phone has no memory for more. */
         val one = Mutex()
         const val HEIGHT_DP = 800
-        const val LOAD_MILLIS = 15_000L
+        /** The first page after a start also waits for the browser itself, which takes long on a slow phone. */
+        const val LOAD_MILLIS = 40_000L
         const val SETTLE_MILLIS = 800L
         const val MEASURE = """(function () {
             var root = document.documentElement, body = document.body || root;

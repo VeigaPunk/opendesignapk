@@ -26,6 +26,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
@@ -64,9 +65,14 @@ class Messages(val host: SnackbarHostState, private val show: (String) -> Unit) 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OpdBar(title: String, scrolled: Boolean, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
+fun OpdBar(title: String, scrolled: Boolean, onBack: (() -> Unit)?, small: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) },
+        title = {
+            Text(
+                title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
+                style = if (small) MaterialTheme.typography.titleMedium else LocalTextStyle.current,
+            )
+        },
         expandedHeight = opdTopBarExpandedHeight(),
         colors = opdTopBarColors(scrolled = scrolled),
         navigationIcon = { if (onBack != null) BackButton(onBack) },
@@ -83,7 +89,7 @@ fun BackButton(onBack: () -> Unit) {
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(top = OpdSpacing.sm).semantics { heading() },
+        modifier = modifier.padding(top = OpdSpacing.md).semantics { heading() },
     )
 }
 

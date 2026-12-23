@@ -56,7 +56,7 @@ fun ProjectsScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onSettings: () -
         },
         floatingActionButton = {
             if (projects.isNotEmpty()) {
-                ExtendedFloatingActionButton(onClick = onNew, icon = { Icon(Icons.Outlined.Add, contentDescription = null) }, text = { Text("New project") })
+                ExtendedFloatingActionButton(onClick = onNew, icon = { Icon(Icons.Outlined.Add, contentDescription = "New project") }, text = { Text("New project") })
             }
         },
         contentWindowInsets = WindowInsets.safeDrawing,
