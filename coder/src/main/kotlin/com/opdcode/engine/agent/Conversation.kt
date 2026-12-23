@@ -65,6 +65,8 @@ data class ChatLog(
     val turns: List<Turn> = emptyList(),
     /** Turns before this id are sent as short notes instead of in full. */
     val compactedBefore: Long = 0,
+    /** A request is not finished: set when a run starts and cleared only when it ends well. */
+    val open: Boolean = false,
 ) {
     val nextId: Long get() = (turns.lastOrNull()?.id ?: 0) + 1
 }

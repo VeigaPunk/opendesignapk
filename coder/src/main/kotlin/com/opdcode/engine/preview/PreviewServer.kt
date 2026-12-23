@@ -24,13 +24,26 @@ sealed interface PreviewDecision {
     data object Network : PreviewDecision
 }
 
+/** Where a site's files come from. */
+interface SiteSource {
+    fun paths(): List<String>
+    fun open(path: String): InputStream?
+}
+
+private class ProjectSource(private val files: ProjectFiles) : SiteSource {
+    override fun paths() = files.list().map { it.path }
+    override fun open(path: String) = files.find(path)?.inputStream()
+}
+
 /**
  * Serves one project to a WebView under an address of its own. The origin ends in `.invalid`, which
  * can never exist on the internet, and differs per project so two projects cannot read each other's
  * storage. Only the project's files are reachable; the rest of the network is a short list of script
  * and font hosts unless the person allowed more for this project.
  */
-class PreviewServer(projectId: String, private val files: ProjectFiles, private val allowNetwork: () -> Boolean) {
+class PreviewServer(projectId: String, private val files: SiteSource, private val allowNetwork: () -> Boolean) {
+    constructor(projectId: String, files: ProjectFiles, allowNetwork: () -> Boolean) : this(projectId, ProjectSource(files), allowNetwork)
+
     private val host = "p-" + projectId.lowercase().filter { it.isLetterOrDigit() || it == '-' } + ".opdcode.invalid"
     val origin = "https://$host"
 
@@ -52,16 +65,17 @@ class PreviewServer(projectId: String, private val files: ProjectFiles, private 
 
     private fun serve(url: String): PreviewResponse {
         val path = pathOf(url)
-        val file = path?.let { files.find(it) } ?: return notFound(path ?: "that address")
-        return PreviewResponse(200, "OK", mimeOf(path), headers(), file.inputStream())
+        val file = path?.let { files.open(it) } ?: return notFound(path ?: "that address")
+        return PreviewResponse(200, "OK", mimeOf(path), headers(), file)
     }
 
     /** `/` and folders open their index page; everything else has to exist by name. */
     private fun resolve(urlPath: String): String? {
         val path = urlPath.trim('/')
-        if (path.isEmpty()) return entryPage(files.list().map { it.path })
+        if (path.isEmpty()) return entryPage(files.paths())
         val safe = runCatching { ProjectPath.normalise(path) }.getOrNull() ?: return null
-        return listOf(safe, "$safe/index.html", "$safe.html").firstOrNull { files.exists(it) } ?: safe
+        val paths = files.paths().toSet()
+        return listOf(safe, "$safe/index.html", "$safe.html").firstOrNull { it in paths } ?: safe
     }
 
     private fun headers(): Map<String, String> = mapOf(

@@ -114,6 +114,8 @@ class AgentLoop(
         val state = RunState(setup)
         try {
             finishOpenCalls(host)
+            // Continuing after a stopped answer: providers refuse a conversation that ends with their own words.
+            if ((host.log.turns.lastOrNull() as? Turn.Assistant)?.calls?.isEmpty() == true) note(host, "[Go on where you stopped.]")
             repeat(limits.steps) {
                 val answer = when (val result = askWithRetries(state, host)) {
                     is Result.Ok -> result.answer
