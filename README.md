@@ -6,7 +6,7 @@ OPD Studio is an Android app for generating media with AMR models, working with 
 
 This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.1.0.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
 
-Paired with a gateway, OPD Studio never holds a provider secret: AMR keys, Open Design tokens and platform tokens stay on the host, and the phone holds one per-device token for the gateway. In standalone mode it holds exactly one, the Open Design key you paste, [encrypted on the phone](SECURITY.md#standalone-mode). It defaults to the dark studio palette and uses JetBrains Mono Nerd Font Mono NL throughout the Compose frontend (System and Light remain selectable in Settings).
+Paired with a gateway, OPD Studio never holds a provider secret: AMR keys, Open Design tokens and platform tokens stay on the host, and the phone holds one per-device token for each gateway you pair. In standalone mode it holds the Open Design keys you paste, [each encrypted on the phone](SECURITY.md#standalone-mode). It defaults to the dark studio palette and uses JetBrains Mono Nerd Font Mono NL throughout the Compose frontend (System and Light remain selectable in Settings).
 
 ```mermaid
 flowchart LR
@@ -30,9 +30,9 @@ flowchart LR
 
 The app can call the [OpenDesign Cloud API](https://open-design.ai/cloud/dashboard) itself, with your own workspace key. No computer has to run.
 
-1. In the app choose **Use an Open Design key** (first screen, or the end of Settings).
-2. **Open the Cloud Console**, sign in, and create a key under **API keys**.
-3. Paste it. The app checks it with a free call and stores it encrypted; a refused key is not stored.
+1. In the app choose **Use an Open Design key** on the first screen, or **Settings → Accounts → Add an Open Design key**.
+2. **Open the Cloud Console** opens your browser. Sign in there and create a key under **API keys**. The app never asks for your Open Design password.
+3. Come back and tap **Paste the key**, then connect. The app checks the key with a free call and stores it encrypted; a refused key is not stored.
 
 What you generate is charged to that Open Design account. Every paid call still shows its price and waits for your confirmation; a price the catalogue does not state for the whole request is shown as unavailable, never as zero.
 
@@ -48,10 +48,22 @@ What you generate is charged to that Open Design account. Every paid call still 
 - Leave the app while it generates and the work goes on, behind a quiet notification. If Android stops the app, it picks up the unfinished generations at the next start; the result waits at Open Design.
 - An image or a video can be cancelled only while it is still queued. Audio cannot be cancelled.
 - 3D and world models, and `seed-audio-1.5`, are left out because the app has no form for them.
-- **Settings → Remove key** forgets the key. The files stay on the phone until you delete them or uninstall the app, and show again when you add a key. To end the key itself, delete it in the Cloud Console.
 - This mode is built from the public API documentation and catalogue and tested against a pretend cloud. It has not been run against the real service with a real key yet.
 
-To try it without a key, on an emulator or a phone over USB:
+### Several accounts
+
+You can save any number of Open Design keys and paired gateways, and use one at a time. Accounts from an earlier version are kept; there is nothing to pair or paste again.
+
+- **Switch** in **Settings → Accounts**, or by tapping the account name under the top bar. That line shows only when you have more than one account.
+- **Rename** an account from its menu. Until then a key is called "Open Design key …" with its last four characters, and a gateway by its own name.
+- **A running generation keeps its key.** You can switch while something generates; it finishes, and is charged, under the account it started with. A request is never sent again under another key.
+- **Library shows the files of every key on this phone**, whichever key is in use. A file's or job's details name the account that made it. With a gateway in use, Library shows that gateway's files instead.
+- **A key you already saved** is not saved twice; the app switches to it.
+- **Remove** deletes the key or device token from this phone and nothing else. Your files stay, and the key keeps working elsewhere until you delete it in the Cloud Console. If you remove the account in use, the app moves to another one, or to the first screen when none is left.
+
+### Try it without a key
+
+On an emulator or a phone over USB:
 
 ```sh
 python3 tools/mock-cloud.py --key pretend-key-1234
@@ -67,7 +79,7 @@ Then paste `pretend-key-1234`. The property works in debug builds only and accep
 app/                 :app — activity, adaptive shell, onboarding, pairing, settings, licences
 core/model/          DTOs for every gateway route, cross-feature route objects
 core/network/        GatewayApi/GatewayClient: pinned OkHttp, SSE, uploads with progress; cloud/ answers the same interface on the phone
-core/data/           Keystore-wrapped token or key, connection state, SSE-fed job and asset cache
+core/data/           Saved accounts with Keystore-wrapped tokens and keys, connection state, SSE-fed job and asset cache
 core/designsystem/   Theme, tokens, shared components (schema form, cost and disclosure sheets)
 feature/studio/      :feature:studio
 feature/design/      :feature:design
@@ -221,7 +233,7 @@ An asset is synthetic when it came from a generative model, was composed from on
 - Loopback bind by default; a LAN bind is an explicit choice and comes with TLS.
 - One token per device: 32 random bytes, stored only as a SHA-256 hash, compared in constant time.
 - The app pins the gateway's leaf certificate from the pairing QR, never follows redirects, and allows cleartext only to loopback.
-- The device token, or the Open Design key in standalone mode, is AES-GCM sealed by an Android Keystore key.
+- Every device token and Open Design key is AES-GCM sealed on its own by an Android Keystore key.
 - Bodies, uploads and streams are size-capped; asset and preview paths are traversal-proofed.
 
 Please report a vulnerability privately, not in a public issue: see [`SECURITY.md`](SECURITY.md) for the process and the threat model.

@@ -31,15 +31,15 @@ less if a fix ships sooner.
 | Asset | Where it lives | Why it matters |
 | --- | --- | --- |
 | Provider credentials (`AMR_API_KEY`, `OD_API_TOKEN`, `VIMEO_ACCESS_TOKEN`, `YOUTUBE_ACCESS_TOKEN`) | gateway environment only | they spend money and act as the operator |
-| Device tokens | gateway stores a SHA-256 hash; the phone stores the token AES-GCM sealed by an Android Keystore key | a token is full API access to that gateway |
-| Open Design key ([standalone mode](#standalone-mode) only) | the phone, AES-GCM sealed by an Android Keystore key | it spends the workspace's balance |
+| Device tokens | gateway stores a SHA-256 hash; the phone stores one token per paired gateway, each AES-GCM sealed by an Android Keystore key | a token is full API access to that gateway |
+| Open Design keys ([standalone mode](#standalone-mode) only) | the phone, any number of them, each AES-GCM sealed by an Android Keystore key | each spends its workspace's balance |
 | Pairing codes | gateway data directory, 8 digits, 10 minutes, single use | a code mints a device token |
 | User media and provenance | gateway data directory | private content and its generation history |
 | Open Design projects and runs | the daemon on the host | the operator's design work and session secrets |
 
 ### Trust boundaries
 
-1. **Phone → gateway.** The app is treated as an untrusted client that holds one bearer token. The
+1. **Phone → gateway.** The app is treated as an untrusted client that holds one bearer token for this gateway. The
    gateway enforces authorization, body caps, the paid-call cap, the confirmation gate and the
    disclosure gate server-side, so a modified app cannot exceed them.
 2. **Gateway → providers and daemon.** Provider credentials never cross boundary 1. Standalone mode has
@@ -64,7 +64,9 @@ less if a fix ships sooner.
 ### In scope
 
 - Bypassing the bearer, the device list, or token revocation.
-- In standalone mode: the key reaching a log, another host, another app or a file outside the sealed store.
+- In standalone mode: a key reaching a log, another host, another app or a file outside the sealed store.
+- With several accounts: one account's secret being sent to another's service, or paid work being sent under a
+  key other than the one it was confirmed with.
 - Reaching provider credentials, the data directory, or files outside it from the phone.
 - Path traversal, symlink escape, or scope confusion in assets and previews.
 - SSRF or header smuggling through the Open Design proxy or the allowlist.
@@ -87,36 +89,52 @@ less if a fix ships sooner.
 
 ## Standalone mode
 
-Without a gateway the phone calls Open Design Cloud itself. It then holds a provider credential: the
-workspace API key the person pasted. None of the gateway's server-side limits apply here. The cost
+Without a gateway the phone calls Open Design Cloud itself. It then holds provider credentials: the
+workspace API keys the person pasted, as many as they added. None of the gateway's server-side limits apply here. The cost
 confirmation and the disclosure step are enforced by the app alone, and there is no daily cap beyond the
 account's own balance.
 
-How the key is protected:
+How the keys are protected:
 
-- **At rest** it is sealed with AES-256-GCM by a key that never leaves the Android Keystore, in the same
-  store and the same way as the device token. It is in no backup and no device transfer.
-- **In memory** it is a plain string while the app runs. The key screen drops its copy once the key is
+- **At rest** each key and each device token is sealed on its own with AES-256-GCM, by a key that never
+  leaves the Android Keystore. They are in no backup and no device transfer. One that can no longer be opened
+  is removed, the app says so, and the others stay.
+- **Beside the sealed key**, in plain text, are the account's name, the last four characters of the key and
+  the first eight hex digits of its SHA-256. The four characters are its default name. The digits tell a key
+  that is already saved, and mark the jobs and files made with it. Together they are far too little to find a
+  key by. The app refuses a saved key as an account name.
+- **In memory** only the secret of the account in use is kept, as a plain string, and it is dropped before
+  another account's is opened. A key that is not in use but still has generations running is opened for each
+  request that asks after them and not kept. The renaming check opens the saved keys for that moment. The key screen drops its copy once the key is
   accepted and never writes it to the saved instance state. With the key shown in plain text the screen is
   kept out of screenshots.
+- **From the clipboard** a key is read only when the person taps **Paste the key**. The app never asks for the
+  Open Design password; signing in happens in the browser.
 - **In transit** it goes in the `Authorization` header to `https://amr-link.open-design.ai` and nowhere
   else. Redirects are never followed with it. The public catalogue, upload targets and result files are
   fetched without it. TLS uses the system's certificate authorities; the certificate is not pinned.
 - **Elsewhere** it is in no URL, log, error text, job, provenance record or `toString()`. An answer that
-  repeats it is cleaned before it is shown. The job list keeps the first eight hex digits of its SHA-256,
-  to tell whether an unconfirmed request belongs to the current key; that is too little to find a key by.
+  repeats it is cleaned before it is shown.
 - Image loading and media players get a client that reads this app's files and can reach no network.
-- A gateway client and the cloud client never see each other's secret, also right after switching.
+- Every client belongs to one account and can only get that account's secret, also right after switching.
+- A paid request whose answer got lost is repeated under its own key only. If that key was removed, the job ends
+  with advice to check the usage. Work Open Design had already accepted is only asked after, with the key in use.
 - The address can be changed in a debug build only, and only to this phone's loopback. In a release build
   the override is a constant empty string.
 
-What someone with the unlocked phone can do: generate media at the owner's expense, and open, share or
-delete the files in Library. The app never shows the stored key again, so they cannot read or copy it from
+What someone with the unlocked phone can do: generate media at the owner's expense under any saved key, and open, share or
+delete the files in Library. The app never shows a stored key again, so they cannot read or copy it from
 a screen. On a rooted phone, or with a debug build, they can read it from memory. After losing a phone,
-delete the key in the Cloud Console; that ends it everywhere.
+delete every key that was on it in the Cloud Console, and revoke the phone on each gateway; that ends them
+everywhere.
+
+**Remove**, in Settings → Accounts, deletes that account from the phone: its sealed secret, name, last four
+characters and address. It asks no server, so a key keeps working until it is deleted in the Cloud Console,
+and a device token until the gateway revokes it. It does not delete files or jobs, which keep the eight digits
+that mark their key, and it does not stop work Open Design is already doing.
 
 Generated files and their prompts are stored unencrypted in the app's private storage, protected by the
-app sandbox and the phone's own disk encryption. Removing the key does not delete them; uninstalling the
+app sandbox and the phone's own disk encryption. Removing a key does not delete them; uninstalling the
 app does. A shared file is copied to the app's cache and the chosen app gets a read grant for that one file.
 
 ## Hardening already in place
