@@ -34,6 +34,18 @@ class StandaloneMode(
 /** Set while the phone uses Open Design Cloud with its own key; null while it uses a gateway. */
 val LocalStandaloneMode = compositionLocalOf<StandaloneMode?> { null }
 
+/**
+ * The name of the saved key with a given fingerprint, or null when that key is no longer saved.
+ * `:app` provides it, because names can change after a file was made.
+ */
+val LocalAccountNames = compositionLocalOf<(fingerprint: String) -> String?> { { null } }
+
+/** Who a file or a job was made with, or null when nothing was recorded, as for a gateway. */
+@Composable
+@ReadOnlyComposable
+fun accountName(fingerprint: String?): String? =
+    fingerprint?.let { LocalAccountNames.current(it) ?: "A key that is no longer on this phone" }
+
 /** The wording that is true for the current connection. */
 @Composable
 @ReadOnlyComposable

@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import com.opdapk.core.designsystem.components.accountName
 import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.theme.OpdFontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -261,6 +262,7 @@ private fun JobDetailContent(
             MonoFactRow(label = "Job ID", value = job.id)
             FactRow(label = "Kind", value = JobKinds.label(job.kind))
             FactRow(label = "Status", value = job.status.label())
+            accountName(job.account)?.let { FactRow(label = "Account", value = it) }
             FactRow(label = "Created", value = formatTimestamp(job.createdAt) ?: "Not recorded")
             FactRow(label = "Updated", value = formatTimestamp(job.updatedAt) ?: "Not recorded")
             // A settled job has no progress to report; what it last reported is not its state.

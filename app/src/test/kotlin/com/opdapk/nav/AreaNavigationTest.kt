@@ -95,6 +95,30 @@ class AreaNavigationTest {
     }
 
     @Test
+    fun anotherAccountKeepsTheFormAndForgetsTheOldProjects() {
+        showPaired()
+        val studio = entryId()
+        on { navigateToArea(ShellArea.DESIGN) }
+        val design = entryId()
+        on { navigateToArea(ShellArea.STUDIO) }
+        on { accountChanged() }
+        assertEquals(studio, entryId())
+
+        on { navigateToArea(ShellArea.DESIGN) }
+        val fresh = entryId()
+        assertNotEquals(design, fresh)
+        on { accountChanged() }
+        assertEquals(ShellArea.DESIGN, area())
+        assertNotEquals(fresh, entryId())
+
+        // A screen outside the areas, such as Settings, gives way.
+        on { navigate(LicensesRoute) }
+        on { accountChanged() }
+        assertEquals(ShellArea.STUDIO, area())
+        assertNull(nav.previousBackStackEntry)
+    }
+
+    @Test
     fun startingOverForgetsWhatTheAreasKept() {
         showPaired()
         on { navigateToArea(ShellArea.DESIGN) }

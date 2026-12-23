@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.JobProgressCard
 import com.opdapk.core.designsystem.components.OpdIcons
+import com.opdapk.core.designsystem.components.accountName
 import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
@@ -218,7 +219,7 @@ private fun JobDetail(
 
         if (provenance != null && provenance.hasAnything) {
             item(key = "provenance") {
-                ProvenanceCard(summary = provenance)
+                ProvenanceCard(summary = provenance, account = accountName(job.account))
             }
         }
 

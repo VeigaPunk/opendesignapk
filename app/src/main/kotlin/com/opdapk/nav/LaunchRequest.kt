@@ -171,9 +171,9 @@ data class PairingRoute(
     val fromLink: Boolean = false,
 )
 
-/** Pasting an Open Design key, for a phone that works without a gateway. */
+/** Pasting an Open Design key. [replacing] is the id of a saved key that is refused and makes way for it. */
 @Serializable
-data object CloudKeyRoute
+data class CloudKeyRoute(val replacing: String? = null)
 
 @Serializable
 data object SettingsAppRoute

@@ -22,10 +22,10 @@ import com.opdapk.feature.studio.state.ProvenanceSummary
 
 /**
  * Where an asset came from: model, provider task id, content hash, dimensions or duration, and
- * whether it is synthetic. Rows the manifest does not publish are left out rather than guessed.
+ * whether it is synthetic. [account] names the key that paid for it. Rows the manifest does not publish are left out rather than guessed.
  */
 @Composable
-fun ProvenanceCard(summary: ProvenanceSummary, modifier: Modifier = Modifier) {
+fun ProvenanceCard(summary: ProvenanceSummary, modifier: Modifier = Modifier, account: String? = null) {
     StudioSection(
         title = "Where this came from",
         modifier = modifier,
@@ -62,6 +62,7 @@ fun ProvenanceCard(summary: ProvenanceSummary, modifier: Modifier = Modifier) {
 
         summary.model?.let { InfoRow("Model", it) }
         summary.provider?.let { InfoRow("Provider", it) }
+        account?.let { InfoRow("Account", it) }
         summary.providerTaskId?.let { InfoRow("Provider task", it) }
         summary.backgroundName?.let { InfoRow("Background", it) }
         summary.dimensions?.let { InfoRow("Dimensions", it) }

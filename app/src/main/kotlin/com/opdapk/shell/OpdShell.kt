@@ -74,6 +74,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import com.opdapk.accounts.AccountLine
+import com.opdapk.accounts.AccountRow
+import com.opdapk.accounts.AccountSheet
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.JobProgressCard
 import com.opdapk.core.designsystem.components.OpdIcons
@@ -97,6 +100,8 @@ import kotlinx.coroutines.flow.emptyFlow
  * The frame also owns the one activity sheet: running and recent jobs from every area, with the
  * cancel action and the wording that says what cancelling does and does not do.
  *
+ * With more than one saved account the connection line names the one in use and opens the switcher.
+ *
  * The content slot receives the padding that is left after the frame's own top bar, so a
  * destination never has to know the frame exists.
  */
@@ -114,10 +119,15 @@ fun OpdShell(
     onNewKey: () -> Unit = onPairAgain,
     jobs: Flow<List<Job>> = emptyFlow(),
     onCancelJob: (String) -> Unit = {},
+    accounts: List<AccountRow> = emptyList(),
+    onUseAccount: (String) -> Unit = {},
+    onAddKey: () -> Unit = {},
+    onAddGateway: () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val shellJobs by jobs.collectAsState(initial = emptyList())
     var activityOpen by rememberSaveable { mutableStateOf(false) }
+    var accountsOpen by rememberSaveable { mutableStateOf(false) }
     var jobToCancel by rememberSaveable { mutableStateOf<String?>(null) }
 
     if (area == null) {
@@ -247,12 +257,26 @@ fun OpdShell(
                     // destination with its own bar or safe-area padding must not clear them again.
                     .consumeWindowInsets(padding),
             ) {
+                // With one account there is nothing to choose, so nothing is shown.
+                accounts.takeIf { it.size > 1 }?.firstOrNull { it.active }?.let { account ->
+                    AccountLine(account, onClick = { accountsOpen = true })
+                }
                 ConnectionStatus(connection, connectionMessage, onRetry, onPairAgain, onNewKey)
                 ContentScrollHost(contentScroll, Modifier.weight(1f).imeOverlapPadding()) {
                     content(remaining)
                 }
             }
         }
+    }
+
+    if (accountsOpen) {
+        AccountSheet(
+            accounts = accounts,
+            onUse = onUseAccount,
+            onAddKey = onAddKey,
+            onAddGateway = onAddGateway,
+            onDismiss = { accountsOpen = false },
+        )
     }
 
     if (activityOpen) {

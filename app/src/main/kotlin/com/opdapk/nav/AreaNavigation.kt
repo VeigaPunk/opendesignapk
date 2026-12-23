@@ -24,16 +24,18 @@ internal fun NavDestination.area(): ShellArea? = when {
     else -> null
 }
 
+/** The start of [area]. */
+private fun rootOf(area: ShellArea): Any = when (area) {
+    ShellArea.STUDIO -> StudioRoute()
+    ShellArea.DESIGN -> DesignRoute()
+    ShellArea.PIPELINE -> PipelineRoute()
+    ShellArea.LIBRARY -> LibraryRoute()
+}
+
 /** Shows [area] as the person left it, keeping the one they leave. */
 internal fun NavHostController.navigateToArea(area: ShellArea) {
     if (currentDestination?.area() == area) return
-    val route: Any = when (area) {
-        ShellArea.STUDIO -> StudioRoute()
-        ShellArea.DESIGN -> DesignRoute()
-        ShellArea.PIPELINE -> PipelineRoute()
-        ShellArea.LIBRARY -> LibraryRoute()
-    }
-    navigate(route) {
+    navigate(rootOf(area)) {
         popUpTo(graph.id) { saveState = true }
         launchSingleTop = true
         restoreState = true
@@ -43,6 +45,22 @@ internal fun NavHostController.navigateToArea(area: ShellArea) {
     while (currentDestination?.area().let { it != null && it != area }) {
         if (!popBackStack()) break
     }
+}
+
+/**
+ * Another account is in use now. Studio and Library follow it by themselves, so a half-written prompt
+ * survives. Design and Pipeline show one gateway's projects and files, so they start over, and a
+ * screen outside the areas gives way to Studio.
+ */
+internal fun NavHostController.accountChanged() {
+    val area = currentDestination?.area()
+    val follows = area == ShellArea.STUDIO || area == ShellArea.LIBRARY
+    if (!follows || previousBackStackEntry != null) {
+        startOver(rootOf(area ?: ShellArea.STUDIO))
+        return
+    }
+    clearBackStack<DesignRoute>()
+    clearBackStack<PipelineRoute>()
 }
 
 /** Replaces everything, including what the areas kept: it belonged to another pairing. */
