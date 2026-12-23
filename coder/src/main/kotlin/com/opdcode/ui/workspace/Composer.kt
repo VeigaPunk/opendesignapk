@@ -1,0 +1,176 @@
+package com.opdcode.ui.workspace
+
+import android.Manifest
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.opdapk.core.designsystem.components.edgeFade
+import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdcode.data.ModelRef
+import com.opdcode.engine.agent.ImageRef
+import com.opdcode.run.ProjectSession
+import com.opdcode.run.RunState
+import com.opdcode.ui.common.LocalGraph
+import com.opdcode.ui.common.LocalMessages
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+const val MAX_IMAGES = 4
+private const val LONGEST_SIDE = 1_568
+
+/** The three choices that shape an answer, always one tap away. */
+@Composable
+fun ChoiceChips(
+    model: ModelRef?, system: String?, template: String?, enabled: Boolean = true,
+    onModel: () -> Unit, onSystem: () -> Unit, onTemplate: () -> Unit,
+) {
+    val graph = LocalGraph.current
+    val scroll = rememberScrollState()
+    Row(
+        Modifier.fillMaxWidth().edgeFade(scroll, horizontal = true, color = MaterialTheme.colorScheme.surface).horizontalScroll(scroll),
+        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+    ) {
+        Choice(Icons.Outlined.Memory, model?.let { graph.models.find(it).name } ?: "Pick a model", "Model", enabled, onModel)
+        Choice(Icons.Outlined.Palette, graph.catalogue.system(system)?.name ?: "Design system", "Design system", enabled, onSystem)
+        Choice(Icons.Outlined.Dashboard, graph.catalogue.template(template)?.name ?: "Template", "Template", enabled, onTemplate)
+    }
+}
+
+@Composable
+private fun Choice(icon: ImageVector, text: String, what: String, enabled: Boolean, onClick: () -> Unit) {
+    AssistChip(
+        onClick = onClick, enabled = enabled,
+        label = { Text(text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = 200.dp)) },
+        leadingIcon = { Icon(icon, contentDescription = what, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+    )
+}
+
+@Composable
+fun Composer(
+    session: ProjectSession, run: RunState, text: String, onText: (String) -> Unit, images: List<ImageRef>, onImages: (List<ImageRef>) -> Unit,
+    canSee: Boolean, chips: @Composable () -> Unit, onSend: () -> Unit,
+) {
+    val context = LocalContext.current
+    val messages = LocalMessages.current
+    val scope = rememberCoroutineScope()
+    val asking = run.question != null
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_IMAGES)) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val added = withContext(Dispatchers.IO) { uris.take(MAX_IMAGES - images.size).mapNotNull { uri -> smallJpeg(context, uri)?.let(session::addImage) } }
+            if (added.size < uris.size) messages("Some pictures could not be added. $MAX_IMAGES fit in one message.")
+            onImages((images + added).distinct())
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = OpdSpacing.md, vertical = OpdSpacing.sm), verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+    ) {
+        chips()
+        if (images.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+                images.forEach { ref -> Attached(session, ref) { onImages(images - ref) } }
+            }
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
+            if (canSee && !run.running) {
+                IconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = images.size < MAX_IMAGES) {
+                    Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Attach pictures")
+                }
+            }
+            OutlinedTextField(
+                value = text, onValueChange = onText, modifier = Modifier.weight(1f), maxLines = 6, shape = MaterialTheme.shapes.medium,
+                placeholder = { Text(if (asking) "Your answer" else if (run.running) "Write the next message" else "What should change?") },
+                keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+            )
+            if (run.running && !(asking && text.isNotBlank())) {
+                FilledIconButton(onClick = session::stop, modifier = Modifier.size(52.dp)) { Icon(Icons.Outlined.Stop, contentDescription = "Stop") }
+            } else {
+                FilledIconButton(onClick = onSend, enabled = text.isNotBlank() || images.isNotEmpty(), modifier = Modifier.size(52.dp)) {
+                    Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = if (asking) "Answer" else "Send")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Attached(session: ProjectSession, ref: ImageRef, onRemove: () -> Unit) {
+    Box {
+        Picture(session, ref, 72)
+        Surface(Modifier.align(Alignment.TopEnd), shape = MaterialTheme.shapes.extraSmall, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)) {
+            IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Close, contentDescription = "Remove this picture") }
+        }
+    }
+}
+
+/** A copy without location data that is small enough for every provider, or null when it is not a picture. */
+private fun smallJpeg(context: Context, uri: Uri): ByteArray? = try {
+    val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+        val scale = LONGEST_SIDE.toFloat() / maxOf(info.size.width, info.size.height)
+        if (scale < 1) decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+    ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+} catch (e: IOException) {
+    null
+} catch (e: SecurityException) {
+    null
+}
+
+/** Asks once whether the app may show the progress notification. The work does not depend on the answer. */
+@Composable
+fun rememberNotificationRequest(): () -> Unit {
+    val settings = LocalGraph.current.settings
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    return {
+        if (Build.VERSION.SDK_INT >= 33 && !settings.settings.value.askedForNotifications) {
+            settings.update { it.copy(askedForNotifications = true) }
+            ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}

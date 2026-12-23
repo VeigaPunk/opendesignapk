@@ -1,0 +1,282 @@
+package com.opdcode.ui.workspace
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.opdapk.core.designsystem.components.OpdTab
+import com.opdcode.engine.agent.ChatLog
+import com.opdcode.engine.agent.ImageRef
+import com.opdcode.engine.files.FileEntry
+import com.opdcode.engine.net.ErrorFix
+import com.opdcode.run.Notices
+import com.opdcode.ui.Navigator
+import com.opdcode.ui.Screen
+import com.opdcode.ui.catalogue.DesignSystemPicker
+import com.opdcode.ui.catalogue.TemplatePicker
+import com.opdcode.ui.common.ConfirmDialog
+import com.opdcode.ui.common.LocalGraph
+import com.opdcode.ui.common.LocalMessages
+import com.opdcode.ui.common.OpdBar
+import com.opdcode.ui.common.TextDialog
+import com.opdcode.ui.models.ModelPicker
+import com.opdcode.ui.projects.Choosing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private enum class Tab(val label: String) { CHAT("Chat"), PREVIEW("Preview"), CODE("Code") }
+
+private val WIDE = 840.dp
+
+@Composable
+fun WorkspaceScreen(projectId: String, navigator: Navigator) {
+    val graph = LocalGraph.current
+    val messages = LocalMessages.current
+    val context = LocalContext.current
+    val projects by graph.projects.projects.collectAsState()
+    val project = projects.firstOrNull { it.id == projectId }
+    if (project == null) {
+        LaunchedEffect(Unit) { navigator.reset(Screen.Projects) }
+        return
+    }
+    val session = remember(projectId) { graph.runs.session(projectId) }
+    val log by session.chat.collectAsState()
+    val run by session.run.collectAsState()
+    val revision by session.filesRevision.collectAsState()
+    val lists by graph.models.lists.collectAsState()
+    val files by produceState(emptyList<FileEntry>(), session, revision) { value = withContext(Dispatchers.IO) { session.files.list() } }
+
+    var tab by rememberSaveable { mutableStateOf(Tab.CHAT) }
+    var text by rememberSaveable { mutableStateOf("") }
+    var imageNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var choosing by rememberSaveable { mutableStateOf(Choosing.NOTHING) }
+    val images = imageNames.map { ImageRef(it, "image/jpeg") }
+    val askForNotifications = rememberNotificationRequest()
+    val controller = remember(session) { PreviewController(context, session.server) }
+    DisposableEffect(controller) { onDispose { controller.destroy() } }
+    LaunchedEffect(projectId, run.running) { Notices(context).clear(projectId) }
+
+    when (choosing) {
+        Choosing.MODEL -> return ModelPicker(
+            project.model,
+            onPick = { ref ->
+                graph.projects.update(projectId) { it.copy(model = ref) }
+                graph.settings.used(ref)
+                choosing = Choosing.NOTHING
+            },
+            onBack = { choosing = Choosing.NOTHING }, onAddKey = { navigator.open(Screen.EditKey(null)) },
+        )
+        Choosing.SYSTEM -> return DesignSystemPicker(
+            project.designSystem,
+            onPick = { id ->
+                graph.projects.update(projectId) { it.copy(designSystem = id) }
+                choosing = Choosing.NOTHING
+            },
+            onBack = { choosing = Choosing.NOTHING },
+        )
+        Choosing.TEMPLATE -> return TemplatePicker(
+            project.template,
+            onPick = { id ->
+                graph.projects.update(projectId) { it.copy(template = id) }
+                choosing = Choosing.NOTHING
+            },
+            onBack = { choosing = Choosing.NOTHING },
+        )
+        Choosing.NOTHING -> Unit
+    }
+
+    fun send(message: String) {
+        if (project.model == null) {
+            text = message
+            choosing = Choosing.MODEL
+            return
+        }
+        session.send(message.trim(), images)
+        text = ""
+        imageNames = emptyList()
+        tab = Tab.CHAT
+        askForNotifications()
+    }
+
+    fun fix(what: ErrorFix) = when (what) {
+        ErrorFix.RETRY -> if (project.model == null) choosing = Choosing.MODEL else session.resume()
+        ErrorFix.PICK_MODEL -> choosing = Choosing.MODEL
+        ErrorFix.OPEN_KEYS -> navigator.open(project.model?.let { Screen.EditKey(it.keyId) }?.takeIf { key -> graph.keys.keys.value.any { it.id == key.keyId } } ?: Screen.Keys)
+        ErrorFix.NEW_CHAT -> session.newChat()
+    }
+
+    val sharing = rememberSharing(session, project.name)
+    BackHandler(enabled = tab != Tab.CHAT) { if (tab != Tab.PREVIEW || !controller.goBack()) tab = Tab.CHAT }
+
+    Scaffold(
+        topBar = {
+            OpdBar(project.name, scrolled = false, onBack = navigator::back) {
+                ProjectMenu(project.name, project.allowNetwork, busy = run.running, hasFiles = files.isNotEmpty(), sharing,
+                    onRename = { name -> graph.projects.update(projectId) { it.copy(name = name) } },
+                    onVersions = { navigator.open(Screen.Versions(projectId)) },
+                    onNetwork = { allowed ->
+                        graph.projects.update(projectId) { it.copy(allowNetwork = allowed) }
+                        controller.load(revision)
+                    },
+                    onNewChat = session::newChat,
+                    onDelete = {
+                        navigator.reset(Screen.Projects)
+                        graph.deleteProject(projectId)
+                        messages("${project.name} deleted")
+                    })
+            }
+        },
+        contentWindowInsets = WindowInsets.safeDrawing,
+    ) { padding ->
+        val chat: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier.imePadding()) {
+                ChatPane(
+                    session, log ?: ChatLog(), run, graph.catalogue.template(project.template)?.starter, Modifier.weight(1f),
+                    onStarter = { text = it }, onFix = { fix(it) },
+                    onUndo = { turn -> session.undo(turn) { messages(it) } },
+                )
+                val model = remember(project.model, lists) { project.model?.let(graph.models::find) }
+                Composer(
+                    session, run, text, { text = it }, images, { added -> imageNames = added.map { it.name } }, canSee = model != null && model.vision != false,
+                    chips = {
+                        ChoiceChips(
+                            project.model, project.designSystem, project.template, enabled = !run.running,
+                            onModel = { choosing = Choosing.MODEL }, onSystem = { choosing = Choosing.SYSTEM }, onTemplate = { choosing = Choosing.TEMPLATE },
+                        )
+                    },
+                ) {
+                    if (run.question != null) {
+                        session.answer(text.trim())
+                        text = ""
+                    } else {
+                        send(text)
+                    }
+                }
+            }
+        }
+        val preview: @Composable (Modifier) -> Unit = { modifier -> PreviewPane(controller, files, revision, run.running, ::send, modifier) }
+        val code: @Composable (Modifier) -> Unit = { modifier -> CodePane(session, files, revision, run.running, sharing::shareFile, modifier) }
+
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            if (maxWidth >= WIDE) {
+                Row(Modifier.fillMaxSize()) {
+                    chat(Modifier.width(400.dp).fillMaxHeight())
+                    VerticalDivider()
+                    Column(Modifier.weight(1f)) {
+                        val side = if (tab == Tab.CODE) Tab.CODE else Tab.PREVIEW
+                        Tabs(listOf(Tab.PREVIEW, Tab.CODE), side) { tab = it }
+                        if (side == Tab.CODE) code(Modifier) else preview(Modifier)
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    Tabs(Tab.entries, tab) { tab = it }
+                    Box(Modifier.weight(1f)) {
+                        when (tab) {
+                            Tab.CHAT -> chat(Modifier.fillMaxSize())
+                            Tab.PREVIEW -> preview(Modifier)
+                            Tab.CODE -> code(Modifier)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tabs(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit) {
+    PrimaryTabRow(selectedTabIndex = tabs.indexOf(selected)) {
+        tabs.forEach { tab -> OpdTab(selected = tab == selected, onClick = { onSelect(tab) }, label = tab.label) }
+    }
+}
+
+@Composable
+private fun rememberSharing(session: com.opdcode.run.ProjectSession, name: String): Sharing {
+    val context = LocalContext.current
+    val messages = LocalMessages.current
+    val scope = rememberCoroutineScope()
+    val sharing = remember(session, name) { Sharing(context, session, name, scope) { messages(it) } }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri: Uri? -> uri?.let(sharing::saveZip) }
+    sharing.pickPlace = { save.launch(it) }
+    return sharing
+}
+
+@Composable
+private fun ProjectMenu(
+    name: String, allowNetwork: Boolean, busy: Boolean, hasFiles: Boolean, sharing: Sharing, onRename: (String) -> Unit, onVersions: () -> Unit,
+    onNetwork: (Boolean) -> Unit, onNewChat: () -> Unit, onDelete: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    var clearing by rememberSaveable { mutableStateOf(false) }
+    var allowing by rememberSaveable { mutableStateOf(false) }
+
+    @Composable
+    fun entry(text: String, enabled: Boolean = true, action: () -> Unit) = DropdownMenuItem({ Text(text) }, enabled = enabled, onClick = {
+        open = false
+        action()
+    })
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Project menu") }
+        DropdownMenu(open, { open = false }) {
+            entry("Save as zip", hasFiles) { sharing.pickPlace(sharing.zipName) }
+            entry("Share as zip", hasFiles) { sharing.shareZip() }
+            entry("Versions") { onVersions() }
+            entry(if (allowNetwork) "Block network access" else "Allow network access", !busy) { if (allowNetwork) onNetwork(false) else allowing = true }
+            HorizontalDivider()
+            entry("New chat", !busy) { clearing = true }
+            entry("Rename") { renaming = true }
+            entry("Delete project") { deleting = true }
+        }
+    }
+    if (renaming) TextDialog("Rename project", "Name", name, "Rename", { renaming = false }, onConfirm = onRename)
+    if (clearing) ConfirmDialog("Start a new chat?", "The messages are cleared. Files and versions stay.", "Start new", onNewChat, { clearing = false })
+    if (allowing) {
+        ConfirmDialog(
+            "Allow network access?",
+            "Pages of this project may then load pictures and data from any website, and send data there. Your keys stay out of reach either way.",
+            "Allow", { onNetwork(true) }, { allowing = false },
+        )
+    }
+    if (deleting) ConfirmDialog("Delete $name?", "Its files, versions and chat are removed from this phone. This cannot be undone.", "Delete", onDelete, { deleting = false }, destructive = true)
+}
