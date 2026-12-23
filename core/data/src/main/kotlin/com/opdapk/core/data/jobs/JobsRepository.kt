@@ -2,7 +2,6 @@ package com.opdapk.core.data.jobs
 
 import com.opdapk.core.data.connection.GatewayRepository
 import com.opdapk.core.model.Asset
-import com.opdapk.core.model.ConnectionMode
 import com.opdapk.core.model.GatewayEvent
 import com.opdapk.core.model.Job
 import com.opdapk.core.network.GatewayApi
@@ -18,7 +17,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 
 /** Live job and asset cache used by Studio, Design, Pipeline and Library. */
 data class JobsState(
@@ -43,12 +41,14 @@ class JobsRepository(private val gateway: GatewayRepository) {
     val state: StateFlow<JobsState> = _state.asStateFlow()
 
     private val lock = Any()
-    private val refreshMutex = Mutex()
 
     private var controller: CoroutineJob? = null
     private var listener: CoroutineJob? = null
     private var subscribedApi: GatewayApi? = null
-    private var listedMode: ConnectionMode? = null
+    private var refreshing: GatewayApi? = null
+
+    /** Whose lists are held: a gateway's address, or [ON_THIS_PHONE] for every Open Design key. */
+    private var listed: String? = null
 
     @Volatile
     private var hostScope: CoroutineScope? = null
@@ -62,10 +62,12 @@ class JobsRepository(private val gateway: GatewayRepository) {
                 gateway.state.collect { snapshot ->
                     val api = gateway.api
                     synchronized(lock) {
-                        snapshot.pairing?.mode?.let { mode ->
-                            // The other mode keeps its jobs and files elsewhere; none of them open here.
-                            if (listedMode != null && listedMode != mode) _state.value = JobsState()
-                            listedMode = mode
+                        snapshot.pairing?.let { pairing ->
+                            // Another gateway, or this phone, keeps other jobs and files; none of the
+                            // old ones open there. Open Design keys share what is on the phone.
+                            val source = if (snapshot.isCloud) ON_THIS_PHONE else pairing.endpoint.baseUrl
+                            if (listed != null && listed != source) _state.value = JobsState()
+                            listed = source
                         }
                         when {
                             snapshot.pairing == null || api == null -> unsubscribe()
@@ -91,17 +93,21 @@ class JobsRepository(private val gateway: GatewayRepository) {
         }
     }
 
-    /** Refetches both lists, unless another refetch is already running. */
+    /** Refetches both lists, unless the same connection is already being asked. */
     suspend fun refresh() {
-        if (!refreshMutex.tryLock()) return
+        val api = gateway.api ?: return
+        synchronized(lock) {
+            if (refreshing === api) return
+            refreshing = api
+        }
         try {
-            val api = gateway.api ?: return
             try {
                 val (jobs, assets) = coroutineScope {
                     val jobs = async { api.jobs(limit = PAGE_SIZE) }
                     val assets = async { api.assets(limit = PAGE_SIZE) }
                     jobs.await() to assets.await()
                 }
+                if (!isCurrent(api)) return
                 _state.update {
                     it.copy(
                         jobs = jobs.items.newestFirst { job -> job.createdAt },
@@ -113,14 +119,17 @@ class JobsRepository(private val gateway: GatewayRepository) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GatewayException) {
-                onFailure(e)
+                onFailure(api, e)
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message ?: "The library could not be loaded.") }
+                if (isCurrent(api)) _state.update { it.copy(error = e.message ?: "The library could not be loaded.") }
             }
         } finally {
-            refreshMutex.unlock()
+            synchronized(lock) { if (refreshing === api) refreshing = null }
         }
     }
+
+    /** False once another connection is in use: a late answer then belongs to lists no longer shown. */
+    private fun isCurrent(api: GatewayApi): Boolean = gateway.api === api
 
     /** Streams one file to the gateway and puts the resulting asset on top of the cache. */
     suspend fun upload(
@@ -131,12 +140,12 @@ class JobsRepository(private val gateway: GatewayRepository) {
         val api = gateway.api ?: return Result.failure(unpaired())
         return try {
             val asset = api.uploadAsset(source, name, onProgress)
-            upsertAsset(asset)
+            if (isCurrent(api)) upsertAsset(asset)
             Result.success(asset)
         } catch (e: CancellationException) {
             throw e
         } catch (e: GatewayException) {
-            onFailure(e)
+            onFailure(api, e)
             Result.failure(e)
         } catch (e: Exception) {
             Result.failure(e)
@@ -150,11 +159,12 @@ class JobsRepository(private val gateway: GatewayRepository) {
     suspend fun cancelJob(id: String) {
         val api = gateway.api ?: throw unpaired()
         try {
-            upsertJob(api.cancelJob(id))
+            val job = api.cancelJob(id)
+            if (isCurrent(api)) upsertJob(job)
         } catch (e: CancellationException) {
             throw e
         } catch (e: GatewayException) {
-            onFailure(e)
+            onFailure(api, e)
             throw e
         } catch (e: Exception) {
             _state.update { it.copy(error = e.message ?: "The gateway request failed.") }
@@ -174,7 +184,7 @@ class JobsRepository(private val gateway: GatewayRepository) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: GatewayException) {
-            onFailure(e)
+            onFailure(api, e)
             throw e
         } catch (e: Exception) {
             _state.update { it.copy(error = e.message ?: "The gateway request failed.") }
@@ -189,7 +199,10 @@ class JobsRepository(private val gateway: GatewayRepository) {
      */
     suspend fun refreshAsset(id: String) {
         val api = gateway.api ?: return
-        run { upsertAsset(api.asset(id)) }
+        run(api) {
+            val asset = api.asset(id)
+            if (isCurrent(api)) upsertAsset(asset)
+        }
     }
 
     private suspend fun listen(api: GatewayApi) {
@@ -207,25 +220,27 @@ class JobsRepository(private val gateway: GatewayRepository) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: GatewayException) {
-            onFailure(e)
+            onFailure(api, e)
         } catch (e: Exception) {
             // A dead stream is not a lost cache; the next Connected refetches.
         }
     }
 
-    private suspend fun run(block: suspend () -> Unit) {
+    private suspend fun run(api: GatewayApi, block: suspend () -> Unit) {
         try {
             block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: GatewayException) {
-            onFailure(e)
+            onFailure(api, e)
         } catch (e: Exception) {
             _state.update { it.copy(error = e.message ?: "The gateway request failed.") }
         }
     }
 
-    private fun onFailure(e: GatewayException) {
+    private fun onFailure(api: GatewayApi, e: GatewayException) {
+        // What went wrong with the last connection says nothing about this one.
+        if (!isCurrent(api)) return
         if (e.isUnauthorized) {
             gateway.noteUnauthorized()
             return
@@ -289,6 +304,7 @@ class JobsRepository(private val gateway: GatewayRepository) {
 
     private companion object {
         const val PAGE_SIZE = 100
+        const val ON_THIS_PHONE = "phone"
         const val UNPAIRED = "not_paired"
     }
 }
