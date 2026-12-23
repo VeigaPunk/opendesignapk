@@ -65,6 +65,11 @@ data class Asset(
     val synthetic: Boolean = false,
     val provenance: JsonObject? = null,
     val jobId: String? = null,
+    /**
+     * Which saved Open Design key made this: the short fingerprint of the key, never the key. Only set
+     * for work this phone did itself; a gateway does not send it.
+     */
+    val account: String? = null,
 ) {
     val aspectRatio: Float?
         get() {

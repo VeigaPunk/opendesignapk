@@ -27,12 +27,14 @@ import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -65,7 +67,7 @@ class CloudGateway(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val http = CloudHttp(endpoints, key)
     private val local = LocalAssets(store)
-    private val changes = MutableSharedFlow<GatewayEvent>(extraBufferCapacity = 256)
+    private val listeners = AtomicInteger()
     private val runner = CloudJobRunner(
         endpoints = endpoints,
         http = http,
@@ -76,7 +78,7 @@ class CloudGateway(
         now = now,
         pollDelayMs = pollDelayMs,
         onKeyRejected = onKeyRejected,
-        emit = { changes.emit(it) },
+        emit = { store.changes.emit(it) },
     )
 
     private val catalogueLock = Mutex()
@@ -95,7 +97,7 @@ class CloudGateway(
             throw if (e.httpStatus == 401 || e.httpStatus == 403) keyNotAccepted() else e
         }
         // Only the connection in use continues work; a key that is just being checked must not.
-        if (changes.subscriptionCount.value > 0) runner.resumeAll()
+        if (listeners.get() > 0) runner.resumeAll()
         return Status(gateway = GatewayInfo(name = OPEN_DESIGN_CLOUD_NAME), amr = AmrStatus(configured = true))
     }
 
@@ -105,10 +107,11 @@ class CloudGateway(
         httpStatus = 401,
     )
 
-    override fun events(): Flow<GatewayEvent> = changes.onSubscription {
+    /** What changes on the phone, whichever key it is for. Listening also picks this key's work up. */
+    override fun events(): Flow<GatewayEvent> = store.changes.onSubscription {
         emit(GatewayEvent.Connected)
         withContext(Dispatchers.IO) { runner.resumeAll() }
-    }
+    }.onStart { listeners.incrementAndGet() }.onCompletion { listeners.decrementAndGet() }
 
     // --- jobs ------------------------------------------------------------------------------------
 
