@@ -70,6 +70,8 @@ internal data class AssetDetailState(
     val deleting: Boolean = false,
     val downloading: Boolean = false,
     val downloadFraction: Float? = null,
+    /** The file is being prepared for Android's share sheet. */
+    val sharing: Boolean = false,
 ) {
     val available: Boolean get() = asset != null
 }

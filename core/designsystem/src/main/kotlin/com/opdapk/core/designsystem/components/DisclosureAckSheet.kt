@@ -35,20 +35,21 @@ import com.opdapk.core.model.Platform
 
 /**
  * Disclosure acknowledgement for a synthetic asset. It says plainly that the asset is AI-generated,
- * names the platform, and shows the operator step the platform requires — or, when the platform
- * exposes a machine-checkable field instead, the exact field path the upload sets. The checkbox
+ * names the platform when there is one, and shows the operator step the platform requires — or, when the platform
+ * exposes a machine-checkable field instead, the exact field path the upload sets. Without a
+ * [platform], for a file handed to Android's share sheet, it asks for the label in general. The checkbox
  * starts unchecked and gates the acknowledge button; content scrolls, and every action keeps a
  * 48 dp target.
  */
 @Composable
 fun DisclosureAckSheet(
-    platform: Platform,
+    platform: Platform?,
     asset: Asset? = null,
     onAcknowledge: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var acknowledged by remember(platform.id, asset?.id) { mutableStateOf(false) }
+    var acknowledged by remember(platform?.id, asset?.id) { mutableStateOf(false) }
     val assetName = asset?.name?.takeIf { it.isNotBlank() }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -72,13 +73,16 @@ fun DisclosureAckSheet(
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
                 Text(
-                    text = "${assetName ?: "This asset"} is AI-generated. ${platform.name} " +
-                        "requires synthetic-media disclosure before it is published.",
+                    text = "${assetName ?: "This asset"} is AI-generated. " + if (platform == null) {
+                        "Most platforms require you to say so when you publish it."
+                    } else {
+                        "${platform.name} requires synthetic-media disclosure before it is published."
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                 )
 
-                val operatorStep = platform.disclosure?.operatorStep?.takeIf { it.isNotBlank() }
-                val field = platform.disclosure?.field?.takeIf { it.isNotBlank() }
+                val operatorStep = platform?.disclosure?.operatorStep?.takeIf { it.isNotBlank() }
+                val field = platform?.disclosure?.field?.takeIf { it.isNotBlank() }
                 when {
                     operatorStep != null -> {
                         Text(
@@ -107,8 +111,13 @@ fun DisclosureAckSheet(
 
                     else -> {
                         Text(
-                            text = "${platform.name} has no automated disclosure field. Mark the " +
-                                "post as AI-generated in the app before publishing.",
+                            text = if (platform == null) {
+                                "This app cannot set the label in the app you share it to. Mark the post " +
+                                    "as AI-generated there before publishing."
+                            } else {
+                                "${platform.name} has no automated disclosure field. Mark the " +
+                                    "post as AI-generated in the app before publishing."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

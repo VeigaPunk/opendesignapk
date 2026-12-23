@@ -47,6 +47,7 @@ import androidx.navigation.NavHostController
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
+import com.opdapk.core.designsystem.components.LocalStandaloneMode
 import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.OpdStatus
 import com.opdapk.core.designsystem.components.SkeletonCardList
@@ -66,6 +67,10 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 @Composable
 internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
+    LocalStandaloneMode.current?.let { mode ->
+        DesignNeedsGateway(mode)
+        return
+    }
     val api = rememberGatewayApi()
     val graph = LocalAppGraph.current
     val load = rememberOdCachedLoad("projects") { client -> client.odProjects() }

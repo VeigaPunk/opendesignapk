@@ -19,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import com.opdapk.core.designsystem.components.EmptyState
+import com.opdapk.core.designsystem.components.LocalStandaloneMode
+import com.opdapk.core.designsystem.components.NeedsGatewayState
+import com.opdapk.core.designsystem.components.StandaloneMode
 import com.opdapk.core.model.OPEN_DESIGN_CLOUD_URL
 import com.opdapk.core.designsystem.theme.OpdSpacing
 
@@ -29,6 +32,10 @@ import com.opdapk.core.designsystem.theme.OpdSpacing
  */
 @Composable
 internal fun UnpairedState(modifier: Modifier = Modifier) {
+    LocalStandaloneMode.current?.let { mode ->
+        DesignNeedsGateway(mode, modifier)
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -61,4 +68,16 @@ internal fun UnpairedState(modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/** The Design area while the phone works with its own Open Design key. */
+@Composable
+internal fun DesignNeedsGateway(mode: StandaloneMode, modifier: Modifier = Modifier) {
+    NeedsGatewayState(
+        title = "Design projects need a gateway",
+        message = "Your Open Design key makes images, video and audio. Projects, runs and previews " +
+            "live on a computer: pair its gateway to open them here, or work on them in your browser.",
+        mode = mode,
+        modifier = modifier,
+    )
 }

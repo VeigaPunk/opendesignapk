@@ -235,9 +235,14 @@ internal class StudioGateway(
         return catalogue()
     }
 
-    override suspend fun platforms(): List<Platform> = platformList
+    /** Answers like the cloud client: media only, everything else needs a gateway. */
+    var mediaOnly = false
 
-    override suspend fun composeTemplates(): List<ComposeTemplate> = templateList
+    override suspend fun platforms(): List<Platform> =
+        if (mediaOnly) throw GatewayException.needsGateway() else platformList
+
+    override suspend fun composeTemplates(): List<ComposeTemplate> =
+        if (mediaOnly) throw GatewayException.needsGateway() else templateList
 
     override suspend fun status(): Status {
         statusCalls++
@@ -301,6 +306,18 @@ internal fun connectionSnapshot(
     status = null,
     error = null,
     checkedAt = checkedAt,
+)
+
+/** The phone on its own Open Design key, with no gateway behind it. */
+internal fun cloudSnapshot(): ConnectionSnapshot = connectionSnapshot().copy(
+    pairing = com.opdapk.core.data.pairing.Pairing(
+        endpoint = com.opdapk.core.network.GatewayEndpoint.parse("https://cloud.test"),
+        deviceId = null,
+        deviceName = null,
+        gatewayName = "Open Design Cloud",
+        gatewayVersion = null,
+        mode = com.opdapk.core.model.ConnectionMode.CLOUD,
+    ),
 )
 
 internal val FIXED_ESTIMATE = CostEstimate(kind = "fixed", min = 0.04, unit = "image")

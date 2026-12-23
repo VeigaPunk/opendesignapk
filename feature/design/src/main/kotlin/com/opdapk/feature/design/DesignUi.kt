@@ -160,12 +160,15 @@ internal fun DesignScaffold(
 internal fun rememberBottomBarPadding(): Dp =
     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + OpdSpacing.xl
 
-/** The paired gateway client, or null while the device has no pairing. */
+/**
+ * The paired gateway client, or null while the device has no pairing. Open Design Cloud counts as
+ * none here: its key makes media, it has no projects, runs or catalogues.
+ */
 @Composable
 internal fun rememberGatewayApi(): GatewayApi? {
     val graph = LocalAppGraph.current
     val snapshot by graph.gateway.state.collectAsStateWithLifecycle()
-    return remember(snapshot.pairing, snapshot.state) { graph.gateway.api }
+    return remember(snapshot.pairing, snapshot.state) { graph.gateway.api.takeUnless { snapshot.isCloud } }
 }
 
 /** One asynchronous read: what it returned, what failed, and a way to ask again. */

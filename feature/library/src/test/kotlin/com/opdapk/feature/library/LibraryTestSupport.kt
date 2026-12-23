@@ -382,6 +382,18 @@ internal fun connectionSnapshot(state: ConnectionState = ConnectionState.ONLINE)
         checkedAt = null,
     )
 
+/** The phone on its own Open Design key, with no gateway behind it. */
+internal fun cloudSnapshot(): ConnectionSnapshot = connectionSnapshot().copy(
+    pairing = com.opdapk.core.data.pairing.Pairing(
+        endpoint = com.opdapk.core.network.GatewayEndpoint.parse("https://cloud.test"),
+        deviceId = null,
+        deviceName = null,
+        gatewayName = "Open Design Cloud",
+        gatewayVersion = null,
+        mode = com.opdapk.core.model.ConnectionMode.CLOUD,
+    ),
+)
+
 internal fun asset(
     id: String,
     name: String = id,

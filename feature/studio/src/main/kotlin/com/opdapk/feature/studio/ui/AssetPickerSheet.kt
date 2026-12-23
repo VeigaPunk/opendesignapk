@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.AssetThumbnail
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.FileNameText
+import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 
@@ -88,8 +89,11 @@ fun AssetPickerSheet(
             if (assets.isEmpty()) {
                 EmptyState(
                     title = "No images yet",
-                    message = "Images the gateway holds appear here. Generate one first, or upload " +
-                        "one from Library.",
+                    message = connectionText(
+                        gateway = "Images the gateway holds appear here. Generate one first, or upload " +
+                            "one from Library.",
+                        standalone = "Your images appear here. Generate one first, or add one from Library.",
+                    ),
                 )
             } else {
                 LazyVerticalGrid(

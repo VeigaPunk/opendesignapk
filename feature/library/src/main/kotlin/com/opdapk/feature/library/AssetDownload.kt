@@ -44,7 +44,7 @@ internal suspend fun downloadAssetToDevice(
                 return@withContext Result.failure(
                     GatewayException.http(
                         response.code,
-                        "The gateway could not send the file$reason.",
+                        "The file could not be read$reason.",
                     ),
                 )
             }

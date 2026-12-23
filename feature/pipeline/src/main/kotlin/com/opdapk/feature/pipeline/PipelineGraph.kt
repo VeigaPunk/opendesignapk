@@ -42,6 +42,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.opdapk.core.data.LocalAppGraph
+import com.opdapk.core.designsystem.components.LocalStandaloneMode
+import com.opdapk.core.designsystem.components.NeedsGatewayState
 import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.edgeFade
 import com.opdapk.core.designsystem.theme.OpdSpacing
@@ -62,6 +64,15 @@ fun NavGraphBuilder.pipelineGraph(nav: NavHostController) {
 
 @Composable
 internal fun PipelineScreen(assetId: String?, onBrowseLibrary: () -> Unit) {
+    LocalStandaloneMode.current?.let { mode ->
+        NeedsGatewayState(
+            title = "Pipeline needs a gateway",
+            message = "Checking, rendering and publishing run on a computer. Pair its gateway to use them. " +
+                "You can still share a file from Library to another app.",
+            mode = mode,
+        )
+        return
+    }
     val graph = LocalAppGraph.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

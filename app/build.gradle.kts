@@ -22,8 +22,8 @@ android {
         applicationId = "com.opdapk"
         minSdk = 29
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.1.6"
+        versionCode = 8
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -41,10 +41,18 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            // A pretend Open Design Cloud for the emulator (tools/mock-cloud.py). Debug builds only.
+            val cloudUrl = providers.gradleProperty("opdCloudUrl").orNull.orEmpty()
+            require(cloudUrl.isEmpty() || Regex("http://(127\\.0\\.0\\.1|localhost)(:\\d+)?").matches(cloudUrl)) {
+                "opdCloudUrl must be a loopback address such as http://127.0.0.1:8899"
+            }
+            buildConfigField("String", "CLOUD_URL", "\"$cloudUrl\"")
         }
         release {
             // Code shrinking only: F-Droid advises against the resource shrinker for reproducible builds.
             isMinifyEnabled = true
+            // Never read from a property, so no release build can be pointed away from the service.
+            buildConfigField("String", "CLOUD_URL", "\"\"")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
             // AGP would embed the checkout's HEAD in META-INF/version-control-info.textproto, which

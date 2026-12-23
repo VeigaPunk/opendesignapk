@@ -71,6 +71,13 @@ class SettingsViewModel(private val gateway: GatewayRepository) : ViewModel() {
                 _devices.value = DevicesUiState.Failed("Pair a gateway to see its devices.", needsPairing = true)
                 return@launch
             }
+            if (gateway.state.value.isCloud) {
+                _devices.value = DevicesUiState.Failed(
+                    "This phone uses Open Design Cloud. Paired devices belong to a gateway.",
+                    needsPairing = true,
+                )
+                return@launch
+            }
             if (_devices.value !is DevicesUiState.Loaded) _devices.value = DevicesUiState.Loading
             _devices.value = try {
                 DevicesUiState.Loaded(api.devices().items)

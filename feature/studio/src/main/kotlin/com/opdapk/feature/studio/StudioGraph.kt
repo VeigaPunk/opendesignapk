@@ -26,6 +26,8 @@ import androidx.navigation.toRoute
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.ConfirmCostSheet
 import com.opdapk.core.designsystem.components.ErrorState
+import com.opdapk.core.designsystem.components.LocalStandaloneMode
+import com.opdapk.core.designsystem.components.NeedsGatewayState
 import com.opdapk.core.designsystem.components.OpdTab
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
@@ -51,7 +53,9 @@ fun NavGraphBuilder.studioGraph(nav: NavHostController) {
             onSendToPipeline = { assetId ->
                 nav.navigate(PipelineRoute(assetId = assetId)) { launchSingleTop = true }
             },
-            onOpenLibrary = { nav.navigate(LibraryRoute()) { launchSingleTop = true } },
+            onOpenInLibrary = { assetId ->
+                nav.navigate(LibraryRoute(assetId = assetId)) { launchSingleTop = true }
+            },
         )
     }
 }
@@ -60,7 +64,7 @@ fun NavGraphBuilder.studioGraph(nav: NavHostController) {
 internal fun StudioScreen(
     refAssetId: String?,
     onSendToPipeline: (String) -> Unit,
-    onOpenLibrary: () -> Unit,
+    onOpenInLibrary: (String) -> Unit,
 ) {
     val graph = LocalAppGraph.current
     val viewModel: StudioViewModel = viewModel {
@@ -68,6 +72,7 @@ internal fun StudioScreen(
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val api = graph.gateway.api
+    val standalone = LocalStandaloneMode.current
 
     // A Library pick arrives as a route argument; the form takes it once and then ignores it.
     LaunchedEffect(refAssetId) {
@@ -92,10 +97,18 @@ internal fun StudioScreen(
                 viewModel = viewModel,
                 api = api,
                 onSendToPipeline = onSendToPipeline,
+                onOpenInLibrary = onOpenInLibrary,
             )
 
-            // Covers are composed on the host itself, so they work without the model catalogue.
-            StudioTab.COVER -> CatalogueGate(
+            StudioTab.COVER -> if (standalone != null) {
+                NeedsGatewayState(
+                    title = "Covers need a gateway",
+                    message = "A cover is drawn on a computer. Pair its gateway to compose one here, " +
+                        "or generate a finished picture under Generate.",
+                    mode = standalone,
+                )
+            } else CatalogueGate(
+                // Covers are composed on the host itself, so they work without the model catalogue.
                 state = state,
                 ready = state.templates.isNotEmpty() && state.platforms.isNotEmpty(),
                 onRetry = viewModel::refresh,

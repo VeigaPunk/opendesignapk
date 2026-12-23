@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.theme.OpdFontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,7 +103,7 @@ internal fun JobDetailScreen(
                 detail.missing -> JobDetailStateFrame {
                     EmptyState(
                         title = "This job is gone",
-                        message = "The gateway no longer has a record of it.",
+                        message = "There is no record of it any more.",
                         actionLabel = "Back to jobs",
                         onAction = onBack,
                     )
@@ -130,9 +131,9 @@ internal fun JobDetailScreen(
 
     if (showCancel && job != null && job.status.isActive) {
         ConfirmDialog(
-            title = "Stop waiting for this job?",
-            message = cancelExplanation(job),
-            confirmLabel = "Stop waiting",
+            title = connectionText("Stop waiting for this job?", "Cancel this job?"),
+            message = connectionText(cancelExplanation(job), STANDALONE_CANCEL),
+            confirmLabel = connectionText("Stop waiting", "Cancel job"),
             onConfirm = {
                 vm.cancelOpenJob()
                 showCancel = false
@@ -311,7 +312,7 @@ private fun JobDetailContent(
             val request = prettyJson(job.input)
             if (request.isBlank()) {
                 Text(
-                    text = "The gateway did not store a request for this job.",
+                    text = "No request was stored for this job.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -345,7 +346,7 @@ private fun JobDetailContent(
                 val rows = errorDetailRows(failure.detail)
                 if (rows.isEmpty()) {
                     Text(
-                        text = "The gateway recorded no further detail.",
+                        text = "No further detail was recorded.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

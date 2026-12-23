@@ -56,6 +56,7 @@ object OpdStatus {
         "generating" -> "The model is generating"
         "downloading" -> "Downloading the result"
         "storing", "store" -> "Saving to the gateway"
+        "saving" -> "Saving on this phone"
         "compose" -> "Rendering the cover"
         else -> phase
     }

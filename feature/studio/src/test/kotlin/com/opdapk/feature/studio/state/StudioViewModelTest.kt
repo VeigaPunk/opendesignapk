@@ -772,4 +772,56 @@ class StudioViewModelTest {
         assertFalse(vm.canReuse(finished(JobKinds.AMR_IMAGE, """{"prompt":"no model"}""")))
         assertFalse(vm.canReuse(Job(id = "x", kind = JobKinds.AMR_IMAGE, status = JobStatus.FAILED)))
     }
+
+    // --- without a gateway -----------------------------------------------------------------------
+
+    @Test
+    fun theFormLoadsWithoutAGatewayAndDropsAPlatformChosenWithOne() = studioTest {
+        val gateway = StudioGateway().apply { mediaOnly = true }
+        val env = FakeStudioEnvironment(gateway, connectionFlow = MutableStateFlow(cloudSnapshot()))
+        val vm = readyStudio(env, SavedStateHandle(mapOf("studio.platform" to "youtube")))
+
+        assertTrue(vm.state.value.standalone)
+        assertNull(vm.state.value.catalogueError)
+        assertNull(vm.state.value.form.platformId)
+
+        vm.submit()
+        advanceUntilIdle()
+        assertNotNull("the price is still confirmed first", vm.state.value.confirm)
+        vm.confirmSubmit()
+        advanceUntilIdle()
+
+        assertEquals(listOf(false, true), gateway.confirmFlags)
+        assertTrue(gateway.imageRequests.all { it.platform == null })
+    }
+
+    @Test
+    fun aListAGatewayFailsToSendIsStillAnError() = studioTest {
+        val gateway = StudioGateway(catalogue = { throw notFound("models") })
+        val vm = StudioViewModel(FakeStudioEnvironment(gateway), SavedStateHandle())
+        advanceUntilIdle()
+
+        assertNotNull(vm.state.value.catalogueError)
+    }
+
+    @Test
+    fun aFailureWithoutAGatewayNeverSpeaksOfOne() {
+        val codes = listOf("unauthorized", "quota_exceeded", "rate_limited", "invalid_request", "conflict", "job_failed", "internal")
+        codes.forEach { code ->
+            val message = StudioErrors.from(
+                com.opdapk.core.network.GatewayException(code, "The service said no.", httpStatus = 400),
+                GenerationKind.VIDEO,
+                standalone = true,
+            )
+            val text = "${message.title} ${message.body} ${message.detail.orEmpty()}"
+            assertFalse("$code: $text", text.contains("gateway", ignoreCase = true) || text.contains("host", ignoreCase = true))
+        }
+        val offline = com.opdapk.core.network.GatewayException.transport(
+            com.opdapk.core.network.GatewayException.UNREACHABLE,
+            "Open Design Cloud could not be reached.",
+        )
+        assertEquals("Open Design is out of reach", StudioErrors.from(offline, standalone = true).title)
+        val needs = StudioErrors.from(com.opdapk.core.network.GatewayException.needsGateway(), standalone = true)
+        assertTrue(needs.needsSetup)
+    }
 }

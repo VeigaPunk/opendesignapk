@@ -70,6 +70,7 @@ import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.OpdSegmentedChoice
 import com.opdapk.core.designsystem.components.SchemaForm
+import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.schema.SchemaFields
 import com.opdapk.core.designsystem.schema.SchemaValues
 import com.opdapk.core.designsystem.theme.OpdSpacing
@@ -161,8 +162,11 @@ private fun GenerateForm(
             ModelSection(state = state, onSelect = viewModel::setModel)
         }
 
-        item(key = "platform") {
-            PlatformSection(state = state, onSelect = viewModel::setPlatform)
+        // Platforms and their sizes are a gateway's list; the model's own sizes are under Options.
+        if (!state.standalone) {
+            item(key = "platform") {
+                PlatformSection(state = state, onSelect = viewModel::setPlatform)
+            }
         }
 
         if (hasParameters(state)) {
@@ -242,7 +246,12 @@ private fun ModelSection(state: StudioUiState, onSelect: (String) -> Unit) {
             when {
                 chosen != null -> ModelNotes(chosen, state.form.kind)
                 chosenId != null -> ModelProblem("The catalogue no longer lists this model. Choose another one.")
-                options.isEmpty() -> ModelProblem("The gateway's catalogue has no model for this kind of media.")
+                options.isEmpty() -> ModelProblem(
+                    connectionText(
+                        gateway = "The gateway's catalogue has no model for this kind of media.",
+                        standalone = "Your Open Design account has no model for this kind of media.",
+                    ),
+                )
                 else -> state.shownIssues.model?.let { ModelProblem(it) }
             }
         }
@@ -456,7 +465,8 @@ private fun PromptSection(state: StudioUiState, limit: Int, viewModel: StudioVie
             supportingText = support?.let { text -> { Text(text) } },
             modifier = Modifier.fillMaxWidth(),
         )
-        TextButton(
+        // Drafting text is the gateway's job; the key is only for media.
+        if (!state.standalone) TextButton(
             onClick = viewModel::improvePrompt,
             enabled = !state.drafting,
             modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
@@ -656,7 +666,7 @@ private fun DurationControl(
     if (durations.isEmpty()) {
         EmptyState(
             title = "No durations published",
-            message = "This model publishes no clip length, so the gateway cannot set one.",
+            message = "This model publishes no clip length, so none can be set.",
         )
         return
     }

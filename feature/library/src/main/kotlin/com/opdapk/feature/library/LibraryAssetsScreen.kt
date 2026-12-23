@@ -82,6 +82,7 @@ import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.FileNameText
 import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.SkeletonCardList
+import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.components.edgeFade
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
@@ -186,8 +187,12 @@ internal fun LibraryAssetsScreen(
                     libraryEmpty -> EmptyState(
                         title = "Nothing here yet",
                         icon = Icons.Outlined.PhotoLibrary,
-                        message = "Generated images, renders and uploads appear here as the gateway stores them.",
-                        actionLabel = "Upload a file",
+                        message = connectionText(
+                            gateway = "Generated images, renders and uploads appear here as the gateway stores them.",
+                            standalone = "What you generate in Studio is saved on this phone and appears here. " +
+                                "You can also add an image to use as a reference.",
+                        ),
+                        actionLabel = connectionText("Upload a file", "Add a file"),
                         onAction = pickUploads,
                         modifier = Modifier
                             .fillMaxSize()

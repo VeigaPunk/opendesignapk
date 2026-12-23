@@ -25,7 +25,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import com.opdapk.core.designsystem.components.CostEstimateText
+import com.opdapk.core.designsystem.components.LocalStandaloneMode
 import com.opdapk.core.designsystem.components.OpdCard
+import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.BudgetStatus
 import com.opdapk.core.model.CostEstimate
@@ -150,7 +152,7 @@ fun StudioMessageCard(
             Text(text = message.body, style = MaterialTheme.typography.bodyMedium)
             if (!message.detail.isNullOrBlank() && message.detail != message.body) {
                 Text(
-                    text = "Gateway: ${message.detail}",
+                    text = "${connectionText("Gateway", "Open Design")}: ${message.detail}",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -172,6 +174,7 @@ fun BudgetLine(budget: BudgetStatus?, modifier: Modifier = Modifier) {
     val allowance = budget?.paidPerDay
     val remaining = budget?.remaining
     val text = when {
+        LocalStandaloneMode.current != null -> "Charged to your Open Design account. You see the price before it is sent."
         budget == null -> "Today's paid allowance is unknown."
         allowance == null -> "The gateway publishes no daily allowance."
         remaining == 0 -> "Today's $allowance paid generations are used up."

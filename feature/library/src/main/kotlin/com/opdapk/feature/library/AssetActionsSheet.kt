@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.FileNameText
+import com.opdapk.core.designsystem.components.GatewayWaysForward
+import com.opdapk.core.designsystem.components.LocalStandaloneMode
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
@@ -99,6 +101,7 @@ internal fun AssetActionsSheet(
     val actionBusy by vm.actionBusy.collectAsStateWithLifecycle()
 
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
+    val standalone = LocalStandaloneMode.current
 
     LaunchedEffect(panel) {
         when (panel) {
@@ -152,80 +155,96 @@ internal fun AssetActionsSheet(
                 )
             }
 
-            item {
-                SheetActionRow(
-                    icon = Icons.Outlined.AccountTree,
-                    title = "Send to Pipeline",
-                    description = "Probe, plan, render and publish from this file.",
-                    enabled = true,
-                    onClick = {
-                        onDismiss()
-                        onSendToPipeline(asset.id)
-                    },
-                )
-            }
-
-            item {
-                SheetActionRow(
-                    icon = Icons.Outlined.FolderOpen,
-                    title = "Send to a Design project",
-                    description = "Upload this file into a project's files.",
-                    enabled = true,
-                    expanded = panel == PANEL_PROJECT,
-                    onClick = {
-                        panel = if (panel == PANEL_PROJECT) null else PANEL_PROJECT
-                    },
-                )
-            }
-            if (panel == PANEL_PROJECT) {
+            if (standalone != null) {
                 item {
-                    ProjectsPanel(
-                        projects = projects,
-                        loading = projectsLoading,
-                        error = projectsError,
-                        busy = actionBusy,
-                        onRetry = vm::loadProjects,
-                        onSend = { projectId ->
-                            vm.pushOpenAsset(projectId)
+                    Column(
+                        modifier = Modifier.padding(OpdSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
+                    ) {
+                        Text(
+                            text = "Pipeline, Design projects and covers need a gateway on a computer.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        GatewayWaysForward(standalone)
+                    }
+                }
+            } else {
+                item {
+                    SheetActionRow(
+                        icon = Icons.Outlined.AccountTree,
+                        title = "Send to Pipeline",
+                        description = "Probe, plan, render and publish from this file.",
+                        enabled = true,
+                        onClick = {
                             onDismiss()
+                            onSendToPipeline(asset.id)
                         },
                     )
                 }
-            }
 
-            val imageOnly = asset.kind == AssetKind.IMAGE
-            item {
-                SheetActionRow(
-                    icon = Icons.Outlined.Wallpaper,
-                    title = "Make a cover from this image",
-                    description = if (imageOnly) {
-                        "Compose a platform cover with this image as the background."
-                    } else {
-                        "Only an image can be a cover background."
-                    },
-                    enabled = imageOnly,
-                    expanded = if (imageOnly) panel == PANEL_COVER else null,
-                    onClick = {
-                        if (imageOnly) {
-                            panel = if (panel == PANEL_COVER) null else PANEL_COVER
-                        }
-                    },
-                )
-            }
-            if (imageOnly && panel == PANEL_COVER) {
                 item {
-                    CoverPanel(
-                        platforms = platforms,
-                        templates = templates,
-                        loading = catalogLoading,
-                        error = catalogError,
-                        busy = actionBusy,
-                        onRetry = vm::loadPlatforms,
-                        onStart = { platformId, title, subtitle, templateId ->
-                            vm.composeCover(platformId, title, subtitle, templateId)
-                            onDismiss()
+                    SheetActionRow(
+                        icon = Icons.Outlined.FolderOpen,
+                        title = "Send to a Design project",
+                        description = "Upload this file into a project's files.",
+                        enabled = true,
+                        expanded = panel == PANEL_PROJECT,
+                        onClick = {
+                            panel = if (panel == PANEL_PROJECT) null else PANEL_PROJECT
                         },
                     )
+                }
+                if (panel == PANEL_PROJECT) {
+                    item {
+                        ProjectsPanel(
+                            projects = projects,
+                            loading = projectsLoading,
+                            error = projectsError,
+                            busy = actionBusy,
+                            onRetry = vm::loadProjects,
+                            onSend = { projectId ->
+                                vm.pushOpenAsset(projectId)
+                                onDismiss()
+                            },
+                        )
+                    }
+                }
+
+                val imageOnly = asset.kind == AssetKind.IMAGE
+                item {
+                    SheetActionRow(
+                        icon = Icons.Outlined.Wallpaper,
+                        title = "Make a cover from this image",
+                        description = if (imageOnly) {
+                            "Compose a platform cover with this image as the background."
+                        } else {
+                            "Only an image can be a cover background."
+                        },
+                        enabled = imageOnly,
+                        expanded = if (imageOnly) panel == PANEL_COVER else null,
+                        onClick = {
+                            if (imageOnly) {
+                                panel = if (panel == PANEL_COVER) null else PANEL_COVER
+                            }
+                        },
+                    )
+                }
+                if (imageOnly && panel == PANEL_COVER) {
+                    item {
+                        CoverPanel(
+                            platforms = platforms,
+                            templates = templates,
+                            loading = catalogLoading,
+                            error = catalogError,
+                            busy = actionBusy,
+                            onRetry = vm::loadPlatforms,
+                            onStart = { platformId, title, subtitle, templateId ->
+                                vm.composeCover(platformId, title, subtitle, templateId)
+                                onDismiss()
+                            },
+                        )
+                    }
                 }
             }
         }

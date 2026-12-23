@@ -38,6 +38,8 @@ import kotlinx.coroutines.Job as CoroutineJob
 data class StudioUiState(
     val tab: StudioTab = StudioTab.GENERATE,
     val loading: Boolean = true,
+    /** The phone generates with its own Open Design key, so what a gateway adds is not offered. */
+    val standalone: Boolean = false,
     val catalogueError: StudioMessage? = null,
     val models: List<AmrModel> = emptyList(),
     val platforms: List<Platform> = emptyList(),
@@ -183,6 +185,7 @@ class StudioViewModel(
             var online = false
             env.connection.collect { snapshot ->
                 val api = env.api
+                _state.update { it.copy(standalone = snapshot.isCloud) }
                 val cameBack = !online && snapshot.state == ConnectionState.ONLINE
                 online = snapshot.state == ConnectionState.ONLINE
                 // A quote from one gateway never confirms a submission on another.
@@ -216,9 +219,12 @@ class StudioViewModel(
             runCatching { api.amrModels() }
                 .onSuccess { fetchedModels = it.items.distinctBy(AmrModel::id) }
                 .onFailure { failure = it }
-            runCatching { api.platforms() }.onSuccess { fetchedPlatforms = it }.onFailure { failure = failure ?: it }
-            runCatching { api.composeTemplates() }
-                .onSuccess { fetchedTemplates = it }
+            // Without a gateway there are none, which is an answer and not a failure.
+            runCatching { api.platforms().also { fetchedPlatforms = it } }
+                .recoverCatching { if (it.isNeedsGateway) fetchedPlatforms = emptyList() else throw it }
+                .onFailure { failure = failure ?: it }
+            runCatching { api.composeTemplates().also { fetchedTemplates = it } }
+                .recoverCatching { if (it.isNeedsGateway) fetchedTemplates = emptyList() else throw it }
                 .onFailure { failure = failure ?: it }
             runCatching { api.status() }.onSuccess { status = it }.onFailure { failure = failure ?: it }
             if (failure is CancellationException) throw failure
@@ -241,8 +247,12 @@ class StudioViewModel(
                     platforms = platforms,
                     templates = templates,
                     status = status ?: current.status,
-                    catalogueError = failure?.let { StudioErrors.from(it) },
-                    form = form.copy(modelId = nextModel),
+                    catalogueError = failure?.let { describe(it) },
+                    // A platform chosen while a gateway was paired means nothing to the service itself.
+                    form = form.copy(
+                        modelId = nextModel,
+                        platformId = form.platformId.takeUnless { current.standalone },
+                    ),
                     cover = cover.copy(
                         templateId = cover.templateId ?: templates.firstOrNull()?.id,
                     ),
@@ -410,7 +420,7 @@ class StudioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                refuseReference(StudioErrors.from(e).body)
+                refuseReference(describe(e).body)
                 return@launch
             }
             addReference(asset)
@@ -430,6 +440,9 @@ class StudioViewModel(
         }
         handle[KEY_REFS] = ArrayList(_state.value.form.referenceIds)
     }
+
+    private fun describe(error: Throwable, kind: GenerationKind? = null): StudioMessage =
+        StudioErrors.from(error, kind, standalone = _state.value.standalone)
 
     private fun refuseReference(reason: String) {
         _state.update { it.copy(submitError = StudioMessage(title = "Reference not added", body = reason)) }
@@ -523,7 +536,7 @@ class StudioViewModel(
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 // Said under the prompt, where the button was pressed, not by the send button.
-                val message = StudioErrors.from(error)
+                val message = describe(error)
                 _state.update { it.copy(drafting = false, draftNote = "${message.title}. ${message.body}") }
             }
         }
@@ -656,7 +669,7 @@ class StudioViewModel(
                     }
                 } else {
                     pending = null
-                    val message = StudioErrors.from(e, s.kind)
+                    val message = describe(e, s.kind)
                     _state.update {
                         it.copy(
                             submitting = false,
@@ -673,7 +686,7 @@ class StudioViewModel(
             } catch (e: Exception) {
                 if (pending !== waiting) return@launch
                 pending = null
-                _state.update { it.copy(submitting = false, submitError = StudioErrors.from(e, s.kind)) }
+                _state.update { it.copy(submitting = false, submitError = describe(e, s.kind)) }
             }
         }
     }
@@ -689,7 +702,7 @@ class StudioViewModel(
                 _state.update {
                     it.copy(
                         pushNote = "The stop request did not go through, so this app is still waiting for " +
-                            "the job. ${StudioErrors.from(e).body}",
+                            "the job. ${describe(e).body}",
                     )
                 }
             }
@@ -784,7 +797,7 @@ class StudioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(coverSubmitting = false, coverError = StudioErrors.from(e)) }
+                _state.update { it.copy(coverSubmitting = false, coverError = describe(e)) }
             }
         }
     }
@@ -805,7 +818,7 @@ class StudioViewModel(
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    _state.update { it.copy(designProjectsError = StudioErrors.from(error).body) }
+                    _state.update { it.copy(designProjectsError = describe(error).body) }
                 }
         }
     }
@@ -823,7 +836,7 @@ class StudioViewModel(
                 .onFailure { error ->
                     if (error is CancellationException) throw error
                     _state.update {
-                        it.copy(pushing = false, pushNote = StudioErrors.from(error).body)
+                        it.copy(pushing = false, pushNote = describe(error).body)
                     }
                 }
         }
@@ -879,6 +892,8 @@ class StudioViewModel(
         val platformId = StudioJobs.lastCoverPlatform(jobs, platforms) ?: form.platformId
         return if (platformId == null) this else copy(cover = cover.copy(platformId = platformId))
     }
+
+    private val Throwable.isNeedsGateway: Boolean get() = this is GatewayException && isNeedsGateway
 
     private companion object {
         const val KEY_TAB = "studio.tab"

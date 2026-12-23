@@ -182,7 +182,7 @@ private fun referenceIssue(form: GenerateForm, model: AmrModel?): String? {
     val count = form.referenceIds.size
     if (count == 0) return null
     if (count > StudioLimits.GATEWAY_MAX_REFERENCES) {
-        return "The gateway takes at most ${StudioLimits.GATEWAY_MAX_REFERENCES} references."
+        return "A request takes at most ${StudioLimits.GATEWAY_MAX_REFERENCES} references."
     }
     if (model == null) return null
     if (!StudioModels.acceptsReferences(model)) return "This model does not accept reference images."
