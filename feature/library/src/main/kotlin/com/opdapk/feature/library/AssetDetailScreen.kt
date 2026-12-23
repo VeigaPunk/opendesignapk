@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.opdapk.core.designsystem.components.DisclosureAckSheet
+import com.opdapk.core.designsystem.components.accountName
 import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.theme.OpdFontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -772,6 +773,7 @@ private fun AssetFacts(asset: Asset) {
         }
         FactRow(label = "Added", value = formatTimestamp(asset.createdAt) ?: "Not recorded")
         FactRow(label = "Origin", value = asset.origin.label)
+        accountName(asset.account)?.let { FactRow(label = "Account", value = it) }
         FactRow(label = "AI generated", value = if (asset.synthetic) "Yes" else "No")
     }
 }

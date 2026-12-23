@@ -9,6 +9,7 @@ import com.opdapk.core.model.Device
 import com.opdapk.core.model.ErrorBody
 import com.opdapk.core.model.ErrorCodes
 import com.opdapk.core.model.Page
+import com.opdapk.core.network.GatewayEndpoint
 import com.opdapk.core.network.GatewayException
 import com.opdapk.gatewayRepository
 import com.opdapk.storedPairing
@@ -203,6 +204,20 @@ class SettingsViewModelTest {
 
             assertEquals(RevokeOutcome.Revoked(thisPhone = true), outcome)
             assertForgotten(store, repository)
+        }
+
+    @Test
+    fun `revoking this phone leaves the other accounts alone`() =
+        settingsTest { store, repository ->
+            store.add(storedPairing().copy(endpoint = GatewayEndpoint.parse("https://second.test:8790")), "second-token")
+            val vm = loadedViewModel(repository, thisPhone)
+
+            assertEquals(RevokeOutcome.Revoked(thisPhone = true), vm.revoke(thisPhone.id))
+            advanceUntilIdle()
+
+            assertEquals("second.test", store.pairing.value?.endpoint?.host)
+            assertEquals("second-token", store.token)
+            assertEquals(ConnectionState.ONLINE, repository.state.value.state)
         }
 
     @Test

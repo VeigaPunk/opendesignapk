@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,7 +28,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.opdapk.accounts.AccountsViewModel
+import com.opdapk.accounts.RemoveOutcome
 import com.opdapk.core.data.LocalAppGraph
+import com.opdapk.core.designsystem.components.LocalAccountNames
 import com.opdapk.core.designsystem.components.LocalStandaloneMode
 import com.opdapk.core.designsystem.components.StandaloneMode
 import com.opdapk.core.model.OPEN_DESIGN_CLOUD_URL
@@ -89,6 +93,11 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
 
     LaunchedEffect(sharing) {
         sharing.messages.collect { message -> snackbar.showMessage(message) }
+    }
+
+    // An account that could not be opened any more was removed; that must not go unsaid.
+    LaunchedEffect(graph) {
+        graph.gateway.notices.collect { message -> snackbar.showMessage(message, duration = SnackbarDuration.Long) }
     }
 
     LaunchedEffect(launch) {
@@ -155,13 +164,40 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
         }
     }
     val pairGateway: () -> Unit = { nav.navigate(PairingRoute()) { launchSingleTop = true } }
+    val addKey: () -> Unit = { nav.navigate(CloudKeyRoute()) { launchSingleTop = true } }
+    // A refused key makes way for the new one instead of staying behind as a dead entry.
+    val newKey: () -> Unit = { nav.navigate(CloudKeyRoute(replacing = connection.connectionId)) { launchSingleTop = true } }
+    val accounts: AccountsViewModel = viewModel(initializer = { AccountsViewModel(graph.gateway) })
+    val accountRows by accounts.accounts.collectAsStateWithLifecycle()
+    val saved by graph.gateway.saved.collectAsStateWithLifecycle()
+    val useAccount: (String) -> Unit = { id ->
+        scope.launch {
+            accounts.switchTo(id)?.let { name ->
+                nav.accountChanged()
+                snackbar.showMessage("Now using “$name”.")
+            }
+        }
+    }
+    // The account in use is gone from this phone: on to the next one, or back to the first screen.
+    val leftAccount: () -> Unit = {
+        val next = graph.gateway.saved.value.active
+        if (next == null) {
+            nav.toOnboarding()
+        } else {
+            nav.accountChanged()
+            scope.launch { snackbar.showMessage("Now using “${next.name}”.") }
+        }
+    }
     val standalone = if (connection.isCloud) {
         remember(nav) { StandaloneMode(pairGateway, openWeb = { openWeb(OPEN_DESIGN_CLOUD_URL) }) }
     } else {
         null
     }
 
-    CompositionLocalProvider(LocalStandaloneMode provides standalone) {
+    CompositionLocalProvider(
+        LocalStandaloneMode provides standalone,
+        LocalAccountNames provides { mark -> saved.items.firstOrNull { it.keyFingerprint == mark }?.name },
+    ) {
         OpdShell(
             area = area,
             connection = connection.state,
@@ -170,8 +206,13 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
             onAreaSelected = { target -> nav.navigateToArea(target) },
             onOpenSettings = { nav.navigate(SettingsAppRoute) { launchSingleTop = true } },
             onRetry = { scope.launch { graph.gateway.refresh() } },
-            onPairAgain = { nav.toOnboarding() },
-            onNewKey = { nav.navigate(CloudKeyRoute) { launchSingleTop = true } },
+            // With an account saved, pairing opens over it, so Back returns to what still works.
+            onPairAgain = { if (connection.pairing == null) nav.toOnboarding() else pairGateway() },
+            onNewKey = newKey,
+            accounts = accountRows,
+            onUseAccount = useAccount,
+            onAddKey = addKey,
+            onAddGateway = pairGateway,
             jobs = jobsFlow,
             onCancelJob = { id ->
                 scope.launch {
@@ -228,15 +269,19 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                     OnboardingScreen(
                         onScan = { nav.navigate(PairingRoute(scan = true)) { launchSingleTop = true } },
                         onManual = { nav.navigate(PairingRoute()) { launchSingleTop = true } },
-                        onUseKey = { nav.navigate(CloudKeyRoute) { launchSingleTop = true } },
+                        onUseKey = addKey,
                         onOpenCloud = { openWeb(OPEN_DESIGN_CLOUD_URL) },
                     )
                 }
 
-                composable<CloudKeyRoute> {
+                composable<CloudKeyRoute> { entry ->
                     CloudKeyScreen(
+                        replacing = entry.toRoute<CloudKeyRoute>().replacing,
                         onOpenConsole = { openWeb(OPEN_DESIGN_CONSOLE_URL) },
-                        onConnected = { nav.toStudio() },
+                        onConnected = { message ->
+                            nav.toStudio()
+                            if (message != null) scope.launch { snackbar.showMessage(message) }
+                        },
                         onBack = dropUnlessResumed { nav.popBackStack() },
                     )
                 }
@@ -263,17 +308,27 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                     SettingsScreen(
                         onBack = dropUnlessResumed { nav.popBackStack() },
                         onOpenLicences = { nav.navigate(LicensesRoute) { launchSingleTop = true } },
-                        onPairAgain = { nav.toOnboarding() },
-                        onPairDifferent = {
-                            nav.navigate(PairingRoute()) { launchSingleTop = true }
+                        accounts = accountRows,
+                        onUseAccount = useAccount,
+                        onRenameAccount = accounts::rename,
+                        onRemoveAccount = { id ->
+                            // Outlives the Settings screen, which may give way to another one here.
+                            scope.launch {
+                                when (val outcome = accounts.remove(id)) {
+                                    RemoveOutcome.Removed -> snackbar.showMessage("Removed from this phone.")
+                                    is RemoveOutcome.Failed -> snackbar.showMessage(outcome.message)
+                                    is RemoveOutcome.SwitchedTo, RemoveOutcome.NoneLeft -> leftAccount()
+                                }
+                            }
                         },
-                        onUseKey = { nav.navigate(CloudKeyRoute) { launchSingleTop = true } },
+                        onPairGateway = pairGateway,
+                        onAddKey = addKey,
+                        onNewKey = newKey,
                         onOpenDevices = { nav.navigate(DevicesRoute) { launchSingleTop = true } },
                         onOpenDesignService = { nav.navigate(OpenDesignRoute) { launchSingleTop = true } },
                         onOpenIntegrations = { nav.navigate(IntegrationsRoute) { launchSingleTop = true } },
                         onOpenMemory = { nav.navigate(MemoryRoute) { launchSingleTop = true } },
                         onOpenMarketplace = { nav.navigate(MarketplaceRoute) { launchSingleTop = true } },
-                        onMessage = { message -> snackbar.showMessage(message) },
                     )
                 }
 
@@ -281,7 +336,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                     DevicesScreen(
                         onBack = dropUnlessResumed { nav.popBackStack() },
                         onDeviceRevoked = { currentDevice ->
-                            if (currentDevice) nav.toOnboarding() else Unit
+                            if (currentDevice) leftAccount()
                         },
                         onMessage = { message -> snackbar.showMessage(message) },
                     )

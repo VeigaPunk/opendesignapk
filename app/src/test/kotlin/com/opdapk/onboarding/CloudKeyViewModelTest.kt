@@ -107,6 +107,31 @@ class CloudKeyViewModelTest {
     }
 
     @Test
+    fun `a second key is added and the first pasted again is only used`() = keyTest { model, _ ->
+        suspend fun add(key: String): String? {
+            model.paste(key)
+            model.connect()
+            advanceUntilIdle()
+            assertTrue(model.connected)
+            return model.consumeConnected()
+        }
+        assertNull(add(KEY))
+        assertEquals("Now using “Open Design key …zzzz”.", add("another-key-0123-zzzz"))
+        assertEquals("That key was already saved. Now using “Open Design key …6789”.", add(KEY))
+        assertEquals(2, store.connections.value.items.size)
+        assertEquals(KEY, store.token)
+    }
+
+    @Test
+    fun `an empty clipboard is said and changes nothing`() = keyTest { model, _ ->
+        model.setKeyText(KEY)
+        model.paste(" ")
+        assertTrue(model.error!!.contains("nothing to paste"))
+        assertEquals(KEY, model.key)
+        assertFalse(model.checking)
+    }
+
+    @Test
     fun `editing the key drops the check of the old one`() = keyTest { model, _ ->
         val held = CompletableDeferred<com.opdapk.core.model.Status>()
         service.onStatus = { held.await() }

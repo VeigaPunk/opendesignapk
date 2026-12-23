@@ -15,24 +15,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.opdapk.accounts.AccountRow
+import com.opdapk.accounts.AccountsCard
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.data.connection.ConnectionSnapshot
 import com.opdapk.core.data.settings.Settings
@@ -66,7 +62,7 @@ import com.opdapk.core.model.PipelineStatus
 import kotlinx.coroutines.launch
 
 /**
- * Gateway link, paired devices, appearance, and the one generation default that costs money.
+ * Connection in use, saved accounts, paired devices, appearance, and the one generation default that costs money.
  *
  * The whole screen is one vertical scroll; window insets are consumed before scrolling so the last
  * row stays reachable in landscape and at a large font scale.
@@ -76,15 +72,18 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenLicences: () -> Unit,
-    onPairAgain: () -> Unit,
-    onPairDifferent: () -> Unit = onPairAgain,
-    onUseKey: () -> Unit = onPairAgain,
+    accounts: List<AccountRow>,
+    onUseAccount: (String) -> Unit,
+    onRenameAccount: suspend (id: String, name: String) -> String?,
+    onRemoveAccount: (String) -> Unit,
+    onPairGateway: () -> Unit,
+    onAddKey: () -> Unit,
+    onNewKey: () -> Unit = onAddKey,
     onOpenDevices: () -> Unit = {},
     onOpenDesignService: () -> Unit = {},
     onOpenIntegrations: () -> Unit = {},
     onOpenMemory: () -> Unit = {},
     onOpenMarketplace: () -> Unit = {},
-    onMessage: suspend (String) -> Unit = {},
 ) {
     val graph = LocalAppGraph.current
     val settings by graph.settings.settings.collectAsStateWithLifecycle(Settings())
@@ -93,11 +92,10 @@ fun SettingsScreen(
     val devicesState by viewModel.devices.collectAsStateWithLifecycle()
 
     val cloud = connection.isCloud
-    var confirmUnpair by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     // Re-entering Settings after visiting the devices screen refreshes the known device count.
-    LifecycleResumeEffect(cloud) {
+    LifecycleResumeEffect(connection.connectionId, cloud) {
         if (!cloud) viewModel.load(force = true)
         onPauseOrDispose { }
     }
@@ -138,17 +136,27 @@ fun SettingsScreen(
                     CloudCard(
                         connection = connection,
                         onReconnect = { scope.launch { graph.gateway.refresh() } },
-                        onNewKey = onUseKey,
-                        onRemoveKey = { confirmUnpair = true },
+                        onNewKey = onNewKey,
                     )
                 } else {
                     GatewayCard(
                         connection = connection,
                         onReconnect = { scope.launch { graph.gateway.refresh() } },
-                        onPair = onPairDifferent,
-                        onUnpair = { confirmUnpair = true },
+                        onPair = onPairGateway,
                     )
                 }
+            }
+
+            Section("Accounts") {
+                AccountsCard(
+                    accounts = accounts,
+                    onUse = onUseAccount,
+                    onRename = onRenameAccount,
+                    onRemove = onRemoveAccount,
+                    onAddKey = onAddKey,
+                    onAddGateway = onPairGateway,
+                    launch = { block -> scope.launch { block() } },
+                )
             }
 
             // Both belong to a gateway; without one they would only lead to empty screens.
@@ -227,54 +235,7 @@ fun SettingsScreen(
                 )
             }
 
-            // Without a pairing the Gateway card already offers this.
-            if (connection.pairing != null) {
-                OutlinedButton(
-                    onClick = onPairDifferent,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
-                ) { Text(if (cloud) "Pair a gateway instead" else "Pair a different gateway") }
-            }
-            if (!cloud) {
-                TextButton(
-                    onClick = onUseKey,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
-                ) { Text(if (connection.pairing == null) "Use an Open Design key" else "Use an Open Design key instead") }
-            }
         }
-    }
-
-    if (confirmUnpair) {
-        AlertDialog(
-            onDismissRequest = { confirmUnpair = false },
-            title = { Text(if (cloud) "Remove the key?" else "Unpair this gateway?") },
-            text = {
-                Text(
-                    if (cloud) {
-                        "The key is removed from this phone. It still works elsewhere until you delete it in " +
-                            "the Cloud Console. Files you made stay on this phone and come back when you add " +
-                            "a key again."
-                    } else {
-                        "The device token is removed from this phone. You can pair again with a new code."
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmUnpair = false
-                        scope.launch {
-                            viewModel.forget().fold(
-                                onSuccess = { onPairAgain() },
-                                onFailure = { e ->
-                                    onMessage(e.message?.takeIf { it.isNotBlank() } ?: if (cloud) "The key could not be removed." else "The gateway could not be unpaired.")
-                                },
-                            )
-                        }
-                    },
-                ) { Text(if (cloud) "Remove key" else "Unpair", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmUnpair = false }) { Text("Keep") } },
-        )
     }
 }
 
@@ -359,7 +320,6 @@ private fun GatewayCard(
     connection: ConnectionSnapshot,
     onReconnect: () -> Unit,
     onPair: () -> Unit,
-    onUnpair: () -> Unit,
 ) {
     val pairing = connection.pairing
     val endpoint = pairing?.endpoint
@@ -426,13 +386,6 @@ private fun GatewayCard(
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         val buttonHeight = Modifier.heightIn(min = OpdSpacing.touchTarget)
-        if (pairing != null) {
-            TextButton(
-                onClick = onUnpair,
-                modifier = buttonHeight,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text("Unpair") }
-        }
         when {
             pairing == null -> if (connection.loaded) {
                 Button(onClick = onPair, modifier = buttonHeight) { Text("Pair a gateway") }
@@ -450,13 +403,12 @@ private fun GatewayCard(
     }
 }
 
-/** Open Design Cloud with the person's own key: whether it answers, where the key is, and how to end it. */
+/** Open Design Cloud with the person's own key: whether it answers and where the key is. */
 @Composable
 private fun CloudCard(
     connection: ConnectionSnapshot,
     onReconnect: () -> Unit,
     onNewKey: () -> Unit,
-    onRemoveKey: () -> Unit,
 ) {
     FlowRow(
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
@@ -489,11 +441,6 @@ private fun CloudCard(
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         val buttonHeight = Modifier.heightIn(min = OpdSpacing.touchTarget)
-        TextButton(
-            onClick = onRemoveKey,
-            modifier = buttonHeight,
-            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) { Text("Remove key") }
         if (connection.state == ConnectionState.UNAUTHORIZED) {
             Button(onClick = onNewKey, modifier = buttonHeight) { Text("Enter a new key") }
         } else {

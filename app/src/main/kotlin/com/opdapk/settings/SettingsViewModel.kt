@@ -104,6 +104,7 @@ class SettingsViewModel(private val gateway: GatewayRepository) : ViewModel() {
      */
     suspend fun revoke(id: String): RevokeOutcome {
         val api = gateway.api ?: return RevokeOutcome.Failed("Pair a gateway before removing a device.")
+        val connectionId = gateway.state.value.connectionId
         if (!_revoking.compareAndSet(expect = false, update = true)) return RevokeOutcome.Busy
         try {
             val device = (_devices.value as? DevicesUiState.Loaded)?.devices?.firstOrNull { it.id == id }
@@ -125,7 +126,7 @@ class SettingsViewModel(private val gateway: GatewayRepository) : ViewModel() {
                 }
             }
             if (!thisPhone) return RevokeOutcome.Revoked(thisPhone = false)
-            return when (val forgotten = forget().exceptionOrNull()) {
+            return when (val forgotten = forget(connectionId).exceptionOrNull()) {
                 null -> RevokeOutcome.Revoked(thisPhone = true)
                 else -> RevokeOutcome.Revoked(
                     thisPhone = true,
@@ -140,10 +141,11 @@ class SettingsViewModel(private val gateway: GatewayRepository) : ViewModel() {
 
     /**
      * Forgets the gateway on this phone: the stored pairing and its token. It never needs the
-     * gateway, so it works the same when the gateway cannot be reached.
+     * gateway, so it works the same when the gateway cannot be reached. [connectionId] is the saved
+     * connection it belongs to; without one it is the connection in use.
      */
-    suspend fun forget(): Result<Unit> = try {
-        gateway.unpair()
+    suspend fun forget(connectionId: String? = null): Result<Unit> = try {
+        if (connectionId == null) gateway.unpair() else gateway.remove(connectionId)
         Result.success(Unit)
     } catch (e: CancellationException) {
         throw e

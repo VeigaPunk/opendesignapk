@@ -32,13 +32,13 @@ class OpdApplication : Application() {
 
     /**
      * Open Design Cloud without a gateway. The store is one per process, because a generation that
-     * is still running keeps writing to it while a client is replaced.
+     * is still running keeps writing to it while another key is in use.
      */
     private fun cloudConnection(): CloudConnection {
         val endpoints = cloudEndpoints()
         val store = CloudStore(File(filesDir, "cloud"))
         val inspector = AndroidMediaInspector()
-        return CloudConnection(endpoints.endpoint) { key, onKeyRejected ->
+        return CloudConnection(endpoints.endpoint, store) { key, onKeyRejected ->
             CloudGateway(endpoints, store, key, inspector, onKeyRejected)
         }
     }

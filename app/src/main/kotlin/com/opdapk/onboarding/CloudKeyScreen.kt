@@ -36,8 +36,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -67,18 +69,24 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CloudKeyScreen(onOpenConsole: () -> Unit, onConnected: () -> Unit, onBack: () -> Unit) {
+fun CloudKeyScreen(
+    onOpenConsole: () -> Unit,
+    onConnected: (message: String?) -> Unit,
+    onBack: () -> Unit,
+    replacing: String? = null,
+) {
     val graph = LocalAppGraph.current
-    val model: CloudKeyViewModel = viewModel { CloudKeyViewModel(graph.gateway) }
+    val model: CloudKeyViewModel = viewModel { CloudKeyViewModel(graph.gateway, replacing) }
     val keyboard = LocalSoftwareKeyboardController.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     var shown by remember { mutableStateOf(false) }
 
     if (shown) KeepOffScreenshots()
     LaunchedEffect(model.connected) {
         if (model.connected) {
-            model.consumeConnected()
-            onConnected()
+            onConnected(model.consumeConnected())
         }
     }
 
@@ -95,7 +103,7 @@ fun CloudKeyScreen(onOpenConsole: () -> Unit, onConnected: () -> Unit, onBack: (
                 expandedHeight = opdTopBarExpandedHeight(),
                 colors = opdTopBarColors(scrolled = scroll.canScrollBackward),
                 title = {
-                    Text("Use an Open Design key", maxLines = 2, modifier = Modifier.semantics { heading() })
+                    Text("Add an Open Design key", maxLines = 2, modifier = Modifier.semantics { heading() })
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -116,15 +124,31 @@ fun CloudKeyScreen(onOpenConsole: () -> Unit, onConnected: () -> Unit, onBack: (
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
         ) {
             Text(
-                text = "Open the Cloud Console, sign in and create a key under API keys. " +
-                    "Then copy it and paste it here. " +
-                    "What you generate is charged to that Open Design account.",
+                text = "Sign in to the Cloud Console in your browser, create a key under API keys and copy it. " +
+                    "Then come back and paste it here.",
                 style = MaterialTheme.typography.bodyLarge,
             )
-            OutlinedButton(
+            Button(
                 onClick = onOpenConsole,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) { Text("Open the Cloud Console") }
+            Text(
+                text = "This app never asks for your Open Design password. What you generate is charged to the " +
+                    "account the key belongs to.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // The clipboard is read on this tap and never before it.
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        val clip = clipboard.getClipEntry()?.clipData
+                        model.paste(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString())
+                    }
+                },
+                enabled = !model.checking,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            ) { Text("Paste the key") }
             OutlinedTextField(
                 value = model.key,
                 onValueChange = model::setKeyText,
@@ -183,7 +207,7 @@ fun CloudKeyScreen(onOpenConsole: () -> Unit, onConnected: () -> Unit, onBack: (
             }
             Text(
                 text = "Design projects, Pipeline and publishing still need a gateway on your computer. " +
-                    "You can pair one later in Settings.",
+                    "You can pair one in Settings and switch between them.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -205,7 +229,11 @@ private fun KeepOffScreenshots() {
  * The typed key and its check. The key lives in memory only: it is not in the saved state, which
  * Android writes to disk, and it is dropped as soon as the service has accepted it.
  */
-internal class CloudKeyViewModel(private val gateway: GatewayRepository) : ViewModel() {
+internal class CloudKeyViewModel(
+    private val gateway: GatewayRepository,
+    /** The saved key that the new one takes the place of, or null to add one. */
+    private val replacing: String? = null,
+) : ViewModel() {
 
     var key by mutableStateOf("")
         private set
@@ -226,6 +254,7 @@ internal class CloudKeyViewModel(private val gateway: GatewayRepository) : ViewM
     val canSubmit: Boolean get() = !checking && !connected && key.isNotBlank()
 
     private var check: Job? = null
+    private var message: String? = null
 
     fun setKeyText(text: String) {
         check?.cancel()
@@ -236,17 +265,31 @@ internal class CloudKeyViewModel(private val gateway: GatewayRepository) : ViewM
         canRetry = false
     }
 
+    /** Fills the field with what the person chose to paste; it is checked only when they connect. */
+    fun paste(text: String?) {
+        if (text.isNullOrBlank()) {
+            error = "There is nothing to paste yet. Copy the key in the Cloud Console first."
+        } else {
+            setKeyText(text)
+        }
+    }
+
     fun connect() {
         if (!canSubmit) return
         checking = true
         error = null
         canRetry = false
         check = viewModelScope.launch {
-            val result = gateway.connectCloud(key)
+            val result = gateway.connectCloud(key, replacing)
             checking = false
             result.fold(
-                onSuccess = {
+                onSuccess = { saved ->
                     key = ""
+                    message = when {
+                        saved.alreadySaved -> "That key was already saved. Now using “${saved.connection.name}”."
+                        gateway.saved.value.items.size > 1 -> "Now using “${saved.connection.name}”."
+                        else -> null
+                    }
                     connected = true
                 },
                 onFailure = { failure ->
@@ -257,8 +300,9 @@ internal class CloudKeyViewModel(private val gateway: GatewayRepository) : ViewM
         }
     }
 
-    /** Acknowledges the navigation [connected] asked for. */
-    fun consumeConnected() {
+    /** Acknowledges the navigation [connected] asked for and returns what to say after it, if anything. */
+    fun consumeConnected(): String? {
         connected = false
+        return message.also { message = null }
     }
 }
