@@ -52,26 +52,30 @@ class Notices(private val context: Context) {
             .build()
     }
 
+    /** Replaces the progress line. Android shows the service's first notice even without the permission. */
+    fun update(runs: List<ActiveRun>) = show(null, WORKING_ID, working(runs))
+
     fun question(projectId: String, name: String) = result(projectId, name, "Has a question for you")
 
     fun finished(projectId: String, name: String, pause: Pause?) = result(projectId, name, pause?.title ?: "Ready to look at")
 
     fun clear(projectId: String) = manager.cancel(projectId, RESULT_ID)
 
-    private fun result(projectId: String, name: String, text: String) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-        val notification = NotificationCompat.Builder(context, RESULTS)
+    private fun result(projectId: String, name: String, text: String) = show(
+        projectId, RESULT_ID,
+        NotificationCompat.Builder(context, RESULTS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(name)
             .setContentText(text)
             .setContentIntent(open(projectId))
             .setAutoCancel(true)
-            .build()
-        manager.notify(projectId, RESULT_ID, notification)
+            .build(),
+    )
+
+    private fun show(tag: String?, id: Int, notification: Notification) {
+        val allowed = Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (allowed) manager.notify(tag, id, notification)
     }
 
     private fun open(projectId: String?): PendingIntent = PendingIntent.getActivity(

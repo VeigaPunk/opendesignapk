@@ -4,7 +4,6 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.opdcode.CoderApplication
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +42,7 @@ class BuildService : Service() {
         scope.launch {
             // The system drops updates that come faster than a few a second.
             runs.active.sample(700).distinctUntilChanged().collect {
-                if (it.isNotEmpty()) runCatching { NotificationManagerCompat.from(this@BuildService).notify(Notices.WORKING_ID, notices.working(it)) }
+                if (it.isNotEmpty()) notices.update(it)
             }
         }
     }
