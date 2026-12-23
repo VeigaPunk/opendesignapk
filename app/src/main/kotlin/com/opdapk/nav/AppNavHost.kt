@@ -27,6 +27,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.opdapk.core.data.LocalAppGraph
+import com.opdapk.core.model.OPEN_DESIGN_CLOUD_URL
 import com.opdapk.core.model.ShellArea
 import com.opdapk.core.model.StudioRoute
 import com.opdapk.core.network.UriUploadSource
@@ -45,6 +46,7 @@ import com.opdapk.onboarding.PairingScreen
 import com.opdapk.settings.DevicesScreen
 import com.opdapk.settings.SettingsScreen
 import com.opdapk.shell.OpdShell
+import com.opdapk.shell.openWebLink
 import com.opdapk.shell.showMessage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -203,6 +205,11 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                 OnboardingScreen(
                     onScan = { nav.navigate(PairingRoute(scan = true)) { launchSingleTop = true } },
                     onManual = { nav.navigate(PairingRoute()) { launchSingleTop = true } },
+                    onOpenCloud = {
+                        if (!openWebLink(appContext, OPEN_DESIGN_CLOUD_URL)) {
+                            scope.launch { snackbar.showMessage("No browser on this phone can open Open Design.") }
+                        }
+                    },
                 )
             }
 

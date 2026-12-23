@@ -61,6 +61,11 @@ class UrlPolicyTest {
     }
 
     @Test
+    fun `the Open Design web app is a link the browser hand-off accepts`() {
+        assertEquals(com.opdapk.core.model.OPEN_DESIGN_CLOUD_URL, externalWebLink(com.opdapk.core.model.OPEN_DESIGN_CLOUD_URL))
+    }
+
+    @Test
     fun anOrdinaryWebLinkMayGoToTheBrowser() {
         assertEquals("https://www.example.org/docs", externalWebLink("https://www.example.org/docs"))
         assertEquals("https://example.org/a?b=c", externalWebLink("  https://example.org/a?b=c  "))

@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,14 +38,15 @@ import com.opdapk.R
 import com.opdapk.core.designsystem.theme.OpdSpacing
 
 /**
- * First run: what this app is, what it needs from the host, and the two ways to connect.
+ * First run: what this app is, what it needs from the host, the two ways to connect, and the way in
+ * that needs no host at all: Open Design's own web app.
  *
  * The whole column scrolls, and no child claims the leftover height with `weight`, so a tall
  * headline at font scale 2.0 or a short landscape viewport still reaches both buttons. Insets are
  * applied before the scroll, so the scrollable area is the safe area.
  */
 @Composable
-fun OnboardingScreen(onScan: () -> Unit, onManual: () -> Unit) {
+fun OnboardingScreen(onScan: () -> Unit, onManual: () -> Unit, onOpenCloud: () -> Unit) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(
             modifier = Modifier
@@ -86,6 +88,7 @@ fun OnboardingScreen(onScan: () -> Unit, onManual: () -> Unit) {
                     ) {
                         Text("Enter the address instead")
                     }
+                    CloudOption(onOpenCloud)
                 }
             }
         }
@@ -118,6 +121,32 @@ private fun Introduction() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         WhatYouNeed()
+    }
+}
+
+/** For someone with no gateway to pair with: Open Design in a browser tab, signed in there. */
+@Composable
+private fun CloudOption(onOpenCloud: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = OpdSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "No computer nearby?",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = onOpenCloud,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+        ) {
+            Text("Use Open Design on the web")
+        }
     }
 }
 
