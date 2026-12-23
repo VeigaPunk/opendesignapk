@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext has to be allowed here because Android cannot express "private addresses only", and a model
+  server on the home network (Ollama, vLLM) usually speaks plain HTTP. The rule is enforced in code:
+  HostRule refuses http:// for any public name, and PrivateAddressGuard checks the address that was
+  really connected to. The preview serves its own origin and never loads http://.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -1,0 +1,643 @@
+{
+ "source": "https://github.com/nexu-io/open-design",
+ "commit": "cf58d3857424853f2307c92566c48cdd314c2c12",
+ "systems": [
+  {
+   "id": "default",
+   "name": "Neutral Modern",
+   "category": "Starter",
+   "description": "A clean, product-oriented default. Use when the brief doesn't call for a specific mood — good for B2B tools, dashboards, and utility pages.",
+   "swatches": [
+    "#fafafa",
+    "#ffffff",
+    "#111111",
+    "#6b6b6b",
+    "#2f6feb"
+   ],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "warm-editorial",
+   "name": "Warm Editorial",
+   "category": "Starter",
+   "description": "A serif-led magazine aesthetic. Terracotta accent on warm off-white paper — good for long-form, editorial, and brand-led marketing pages.",
+   "swatches": [
+    "#fbf6ee",
+    "#fffdf8",
+    "#201914",
+    "#7a6d63",
+    "#9b5b32"
+   ],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "tom-modern",
+   "name": "Tom Modern Design",
+   "category": "Starter",
+   "description": "Editorial-technical design system. Neutral canvas, single vermillion accent, sharp corners, Geist typography, hard shadows, structured composition.",
+   "swatches": [
+    "#fafafa",
+    "#ffffff",
+    "#27272a",
+    "#71717a",
+    "#ff5a00"
+   ],
+   "origin": "Tom-Opencart/tom-modern-html-style-rule (MIT) via Open Design"
+  },
+  {
+   "id": "kami",
+   "name": "kami (紙 / 纸)",
+   "category": "Editorial & Print",
+   "description": "Editorial paper system: warm parchment canvas, ink-blue accent, serif-led hierarchy. Built for resumes, one-pagers, white papers, portfolios, slide decks — anything that should feel like high-quality print rather than UI. Multilingual by design (EN · zh-CN · ja).",
+   "swatches": [
+    "#f5f4ed",
+    "#faf9f5",
+    "#141413",
+    "#504e49",
+    "#1b365d"
+   ],
+   "origin": "tw93/kami (MIT) via Open Design"
+  },
+  {
+   "id": "minimal",
+   "name": "Minimal",
+   "category": "Modern & Minimal",
+   "description": "Stripped-back design emphasizing whitespace, clean typography, and restrained color for maximum clarity and focus.",
+   "swatches": [
+    "#ffffff",
+    "#fafafa",
+    "#111111",
+    "#777777",
+    "#111111"
+   ],
+   "origin": "bergside/awesome-design-skills (MIT) via Open Design"
+  },
+  {
+   "id": "modern",
+   "name": "Modern",
+   "category": "Modern & Minimal",
+   "description": "Contemporary editorial style with serif typography, minimal palettes, and clean layouts for polished digital products.",
+   "swatches": [
+    "#f7f8fc",
+    "#ffffff",
+    "#111827",
+    "#6b7280",
+    "#4f46e5"
+   ],
+   "origin": "bergside/awesome-design-skills (MIT) via Open Design"
+  },
+  {
+   "id": "shadcn",
+   "name": "Shadcn",
+   "category": "Modern & Minimal",
+   "description": "Shadcn/ui-inspired design with minimal, clean components, monochrome palette, and utility-first patterns.",
+   "swatches": [
+    "#ffffff",
+    "#ffffff",
+    "#111827",
+    "#64748b",
+    "#000000"
+   ],
+   "origin": "bergside/awesome-design-skills (MIT) via Open Design"
+  },
+  {
+   "id": "material",
+   "name": "Material",
+   "category": "Professional & Corporate",
+   "description": "Google's Material Design with layered surfaces, dynamic theming, built-in motion, and responsive cross-platform patterns.",
+   "swatches": [
+    "#f8fafd",
+    "#ffffff",
+    "#202124",
+    "#5f6368",
+    "#1a73e8"
+   ],
+   "origin": "bergside/awesome-design-skills (MIT) via Open Design"
+  },
+  {
+   "id": "dashboard",
+   "name": "Dashboard",
+   "category": "Professional & Corporate",
+   "description": "Dark-themed cloud-platform aesthetic with modular grids, glass-like panels, and strong data hierarchy for productivity dashboards.",
+   "swatches": [
+    "#f4f7fb",
+    "#ffffff",
+    "#111827",
+    "#64748b",
+    "#0ea5e9"
+   ],
+   "origin": "bergside/awesome-design-skills (MIT) via Open Design"
+  },
+  {
+   "id": "glassmorphism",
+   "name": "Glassmorphism",
+   "category": "Morphism & Effects",
+   "description": "Frosted glass effect with translucent layers, subtle blur, and luminous borders for depth and modern elegance.",
+   "swatches": [
+    "#eef6ff",
+    "#102033",
+    "#60708a",
+    "#4f8cff"
+   ],
+   "origin": "bergside/awesome-design-skills (MIT) via Open Design"
+  },
+  {
+   "id": "neobrutalism",
+   "name": "Neobrutalism",
+   "category": "Bold & Expressive",
+   "description": "Modern take on brutalism with bold borders, vivid accent colors, and raw, high-contrast layouts on warm surfaces.",
+   "swatches": [
+    "#fff4cf",
+    "#fffaf0",
+    "#2a1810",
+    "#8a6652",
+    "#d24b1f"
+   ],
+   "origin": "bergside/awesome-design-skills (MIT) via Open Design"
+  },
+  {
+   "id": "linear-app",
+   "name": "Linear",
+   "category": "Productivity & SaaS",
+   "description": "Project management. Ultra-minimal, precise, purple accent.",
+   "swatches": [
+    "#08090a",
+    "#191a1b",
+    "#f7f8f8",
+    "#8a8f98",
+    "#5e6ad2"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "vercel",
+   "name": "Vercel",
+   "category": "Developer Tools",
+   "description": "Frontend deployment. Black and white precision, Geist font.",
+   "swatches": [
+    "#ffffff",
+    "#ffffff",
+    "#171717",
+    "#666666",
+    "#0070f3"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "stripe",
+   "name": "Stripe",
+   "category": "Fintech & Crypto",
+   "description": "Payment infrastructure. Signature purple gradients, weight-300 elegance.",
+   "swatches": [
+    "#ffffff",
+    "#ffffff",
+    "#061b31",
+    "#64748d",
+    "#533afd"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "notion",
+   "name": "Notion",
+   "category": "Productivity & SaaS",
+   "description": "All-in-one workspace. Warm minimalism, serif headings, soft surfaces.",
+   "swatches": [
+    "#ffffff",
+    "#f6f5f4",
+    "#615d59",
+    "#0075de"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "supabase",
+   "name": "Supabase",
+   "category": "Backend & Data",
+   "description": "Open-source Firebase alternative. Dark emerald theme, code-first.",
+   "swatches": [
+    "#171717",
+    "#1c1c1c",
+    "#fafafa",
+    "#898989",
+    "#3ecf8e"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "raycast",
+   "name": "Raycast",
+   "category": "Developer Tools",
+   "description": "Productivity launcher. Sleek dark chrome, vibrant gradient accents.",
+   "swatches": [
+    "#07080a",
+    "#101111",
+    "#f9f9f9",
+    "#9c9c9d",
+    "#ff6363"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "cursor",
+   "name": "Cursor",
+   "category": "Developer Tools",
+   "description": "AI-first code editor. Sleek dark interface, gradient accents.",
+   "swatches": [
+    "#f2f1ed",
+    "#e6e5e0",
+    "#26251e",
+    "#f54e00"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "expo",
+   "name": "Expo",
+   "category": "Developer Tools",
+   "description": "React Native platform. Dark theme, tight letter-spacing, code-centric.",
+   "swatches": [
+    "#ffffff",
+    "#f6f7f9",
+    "#0b0d12",
+    "#6b7280",
+    "#000020"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "resend",
+   "name": "Resend",
+   "category": "Productivity & SaaS",
+   "description": "Email API. Minimal dark theme, monospace accents.",
+   "swatches": [
+    "#000000",
+    "#000000",
+    "#f0f0f0",
+    "#5c5c5c",
+    "#ff801f"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "posthog",
+   "name": "PostHog",
+   "category": "Backend & Data",
+   "description": "Product analytics. Playful hedgehog branding, developer-friendly dark UI.",
+   "swatches": [
+    "#fdfdf8",
+    "#eeefe9",
+    "#4d4f46",
+    "#65675e",
+    "#f54e00"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "sentry",
+   "name": "Sentry",
+   "category": "Backend & Data",
+   "description": "Error monitoring. Dark dashboard, data-dense, pink-purple accent.",
+   "swatches": [
+    "#1f1633",
+    "#150f23",
+    "#ffffff",
+    "#9d96b3",
+    "#6a5fc1"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "mintlify",
+   "name": "Mintlify",
+   "category": "Productivity & SaaS",
+   "description": "Documentation platform. Clean, green-accented, reading-optimized.",
+   "swatches": [
+    "#ffffff",
+    "#ffffff",
+    "#0d0d0d",
+    "#666666",
+    "#18e299"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "airbnb",
+   "name": "Airbnb",
+   "category": "E-Commerce & Retail",
+   "description": "Travel marketplace. Warm coral accent, photography-driven, rounded UI.",
+   "swatches": [
+    "#ffffff",
+    "#ffffff",
+    "#222222",
+    "#6a6a6a",
+    "#ff385c"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "spotify",
+   "name": "Spotify",
+   "category": "Media & Consumer",
+   "description": "Music streaming. Vibrant green on dark, bold type, album-art-driven.",
+   "swatches": [
+    "#121212",
+    "#181818",
+    "#ffffff",
+    "#b3b3b3",
+    "#1ed760"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "figma",
+   "name": "Figma",
+   "category": "Design & Creative",
+   "description": "Collaborative design tool. Vibrant multi-color, playful yet professional.",
+   "swatches": [
+    "#ffffff",
+    "#ffffff",
+    "#000000",
+    "#000000"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "apple",
+   "name": "Apple",
+   "category": "Media & Consumer",
+   "description": "Consumer electronics. Premium white space, SF Pro, cinematic imagery.",
+   "swatches": [
+    "#ffffff",
+    "#f5f5f7",
+    "#1d1d1f",
+    "#6e6e73",
+    "#0071e3"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "framer",
+   "name": "Framer",
+   "category": "Design & Creative",
+   "description": "Website builder. Bold black and blue, motion-first, design-forward.",
+   "swatches": [
+    "#000000",
+    "#090909",
+    "#ffffff",
+    "#0099ff"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  },
+  {
+   "id": "claude",
+   "name": "Claude (Anthropic)",
+   "category": "AI & LLM",
+   "description": "Anthropic's AI assistant. Warm terracotta accent, clean editorial layout.",
+   "swatches": [
+    "#f5f4ed",
+    "#faf9f5",
+    "#141413",
+    "#5e5d59",
+    "#c96442"
+   ],
+   "origin": "VoltAgent/awesome-design-md (MIT) via Open Design"
+  }
+ ],
+ "templates": [
+  {
+   "id": "web-prototype",
+   "name": "Web page",
+   "category": "Sites",
+   "description": "General-purpose desktop web prototype. Single self-contained HTML file built by copying the seed `assets/template.html` and pasting section layouts from `references/layouts.md`. Default for any landing / marketing / docs / SaaS page when no more specific skill matches.",
+   "starter": "Build a landing page for a neighbourhood bakery that takes pre-orders for weekend sourdough.",
+   "craft": [
+    "anti-ai-slop"
+   ],
+   "files": [
+    "assets/template.html",
+    "references/checklist.md",
+    "references/layouts.md"
+   ],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "saas-landing",
+   "name": "Product landing",
+   "category": "Sites",
+   "description": "Single-page SaaS landing with hero, features, social proof, pricing, and CTA. Respects the active DESIGN.md color/typography/layout tokens.",
+   "starter": "Build a landing page for a tool that turns meeting recordings into decisions, with pricing.",
+   "craft": [
+    "typography",
+    "color",
+    "anti-ai-slop",
+    "laws-of-ux"
+   ],
+   "files": [],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "waitlist-page",
+   "name": "Waitlist",
+   "category": "Sites",
+   "description": "Minimal pre-launch landing with email capture, brand logo, and optional decorative layer. Reads DESIGN.md for colors, typography, and layout rules. Best for: product launches, beta signups, early access programs, indie projects.",
+   "starter": "Build a waitlist page for a design tool: minimal, one email field and one call to action.",
+   "craft": [
+    "anti-ai-slop"
+   ],
+   "files": [
+    "assets/template.html",
+    "references/checklist.md"
+   ],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "pricing-page",
+   "name": "Pricing page",
+   "category": "Sites",
+   "description": "A standalone pricing page — header, plan tiers, feature comparison table, and an FAQ.",
+   "starter": "Build a pricing page with three plans, a yearly toggle, a comparison table and an FAQ.",
+   "craft": [
+    "laws-of-ux"
+   ],
+   "files": [],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "blog-post",
+   "name": "Article",
+   "category": "Sites",
+   "description": "A long-form article / blog post — masthead, hero image placeholder, article body with figures and pull quotes, author byline, related posts.",
+   "starter": "Build a long-form article about how a small team rebuilt its release process.",
+   "craft": [
+    "typography",
+    "typography-hierarchy",
+    "typography-hierarchy-editorial",
+    "rtl-and-bidi"
+   ],
+   "files": [],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "docs-page",
+   "name": "Documentation",
+   "category": "Sites",
+   "description": "A documentation page — inline-start nav, scrollable article body, inline-end table of contents.",
+   "starter": "Build a documentation page for a payments API: navigation, code samples and a table of contents.",
+   "craft": [
+    "typography",
+    "typography-hierarchy",
+    "typography-hierarchy-editorial",
+    "rtl-and-bidi"
+   ],
+   "files": [],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "dashboard",
+   "name": "Dashboard",
+   "category": "Apps",
+   "description": "Admin / analytics dashboard in a single HTML file. Fixed left sidebar, top bar with user/search, main grid of KPI cards and one or two charts.",
+   "starter": "Build an analytics dashboard for an online shop with KPIs, a sales chart and recent orders.",
+   "craft": [
+    "state-coverage",
+    "accessibility-baseline",
+    "laws-of-ux"
+   ],
+   "files": [],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "kanban-board",
+   "name": "Kanban board",
+   "category": "Apps",
+   "description": "Kanban / task board with columns (To do / In progress / In review / Done), draggable-looking cards, assignee avatars, swimlanes, and a top filter bar.",
+   "starter": "Build a working kanban board for a five-person team, with cards that move between columns.",
+   "craft": [
+    "state-coverage",
+    "laws-of-ux"
+   ],
+   "files": [],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "mobile-app",
+   "name": "Mobile app screen",
+   "category": "Apps",
+   "description": "A mobile-app screen rendered inside a pixel-accurate iPhone 15 Pro frame on the page.",
+   "starter": "Build the home screen of a running app with today's plan and weekly progress.",
+   "craft": [
+    "state-coverage",
+    "animation-discipline"
+   ],
+   "files": [
+    "assets/template.html",
+    "references/checklist.md",
+    "references/layouts.md"
+   ],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "mobile-onboarding",
+   "name": "Mobile onboarding",
+   "category": "Apps",
+   "description": "A multi-screen mobile onboarding flow rendered as three phone frames side by side — splash, value-prop, sign-in. Status bar, swipe dots, primary CTA.",
+   "starter": "Build a three-screen onboarding for a meditation app: welcome, benefits and sign in.",
+   "craft": [
+    "state-coverage",
+    "animation-discipline",
+    "accessibility-baseline",
+    "form-validation",
+    "laws-of-ux"
+   ],
+   "files": [],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "gamified-app",
+   "name": "Gamified app",
+   "category": "Apps",
+   "description": "A multi-frame gamified mobile-app prototype — three phone frames on a dark showcase stage. Frame 1: cover / poster, Frame 2: today's quests with XP ribbons and a level bar, Frame 3: quest detail. Vivid quest tiles, level ribbon, bottom tab bar.",
+   "starter": "Build a habit app with daily quests, XP and a streak counter that works.",
+   "craft": [
+    "state-coverage",
+    "animation-discipline"
+   ],
+   "files": [],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "contact-widget",
+   "name": "Contact widget",
+   "category": "Apps",
+   "description": "Self-contained floating chat widget with welcome screen, social links, meeting button, and message input. Single HTML file, zero dependencies.",
+   "starter": "Build a floating contact widget with a short form and clear success and error states.",
+   "craft": [
+    "anti-ai-slop"
+   ],
+   "files": [],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "web-prototype-taste-editorial",
+   "name": "Editorial page",
+   "category": "Styles",
+   "description": "Editorial-minimalist web prototype. Warm monochrome canvas, serif display + grotesque body, 1px hairline borders, muted pastel chips, generous macro-whitespace, ambient micro-motion.",
+   "starter": "Build an editorial homepage for an independent architecture studio.",
+   "craft": [
+    "anti-ai-slop"
+   ],
+   "files": [],
+   "origin": "Leonxlnx/taste-skill (MIT) via Open Design"
+  },
+  {
+   "id": "web-prototype-taste-soft",
+   "name": "Soft premium page",
+   "category": "Styles",
+   "description": "Apple-tier soft web prototype. Silver/cream canvas, double-bezel cards, button-in-button CTAs, generous squircle radii, spring motion, ambient mesh.",
+   "starter": "Build a calm, premium product page for a pair of wireless headphones.",
+   "craft": [
+    "anti-ai-slop"
+   ],
+   "files": [],
+   "origin": "Leonxlnx/taste-skill (MIT) via Open Design"
+  },
+  {
+   "id": "web-prototype-taste-brutalist",
+   "name": "Brutalist page",
+   "category": "Styles",
+   "description": "Swiss industrial-print web prototype. Newsprint canvas, monolithic black grotesque, viewport-bleeding numerals, hairline grid dividers, hazard-red accent, ASCII syntax decoration.",
+   "starter": "Build a brutalist event page for a two-day typography conference.",
+   "craft": [
+    "anti-ai-slop"
+   ],
+   "files": [],
+   "origin": "Leonxlnx/taste-skill (MIT) via Open Design"
+  },
+  {
+   "id": "kami-landing",
+   "name": "Paper one-pager",
+   "category": "Styles",
+   "description": "Produce a print-grade single-page kami (紙 / 纸) document — warm parchment canvas, ink-blue accent, serif at one weight, no italic, no cool grays. The output reads like a professional white paper or studio one-pager, not an app UI. Multilingual by design (EN · zh-CN · ja). One self-contained HTML file, zero dependencies.",
+   "starter": "Build a print-like one-pager for an indie studio that ships a soundscape app for focus.",
+   "craft": [
+    "anti-ai-slop"
+   ],
+   "files": [],
+   "origin": "tw93/kami (MIT) via Open Design"
+  }
+ ],
+ "craft": [
+  "accessibility-baseline",
+  "animation-discipline",
+  "anti-ai-slop",
+  "color",
+  "form-validation",
+  "laws-of-ux",
+  "rtl-and-bidi",
+  "state-coverage",
+  "typography",
+  "typography-hierarchy",
+  "typography-hierarchy-editorial"
+ ]
+}
