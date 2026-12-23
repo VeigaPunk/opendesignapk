@@ -1,0 +1,172 @@
+package com.opdcode.run
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.opdcode.AppGraph
+import com.opdcode.data.KeyDraft
+import com.opdcode.data.ModelRef
+import com.opdcode.data.testCipher
+import com.opdcode.engine.ProviderServer
+import com.opdcode.engine.agent.PreviewChecker
+import com.opdcode.engine.agent.PreviewReport
+import com.opdcode.engine.agent.Turn
+import com.opdcode.engine.agent.json
+import com.opdcode.engine.json
+import com.opdcode.engine.net.ErrorFix
+import com.opdcode.engine.net.arr
+import com.opdcode.engine.net.at
+import com.opdcode.engine.net.text
+import com.opdcode.engine.provider.Protocol
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class ProjectSessionTest {
+    private val provider = ProviderServer()
+    private lateinit var graph: AppGraph
+    private lateinit var session: ProjectSession
+
+    @Before fun open() {
+        graph = graph()
+        val key = graph.keys.save(KeyDraft(null, "custom-openai", "Mine", Protocol.CHAT, provider.server.url("/v1").toString(), "sk-0123456789ab"))
+        val project = graph.projects.create("Bakery", "default", null, ModelRef(key.id, "m"))
+        session = graph.runs.session(project.id)
+    }
+
+    @After fun close() = provider.close()
+
+    private fun graph() = AppGraph(ApplicationProvider.getApplicationContext(), testCipher, provider.client, { PreviewChecker { _, _ -> PreviewReport("ok") } })
+
+    private fun reply(text: String) = provider.stream("""{"choices":[{"delta":{"content":${JsonPrimitive(text)}},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5}}""")
+
+    private fun write(path: String, content: String) = provider.stream(
+        """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c$path","function":{"name":"write_file","arguments":${JsonPrimitive(json("path" to path, "content" to content))}}}]},"finish_reason":"tool_calls"}]}""",
+    )
+
+    private fun settled(from: ProjectSession = session) = runBlocking { withTimeout(10_000) { from.run.first { !it.running } } }
+
+    private fun waitFor(what: () -> Boolean) = runBlocking {
+        withTimeout(10_000) {
+            while (!what()) {
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                kotlinx.coroutines.delay(10)
+            }
+        }
+    }
+
+    private fun answers() = session.chat.value!!.turns.filterIsInstance<Turn.Assistant>()
+
+    @Test fun `a request builds files, keeps hand edits apart and can be undone`() {
+        write("index.html", "one")
+        reply("Ready")
+        session.send("Build a bakery page")
+        assertNull(settled().pause)
+        assertEquals("Build a bakery page", session.versions.list().single().label)
+        assertFalse(session.chat.value!!.open)
+
+        session.files.write("mine.css", "body{}")
+        write("index.html", "two")
+        reply("Changed")
+        session.send("Make it blue")
+        settled()
+        assertEquals(listOf("Build a bakery page", "Your edits", "Make it blue"), session.versions.list().map { it.label })
+        repeat(2) { provider.next() }
+        val sent = provider.next().json().at("messages").arr!!.last().at("content").text!!
+        assertTrue("the model hears about hand edits", "changed files by hand" in sent && sent.endsWith("Make it blue"))
+
+        val turn = answers().last { it.version != null }
+        var said: String? = null
+        session.undo(turn.id) { said = it }
+        waitFor { said != null }
+        assertEquals("one", session.files.readText("index.html"))
+        assertTrue("undo takes back the answer, not the person's own file", session.files.exists("mine.css"))
+        waitFor { answers().none { it.id == turn.id && it.version != null } }
+    }
+
+    @Test fun `a rejected key pauses with the way to fix it and the request can go on`() {
+        provider.answer(401, "{}")
+        session.send("Build")
+        val pause = settled().pause!!
+        assertEquals("Key rejected by Mine", pause.title)
+        assertEquals(ErrorFix.OPEN_KEYS, pause.fix)
+        assertTrue(session.chat.value!!.open)
+
+        // The app is closed here; the next start knows the request is unfinished.
+        val later = graph().runs.session(session.projectId)
+        runBlocking { withTimeout(5_000) { later.chat.first { it != null } } }
+        assertEquals("This was interrupted", later.run.value.pause?.title)
+        reply("Done")
+        later.resume()
+        assertNull(settled(later).pause)
+        assertEquals(1, later.chat.value!!.turns.filterIsInstance<Turn.User>().size)
+    }
+
+    @Test fun `a question waits for its answer and stop ends the run`() {
+        provider.stream("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"q","function":{"name":"ask_user","arguments":"{\"question\":\"Which colour?\",\"choices\":[\"Blue\"]}"}}]},"finish_reason":"tool_calls"}]}""")
+        session.send("Build")
+        waitFor { session.run.value.question != null }
+        assertEquals(Question("Which colour?", listOf("Blue")), session.run.value.question)
+        assertTrue(graph.runs.active.value.single().waiting)
+        session.stop()
+        assertEquals("Stopped", settled().pause?.title)
+
+        session.resume()
+        waitFor { session.run.value.question != null }
+        reply("Blue it is")
+        session.answer("Blue")
+        assertNull(settled().pause)
+        waitFor { graph.runs.active.value.isEmpty() }
+    }
+
+    @Test fun `the time limit keeps the work and says why it paused`() {
+        write("index.html", "one")
+        provider.stream("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"q","function":{"name":"ask_user","arguments":"{\"question\":\"Go on?\"}"}}]},"finish_reason":"tool_calls"}]}""")
+        session.send("Build")
+        waitFor { session.run.value.question != null }
+        graph.runs.pauseForTimeLimit()
+        assertEquals("Android paused this", settled().pause?.title)
+        assertTrue(session.files.exists("index.html"))
+        assertNotNull(session.versions.list().singleOrNull())
+    }
+
+    @Test fun `running work is a data-sync foreground service that shows what it does`() {
+        provider.stream("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"q","function":{"name":"ask_user","arguments":"{\"question\":\"Go on?\"}"}}]},"finish_reason":"tool_calls"}]}""")
+        session.send("Build")
+        waitFor { session.run.value.question != null }
+        val started = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedService
+        assertEquals(BuildService::class.java.name, started.component?.className)
+        assertEquals("Bakery", graph.runs.active.value.single().name)
+        session.stop()
+        settled()
+    }
+
+    @Test fun `a project deleted while it runs does not come back`() {
+        provider.stream("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"q","function":{"name":"ask_user","arguments":"{\"question\":\"Go on?\"}"}}]},"finish_reason":"tool_calls"}]}""")
+        session.send("Build")
+        waitFor { session.run.value.question != null }
+        graph.deleteProject(session.projectId)
+        settled()
+        val folder = java.io.File(ApplicationProvider.getApplicationContext<Application>().filesDir, "projects/${session.projectId}")
+        waitFor { !folder.exists() }
+        assertTrue(graph.projects.projects.value.isEmpty())
+    }
+
+    private companion object {
+        val testCipher = testCipher()
+    }
+}

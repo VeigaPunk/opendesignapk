@@ -31,3 +31,6 @@ include(":feature:studio")
 include(":feature:design")
 include(":feature:pipeline")
 include(":feature:library")
+
+// OPD Code: the standalone coding app. It shares :core:designsystem and nothing else.
+include(":coder")

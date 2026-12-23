@@ -1,0 +1,55 @@
+package com.opdcode.data
+
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class ThemeMode { DARK, LIGHT, SYSTEM }
+
+/** One model of one key: two keys of the same provider can bill different accounts. */
+@Serializable
+data class ModelRef(val keyId: String, val modelId: String)
+
+@Serializable
+data class Settings(
+    val theme: ThemeMode = ThemeMode.DARK,
+    val favourites: List<ModelRef> = emptyList(),
+    /** Newest first. The first one is what a new project starts with. */
+    val recents: List<ModelRef> = emptyList(),
+    /** Models that answered that they cannot call tools. */
+    val withoutTools: Set<ModelRef> = emptySet(),
+    /** The system permission dialog is shown at most once by this app. */
+    val askedForNotifications: Boolean = false,
+)
+
+class SettingsStore(folder: File) {
+    private val file = JsonFile(File(folder, "settings.json"), Settings.serializer()) { Settings() }
+    private val state = MutableStateFlow(file.read())
+
+    val settings: StateFlow<Settings> = state.asStateFlow()
+
+    @Synchronized
+    fun update(change: (Settings) -> Settings) {
+        val next = change(state.value)
+        if (next == state.value) return
+        file.write(next)
+        state.value = next
+    }
+
+    fun toggleFavourite(model: ModelRef) = update {
+        it.copy(favourites = if (model in it.favourites) it.favourites - model else it.favourites + model)
+    }
+
+    fun used(model: ModelRef) = update { it.copy(recents = (listOf(model) + (it.recents - model)).take(8)) }
+
+    fun forgetKey(keyId: String) = update {
+        it.copy(
+            favourites = it.favourites.filter { ref -> ref.keyId != keyId },
+            recents = it.recents.filter { ref -> ref.keyId != keyId },
+            withoutTools = it.withoutTools.filter { ref -> ref.keyId != keyId }.toSet(),
+        )
+    }
+}

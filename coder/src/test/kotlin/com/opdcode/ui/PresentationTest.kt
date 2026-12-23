@@ -1,0 +1,113 @@
+package com.opdcode.ui
+
+import com.opdcode.data.ApiKey
+import com.opdcode.data.ModelList
+import com.opdcode.data.ModelRef
+import com.opdcode.data.Settings
+import com.opdcode.data.StoredModels
+import com.opdcode.engine.agent.CallRecord
+import com.opdcode.engine.agent.ChatLog
+import com.opdcode.engine.agent.Turn
+import com.opdcode.engine.net.ApiError
+import com.opdcode.engine.net.ErrorKind
+import com.opdcode.engine.net.explain
+import com.opdcode.engine.protocol.TokenUsage
+import com.opdcode.engine.provider.ModelInfo
+import com.opdcode.engine.provider.Protocol
+import com.opdcode.ui.common.CodeColors
+import com.opdcode.ui.common.Highlighter
+import com.opdcode.ui.common.TokenKind
+import com.opdcode.ui.common.dollars
+import com.opdcode.ui.common.highlightedLines
+import com.opdcode.ui.common.shortCount
+import com.opdcode.ui.models.PickerRow
+import com.opdcode.ui.models.facts
+import com.opdcode.ui.models.pickerRows
+import com.opdcode.ui.workspace.ChatItem
+import com.opdcode.ui.workspace.chatItems
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PresentationTest {
+    private fun call(id: String, result: String? = "ok") = CallRecord(id, "write_file", "{}", result, summary = "Wrote $id")
+    private fun usage(input: Long, output: Long) = TokenUsage(input = input, output = output)
+
+    @Test fun `the chat groups steps and adds up one request`() {
+        val log = ChatLog(listOf(
+            Turn.User(1, 0, "Build"),
+            Turn.Assistant(2, 0, "On it", calls = listOf(call("a"), call("b")), usage = usage(100, 10), costUsd = 0.1),
+            Turn.Assistant(3, 0, "", calls = listOf(call("c")), usage = usage(200, 20), costUsd = 0.2),
+            Turn.User(4, 0, "[note]", automatic = true),
+            Turn.Assistant(5, 0, "Done", usage = usage(300, 30), costUsd = 0.3, modelName = "M", version = 7),
+            Turn.User(6, 0, "More"),
+            Turn.Assistant(7, 0, "Next", usage = usage(1, 1)),
+        ))
+        val items = chatItems(log, running = false)
+        assertEquals(listOf("Said", "Answer", "Steps", "Answer", "Summary", "Said", "Answer", "Summary"), items.map { it::class.simpleName })
+        assertEquals(3, (items[2] as ChatItem.Steps).calls.size)
+        val sum = items[4] as ChatItem.Summary
+        assertEquals(600L to 60L, sum.input to sum.output)
+        assertEquals(0.6, sum.costUsd!!, 1e-9)
+        assertTrue(sum.undoable && sum.turnId == 5L)
+        assertNull("no price known, none shown", (items.last() as ChatItem.Summary).costUsd)
+        assertFalse("no total while it is still adding up", chatItems(log, running = true).last() is ChatItem.Summary)
+        assertEquals("keys are unique", items.size, items.map { it.key }.toSet().size)
+    }
+
+    @Test fun `the picker puts favourites first, searches every word and hides keys that are off`() {
+        fun key(id: String, label: String, enabled: Boolean = true) = ApiKey(id, "openai", label, Protocol.RESPONSES, "https://a.example", enabled = enabled)
+        fun list(vararg ids: String) = ModelList(StoredModels(fetched = ids.map { ModelInfo(it) }))
+        val keys = listOf(key("1", "Work"), key("2", "Home"), key("3", "Off", enabled = false))
+        val lists = mapOf("1" to list("gpt-big", "gpt-small"), "2" to list("gpt-big"), "3" to list("gpt-hidden"))
+        val settings = Settings(favourites = listOf(ModelRef("2", "gpt-big"), ModelRef("3", "gpt-hidden")), recents = listOf(ModelRef("1", "gpt-small")))
+        val rows = pickerRows(keys, lists, settings, "", null)
+        assertEquals(listOf("Favourites", "Recent", "Work", "Home"), rows.filterIsInstance<PickerRow.Title>().map { it.text })
+        assertTrue(rows.filterIsInstance<PickerRow.Model>().none { it.ref.keyId == "3" })
+        val found = pickerRows(keys, lists, settings, "big WORK", null).filterIsInstance<PickerRow.Model>()
+        assertEquals(listOf(ModelRef("1", "gpt-big")), found.map { it.ref })
+        assertEquals(setOf("2"), pickerRows(keys, lists, settings, "", "2").filterIsInstance<PickerRow.Model>().map { it.ref.keyId }.toSet())
+    }
+
+    @Test fun `numbers are short and honest`() {
+        assertEquals(listOf("950", "8.2K", "128K", "200K", "1M", "1M"), listOf(950L, 8_192, 128_000, 200_000, 1_000_000, 1_048_576).map(::shortCount))
+        assertEquals(listOf("$0", "$0.0042", "$0.31", "$12.50", "$3"), listOf(0.0, 0.0042, 0.31, 12.5, 3.0).map(::dollars))
+        assertEquals("200K context · 64K out · $4 in, $20 out per 1M", facts(ModelInfo("m", contextTokens = 200_000, maxOutputTokens = 64_000, inputPrice = 4.0, outputPrice = 20.0), null))
+        assertEquals("", facts(ModelInfo("m"), null))
+    }
+
+    @Test fun `every failure has a title, a next step and no raw code`() {
+        ErrorKind.entries.forEach { kind ->
+            val text = ApiError(kind, status = 418).explain("Acme", "model-x")
+            assertTrue(kind.name, text.title.isNotBlank() && text.message.length > 20)
+            assertFalse(kind.name, "418" in text.title + text.message)
+        }
+    }
+
+    @Test fun `markup, embedded script and style are coloured where they are`() {
+        val page = "<p class=\"a\">Hi</p>\n<style>a{color:#fff}</style>\n<script>\n// note\nconst x = 'y'\n</script><!-- end"
+        val found = Highlighter.tokens(page, "html").map { page.substring(it.start, it.end) to it.kind }
+        assertTrue(("<p" to TokenKind.TAG) in found)
+        assertTrue(("\"a\"" to TokenKind.STRING) in found)
+        assertTrue(("#fff" to TokenKind.NUMBER) in found)
+        assertTrue(("// note" to TokenKind.COMMENT) in found)
+        assertTrue(("const" to TokenKind.KEYWORD) in found)
+        assertTrue("an open comment runs to the end", ("<!-- end" to TokenKind.COMMENT) in found)
+    }
+
+    @Test fun `lines keep every character and long files stay quick`() {
+        val black = androidx.compose.ui.graphics.Color.Black
+        val colors = CodeColors(black, black, black, black, black, black)
+        File("src/main/assets/od/templates").walk().filter { it.extension in setOf("html", "md", "css") }.forEach { file ->
+            val text = file.readText()
+            assertEquals(file.path, text.replace("\r", ""), highlightedLines(text, file.extension, colors).joinToString("\n") { it.text })
+        }
+        val big = "const a = \"x\"; // c\n".repeat(20_000)
+        val start = System.nanoTime()
+        assertEquals(20_001, highlightedLines(big, "js", colors).size)
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 5_000)
+    }
+}

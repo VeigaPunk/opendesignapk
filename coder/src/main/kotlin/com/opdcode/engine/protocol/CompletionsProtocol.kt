@@ -1,0 +1,165 @@
+package com.opdcode.engine.protocol
+
+import com.opdcode.engine.net.SseEvent
+import com.opdcode.engine.net.arr
+import com.opdcode.engine.net.at
+import com.opdcode.engine.net.flag
+import com.opdcode.engine.net.long
+import com.opdcode.engine.net.number
+import com.opdcode.engine.net.obj
+import com.opdcode.engine.net.text
+import com.opdcode.engine.provider.ModelFilter
+import com.opdcode.engine.provider.ModelInfo
+import com.opdcode.engine.provider.ModelPage
+import com.opdcode.engine.provider.ReasoningEcho
+import com.opdcode.engine.provider.Target
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonArrayBuilder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.Request
+
+/** Chat Completions, the format most other providers and local servers copy. See [Quirks] for the rest. */
+object CompletionsProtocol : ChatProtocol {
+    private const val LARGEST_OUTPUT = 64_000L
+
+    override fun chat(target: Target, request: ChatRequest): Request {
+        val quirks = target.preset.quirks
+        val body = buildJsonObject {
+            put("model", request.model.id)
+            put("stream", true)
+            if (quirks.streamUsage) putJsonObject("stream_options") { put("include_usage", true) }
+            val limit = request.model.maxOutputTokens
+            if (quirks.outputLimitField != null && limit != null) put(quirks.outputLimitField, minOf(limit, LARGEST_OUTPUT))
+            putJsonArray("messages") {
+                if (request.system.isNotBlank()) {
+                    addJsonObject {
+                        put("role", "system")
+                        put("content", request.system)
+                    }
+                }
+                request.messages.forEach { message(it) }
+            }
+            if (request.tools.isNotEmpty()) {
+                putJsonArray("tools") {
+                    request.tools.forEach { tool ->
+                        addJsonObject {
+                            put("type", "function")
+                            putJsonObject("function") {
+                                put("name", tool.name)
+                                put("description", tool.description)
+                                put("parameters", tool.schema)
+                            }
+                        }
+                    }
+                }
+                quirks.toolFlags.forEach { put(it, true) }
+            }
+        }
+        return Request.Builder().url(target.url("chat/completions")).bearer(target.secret).json(body).build()
+    }
+
+    private fun JsonArrayBuilder.message(message: Message) {
+        when (message) {
+            is Message.User -> addJsonObject {
+                put("role", "user")
+                if (message.images.isEmpty()) {
+                    put("content", message.text)
+                } else {
+                    putJsonArray("content") {
+                        addJsonObject {
+                            put("type", "text")
+                            put("text", message.text)
+                        }
+                        message.images.forEach { image ->
+                            addJsonObject {
+                                put("type", "image_url")
+                                putJsonObject("image_url") { put("url", "data:${image.mediaType};base64,${image.base64}") }
+                            }
+                        }
+                    }
+                }
+            }
+
+            is Message.Assistant -> {
+                val raw = message.raw.obj
+                if (raw != null) {
+                    // Reasoning here is not signed, and DeepSeek refuses a request that leaves it out.
+                    add(raw)
+                } else {
+                    addJsonObject {
+                        put("role", "assistant")
+                        put("content", message.text)
+                    }
+                }
+            }
+
+            is Message.ToolResults -> message.results.forEach { result ->
+                addJsonObject {
+                    put("role", "tool")
+                    put("tool_call_id", result.callId)
+                    put("content", if (result.failed) "Error: ${result.text}" else result.text)
+                }
+            }
+        }
+    }
+
+    override fun models(target: Target, page: String?): Request =
+        Request.Builder().url(target.url("models")).bearer(target.secret).build()
+
+    override fun readModels(target: Target, body: JsonElement): ModelPage {
+        // Together answers with a bare array, everyone else with {"data": [...]}.
+        val items = body.arr ?: body.at("data").arr ?: body.at("models").arr ?: JsonArray(emptyList())
+        return ModelPage(items.mapNotNull { model(it.obj ?: return@mapNotNull null, target.preset.id) })
+    }
+
+    private fun model(item: JsonObject, presetId: String): ModelInfo? {
+        val id = item["id"].text ?: item["name"].text ?: return null
+        val type = item["type"].text
+        val chat = type == null || type in CHAT_TYPES
+        val usable = item["active"].flag != false && item.at("capabilities", "completion_chat").flag != false
+        if (!chat || !usable || !ModelFilter.canChat(id, presetId)) return null
+
+        val parameters = item["supported_parameters"].arr?.mapNotNull { it.text }
+        val tags = item["tags"].arr?.mapNotNull { it.text }
+        val inputs = (item.at("architecture", "input_modalities") ?: item["input_modalities"]).arr?.mapNotNull { it.text }
+        val perToken = presetId in PRICED_PER_TOKEN
+        return ModelInfo(
+            id = id,
+            name = item["name"].text ?: item["display_name"].text ?: id,
+            contextTokens = CONTEXT_FIELDS.firstNotNullOfOrNull { item[it].long } ?: item.at("top_provider", "context_length").long,
+            maxOutputTokens = item.at("top_provider", "max_completion_tokens").long
+                ?: OUTPUT_FIELDS.firstNotNullOfOrNull { item[it].long },
+            inputPrice = price(item, perToken, "prompt", "input"),
+            outputPrice = price(item, perToken, "completion", "output"),
+            cachedInputPrice = price(item, perToken, "input_cache_read"),
+            tools = parameters?.contains("tools") ?: tags?.contains("tool-use") ?: item.at("capabilities", "function_calling").flag,
+            vision = inputs?.contains("image") ?: tags?.takeIf { "vision" in it }?.let { true }
+                ?: item.at("capabilities", "vision").flag ?: item["supports_image_in"].flag,
+            reasoning = parameters?.any { it == "reasoning" || it == "include_reasoning" }
+                ?: tags?.contains("reasoning") ?: item.at("capabilities", "reasoning").flag ?: item["supports_reasoning"].flag,
+            created = item["created"].long,
+        )
+    }
+
+    /** Dollars per million tokens. Providers whose price unit is not documented get no price at all. */
+    private fun price(item: JsonObject, perToken: Boolean, vararg names: String): Double? {
+        if (!perToken) return null
+        val value = names.firstNotNullOfOrNull { item.at("pricing", it).number } ?: return null
+        // OpenRouter marks "depends on the routed model" with -1.
+        return if (value < 0) null else value * 1_000_000
+    }
+
+    private val CHAT_TYPES = setOf("language", "chat", "code", "model", "llm", "text-generation", "base")
+    private val PRICED_PER_TOKEN = setOf("openrouter", "vercel")
+    private val CONTEXT_FIELDS =
+        listOf("context_length", "context_window", "max_context_length", "max_model_len", "context_size")
+    private val OUTPUT_FIELDS = listOf("max_output_tokens", "max_completion_tokens", "max_tokens")
+
+    override fun reader(target: Target): StreamReader = CompletionsReader(target.preset.quirks.echo, target.secret)
+}

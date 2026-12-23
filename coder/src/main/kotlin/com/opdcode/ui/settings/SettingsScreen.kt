@@ -1,0 +1,90 @@
+package com.opdcode.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Policy
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.opdapk.core.designsystem.components.OpdSegmentedChoice
+import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdcode.BuildConfig
+import com.opdcode.data.ThemeMode
+import com.opdcode.ui.common.ActionRow
+import com.opdcode.ui.common.LocalGraph
+import com.opdcode.ui.common.LocalMessages
+import com.opdcode.ui.common.OpdBar
+import com.opdcode.ui.common.Quiet
+import com.opdcode.ui.common.SectionTitle
+import com.opdcode.ui.common.openInBrowser
+
+private val THEMES = listOf(ThemeMode.DARK to "Dark", ThemeMode.LIGHT to "Light", ThemeMode.SYSTEM to "System")
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onLicences: () -> Unit) {
+    val graph = LocalGraph.current
+    val messages = LocalMessages.current
+    val context = LocalContext.current
+    val settings by graph.settings.settings.collectAsState()
+    val keys by graph.keys.keys.collectAsState()
+    val scroll = rememberScrollState()
+    val source = graph.catalogue.index.source
+    Scaffold(topBar = { OpdBar("Settings", scroll.canScrollBackward, onBack) }, contentWindowInsets = WindowInsets.safeDrawing) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
+                ActionRow(Icons.Outlined.Key, "Keys", if (keys.isEmpty()) "None yet" else keys.joinToString { it.label }, onKeys)
+
+                SectionTitle("Theme", Modifier.padding(horizontal = OpdSpacing.lg))
+                OpdSegmentedChoice(
+                    THEMES.map { it.second }, THEMES.indexOfFirst { it.first == settings.theme },
+                    { index -> graph.settings.update { it.copy(theme = THEMES[index].first) } }, Modifier.padding(horizontal = OpdSpacing.lg),
+                )
+
+                SectionTitle("Privacy", Modifier.padding(horizontal = OpdSpacing.lg))
+                Paragraph(
+                    "The app has no server, no account and no analytics. Your requests, attached pictures and the project's files go from this phone straight to the provider whose model you picked. " +
+                        "What the provider keeps is up to its own terms.",
+                )
+                Paragraph(
+                    "Keys are encrypted with a key that never leaves this phone's secure storage. They are left out of backups, never written to a log, and sent only to the address shown in Keys. " +
+                        "Previewed pages cannot reach them.",
+                )
+
+                SectionTitle("About", Modifier.padding(horizontal = OpdSpacing.lg))
+                Paragraph(
+                    "OPD Code ${BuildConfig.VERSION_NAME}, built on Open Design's open-source design systems and templates. It is an independent app, not made or endorsed by Open Design. " +
+                        "Design systems named after a company are aesthetic inspiration, not official or affiliated.",
+                )
+                ActionRow(Icons.Outlined.Code, "Open Design's source", source) { if (!openInBrowser(context, source)) messages("No browser is installed") }
+                ActionRow(Icons.Outlined.Policy, "Open-source licences", "Everything this app is made of", onLicences)
+                Quiet("Bundled content from commit ${graph.catalogue.index.commit.take(12)}", Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Paragraph(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.xs),
+    )
+}
