@@ -4,7 +4,7 @@
 
 OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and Pornhub — plus the small host-side gateway, `opdgw`, that does the work.
 
-This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites on the phone with your own model keys. [It has its own section below](#opd-code); everything else on this page is about OPD Studio.
+This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.1.0.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
 
 OPD Studio never holds a provider secret. AMR keys, Open Design tokens and platform tokens stay on the host; the phone holds one per-device token for the gateway. It defaults to the dark studio palette and uses JetBrains Mono Nerd Font Mono NL throughout the Compose frontend (System and Light remain selectable in Settings).
 
@@ -51,6 +51,8 @@ NOTICE               Third-party components and their licences
 Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` explains the module boundaries and conventions.
 
 ## OPD Code
+
+**[Download the APK (0.1.0)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.1.0.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
 
 Describe a page on your phone and watch a model write it: real HTML, CSS and JavaScript files, a live preview, the code, and a way back to every earlier version. The app talks straight to the model provider with your own key. There is no gateway, no account and no server of ours in between.
 
