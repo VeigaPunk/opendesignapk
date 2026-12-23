@@ -2,18 +2,23 @@ package com.opdapk.core.data
 
 import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.opdapk.core.data.connection.CloudConnection
 import com.opdapk.core.data.connection.GatewayRepository
 import com.opdapk.core.data.jobs.JobsRepository
 import com.opdapk.core.data.pairing.DataStorePairingStore
 import com.opdapk.core.data.pairing.PairingStore
 import com.opdapk.core.data.settings.SettingsRepository
 import com.opdapk.core.data.token.KeystoreTokenCipher
+import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.GatewayEndpoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
@@ -28,6 +33,7 @@ import okhttp3.OkHttpClient
 class AppGraph(
     context: Context,
     createApi: (GatewayEndpoint, () -> String?) -> GatewayApi,
+    cloud: CloudConnection? = null,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -36,9 +42,18 @@ class AppGraph(
 
     val pairing: PairingStore = DataStorePairingStore(context, KeystoreTokenCipher())
 
-    val gateway: GatewayRepository = GatewayRepository(pairing, createApi, scope)
+    val gateway: GatewayRepository = GatewayRepository(pairing, createApi, scope, cloud = cloud)
 
     val jobs: JobsRepository = JobsRepository(gateway)
+
+    /**
+     * How many generations this phone is watching itself. Always 0 with a gateway, which finishes
+     * its work whether or not the phone is there, and while the key is refused, when nothing moves.
+     */
+    val ownWork: Flow<Int> = combine(gateway.state, jobs.state) { connection, live ->
+        val watching = connection.isCloud && connection.state != ConnectionState.UNAUTHORIZED
+        if (watching) live.jobs.count { it.status.isActive } else 0
+    }.distinctUntilChanged()
 
     init {
         jobs.start(scope)

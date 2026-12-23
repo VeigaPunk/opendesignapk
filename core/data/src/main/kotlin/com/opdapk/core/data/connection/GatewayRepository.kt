@@ -2,8 +2,11 @@ package com.opdapk.core.data.connection
 
 import com.opdapk.core.data.pairing.Pairing
 import com.opdapk.core.data.pairing.PairingStore
+import com.opdapk.core.model.ConnectionMode
 import com.opdapk.core.model.ConnectionState
+import com.opdapk.core.model.ErrorCodes
 import com.opdapk.core.model.Health
+import com.opdapk.core.model.OPEN_DESIGN_CLOUD_NAME
 import com.opdapk.core.model.PairResponse
 import com.opdapk.core.model.Status
 import com.opdapk.core.network.GatewayApi
@@ -35,6 +38,17 @@ data class ConnectionSnapshot(
     val checkedAt: Long?,
     /** True once the stored pairing has been read at least once, so a gate can wait instead of guessing. */
     val loaded: Boolean = false,
+) {
+    /** True while the phone talks to Open Design Cloud itself, so what needs a gateway is not there. */
+    val isCloud: Boolean get() = pairing?.mode == ConnectionMode.CLOUD
+}
+
+/** How to talk to Open Design Cloud without a gateway. Like the gateway client, `:app` provides it. */
+class CloudConnection(
+    /** The fixed address the connection is remembered under. */
+    val endpoint: GatewayEndpoint,
+    /** Builds the client from a key provider and what to call when the service refuses the key. */
+    val createApi: (key: () -> String?, onKeyRejected: () -> Unit) -> GatewayApi,
 )
 
 /**
@@ -52,6 +66,7 @@ data class ConnectionSnapshot(
  *   OFFLINE with the failure message on a transport or server error; UNAUTHORIZED on a 401, with
  *   the pairing kept so the user can scan a new code;
  * - [noteUnauthorized] flips any paired state to UNAUTHORIZED when another caller sees a 401;
+ * - [connectCloud] is the same path for Open Design Cloud, with the person's own key as the token;
  * - a stored pairing to a plain-http address on the network (accepted by older builds) is
  *   UNAUTHORIZED with no client at all, so its token is never sent; pairing again replaces it.
  */
@@ -60,6 +75,7 @@ class GatewayRepository(
     private val createApi: (GatewayEndpoint, () -> String?) -> GatewayApi,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val now: () -> Long = { System.currentTimeMillis() },
+    private val cloud: CloudConnection? = null,
 ) {
 
     private val _state = MutableStateFlow(
@@ -78,11 +94,21 @@ class GatewayRepository(
     @Volatile
     private var tokenCache: String? = null
 
+    /**
+     * The Open Design key, apart from [tokenCache] on purpose: a client left over from the other
+     * mode can then never send one service the other's secret.
+     */
+    @Volatile
+    private var keyCache: String? = null
+
     @Volatile
     private var cachedApi: GatewayApi? = null
 
     @Volatile
     private var cachedEndpoint: GatewayEndpoint? = null
+
+    /** True when [cachedApi] is a cloud client, which works in the background until it is closed. */
+    private var cachedIsCloud = false
 
     /** Bumped whenever the pairing identity changes, so an in-flight refresh cannot resurrect it. */
     private val epoch = AtomicLong(0)
@@ -144,10 +170,8 @@ class GatewayRepository(
             )
             pairingStore.save(pairing, response.token)
             tokenCache = response.token
-            synchronized(this) {
-                cachedEndpoint = endpoint
-                cachedApi = candidate
-            }
+            keyCache = null
+            useApi(candidate, endpoint, isCloud = false)
             epoch.incrementAndGet()
             _state.value = ConnectionSnapshot(
                 state = ConnectionState.CONNECTING,
@@ -173,6 +197,61 @@ class GatewayRepository(
     }
 
     /**
+     * Connects to Open Design Cloud with the person's own workspace [key]. The key is tried with a
+     * free call first and stored only when the service accepts it; until then the current connection
+     * stays as it is. The key never appears in the returned failure.
+     */
+    suspend fun connectCloud(key: String): Result<Unit> {
+        val service = cloud ?: return Result.failure(GatewayException.needsGateway())
+        val secret = key.trim()
+        if (!isPlausibleKey(secret)) {
+            return Result.failure(GatewayException(ErrorCodes.INVALID_REQUEST, KEY_SHAPE, httpStatus = 400))
+        }
+        val candidate = service.createApi({ secret }, {})
+        return try {
+            val status = candidate.status()
+            // A second client that reads the stored key, so removing the key reaches it as well.
+            val api = service.createApi({ keyCache }, ::noteUnauthorized)
+            val pairing = Pairing(
+                endpoint = service.endpoint,
+                deviceId = null,
+                deviceName = null,
+                gatewayName = OPEN_DESIGN_CLOUD_NAME,
+                gatewayVersion = null,
+                mode = ConnectionMode.CLOUD,
+            )
+            pairingStore.save(pairing, secret)
+            tokenCache = null
+            keyCache = secret
+            useApi(api, pairing.endpoint, isCloud = true)
+            epoch.incrementAndGet()
+            _state.value = ConnectionSnapshot(
+                state = ConnectionState.ONLINE,
+                pairing = pairing,
+                health = null,
+                status = status,
+                error = null,
+                checkedAt = now(),
+                loaded = true,
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: GatewayException) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            // Whatever failed here had the key in hand, so its own words are not passed on.
+            Result.failure(GatewayException(ErrorCodes.INTERNAL, "The key could not be saved on this phone.", httpStatus = 500))
+        } finally {
+            (candidate as? java.io.Closeable)?.close()
+        }
+    }
+
+    /** Printable ASCII without spaces: anything else is a paste gone wrong, and no header could carry it. */
+    private fun isPlausibleKey(key: String): Boolean =
+        key.length in MIN_KEY_CHARS..MAX_KEY_CHARS && key.all { it.code in 0x21..0x7E }
+
+    /**
      * Re-checks the link: health first (the only unauthenticated read), then the authenticated
      * status route. Unpaired stores are left UNPAIRED; a pairing whose token can no longer be
      * decrypted is cleared and surfaces as unpaired.
@@ -183,7 +262,7 @@ class GatewayRepository(
             onPairingCleared()
             return
         }
-        val token = tokenCache ?: pairingStore.token()
+        val token = (if (pairing.mode == ConnectionMode.CLOUD) keyCache else tokenCache) ?: pairingStore.token()
         if (token == null) {
             pairingStore.clear()
             onPairingCleared()
@@ -193,7 +272,7 @@ class GatewayRepository(
             refuseCleartext(pairing)
             return
         }
-        tokenCache = token
+        remember(pairing, token)
         val api = ensureApi(pairing)
         val startedAt = epoch.get()
         if (epoch.get() != startedAt) return
@@ -278,7 +357,11 @@ class GatewayRepository(
             } else {
                 snapshot.copy(
                     state = ConnectionState.UNAUTHORIZED,
-                    error = "The gateway rejected this device. Pair it again to continue.",
+                    error = if (snapshot.isCloud) {
+                        "Open Design did not accept the key on this phone. Paste a new one to continue."
+                    } else {
+                        "The gateway rejected this device. Pair it again to continue."
+                    },
                     checkedAt = now(),
                 )
             }
@@ -309,10 +392,11 @@ class GatewayRepository(
             refuseCleartext(pairing)
             return
         }
-        tokenCache = token
+        remember(pairing, token)
         ensureApi(pairing)
         val current = _state.value.pairing
-        val sameDevice = current != null && current.endpoint == pairing.endpoint && current.deviceId == pairing.deviceId
+        val sameDevice = current != null && current.endpoint == pairing.endpoint &&
+            current.deviceId == pairing.deviceId && current.mode == pairing.mode
         if (!sameDevice) epoch.incrementAndGet()
         _state.update { snapshot ->
             if (sameDevice) {
@@ -335,10 +419,8 @@ class GatewayRepository(
     private fun onPairingCleared() {
         epoch.incrementAndGet()
         tokenCache = null
-        synchronized(this) {
-            cachedApi = null
-            cachedEndpoint = null
-        }
+        keyCache = null
+        useApi(null, null, isCloud = false)
         _state.update { snapshot ->
             if (snapshot.pairing == null && snapshot.state == ConnectionState.UNPAIRED && snapshot.loaded) {
                 snapshot
@@ -362,10 +444,7 @@ class GatewayRepository(
      */
     private fun refuseCleartext(pairing: Pairing) {
         tokenCache = null
-        synchronized(this) {
-            cachedApi = null
-            cachedEndpoint = null
-        }
+        useApi(null, null, isCloud = false)
         _state.value = ConnectionSnapshot(
             state = ConnectionState.UNAUTHORIZED,
             pairing = pairing,
@@ -381,11 +460,41 @@ class GatewayRepository(
     private fun ensureApi(pairing: Pairing): GatewayApi {
         synchronized(this) {
             val current = cachedApi
-            if (current != null && cachedEndpoint == pairing.endpoint) return current
-            val created = createApi(pairing.endpoint) { tokenCache }
-            cachedEndpoint = pairing.endpoint
-            cachedApi = created
+            val sameMode = cachedIsCloud == (pairing.mode == ConnectionMode.CLOUD)
+            if (current != null && sameMode && cachedEndpoint == pairing.endpoint) return current
+            val created = if (pairing.mode == ConnectionMode.CLOUD) {
+                checkNotNull(cloud) { "This build has no Open Design Cloud connection." }
+                    .createApi({ keyCache }, ::noteUnauthorized)
+            } else {
+                createApi(pairing.endpoint) { tokenCache }
+            }
+            useApi(created, pairing.endpoint, isCloud = pairing.mode == ConnectionMode.CLOUD)
             return created
         }
+    }
+
+    /** Makes [api] the current client. A cloud client it replaces stops its own background work. */
+    private fun useApi(api: GatewayApi?, endpoint: GatewayEndpoint?, isCloud: Boolean) {
+        val previous = synchronized(this) {
+            val was = cachedApi.takeIf { cachedIsCloud }
+            cachedApi = api
+            cachedEndpoint = endpoint
+            cachedIsCloud = isCloud
+            was
+        }
+        if (previous !== api) (previous as? java.io.Closeable)?.close()
+    }
+
+    /** Keeps the secret of the current mode in memory, and only that one. */
+    private fun remember(pairing: Pairing, secret: String) {
+        val isCloud = pairing.mode == ConnectionMode.CLOUD
+        tokenCache = secret.takeIf { !isCloud }
+        keyCache = secret.takeIf { isCloud }
+    }
+
+    private companion object {
+        const val MIN_KEY_CHARS = 8
+        const val MAX_KEY_CHARS = 512
+        const val KEY_SHAPE = "That does not look like an API key. Copy it again from the Cloud Console."
     }
 }

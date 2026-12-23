@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.opdapk.core.data.token.TokenCipher
+import com.opdapk.core.model.ConnectionMode
 import com.opdapk.core.network.GatewayEndpoint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -25,6 +26,8 @@ data class Pairing(
     val deviceName: String?,
     val gatewayName: String?,
     val gatewayVersion: String?,
+    /** [ConnectionMode.CLOUD] means the sealed token is the person's own Open Design key. */
+    val mode: ConnectionMode = ConnectionMode.GATEWAY,
 )
 
 /**
@@ -95,6 +98,8 @@ class DataStorePairingStore(
             preferences.putOrRemove(Keys.DEVICE_NAME, pairing.deviceName)
             preferences.putOrRemove(Keys.GATEWAY_NAME, pairing.gatewayName)
             preferences.putOrRemove(Keys.GATEWAY_VERSION, pairing.gatewayVersion)
+            // Absent for a gateway, which is what every pairing stored before this field was.
+            preferences.putOrRemove(Keys.MODE, MODE_CLOUD.takeIf { pairing.mode == ConnectionMode.CLOUD })
         }
         cachedToken = token
     }
@@ -117,6 +122,7 @@ class DataStorePairingStore(
             deviceName = preferences[Keys.DEVICE_NAME],
             gatewayName = preferences[Keys.GATEWAY_NAME],
             gatewayVersion = preferences[Keys.GATEWAY_VERSION],
+            mode = if (preferences[Keys.MODE] == MODE_CLOUD) ConnectionMode.CLOUD else ConnectionMode.GATEWAY,
         )
     }
 
@@ -132,5 +138,10 @@ class DataStorePairingStore(
         val DEVICE_NAME = stringPreferencesKey("device_name")
         val GATEWAY_NAME = stringPreferencesKey("gateway_name")
         val GATEWAY_VERSION = stringPreferencesKey("gateway_version")
+        val MODE = stringPreferencesKey("mode")
+    }
+
+    private companion object {
+        const val MODE_CLOUD = "cloud"
     }
 }
