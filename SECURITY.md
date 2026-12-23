@@ -32,6 +32,7 @@ less if a fix ships sooner.
 | --- | --- | --- |
 | Provider credentials (`AMR_API_KEY`, `OD_API_TOKEN`, `VIMEO_ACCESS_TOKEN`, `YOUTUBE_ACCESS_TOKEN`) | gateway environment only | they spend money and act as the operator |
 | Device tokens | gateway stores a SHA-256 hash; the phone stores the token AES-GCM sealed by an Android Keystore key | a token is full API access to that gateway |
+| Open Design key ([standalone mode](#standalone-mode) only) | the phone, AES-GCM sealed by an Android Keystore key | it spends the workspace's balance |
 | Pairing codes | gateway data directory, 8 digits, 10 minutes, single use | a code mints a device token |
 | User media and provenance | gateway data directory | private content and its generation history |
 | Open Design projects and runs | the daemon on the host | the operator's design work and session secrets |
@@ -41,7 +42,8 @@ less if a fix ships sooner.
 1. **Phone → gateway.** The app is treated as an untrusted client that holds one bearer token. The
    gateway enforces authorization, body caps, the paid-call cap, the confirmation gate and the
    disclosure gate server-side, so a modified app cannot exceed them.
-2. **Gateway → providers and daemon.** Provider credentials never cross boundary 1. The Open Design
+2. **Gateway → providers and daemon.** Provider credentials never cross boundary 1. Standalone mode has
+   no gateway and is [described on its own](#standalone-mode). The Open Design
    proxy forwards only allowlisted routes, strips `Authorization`, `Cookie`, `Origin` and `Range`,
    and scrubs host paths and session secrets from JSON and event streams. A daemon URL that is not
    loopback must be `https://`, since every proxied request carries `OD_API_TOKEN`.
@@ -62,6 +64,7 @@ less if a fix ships sooner.
 ### In scope
 
 - Bypassing the bearer, the device list, or token revocation.
+- In standalone mode: the key reaching a log, another host, another app or a file outside the sealed store.
 - Reaching provider credentials, the data directory, or files outside it from the phone.
 - Path traversal, symlink escape, or scope confusion in assets and previews.
 - SSRF or header smuggling through the Open Design proxy or the allowlist.
@@ -81,6 +84,40 @@ less if a fix ships sooner.
 - The fact that a debug build of the app is debuggable, or that an unlocked, rooted device can be
   instrumented; use a release build on a device you trust.
 - Social engineering, and anything that needs the operator's password or physical unlocked device.
+
+## Standalone mode
+
+Without a gateway the phone calls Open Design Cloud itself. It then holds a provider credential: the
+workspace API key the person pasted. None of the gateway's server-side limits apply here. The cost
+confirmation and the disclosure step are enforced by the app alone, and there is no daily cap beyond the
+account's own balance.
+
+How the key is protected:
+
+- **At rest** it is sealed with AES-256-GCM by a key that never leaves the Android Keystore, in the same
+  store and the same way as the device token. It is in no backup and no device transfer.
+- **In memory** it is a plain string while the app runs. The key screen drops its copy once the key is
+  accepted and never writes it to the saved instance state. With the key shown in plain text the screen is
+  kept out of screenshots.
+- **In transit** it goes in the `Authorization` header to `https://amr-link.open-design.ai` and nowhere
+  else. Redirects are never followed with it. The public catalogue, upload targets and result files are
+  fetched without it. TLS uses the system's certificate authorities; the certificate is not pinned.
+- **Elsewhere** it is in no URL, log, error text, job, provenance record or `toString()`. An answer that
+  repeats it is cleaned before it is shown. The job list keeps the first eight hex digits of its SHA-256,
+  to tell whether an unconfirmed request belongs to the current key; that is too little to find a key by.
+- Image loading and media players get a client that reads this app's files and can reach no network.
+- A gateway client and the cloud client never see each other's secret, also right after switching.
+- The address can be changed in a debug build only, and only to this phone's loopback. In a release build
+  the override is a constant empty string.
+
+What someone with the unlocked phone can do: generate media at the owner's expense, and open, share or
+delete the files in Library. The app never shows the stored key again, so they cannot read or copy it from
+a screen. On a rooted phone, or with a debug build, they can read it from memory. After losing a phone,
+delete the key in the Cloud Console; that ends it everywhere.
+
+Generated files and their prompts are stored unencrypted in the app's private storage, protected by the
+app sandbox and the phone's own disk encryption. Removing the key does not delete them; uninstalling the
+app does. A shared file is copied to the app's cache and the chosen app gets a read grant for that one file.
 
 ## Hardening already in place
 
