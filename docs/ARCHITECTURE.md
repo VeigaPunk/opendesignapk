@@ -24,13 +24,13 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
 | --- | --- | --- |
 | `:core:model` | `@Serializable` DTOs named after the JSON (`Job`, `Asset`, `Platform`, `AmrModel`, AMR/compose/media request bodies, `ErrorBody`), JsonObject-backed Open Design wrappers (`OdProject`, `OdRun`, `OdDesignSystem`, `OdCatalog`), `GatewayEvent`, cross-feature route objects (`StudioRoute`, `DesignRoute`, `PipelineRoute`, `LibraryRoute`), and `OpdJson` | kotlinx-serialization only |
 | `:core:network` | `GatewayApi` (typed calls: one function per concrete route, generic helpers for the Open Design proxy), `GatewayClient` (pinned OkHttp, SSE with backoff), `GatewayException`, `UploadSource`; package `cloud`: `CloudGateway`, the same interface answered on the phone | `:core:model`, OkHttp |
-| `:core:data` | `PairingStore` (Android Keystore-wrapped token or key in DataStore), `GatewayRepository` (connection state machine), `JobsRepository` (SSE-fed job/asset cache), `SettingsRepository`, `AppGraph` + `LocalAppGraph` | `:core:network`, DataStore, Compose runtime |
+| `:core:data` | `PairingStore` (the saved connections in DataStore, each with its own Android Keystore-wrapped token or key), `GatewayRepository` (which connection is in use, and its state machine), `JobsRepository` (SSE-fed job/asset cache), `SettingsRepository`, `AppGraph` + `LocalAppGraph` | `:core:network`, DataStore, Compose runtime |
 | `:core:designsystem` | Default-dark brand theme (dark/light/system modes, dynamic color option), typography on the bundled JetBrains Mono Nerd Font Mono NL family, spacing, shapes, and the shared components (`JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `SchemaForm`, `ConfirmCostSheet`, `DisclosureAckSheet`, `NeedsGatewayState`, skeletons) | `:core:model`, Compose, Coil |
 | `:feature:studio` | AMR image, video and audio generation, schema-driven parameters, references, cost confirmation, cover composition | `:core:*` |
 | `:feature:design` | Open Design projects, runs, project media generation (`od.media` jobs over the daemon's media routes), sandboxed previews, exports, design systems (with import) / skills / plugins / templates / brands, clip, the Automations hub (routines, templates, proposals), and the Open Design service screens (service settings, integrations, memory, marketplace) | `:core:*` |
 | `:feature:pipeline` | Platform picker, probe → plan → render → verify → loudness → metadata → upload/share with the disclosure gate; a real upload needs a passing verify of the file being sent | `:core:*` |
 | `:feature:library` | Asset grid, filters, detail (zoom, Media3 player), provenance, jobs, push/send/reference actions | `:core:*` |
-| `:app` | `MainActivity`, the shell frame (`NavigationSuiteScaffold`, connection line, activity sheet, the frame's snackbar), start gate and transitions, onboarding and pairing (QR camera or manual entry, deep link `opdapk://pair`), settings and paired devices, licences, share targets | all of the above |
+| `:app` | `MainActivity`, the shell frame (`NavigationSuiteScaffold`, connection and account line, activity sheet, the frame's snackbar), start gate and transitions, onboarding and pairing (QR camera or manual entry, deep link `opdapk://pair`), saved accounts (package `accounts`), settings and paired devices, licences, share targets | all of the above |
 
 ## App shell
 
@@ -42,7 +42,8 @@ registers them.
 - **Frame.** `OpdShell` hosts Studio, Design, Pipeline and Library in one
   `NavigationSuiteScaffold` under a single top bar. `CONNECTING` draws a thin progress line;
   `OFFLINE`, `UNAUTHORIZED` and `UNPAIRED` draw a banner with exactly one action — `Reconnect`, or
-  `Pair` for the two states that need a new code. The shell owns the frame's `SnackbarHost`,
+  `Pair` for the two states that need a new code (`New key` for a refused Open Design key). With more than
+  one saved account a line names the one in use and opens the switcher; with one it is not there. The shell owns the frame's `SnackbarHost`,
   including on the full-screen destinations; Design and Library keep a local host of their own
   inside their own scaffolds.
 - **Activity.** A top-bar action with a badge counting queued and running jobs opens a sheet of
@@ -59,7 +60,7 @@ registers them.
   `onNewIntent` replaces the pending request instead of queueing it, and the navigation graph
   clears a request before it acts. Every in-app Back goes through `dropUnlessResumed`, so a tap
   cannot pop a destination while the screen is paused. Routes are `StartRoute`, `OnboardingRoute`,
-  `PairingRoute(url, code, fingerprint, scan, fromLink)`, `CloudKeyRoute`, `SettingsAppRoute`, `DevicesRoute` and
+  `PairingRoute(url, code, fingerprint, scan, fromLink)`, `CloudKeyRoute(replacing)`, `SettingsAppRoute`, `DevicesRoute` and
   `LicensesRoute`.
 - **Pairing.** `PairingScreen` offers the QR camera path and an always-present manual form. The
   exchange runs in a `PairingViewModel`, so a rotation mid-pairing keeps the button state and the
@@ -70,12 +71,12 @@ registers them.
   opens the form with an explanation, never as an empty form. `QrDecoder` is pure JVM code with no
   Android types, so the frame-to-text path is unit-testable.
 - **Settings and devices.** `SettingsScreen` shows the gateway address and certificate state, the
-  live AMR / Open Design / media-tool / paid-allowance details from `/v1/status`, reconnect and
-  unpair, an Open Design section linking to the service settings, integrations, memory and
+  live AMR / Open Design / media-tool / paid-allowance details from `/v1/status` and reconnect, the saved
+  accounts (switch, rename, remove, add a key, pair a gateway), an Open Design section linking to the service settings, integrations, memory and
   marketplace screens, theme (Dark is the default; System and Light are optional), dynamic colour,
-  the paid-call confirmation default, version, licences, and pairing a different gateway. `DevicesScreen` lists `/v1/devices`, marks this phone, and revokes
-  a device behind a confirmation; revoking this phone also drops its pairing locally before
-  returning to onboarding. `SettingsViewModel` keeps the device list across rotation.
+  the paid-call confirmation default, version and licences. `DevicesScreen` lists `/v1/devices`, marks this phone, and revokes
+  a device behind a confirmation; revoking this phone also removes that gateway locally and moves
+  to the next saved account, or to onboarding when none is left. `SettingsViewModel` keeps the device list across rotation.
 - **Licences.** `LicensesScreen` groups the entries into Kotlin, Compose, AndroidX, Media,
   Networking, and Google and other. The list is checked against the artifact list `:app` resolves
   rather than the declared dependencies. All entries are Apache-2.0 except the Checker Framework
@@ -99,10 +100,38 @@ registers them.
   crashing. Neither sends anything while the app has no gateway API; the snackbar says so and
   pairing opens.
 
+## Saved connections
+
+`PairingStore` holds a list of `SavedConnection`s, Open Design keys and gateways alike, and the id of the one in
+use. `GatewayRepository` turns that into the single `ConnectionSnapshot` and `api` the rest of the app has always
+seen, so a feature does not know how many there are.
+
+- **Stored layout.** The `gateway` preferences file has two keys: `connections`, a JSON list with one row each
+  (random id, name, mode, address, pin, device and gateway labels, `sealed`, and for a key its last four
+  characters and fingerprint), and `active_connection`. `SingleSlotMigration` turns the eight flat keys of 0.1.x
+  into the first row. It copies the sealed secret unopened; a migrated key gets its characters and fingerprint
+  when it is first opened.
+- **The same account is one row.** A key is recognised by `keyFingerprint` (eight hex digits of its SHA-256), a
+  gateway by host and port. Saving it again updates the row and keeps its name.
+- **One client per connection.** Each client asks for its secret by connection id. `GatewayRepository` keeps the
+  opened secret of the connection in use only. Changes to the store and to what is in use happen together under
+  one mutex, and an epoch drops answers that belong to the connection before.
+- **A secret that cannot be opened** removes its own row only, and `notices` tells the shell to say so.
+- **Work under other keys.** `Job.account` and `Asset.account` hold the fingerprint of the key that made them
+  (never set by a gateway). `CloudWork`, implemented by `CloudStore`, counts unfinished jobs per fingerprint.
+  While a key that is not in use has any, the repository keeps its client listening, which resumes and polls
+  them; `ownWork` counts them for `GenerationService`. A job is worked by one client at a time. Jobs whose key
+  is no longer saved fall to the key in use, which may ask after them but never submits them.
+- **Lists follow the source.** `JobsRepository` empties its lists when the gateway changes, or between a gateway
+  and the phone's own store, and ignores late answers from before. Two keys share the phone's store, so
+  switching between them keeps the lists. `LocalAccountNames` gives screens the name for a fingerprint.
+- **Navigation.** `accountChanged()` leaves Studio and Library where they are, with a half-written prompt, and
+  starts Design and Pipeline over, since those show one gateway's projects.
+
 ## Standalone mode
 
 `Pairing.mode` says who answers: `GATEWAY` or `CLOUD`. `GatewayRepository.connectCloud(key)` tries the key
-with a free call, stores it and swaps the client; everything above keeps talking to `GatewayApi`.
+with a free call, saves it beside the other connections and swaps the client; everything above keeps talking to `GatewayApi`.
 `ConnectionSnapshot.isCloud` is the one flag a view model branches on, and `LocalStandaloneMode` (non-null
 only in this mode) the one a composable reads for its wording and for the two ways forward.
 
@@ -120,8 +149,8 @@ only in this mode) the one a composable reads for its wording and for the two wa
 Decisions worth knowing before changing something:
 
 - **A paid request is saved before it is sent**, with its `Idempotency-Key`. An answer that got lost is
-  asked for again with the same body and key for up to 15 minutes, also after a restart. After that, or
-  under another key, the job fails and says to check the usage instead of risking a second charge.
+  asked for again with the same body and key for up to 15 minutes, also after a restart. It waits
+  for its own key, whatever is in use. After that time, or once its key was removed, the job fails and says to check the usage instead of risking a second charge.
 - **Being offline never fails a job that was accepted.** The task runs at the provider; the phone waits for
   the network and asks again. It gives up after three hours if the provider still says "not finished".
 - **`GenerationService`** (`:app`, foreground type `dataSync`) runs while such a job is active, so Android
@@ -129,7 +158,7 @@ Decisions worth knowing before changing something:
   permission; without it Android 13 and later show the service in the task manager only. The work itself
   lives in `CloudJobRunner` and resumes at the next start if the process ends.
 - **Events are local.** `events()` emits what `CloudStore` changes, so `JobsRepository` is the same in both
-  modes. It empties its lists when the mode changes, because the two hold different files.
+  modes.
 - **Areas that need a gateway say so** with `NeedsGatewayState` instead of an empty list, and offer pairing
   and Open Design on the web.
 - A debug build made with `-PopdCloudUrl=http://127.0.0.1:8899` talks to `tools/mock-cloud.py`.
@@ -160,9 +189,9 @@ Decisions worth knowing before changing something:
   network security config; a network gateway must present TLS.
 - When the pairing QR carries a certificate fingerprint, the gateway's leaf SHA-256 is pinned; the
   client trusts exactly that leaf and no other, and never follows a redirect.
-- The device token, or the Open Design key in standalone mode, is AES-GCM sealed by a key that never
-  leaves the Android Keystore, stored base64 in DataStore. If that Keystore key is lost, the device must
-  pair again or the person must paste the key again. `SECURITY.md` covers the Open Design key in full.
+- Every device token and Open Design key is AES-GCM sealed on its own by a key that never leaves the Android
+  Keystore, stored base64 in DataStore. If that Keystore key is lost, each gateway must be paired and each key
+  pasted again. `SECURITY.md` covers Open Design keys in full.
 - SSE frames, JSON bodies and asset downloads are size-capped. A capability preview loads in a
   WebView sandboxed by the gateway's CSP, without `allow-same-origin`; its requests to the gateway's
   own origin are fetched through the pinned client rather than the WebView's own TLS stack, and
@@ -177,8 +206,8 @@ Decisions worth knowing before changing something:
 - A launch request is cleared before it navigates, and the activity restores its one-read flag from
   the saved instance state, so a configuration change does not replay an attached intent; a new
   intent from `onNewIntent` replaces the pending request.
-- `GET /v1/devices` and device revoke are authenticated gateway calls. Revoking this phone drops
-  its pairing locally after the gateway confirms; a token revoked elsewhere surfaces as
+- `GET /v1/devices` and device revoke are authenticated gateway calls. Revoking this phone removes
+  that gateway locally after the gateway confirms; a token revoked elsewhere surfaces as
   `UNAUTHORIZED` and offers pairing again.
 - The licence list is checked against the resolved artifact list of `:app`, not the declared
   dependencies, so a transitive component cannot ship without a row. The five texts a distribution
