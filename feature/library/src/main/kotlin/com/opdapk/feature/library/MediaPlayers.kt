@@ -55,6 +55,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
+import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.network.GatewayApi
@@ -220,7 +221,7 @@ internal fun VideoPlayer(asset: Asset, api: GatewayApi, modifier: Modifier = Mod
         }
         if (error == null) {
             Text(
-                text = RANGE_NOTE,
+                text = connectionText(RANGE_NOTE, "Playing from this phone."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

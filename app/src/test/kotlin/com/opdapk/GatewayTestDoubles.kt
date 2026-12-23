@@ -1,5 +1,6 @@
 package com.opdapk
 
+import com.opdapk.core.data.connection.CloudConnection
 import com.opdapk.core.data.connection.GatewayRepository
 import com.opdapk.core.data.pairing.Pairing
 import com.opdapk.core.data.pairing.PairingStore
@@ -52,7 +53,9 @@ internal class FakeGatewayApi : GatewayApi by unsupportedGatewayApi() {
 
     override suspend fun health(): Health = onHealth()
 
-    override suspend fun status(): Status = Status()
+    var onStatus: suspend () -> Status = { Status() }
+
+    override suspend fun status(): Status = onStatus()
 
     override suspend fun devices(): Page<Device> {
         deviceCalls++
@@ -113,6 +116,7 @@ internal fun TestScope.gatewayRepository(
     store: FakePairingStore,
     api: FakeGatewayApi,
     clients: MutableList<GatewayEndpoint> = mutableListOf(),
+    cloud: CloudConnection? = null,
 ): GatewayRepository = GatewayRepository(
     pairingStore = store,
     createApi = { endpoint, _ ->
@@ -120,4 +124,5 @@ internal fun TestScope.gatewayRepository(
         api
     },
     scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
+    cloud = cloud,
 )

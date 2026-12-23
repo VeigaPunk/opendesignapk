@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.feature.studio.state.ProvenanceSummary
 
@@ -28,7 +29,10 @@ fun ProvenanceCard(summary: ProvenanceSummary, modifier: Modifier = Modifier) {
     StudioSection(
         title = "Where this came from",
         modifier = modifier,
-        subtitle = "Recorded by the gateway when the asset was stored.",
+        subtitle = connectionText(
+            gateway = "Recorded by the gateway when the asset was stored.",
+            standalone = "Recorded on this phone when the file was saved.",
+        ),
     ) {
         if (summary.synthetic) {
             Surface(
@@ -76,7 +80,7 @@ fun ProvenanceCard(summary: ProvenanceSummary, modifier: Modifier = Modifier) {
         }
         if (!summary.hasAnything) {
             Text(
-                text = "The gateway stored no provenance for this asset.",
+                text = "No provenance was stored for this asset.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

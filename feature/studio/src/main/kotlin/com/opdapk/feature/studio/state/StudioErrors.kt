@@ -27,11 +27,16 @@ data class StudioMessage(
  */
 object StudioErrors {
 
-    fun from(error: Throwable, kind: GenerationKind? = null): StudioMessage {
+    /** [standalone]: the failure came from Open Design Cloud itself, so no sentence may name a gateway. */
+    fun from(error: Throwable, kind: GenerationKind? = null, standalone: Boolean = false): StudioMessage {
         val gateway = error as? GatewayException ?: return StudioMessage(
             title = "That did not work",
             body = error.message?.takeIf { it.isNotBlank() } ?: "The app could not finish that request.",
         )
+        if (gateway.isNeedsGateway) {
+            return StudioMessage(title = "This needs a gateway", body = gateway.message, needsSetup = true)
+        }
+        if (standalone) return fromCloud(gateway)
         if (gateway.isTransport) return transport(gateway)
         val detail = gateway.detail
         return when (gateway.code) {
@@ -121,6 +126,34 @@ object StudioErrors {
                 retryable = gateway.retryable,
             )
         }
+    }
+
+    /** The cloud client already words its failures for this screen; only the title and advice are added. */
+    private fun fromCloud(failure: GatewayException): StudioMessage {
+        val title = when {
+            failure.isTransport -> "Open Design is out of reach"
+            else -> when (failure.code) {
+                ErrorCodes.UNAUTHORIZED -> return StudioMessage(
+                    title = "Your key was not accepted",
+                    body = "Enter a new Open Design key in Settings to go on. Nothing was generated.",
+                    needsSetup = true,
+                )
+
+                ErrorCodes.QUOTA_EXCEEDED -> return StudioMessage(
+                    title = "Your Open Design account does not cover this",
+                    body = "Nothing was generated. Check the balance and the plan in the Cloud Console, then try again.",
+                    detail = failure.message,
+                )
+
+                ErrorCodes.RATE_LIMITED -> "Open Design is limiting requests"
+                ErrorCodes.INVALID_REQUEST -> "That request cannot be sent"
+                ErrorCodes.MODEL_NOT_FOUND -> "That model cannot be used"
+                ErrorCodes.NOT_FOUND -> "That is no longer there"
+                ErrorCodes.CONFLICT -> "It is too late to cancel"
+                else -> "Open Design could not do that"
+            }
+        }
+        return StudioMessage(title = title, body = failure.message, retryable = failure.retryable)
     }
 
     /**

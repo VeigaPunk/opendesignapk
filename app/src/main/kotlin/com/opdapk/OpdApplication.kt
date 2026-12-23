@@ -8,7 +8,14 @@ import coil3.request.crossfade
 import coil3.util.DebugLogger
 import coil3.video.VideoFrameDecoder
 import com.opdapk.core.data.AppGraph
+import com.opdapk.core.data.connection.CloudConnection
 import com.opdapk.core.network.GatewayClient
+import com.opdapk.core.network.cloud.AndroidMediaInspector
+import com.opdapk.core.network.cloud.CloudEndpoints
+import com.opdapk.core.network.cloud.CloudGateway
+import com.opdapk.core.network.cloud.CloudStore
+import com.opdapk.work.GenerationService
+import java.io.File
 import okhttp3.Call
 import okhttp3.OkHttpClient
 
@@ -16,11 +23,40 @@ class OpdApplication : Application() {
 
     /** One graph for the process: pairing, connection, live cache and settings all live here. */
     val graph: AppGraph by lazy {
-        AppGraph(this) { endpoint, token -> GatewayClient(endpoint, token) }
+        AppGraph(
+            context = this,
+            createApi = { endpoint, token -> GatewayClient(endpoint, token) },
+            cloud = cloudConnection(),
+        )
     }
+
+    /**
+     * Open Design Cloud without a gateway. The store is one per process, because a generation that
+     * is still running keeps writing to it while a client is replaced.
+     */
+    private fun cloudConnection(): CloudConnection {
+        val endpoints = cloudEndpoints()
+        val store = CloudStore(File(filesDir, "cloud"))
+        val inspector = AndroidMediaInspector()
+        return CloudConnection(endpoints.endpoint) { key, onKeyRejected ->
+            CloudGateway(endpoints, store, key, inspector, onKeyRejected)
+        }
+    }
+
+    /**
+     * The real service, always, in a release build: `CLOUD_URL` is a constant empty string there. A
+     * debug build made with `-PopdCloudUrl=` may use a pretend cloud, on loopback only.
+     */
+    private fun cloudEndpoints(): CloudEndpoints =
+        if (BuildConfig.DEBUG && BuildConfig.CLOUD_URL.isNotEmpty()) {
+            CloudEndpoints.loopback(BuildConfig.CLOUD_URL)
+        } else {
+            CloudEndpoints.Production
+        }
 
     override fun onCreate() {
         super.onCreate()
+        GenerationService.startWhileWorking(this, graph.ownWork)
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .components {

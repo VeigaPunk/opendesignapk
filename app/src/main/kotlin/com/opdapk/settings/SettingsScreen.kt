@@ -60,6 +60,7 @@ import com.opdapk.core.designsystem.components.opdTopBarColors
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ConnectionState
+import com.opdapk.core.model.OPEN_DESIGN_CLOUD_NAME
 import com.opdapk.core.model.OpenDesignStatus
 import com.opdapk.core.model.PipelineStatus
 import kotlinx.coroutines.launch
@@ -77,6 +78,7 @@ fun SettingsScreen(
     onOpenLicences: () -> Unit,
     onPairAgain: () -> Unit,
     onPairDifferent: () -> Unit = onPairAgain,
+    onUseKey: () -> Unit = onPairAgain,
     onOpenDevices: () -> Unit = {},
     onOpenDesignService: () -> Unit = {},
     onOpenIntegrations: () -> Unit = {},
@@ -90,12 +92,13 @@ fun SettingsScreen(
     val viewModel: SettingsViewModel = viewModel(initializer = { SettingsViewModel(graph.gateway) })
     val devicesState by viewModel.devices.collectAsStateWithLifecycle()
 
+    val cloud = connection.isCloud
     var confirmUnpair by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     // Re-entering Settings after visiting the devices screen refreshes the known device count.
-    LifecycleResumeEffect(Unit) {
-        viewModel.load(force = true)
+    LifecycleResumeEffect(cloud) {
+        if (!cloud) viewModel.load(force = true)
         onPauseOrDispose { }
     }
 
@@ -130,16 +133,26 @@ fun SettingsScreen(
                 .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg),
         ) {
-            Section("Gateway") {
-                GatewayCard(
-                    connection = connection,
-                    onReconnect = { scope.launch { graph.gateway.refresh() } },
-                    onPair = onPairDifferent,
-                    onUnpair = { confirmUnpair = true },
-                )
+            Section(if (cloud) "Connection" else "Gateway") {
+                if (cloud) {
+                    CloudCard(
+                        connection = connection,
+                        onReconnect = { scope.launch { graph.gateway.refresh() } },
+                        onNewKey = onUseKey,
+                        onRemoveKey = { confirmUnpair = true },
+                    )
+                } else {
+                    GatewayCard(
+                        connection = connection,
+                        onReconnect = { scope.launch { graph.gateway.refresh() } },
+                        onPair = onPairDifferent,
+                        onUnpair = { confirmUnpair = true },
+                    )
+                }
             }
 
-            Section("Devices") {
+            // Both belong to a gateway; without one they would only lead to empty screens.
+            if (!cloud) Section("Devices") {
                 ActionRow(
                     title = "Paired devices",
                     subtitle = devicesSubtitle,
@@ -147,7 +160,7 @@ fun SettingsScreen(
                 )
             }
 
-            Section("Open Design") {
+            if (!cloud) Section("Open Design") {
                 ActionRow(
                     title = "Design service",
                     subtitle = "Privacy, instructions, account, media providers and Orbit",
@@ -219,7 +232,13 @@ fun SettingsScreen(
                 OutlinedButton(
                     onClick = onPairDifferent,
                     modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
-                ) { Text("Pair a different gateway") }
+                ) { Text(if (cloud) "Pair a gateway instead" else "Pair a different gateway") }
+            }
+            if (!cloud) {
+                TextButton(
+                    onClick = onUseKey,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
+                ) { Text(if (connection.pairing == null) "Use an Open Design key" else "Use an Open Design key instead") }
             }
         }
     }
@@ -227,8 +246,18 @@ fun SettingsScreen(
     if (confirmUnpair) {
         AlertDialog(
             onDismissRequest = { confirmUnpair = false },
-            title = { Text("Unpair this gateway?") },
-            text = { Text("The device token is removed from this phone. You can pair again with a new code.") },
+            title = { Text(if (cloud) "Remove the key?" else "Unpair this gateway?") },
+            text = {
+                Text(
+                    if (cloud) {
+                        "The key is removed from this phone. It still works elsewhere until you delete it in " +
+                            "the Cloud Console. Files you made stay on this phone and come back when you add " +
+                            "a key again."
+                    } else {
+                        "The device token is removed from this phone. You can pair again with a new code."
+                    },
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -237,12 +266,12 @@ fun SettingsScreen(
                             viewModel.forget().fold(
                                 onSuccess = { onPairAgain() },
                                 onFailure = { e ->
-                                    onMessage(e.message?.takeIf { it.isNotBlank() } ?: "The gateway could not be unpaired.")
+                                    onMessage(e.message?.takeIf { it.isNotBlank() } ?: if (cloud) "The key could not be removed." else "The gateway could not be unpaired.")
                                 },
                             )
                         }
                     },
-                ) { Text("Unpair", color = MaterialTheme.colorScheme.error) }
+                ) { Text(if (cloud) "Remove key" else "Unpair", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmUnpair = false }) { Text("Keep") } },
         )
@@ -419,6 +448,70 @@ private fun GatewayCard(
             ) { Text("Reconnect") }
         }
     }
+}
+
+/** Open Design Cloud with the person's own key: whether it answers, where the key is, and how to end it. */
+@Composable
+private fun CloudCard(
+    connection: ConnectionSnapshot,
+    onReconnect: () -> Unit,
+    onNewKey: () -> Unit,
+    onRemoveKey: () -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = OPEN_DESIGN_CLOUD_NAME,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(end = OpdSpacing.sm),
+        )
+        StatusPill(text = cloudStateLabel(connection.state), tone = connectionStateTone(connection.state))
+    }
+    Text(
+        text = "This phone works without a gateway. Your key is stored encrypted here and is only sent to Open Design.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    connection.error?.takeIf { it.isNotBlank() }?.let { message ->
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm, Alignment.End),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        val buttonHeight = Modifier.heightIn(min = OpdSpacing.touchTarget)
+        TextButton(
+            onClick = onRemoveKey,
+            modifier = buttonHeight,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Text("Remove key") }
+        if (connection.state == ConnectionState.UNAUTHORIZED) {
+            Button(onClick = onNewKey, modifier = buttonHeight) { Text("Enter a new key") }
+        } else {
+            TextButton(
+                onClick = onReconnect,
+                modifier = buttonHeight,
+                enabled = connection.state != ConnectionState.CONNECTING,
+            ) { Text("Check again") }
+        }
+    }
+}
+
+/** The state of the key, in words that do not speak of pairing. */
+internal fun cloudStateLabel(state: ConnectionState): String = when (state) {
+    ConnectionState.ONLINE -> "Connected"
+    ConnectionState.UNAUTHORIZED -> "Key not accepted"
+    ConnectionState.UNPAIRED -> "No key"
+    else -> connectionStateLabel(state)
 }
 
 /**

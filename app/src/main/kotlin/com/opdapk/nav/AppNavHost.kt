@@ -9,6 +9,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -27,7 +28,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.opdapk.core.data.LocalAppGraph
+import com.opdapk.core.designsystem.components.LocalStandaloneMode
+import com.opdapk.core.designsystem.components.StandaloneMode
 import com.opdapk.core.model.OPEN_DESIGN_CLOUD_URL
+import com.opdapk.core.model.OPEN_DESIGN_CONSOLE_URL
 import com.opdapk.core.model.ShellArea
 import com.opdapk.core.model.StudioRoute
 import com.opdapk.core.network.UriUploadSource
@@ -41,6 +45,7 @@ import com.opdapk.feature.library.libraryGraph
 import com.opdapk.feature.pipeline.pipelineGraph
 import com.opdapk.feature.studio.studioGraph
 import com.opdapk.licenses.LicensesScreen
+import com.opdapk.onboarding.CloudKeyScreen
 import com.opdapk.onboarding.OnboardingScreen
 import com.opdapk.onboarding.PairingScreen
 import com.opdapk.settings.DevicesScreen
@@ -116,6 +121,10 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                 if (api == null) {
                     snackbar.showMessage("Pair a gateway before sending links.")
                     nav.toOnboarding()
+                } else if (graph.gateway.state.value.isCloud) {
+                    // The Design area says why and offers the ways forward; there is nothing to clip into.
+                    nav.navigateToArea(ShellArea.DESIGN)
+                    snackbar.showMessage("Sending a link to Design needs a gateway.")
                 } else {
                     nav.navigateToArea(ShellArea.DESIGN)
                     nav.navigate(ClipRoute(url = request.url, title = request.title)) { launchSingleTop = true }
@@ -125,7 +134,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
             is LaunchRequest.SharedMedia -> scope.launch {
                 val api = graph.gateway.awaitApi()
                 if (api == null) {
-                    snackbar.showMessage("Pair a gateway before sharing media.")
+                    snackbar.showMessage("Connect the app before sharing media.")
                     nav.toOnboarding()
                 } else {
                     nav.navigateToArea(ShellArea.LIBRARY)
@@ -140,126 +149,147 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
         nav.navigateToArea(ShellArea.STUDIO)
     }
 
-    OpdShell(
-        area = area,
-        connection = connection.state,
-        connectionMessage = connection.error,
-        snackbar = snackbar,
-        onAreaSelected = { target -> nav.navigateToArea(target) },
-        onOpenSettings = { nav.navigate(SettingsAppRoute) { launchSingleTop = true } },
-        onRetry = { scope.launch { graph.gateway.refresh() } },
-        onPairAgain = { nav.toOnboarding() },
-        jobs = jobsFlow,
-        onCancelJob = { id ->
-            scope.launch {
-                runCatching { graph.jobs.cancelJob(id) }
-                    .onFailure { error -> snackbar.showMessage(error.message ?: "That job could not be cancelled.") }
-            }
-        },
-    ) { padding ->
-        NavHost(
-            navController = nav,
-            startDestination = StartRoute::class,
-            modifier = Modifier.fillMaxSize().padding(padding),
-            enterTransition = {
-                if (AppTransitions.isAreaSwitch(initialState, targetState)) {
-                    AppTransitions.areaEnter()
-                } else {
-                    AppTransitions.overlayEnter()
+    val openWeb: (String) -> Unit = { url ->
+        if (!openWebLink(appContext, url)) {
+            scope.launch { snackbar.showMessage("No browser on this phone can open Open Design.") }
+        }
+    }
+    val pairGateway: () -> Unit = { nav.navigate(PairingRoute()) { launchSingleTop = true } }
+    val standalone = if (connection.isCloud) {
+        remember(nav) { StandaloneMode(pairGateway, openWeb = { openWeb(OPEN_DESIGN_CLOUD_URL) }) }
+    } else {
+        null
+    }
+
+    CompositionLocalProvider(LocalStandaloneMode provides standalone) {
+        OpdShell(
+            area = area,
+            connection = connection.state,
+            connectionMessage = connection.error,
+            snackbar = snackbar,
+            onAreaSelected = { target -> nav.navigateToArea(target) },
+            onOpenSettings = { nav.navigate(SettingsAppRoute) { launchSingleTop = true } },
+            onRetry = { scope.launch { graph.gateway.refresh() } },
+            onPairAgain = { nav.toOnboarding() },
+            onNewKey = { nav.navigate(CloudKeyRoute) { launchSingleTop = true } },
+            jobs = jobsFlow,
+            onCancelJob = { id ->
+                scope.launch {
+                    runCatching { graph.jobs.cancelJob(id) }
+                        .onFailure { error -> snackbar.showMessage(error.message ?: "That job could not be cancelled.") }
                 }
             },
-            exitTransition = {
-                if (AppTransitions.isAreaSwitch(initialState, targetState)) {
-                    AppTransitions.areaExit()
-                } else {
-                    AppTransitions.overlayExit()
+        ) { padding ->
+            NavHost(
+                navController = nav,
+                startDestination = StartRoute::class,
+                modifier = Modifier.fillMaxSize().padding(padding),
+                enterTransition = {
+                    if (AppTransitions.isAreaSwitch(initialState, targetState)) {
+                        AppTransitions.areaEnter()
+                    } else {
+                        AppTransitions.overlayEnter()
+                    }
+                },
+                exitTransition = {
+                    if (AppTransitions.isAreaSwitch(initialState, targetState)) {
+                        AppTransitions.areaExit()
+                    } else {
+                        AppTransitions.overlayExit()
+                    }
+                },
+                // Back from one area to another is the same peer switch as tapping it, so it fades too.
+                popEnterTransition = {
+                    if (AppTransitions.isAreaSwitch(initialState, targetState)) {
+                        AppTransitions.areaEnter()
+                    } else {
+                        AppTransitions.overlayPopEnter()
+                    }
+                },
+                popExitTransition = {
+                    if (AppTransitions.isAreaSwitch(initialState, targetState)) {
+                        AppTransitions.areaExit()
+                    } else {
+                        AppTransitions.overlayPopExit()
+                    }
+                },
+            ) {
+                composable<StartRoute> {
+                    StartGate(
+                        ready = connection.loaded,
+                        paired = connection.pairing != null,
+                        hold = { openedFromOutside.value },
+                        onUnpaired = { nav.toOnboarding() },
+                        onPaired = { nav.toStudio() },
+                    )
                 }
-            },
-            // Back from one area to another is the same peer switch as tapping it, so it fades too.
-            popEnterTransition = {
-                if (AppTransitions.isAreaSwitch(initialState, targetState)) {
-                    AppTransitions.areaEnter()
-                } else {
-                    AppTransitions.overlayPopEnter()
+
+                composable<OnboardingRoute> {
+                    OnboardingScreen(
+                        onScan = { nav.navigate(PairingRoute(scan = true)) { launchSingleTop = true } },
+                        onManual = { nav.navigate(PairingRoute()) { launchSingleTop = true } },
+                        onUseKey = { nav.navigate(CloudKeyRoute) { launchSingleTop = true } },
+                        onOpenCloud = { openWeb(OPEN_DESIGN_CLOUD_URL) },
+                    )
                 }
-            },
-            popExitTransition = {
-                if (AppTransitions.isAreaSwitch(initialState, targetState)) {
-                    AppTransitions.areaExit()
-                } else {
-                    AppTransitions.overlayPopExit()
+
+                composable<CloudKeyRoute> {
+                    CloudKeyScreen(
+                        onOpenConsole = { openWeb(OPEN_DESIGN_CONSOLE_URL) },
+                        onConnected = { nav.toStudio() },
+                        onBack = dropUnlessResumed { nav.popBackStack() },
+                    )
                 }
-            },
-        ) {
-            composable<StartRoute> {
-                StartGate(
-                    ready = connection.loaded,
-                    paired = connection.pairing != null,
-                    hold = { openedFromOutside.value },
-                    onUnpaired = { nav.toOnboarding() },
-                    onPaired = { nav.toStudio() },
-                )
-            }
 
-            composable<OnboardingRoute> {
-                OnboardingScreen(
-                    onScan = { nav.navigate(PairingRoute(scan = true)) { launchSingleTop = true } },
-                    onManual = { nav.navigate(PairingRoute()) { launchSingleTop = true } },
-                    onOpenCloud = {
-                        if (!openWebLink(appContext, OPEN_DESIGN_CLOUD_URL)) {
-                            scope.launch { snackbar.showMessage("No browser on this phone can open Open Design.") }
-                        }
-                    },
-                )
-            }
+                composable<PairingRoute> { entry ->
+                    val route = entry.toRoute<PairingRoute>()
+                    PairingScreen(
+                        initialUrl = route.url,
+                        initialCode = route.code,
+                        initialFingerprint = route.fingerprint,
+                        startWithScanner = route.scan,
+                        arrivedFromLink = route.fromLink,
+                        onPaired = { nav.toStudio() },
+                        onBack = dropUnlessResumed { nav.popBackStack() },
+                    )
+                }
 
-            composable<PairingRoute> { entry ->
-                val route = entry.toRoute<PairingRoute>()
-                PairingScreen(
-                    initialUrl = route.url,
-                    initialCode = route.code,
-                    initialFingerprint = route.fingerprint,
-                    startWithScanner = route.scan,
-                    arrivedFromLink = route.fromLink,
-                    onPaired = { nav.toStudio() },
-                    onBack = dropUnlessResumed { nav.popBackStack() },
-                )
-            }
+                studioGraph(nav)
+                designGraph(nav)
+                pipelineGraph(nav)
+                libraryGraph(nav)
 
-            studioGraph(nav)
-            designGraph(nav)
-            pipelineGraph(nav)
-            libraryGraph(nav)
+                composable<SettingsAppRoute> {
+                    SettingsScreen(
+                        onBack = dropUnlessResumed { nav.popBackStack() },
+                        onOpenLicences = { nav.navigate(LicensesRoute) { launchSingleTop = true } },
+                        onPairAgain = { nav.toOnboarding() },
+                        onPairDifferent = {
+                            nav.navigate(PairingRoute()) { launchSingleTop = true }
+                        },
+                        onUseKey = { nav.navigate(CloudKeyRoute) { launchSingleTop = true } },
+                        onOpenDevices = { nav.navigate(DevicesRoute) { launchSingleTop = true } },
+                        onOpenDesignService = { nav.navigate(OpenDesignRoute) { launchSingleTop = true } },
+                        onOpenIntegrations = { nav.navigate(IntegrationsRoute) { launchSingleTop = true } },
+                        onOpenMemory = { nav.navigate(MemoryRoute) { launchSingleTop = true } },
+                        onOpenMarketplace = { nav.navigate(MarketplaceRoute) { launchSingleTop = true } },
+                        onMessage = { message -> snackbar.showMessage(message) },
+                    )
+                }
 
-            composable<SettingsAppRoute> {
-                SettingsScreen(
-                    onBack = dropUnlessResumed { nav.popBackStack() },
-                    onOpenLicences = { nav.navigate(LicensesRoute) { launchSingleTop = true } },
-                    onPairAgain = { nav.toOnboarding() },
-                    onPairDifferent = {
-                        nav.navigate(PairingRoute()) { launchSingleTop = true }
-                    },
-                    onOpenDevices = { nav.navigate(DevicesRoute) { launchSingleTop = true } },
-                    onOpenDesignService = { nav.navigate(OpenDesignRoute) { launchSingleTop = true } },
-                    onOpenIntegrations = { nav.navigate(IntegrationsRoute) { launchSingleTop = true } },
-                    onOpenMemory = { nav.navigate(MemoryRoute) { launchSingleTop = true } },
-                    onOpenMarketplace = { nav.navigate(MarketplaceRoute) { launchSingleTop = true } },
-                    onMessage = { message -> snackbar.showMessage(message) },
-                )
-            }
+                composable<DevicesRoute> {
+                    DevicesScreen(
+                        onBack = dropUnlessResumed { nav.popBackStack() },
+                        onDeviceRevoked = { currentDevice ->
+                            if (currentDevice) nav.toOnboarding() else Unit
+                        },
+                        onMessage = { message -> snackbar.showMessage(message) },
+                    )
+                }
 
-            composable<DevicesRoute> {
-                DevicesScreen(
-                    onBack = dropUnlessResumed { nav.popBackStack() },
-                    onDeviceRevoked = { currentDevice ->
-                        if (currentDevice) nav.toOnboarding() else Unit
-                    },
-                    onMessage = { message -> snackbar.showMessage(message) },
-                )
-            }
-
-            composable<LicensesRoute> {
-                LicensesScreen(onBack = dropUnlessResumed { nav.popBackStack() })
+                composable<LicensesRoute> {
+                    LicensesScreen(onBack = dropUnlessResumed { nav.popBackStack() })
+                }
             }
         }
     }

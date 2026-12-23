@@ -197,6 +197,11 @@ private fun coverRequest(input: JsonObject, assetId: String?, platform: String?)
     )
 }
 
+/** What cancelling does without a gateway, where Open Design itself takes the request. */
+internal const val STANDALONE_CANCEL =
+    "An image or a video can be cancelled only while it is still waiting. Once Open Design has " +
+        "started it, it runs to the end and is charged. Audio cannot be cancelled."
+
 /**
  * What cancelling does, in words that are true for this job: a job the gateway runs for a provider
  * is only stopped being waited for, while a local job is stopped outright.

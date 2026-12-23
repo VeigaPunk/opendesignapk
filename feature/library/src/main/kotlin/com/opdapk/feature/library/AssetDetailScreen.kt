@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import com.opdapk.core.designsystem.components.DisclosureAckSheet
+import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.theme.OpdFontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
@@ -126,7 +128,10 @@ internal fun AssetDetailScreen(
                 detail.missing -> MessageBox {
                     EmptyState(
                         title = "This asset is gone",
-                        message = "The gateway no longer has it. It may have been deleted from another device or by a job that replaced it.",
+                        message = connectionText(
+                            gateway = "The gateway no longer has it. It may have been deleted from another device or by a job that replaced it.",
+                            standalone = "It is no longer on this phone.",
+                        ),
                         actionLabel = "Back to the library",
                         onAction = onBack,
                     )
@@ -157,9 +162,12 @@ internal fun AssetDetailScreen(
                                 "Pair this phone with a gateway to see the files it holds."
 
                             ConnectionState.OFFLINE, ConnectionState.UNAUTHORIZED ->
-                                "The gateway cannot be reached right now. Reconnect and try again."
+                                connectionText(
+                                    gateway = "The gateway cannot be reached right now. Reconnect and try again.",
+                                    standalone = "This file could not be read.",
+                                )
 
-                            else -> "The gateway did not return this file."
+                            else -> "This file could not be read."
                         },
                         actionLabel = if (api != null) "Try again" else null,
                         onAction = if (api != null) vm::refreshOpenAsset else null,
@@ -172,7 +180,10 @@ internal fun AssetDetailScreen(
     if (showDelete) {
         ConfirmDialog(
             title = "Delete this asset?",
-            message = "This removes the file and its details from the gateway for every device. It cannot be undone.",
+            message = connectionText(
+                gateway = "This removes the file and its details from the gateway for every device. It cannot be undone.",
+                standalone = "This removes the file and its details from this phone. It cannot be undone.",
+            ),
             confirmLabel = "Delete",
             destructive = true,
             onConfirm = {
@@ -257,6 +268,21 @@ private fun AssetDetailContent(
     onRequestDelete: () -> Unit,
 ) {
     val context = LocalContext.current
+    var acknowledging by rememberSaveable(asset.id) { mutableStateOf(false) }
+    val share = {
+        vm.shareOpenAsset { client, target -> shareAsset(context, client, target) }
+    }
+    if (acknowledging) {
+        DisclosureAckSheet(
+            platform = null,
+            asset = asset,
+            onAcknowledge = {
+                acknowledging = false
+                share()
+            },
+            onDismiss = { acknowledging = false },
+        )
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -274,7 +300,7 @@ private fun AssetDetailContent(
         } else {
             SectionCard(title = "How it was made") {
                 Text(
-                    text = "The gateway recorded no generation details for this file.",
+                    text = "No generation details were recorded for this file.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -295,7 +321,16 @@ private fun AssetDetailContent(
                 enabled = !detail.downloading && !detail.deleting && !actionBusy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
             ) {
-                Text("Download to this phone")
+                Text(connectionText("Download to this phone", "Save to Downloads"))
+            }
+
+            // A file made by a model leaves the app only after its label has been acknowledged.
+            OutlinedButton(
+                onClick = { if (asset.synthetic) acknowledging = true else share() },
+                enabled = !detail.sharing && !detail.deleting && !actionBusy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
+            ) {
+                Text(if (detail.sharing) "Preparing the file…" else "Share to another app")
             }
 
             if (detail.downloading) {
@@ -318,7 +353,7 @@ private fun AssetDetailContent(
                 ),
                 modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
             ) {
-                Text("Delete from the gateway")
+                Text(connectionText("Delete from the gateway", "Delete from this phone"))
             }
 
             if (detail.deleting) {

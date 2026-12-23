@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.JobProgressCard
 import com.opdapk.core.designsystem.components.OpdIcons
+import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
@@ -56,6 +57,7 @@ fun JobsTab(
     viewModel: StudioViewModel,
     api: GatewayApi?,
     onSendToPipeline: (String) -> Unit,
+    onOpenInLibrary: (String) -> Unit,
 ) {
     val job = state.selectedJob
     if (job == null) {
@@ -67,6 +69,7 @@ fun JobsTab(
             job = job,
             api = api,
             onSendToPipeline = onSendToPipeline,
+            onOpenInLibrary = onOpenInLibrary,
         )
     }
 }
@@ -124,6 +127,7 @@ private fun JobDetail(
     job: Job,
     api: GatewayApi?,
     onSendToPipeline: (String) -> Unit,
+    onOpenInLibrary: (String) -> Unit,
 ) {
     val asset = state.selectedAsset
     val provenance = state.selectedProvenance
@@ -155,7 +159,7 @@ private fun JobDetail(
                         .fillMaxWidth()
                         .heightIn(min = OpdSpacing.touchTarget),
                 ) {
-                    Text("Stop waiting")
+                    Text(connectionText(gateway = "Stop waiting", standalone = "Cancel"))
                 }
             }
         }
@@ -164,8 +168,12 @@ private fun JobDetail(
             item(key = "stop-note") {
                 Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
                     Text(
-                        text = "Stopping ends this app's wait. The provider task is not cancelled " +
-                            "and may still finish and be billed.",
+                        text = connectionText(
+                            gateway = "Stopping ends this app's wait. The provider task is not cancelled " +
+                                "and may still finish and be billed.",
+                            standalone = "An image or a video can be cancelled only while it is still " +
+                                "waiting. Once started it runs to the end and is charged. Audio cannot be cancelled.",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -191,8 +199,8 @@ private fun JobDetail(
             item(key = "failure") {
                 // The card above already shows the reason when there is one.
                 val code = job.error?.code?.takeIf { it.isNotBlank() }
-                val reason = "The gateway reported no reason.".takeIf { job.error?.message.isNullOrBlank() }
-                NoteList(listOfNotNull(reason, code?.let { "Gateway code: $it" }))
+                val reason = "No reason was reported.".takeIf { job.error?.message.isNullOrBlank() }
+                NoteList(listOfNotNull(reason, code?.let { "${connectionText("Gateway code", "Code")}: $it" }))
             }
         }
 
@@ -229,7 +237,7 @@ private fun JobDetail(
 
         if (asset != null) {
             item(key = "actions") {
-                JobResultActions(
+                if (state.standalone) StandaloneResultActions(asset, viewModel, onOpenInLibrary) else JobResultActions(
                     asset = asset,
                     state = state,
                     viewModel = viewModel,
@@ -276,6 +284,24 @@ private fun JobResultActions(
                 state = state,
                 onPick = { projectId -> viewModel.pushToProject(projectId, asset.id) },
             )
+        }
+        if (asset.kind == AssetKind.IMAGE) {
+            ActionButton(label = "Use as a reference", onClick = { viewModel.useAsReference(asset.id) })
+        }
+    }
+}
+
+/** What a result can do without a gateway. Library holds the file, its download and the share sheet. */
+@Composable
+private fun StandaloneResultActions(asset: Asset, viewModel: StudioViewModel, onOpenInLibrary: (String) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OpdSpacing.md)) {
+        Button(
+            onClick = { onOpenInLibrary(asset.id) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = OpdSpacing.touchTarget),
+        ) {
+            Text("Share or download")
         }
         if (asset.kind == AssetKind.IMAGE) {
             ActionButton(label = "Use as a reference", onClick = { viewModel.useAsReference(asset.id) })

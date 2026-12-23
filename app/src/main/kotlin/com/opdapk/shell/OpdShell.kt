@@ -82,6 +82,8 @@ import com.opdapk.core.designsystem.components.imeOverlapPadding
 import com.opdapk.core.designsystem.components.opdTopBarColors
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ConnectionState
+import com.opdapk.core.designsystem.components.LocalStandaloneMode
+import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.ShellArea
 import kotlinx.coroutines.flow.Flow
@@ -109,6 +111,7 @@ fun OpdShell(
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     onPairAgain: () -> Unit,
+    onNewKey: () -> Unit = onPairAgain,
     jobs: Flow<List<Job>> = emptyFlow(),
     onCancelJob: (String) -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
@@ -244,7 +247,7 @@ fun OpdShell(
                     // destination with its own bar or safe-area padding must not clear them again.
                     .consumeWindowInsets(padding),
             ) {
-                ConnectionStatus(connection, connectionMessage, onRetry, onPairAgain)
+                ConnectionStatus(connection, connectionMessage, onRetry, onPairAgain, onNewKey)
                 ContentScrollHost(contentScroll, Modifier.weight(1f).imeOverlapPadding()) {
                     content(remaining)
                 }
@@ -287,7 +290,9 @@ private fun ConnectionStatus(
     message: String?,
     onRetry: () -> Unit,
     onPairAgain: () -> Unit,
+    onNewKey: () -> Unit,
 ) {
+    val checking = connectionText("Checking the gateway connection", "Checking the Open Design connection")
     AnimatedVisibility(
         visible = state == ConnectionState.CONNECTING,
         enter = expandVertically() + fadeIn(),
@@ -296,7 +301,7 @@ private fun ConnectionStatus(
         LinearProgressIndicator(
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics { contentDescription = "Checking the gateway connection" },
+                .semantics { contentDescription = checking },
         )
     }
     val visible = state == ConnectionState.OFFLINE ||
@@ -307,7 +312,7 @@ private fun ConnectionStatus(
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
     ) {
-        ConnectionBanner(state, message, onRetry, onPairAgain)
+        ConnectionBanner(state, message, onRetry, onPairAgain, onNewKey)
     }
 }
 
@@ -317,16 +322,27 @@ private fun ConnectionBanner(
     message: String?,
     onRetry: () -> Unit,
     onPairAgain: () -> Unit,
+    onNewKey: () -> Unit,
 ) {
     val headline = when (state) {
-        ConnectionState.OFFLINE -> "Offline — showing what was last loaded"
-        ConnectionState.UNAUTHORIZED -> "This device lost access — pair it again"
+        ConnectionState.OFFLINE -> connectionText(
+            gateway = "Offline — showing what was last loaded",
+            standalone = "Offline — showing what is on this phone",
+        )
+        ConnectionState.UNAUTHORIZED -> connectionText(
+            gateway = "This device lost access — pair it again",
+            standalone = "Open Design did not accept your key",
+        )
         ConnectionState.UNPAIRED -> "Not paired with a gateway"
         else -> ""
     }
     val lostAccess = state == ConnectionState.UNAUTHORIZED
-    val action = if (lostAccess || state == ConnectionState.UNPAIRED) "Pair" else "Reconnect"
-    val onAction = if (lostAccess || state == ConnectionState.UNPAIRED) onPairAgain else onRetry
+    val standalone = LocalStandaloneMode.current != null
+    val (action, onAction) = when {
+        lostAccess && standalone -> "New key" to onNewKey
+        lostAccess || state == ConnectionState.UNPAIRED -> "Pair" to onPairAgain
+        else -> "Reconnect" to onRetry
+    }
     val icon = if (lostAccess) Icons.Outlined.KeyOff else Icons.Outlined.CloudOff
     Surface(
         color = if (lostAccess) {
@@ -426,8 +442,11 @@ private fun ActivitySheet(
             )
             if (ordered.any { it.status.isActive }) {
                 Text(
-                    text = "Cancelling stops the gateway's work and its status checks. " +
-                        "The provider may still finish a cancelled job and charge for it.",
+                    text = connectionText(
+                        gateway = "Cancelling stops the gateway's work and its status checks. " +
+                            "The provider may still finish a cancelled job and charge for it.",
+                        standalone = CANCEL_ON_THIS_PHONE,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -472,8 +491,11 @@ private fun CancelJobDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
         title = { Text("Cancel this job?") },
         text = {
             Text(
-                text = "The gateway stops working on this job and stops checking its status. " +
-                    "The provider may still finish it and charge for it.",
+                text = connectionText(
+                    gateway = "The gateway stops working on this job and stops checking its status. " +
+                        "The provider may still finish it and charge for it.",
+                    standalone = CANCEL_ON_THIS_PHONE,
+                ),
             )
         },
         confirmButton = {
@@ -493,6 +515,11 @@ private fun CancelJobDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
 internal fun activityRows(jobs: List<Job>): List<Job> = jobs
     .sortedWith(compareByDescending<Job> { it.status.isActive }.thenByDescending { it.createdAt.orEmpty() })
     .take(ACTIVITY_LIMIT)
+
+/** What cancelling does without a gateway: Open Design decides, and only while the job still waits. */
+private const val CANCEL_ON_THIS_PHONE =
+    "An image or a video can be cancelled only while it is still waiting. Once Open Design has " +
+        "started it, it runs to the end and is charged. Audio cannot be cancelled."
 
 internal const val ACTIVITY_LIMIT = 25
 private val ACTIVITY_SHEET_MAX_HEIGHT = 480.dp

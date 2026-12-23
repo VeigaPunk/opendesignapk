@@ -43,6 +43,7 @@ import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.JobProgressCard
 import com.opdapk.core.designsystem.components.OpdIcons
 import com.opdapk.core.designsystem.components.SkeletonCardList
+import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.JobKinds
@@ -101,7 +102,10 @@ internal fun LibraryJobsScreen(vm: LibraryViewModel, onOpenJob: (String) -> Unit
                     EmptyState(
                         title = "No jobs yet",
                         icon = OpdIcons.Activity,
-                        message = "Generation, pipeline and design jobs appear here as the gateway runs them.",
+                        message = connectionText(
+                            gateway = "Generation, pipeline and design jobs appear here as the gateway runs them.",
+                            standalone = "What you generate in Studio appears here while it runs.",
+                        ),
                     )
                 }
 

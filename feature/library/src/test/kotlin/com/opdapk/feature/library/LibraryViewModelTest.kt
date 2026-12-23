@@ -379,4 +379,57 @@ class LibraryViewModelTest {
         assertNull(vm.assetDetail.value.asset)
         assertFalse(vm.assets.value.any { it.id == "gone" })
     }
+
+    @Test
+    fun deletingWithoutAGatewaySaysTheFileLeftThisPhone() = libraryTest {
+        val gateway = TestGateway()
+        gateway.onAsset = { asset("a1") }
+        val env = FakeLibraryEnvironment(gateway, connectionFlow = MutableStateFlow(cloudSnapshot()))
+        val vm = LibraryViewModel(env, SavedStateHandle())
+        startCollecting(vm)
+        vm.openAsset("a1")
+        advanceUntilIdle()
+
+        vm.deleteOpenAsset()
+        advanceUntilIdle()
+
+        assertEquals("Deleted from this phone.", vm.notice.value?.text)
+    }
+
+    @Test
+    fun sharingHandsOverTheOpenAssetOnceAndSaysWhyItFailed() = libraryTest {
+        val gateway = TestGateway()
+        gateway.onAsset = { asset("a1") }
+        val vm = LibraryViewModel(FakeLibraryEnvironment(gateway), SavedStateHandle())
+        startCollecting(vm)
+        vm.openAsset("a1")
+        advanceUntilIdle()
+        val handed = mutableListOf<String>()
+        val answer = kotlinx.coroutines.CompletableDeferred<String?>()
+
+        repeat(2) {
+            vm.shareOpenAsset { _, target ->
+                handed += target.id
+                answer.await()
+            }
+            advanceUntilIdle()
+        }
+        assertEquals(listOf("a1"), handed)
+        assertTrue(vm.assetDetail.value.sharing)
+
+        answer.complete("No app on this phone can take this file.")
+        advanceUntilIdle()
+        assertFalse(vm.assetDetail.value.sharing)
+        assertEquals("No app on this phone can take this file.", vm.notice.value?.text)
+    }
+
+    @Test
+    fun aSharedFileNameIsSafeAndKeepsItsType() {
+        fun name(name: String, mime: String) = sharedFileName(asset("a1", name = name).copy(mime = mime))
+        assertEquals("harbour.png", name("harbour.png", "image/png"))
+        assertEquals("a_b_c.mp4", name("a/b c", "video/mp4"))
+        assertEquals("asset.png", name("", "image/png"))
+        assertFalse(name("../../x.png", "image/png").contains('/'))
+        assertFalse(name("..", "image/png").startsWith("."))
+    }
 }

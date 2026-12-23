@@ -431,7 +431,7 @@ internal class LibraryViewModel(
                 assetPager.remove(id)
                 deletedAssetIds += id
                 if (openedAssetId == id) closeAsset()
-                notify("Deleted from the gateway.")
+                notify(if (connection.value.isCloud) "Deleted from this phone." else "Deleted from the gateway.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -467,6 +467,28 @@ internal class LibraryViewModel(
             } finally {
                 downloadingAssetIds.remove(asset.id)
                 updateAssetDetail(asset.id) { it.copy(downloading = false, downloadFraction = null) }
+            }
+        }
+    }
+
+    /**
+     * Hands the open asset to another app through [hand], which copies the file and opens Android's
+     * share sheet. It returns what went wrong, or null.
+     */
+    fun shareOpenAsset(hand: suspend (GatewayApi, Asset) -> String?) {
+        val asset = _assetDetail.value.asset ?: return
+        val client = api
+        if (client == null) {
+            notify("Pair this phone with a gateway first.")
+            return
+        }
+        if (_assetDetail.value.sharing) return
+        _assetDetail.update { it.copy(sharing = true) }
+        viewModelScope.launch {
+            try {
+                hand(client, asset)?.let { problem -> notify(problem) }
+            } finally {
+                updateAssetDetail(asset.id) { it.copy(sharing = false) }
             }
         }
     }
@@ -542,7 +564,7 @@ internal class LibraryViewModel(
                 val updated = client.cancelJob(job.id)
                 jobPager.upsert(updated)
                 updateJobDetail(job.id) {
-                    it.copy(job = updated, acting = false, outcome = "Stopped waiting for this job.")
+                    it.copy(job = updated, acting = false, outcome = if (connection.value.isCloud) "Cancelled." else "Stopped waiting for this job.")
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -869,6 +891,6 @@ private fun statusFromName(name: String): JobStatus? = JobStatus.entries.firstOr
 internal fun refuseUpload(source: UploadSource): String? = when {
     source.sizeBytes == 0L -> "That file is empty, so there is nothing to upload."
     source.sizeBytes > MAX_UPLOAD_BYTES ->
-        "That file is larger than the 4 GB the gateway accepts."
+        "That file is larger than the 4 GB this app accepts."
     else -> null
 }

@@ -33,20 +33,26 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.opdapk.R
 import com.opdapk.core.designsystem.theme.OpdSpacing
 
 /**
- * First run: what this app is, what it needs from the host, the two ways to connect, and the way in
- * that needs no host at all: Open Design's own web app.
+ * First run: what this app is, what it needs from the host, the two ways to pair with one, and the
+ * two ways in that need no host at all: an Open Design key on this phone, or Open Design's own web app.
  *
  * The whole column scrolls, and no child claims the leftover height with `weight`, so a tall
  * headline at font scale 2.0 or a short landscape viewport still reaches both buttons. Insets are
  * applied before the scroll, so the scrollable area is the safe area.
  */
 @Composable
-fun OnboardingScreen(onScan: () -> Unit, onManual: () -> Unit, onOpenCloud: () -> Unit) {
+fun OnboardingScreen(
+    onScan: () -> Unit,
+    onManual: () -> Unit,
+    onUseKey: () -> Unit,
+    onOpenCloud: () -> Unit,
+) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(
             modifier = Modifier
@@ -88,7 +94,7 @@ fun OnboardingScreen(onScan: () -> Unit, onManual: () -> Unit, onOpenCloud: () -
                     ) {
                         Text("Enter the address instead")
                     }
-                    CloudOption(onOpenCloud)
+                    CloudOption(onUseKey, onOpenCloud)
                 }
             }
         }
@@ -116,7 +122,7 @@ private fun Introduction() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = "Your provider keys stay on that computer. This phone only sends it your requests.",
+            text = "With a gateway your provider keys stay on that computer. This phone only sends it your requests.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -124,9 +130,9 @@ private fun Introduction() {
     }
 }
 
-/** For someone with no gateway to pair with: Open Design in a browser tab, signed in there. */
+/** For someone with no gateway to pair with: their own key in this app, or Open Design in a browser tab. */
 @Composable
-private fun CloudOption(onOpenCloud: () -> Unit) {
+private fun CloudOption(onUseKey: () -> Unit, onOpenCloud: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -135,10 +141,19 @@ private fun CloudOption(onOpenCloud: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "No computer nearby?",
+            text = "No computer nearby? Make images, video and audio with your own Open Design account.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
+        OutlinedButton(
+            onClick = onUseKey,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp),
+        ) {
+            Text("Use an Open Design key")
+        }
         TextButton(
             onClick = onOpenCloud,
             modifier = Modifier
@@ -167,7 +182,7 @@ private fun WhatYouNeed() {
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
         ) {
             Text(
-                text = "What you need",
+                text = "What a gateway needs",
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() },
             )

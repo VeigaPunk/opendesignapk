@@ -93,8 +93,8 @@ object StudioModels {
     )
 
     private const val UNPUBLISHED_SCHEMA =
-        "The catalogue publishes no request schema for this model, so the gateway cannot build a " +
-            "request for it."
+        "The catalogue publishes no request schema for this model, so no request can " +
+            "be built for it."
 
     fun options(models: List<AmrModel>, kind: GenerationKind): List<ModelOption> = models
         .asSequence()
@@ -152,7 +152,7 @@ object StudioModels {
 
     private fun fallbackUseCases(model: AmrModel): List<String> {
         val label = outputTags(model).joinToString(" + ").ifEmpty { "media" }
-        return listOf("General-purpose $label generation from the gateway catalogue.")
+        return listOf("General-purpose $label generation.")
     }
 
     private val curatedUseCases: Map<String, List<String>> = mapOf(
