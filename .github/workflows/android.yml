@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "app/**"
+      - "coder/**"
       - "core/**"
       - "feature/**"
       - "gradle/**"
@@ -13,10 +14,12 @@ on:
       - "gradle.properties"
       - "build.gradle.kts"
       - "settings.gradle.kts"
+      - "NOTICE"
       - ".github/workflows/android.yml"
   pull_request:
     paths:
       - "app/**"
+      - "coder/**"
       - "core/**"
       - "feature/**"
       - "gradle/**"
@@ -25,6 +28,7 @@ on:
       - "gradle.properties"
       - "build.gradle.kts"
       - "settings.gradle.kts"
+      - "NOTICE"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -53,13 +57,20 @@ jobs:
           validate-wrappers: true
 
       - name: Build, test and lint
-        run: ./gradlew :app:assembleDebug testDebugUnitTest lintDebug --console=plain
+        run: ./gradlew :app:assembleDebug :coder:assembleDebug testDebugUnitTest lintDebug --console=plain
 
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload OPD Code debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coder-debug
+          path: coder/build/outputs/apk/debug/coder-debug.apk
           if-no-files-found: error
 
       - name: Upload test and lint reports

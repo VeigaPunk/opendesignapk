@@ -1,5 +1,8 @@
 # Architecture
 
+This repository builds two Android apps. OPD Studio (`:app`) is described first; OPD Code (`:coder`), which
+shares only `:core:designsystem` with it, has [its own section](#opd-code-coder) at the end.
+
 OPD Studio is one Android app over a host-side gateway. The app never holds a provider secret: it
 holds one per-device bearer token for `opdgw`, and every AMR call, Open Design call and publishing
 step happens on the host.
@@ -146,3 +149,51 @@ registers them.
   travel under `META-INF/` — the MIT text as `META-INF/LICENSE.txt`, the Jakarta one as
   `META-INF/NOTICE.md`, and the Apache and BSD texts in each AndroidX artifact's own
   `META-INF/androidx/.../LICENSE.txt`; outside the APK all five are in `NOTICE`.
+
+## OPD Code (`:coder`)
+
+A standalone app in one module. It depends on `:core:designsystem` for the theme and shared components
+and on nothing else of OPD Studio: no gateway, no pairing, no shared storage.
+
+```
+ui ──► run ──► engine.agent ──► engine.protocol ──► engine.net
+ │      │           ├──► engine.files
+ └──► data          ├──► engine.assets (bundled Open Design content)
+                    └──► engine.preview
+```
+
+| Package | Contains |
+| --- | --- |
+| `engine.provider` | The presets with each provider's documented differences (`Quirks`), `HostRule` (where a key may go), `ModelInfo` |
+| `engine.protocol` | The four wire formats behind `ChatProtocol`: Messages, Responses, Gemini and chat completions. Each turns a `ChatRequest` into HTTP and a stream into `ChatEvent`s |
+| `engine.net` | `ProviderClient`, the only class that opens a connection; errors as `ApiError` with a plain explanation; redaction |
+| `engine.agent` | `AgentLoop` (ask, run tools, repeat), the nine tools, `HistoryView` (what one model may see of the chat), context compaction, file blocks for models without tools |
+| `engine.files` | Path rules, the project's files, versions stored by content, zip import and export |
+| `engine.preview` | `PreviewServer`: a project under its own `https://….opdcode.invalid` origin, with its content policy |
+| `data` | Keys, settings, model lists and projects, each a JSON file written atomically |
+| `run` | `ProjectSession` (one project's chat and its one run), `BuildService`, notifications, the WebView set-up and the hidden page checker |
+| `ui` | Compose screens over the state above; navigation is a saved list of screens |
+
+`engine` is plain Kotlin and tested on the JVM against a scripted HTTP server.
+
+Decisions worth knowing before changing something:
+
+- **Four formats, no SDKs.** The app needs the same stream of events from every provider and full control
+  over redirects and addresses, so each format is about 200 lines over OkHttp.
+- **A provider's own answer is replayed only to the model that wrote it.** Tool-call ids, reasoning and
+  signatures do not carry over. For another model, and for turns that were compacted, the history becomes
+  the words plus a note of which files changed; the files themselves can always be read again.
+- **Signed reasoning** is valid only while everything before it is unchanged. It is sent back for the last
+  unbroken run of answers under one system prompt and dropped elsewhere. The system prompt therefore
+  contains no time and no file state.
+- **Everything is saved before it is shown as done.** A tool result is on disk before the next request, so a
+  run that was stopped, failed or killed continues with the same chat file.
+- **Foreground service type `dataSync`.** An answer is a transfer over the network that the person started,
+  can see and can stop, and it can take longer than the three minutes of `shortService`. `specialUse` is
+  meant for work no other type covers. Android 15 limits `dataSync` to six hours a day in the background;
+  `onTimeout` pauses the run and the app says so. Without the notification permission the work still runs.
+- **`check_preview` is a real page load** in a WebView nobody sees, with the same server and content policy
+  as the visible preview. It reports script errors, missing files, blocked requests and sideways overflow.
+
+The bundled content under `coder/src/main/assets/od` is generated. Change `tools/sync-open-design.py`, not
+the files; `CatalogueTest` checks that every entry is complete and has a licence that allows shipping it.

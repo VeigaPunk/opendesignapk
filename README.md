@@ -4,7 +4,9 @@
 
 OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and Pornhub — plus the small host-side gateway, `opdgw`, that does the work.
 
-The app never holds a provider secret. AMR keys, Open Design tokens and platform tokens stay on the host; the phone holds one per-device token for the gateway. It defaults to the dark studio palette and uses JetBrains Mono Nerd Font Mono NL throughout the Compose frontend (System and Light remain selectable in Settings).
+This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites on the phone with your own model keys. [It has its own section below](#opd-code); everything else on this page is about OPD Studio.
+
+OPD Studio never holds a provider secret. AMR keys, Open Design tokens and platform tokens stay on the host; the phone holds one per-device token for the gateway. It defaults to the dark studio palette and uses JetBrains Mono Nerd Font Mono NL throughout the Compose frontend (System and Light remain selectable in Settings).
 
 ```mermaid
 flowchart LR
@@ -36,6 +38,7 @@ feature/studio/      :feature:studio
 feature/design/      :feature:design
 feature/pipeline/    :feature:pipeline
 feature/library/     :feature:library
+coder/               :coder — OPD Code, the standalone app (needs no gateway)
 gateway/             opdgw: the host service (Python, uv project) — see gateway/README.md
 research/            Reconnaissance that the design is based on, with sanitized fixtures
 docs/                ARCHITECTURE.md, the Open Design route inventory, the release checklist
@@ -46,6 +49,23 @@ NOTICE               Third-party components and their licences
 ```
 
 Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` explains the module boundaries and conventions.
+
+## OPD Code
+
+Describe a page on your phone and watch a model write it: real HTML, CSS and JavaScript files, a live preview, the code, and a way back to every earlier version. The app talks straight to the model provider with your own key. There is no gateway, no account and no server of ours in between.
+
+- **Keys.** Anthropic, OpenAI, Google Gemini, OpenRouter, xAI, DeepSeek, Mistral, Groq, Moonshot, Z.ai, Vercel AI Gateway, Together, Hugging Face, NVIDIA, Ollama on your network, and any server that speaks one of these formats. Several keys at once, also from one provider. Each is checked before it is saved.
+- **Models.** The live list of every key, with context size, output limit, price and abilities where the provider publishes them. A name the list leaves out can be typed.
+- **Building.** The model works with nine tools: list, read, write, edit, delete, rename and search files, check the page in a hidden browser, and ask you. A model that cannot call tools writes whole files instead. Work goes on when you leave the app, and a request that stopped can be continued.
+- **Design.** 29 design systems, 16 templates and 11 craft guides from [Open Design](https://github.com/nexu-io/open-design), chosen by licence. The ones named after a company are aesthetic inspiration, not official or affiliated.
+- **Yours.** Import a site as a zip; save or share it as a zip or one file at a time.
+
+```sh
+./gradlew :coder:assembleDebug
+adb install -r coder/build/outputs/apk/debug/coder-debug.apk
+```
+
+`tools/mock-provider.py` is a pretend provider for trying the whole app without a key, and `tools/sync-open-design.py` regenerates the bundled content from an Open Design checkout. How the app is built is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#opd-code-coder), what protects the keys in [SECURITY.md](SECURITY.md#opd-code).
 
 ## Requirements
 
@@ -105,7 +125,7 @@ opdgw pair --url https://192.0.2.10:8790
 ## Building and testing
 
 ```sh
-./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug
+./gradlew :app:assembleDebug :app:assembleRelease :coder:assembleDebug :coder:assembleRelease testDebugUnitTest lintDebug
 ```
 
 `assembleRelease` runs R8 code shrinking and produces `app-release-unsigned.apk` unless a `keystore.properties` exists at the repository root:

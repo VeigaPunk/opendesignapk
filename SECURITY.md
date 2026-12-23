@@ -1,6 +1,7 @@
 # Security policy
 
-OPD Studio is an Android app plus a host-side gateway, `opdgw`. Both are pre-1.0 and only `main`
+OPD Studio is an Android app plus a host-side gateway, `opdgw`; OPD Code is a standalone Android app
+with [a threat model of its own](#opd-code). All are pre-1.0 and only `main`
 is supported: there are no maintained release branches, and a fix lands on `main`.
 
 ## Reporting a vulnerability
@@ -98,6 +99,46 @@ allowlisted daemon proxy, and server-side paid and disclosure gates. `docs/ARCHI
   addresses (20 a minute, then `429` for every caller until the window clears).
 - Token values an upstream echoes back into a job, a proxied answer or an event stream are
   replaced with `[redacted]`.
+
+## OPD Code
+
+OPD Code (`:coder`) has no gateway. It holds provider keys on the phone, sends requests straight to the
+providers, and runs web pages that a model wrote. The sections above are about OPD Studio.
+
+### What is protected
+
+| Asset | Where it lives | Protection |
+| --- | --- | --- |
+| Provider keys | `keys.json` in the app's private storage | AES-256-GCM under a non-exportable Android Keystore key that only this app uses; the screen shows the last four characters |
+| Projects, chats and pictures | the app's private storage | app sandbox; not in backups or device transfer; they leave only through an export or share the person starts, or as part of a request to the chosen provider |
+
+### Who is not trusted
+
+1. **Generated and imported pages.** They run scripts, in a WebView without a JavaScript bridge, file or
+   content access, cookies, pop-ups or service workers. Every project has its own origin under `.invalid`.
+   A content policy and the request filter both limit the network to the project's files and seven script
+   and font hosts. "Allow network access" opens it per project to any public `https://` address, never to
+   the local network. Leaving the page asks first. Keys are never in the WebView's process or reach.
+2. **The model.** Its tools reach the project's folder and read-only bundled references, nothing else.
+   Paths are normalised and then checked against the real location, so `..`, absolute paths and links
+   cannot leave the project. Every request that changes files leaves a version to go back to.
+3. **Imported zips.** Names are checked like the model's paths; files, total size and count are limited
+   while unpacking, not by what the archive claims.
+4. **The network and the address the person typed.** A key goes only to its own base address. Redirects are
+   never followed. `http://` works only for this phone and private networks, checked by name before and by
+   the connected address after connecting, and before any header is written. Changing a key's server asks
+   for the key again. Provider messages are stripped of anything like a key before they are shown.
+
+### Known limits
+
+- The network security configuration permits cleartext, because Android cannot express "private addresses
+  only" there. The rule above is enforced in code (`HostRule`, `HttpStack`) and tested.
+- On a local network without TLS, others on that network can read the key and the traffic.
+- With a script host allowed, a page can send what is in the page to that host as part of a request. A page
+  knows only its own project.
+- A rooted or instrumented phone, a debug build and a malicious keyboard are out of scope. A key is read
+  into memory for the duration of a request.
+- The app does not limit spending. It pauses after 40 steps; set a limit at the provider.
 
 ## Known open items
 
