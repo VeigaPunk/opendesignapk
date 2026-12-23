@@ -52,7 +52,7 @@ class ProviderClientTest {
         assertFalse(TEST_KEY in error.detail)
         val text = error.explain("Anthropic", "some model")
         assertEquals("Key rejected by Anthropic", text.title)
-        assertTrue("Check it in Keys" in text.message)
+        assertTrue("mistyped, expired or deleted" in text.message)
         assertEquals(ErrorFix.OPEN_KEYS, text.fix)
     }
 

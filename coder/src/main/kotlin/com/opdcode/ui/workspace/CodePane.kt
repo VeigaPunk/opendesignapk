@@ -54,8 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -314,7 +312,7 @@ private fun CodeView(text: String, extension: String) {
 private fun Editor(text: String, onChange: (String) -> Unit) {
     BasicTextField(
         value = text, onValueChange = onChange,
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(OpdSpacing.md).semantics { contentDescription = "File text" },
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(OpdSpacing.md),
         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = OpdFontFamily, color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),

@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -143,17 +144,20 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
                     null
                 }
             } catch (e: ApiException) {
-                val text = e.error.explain(preset.name)
+                val text = e.error.explain(if (preset.customAddress) "the server" else preset.name)
                 if (e.error.kind == ErrorKind.NOT_FOUND) {
                     CheckResult("There is no model list at this address", "Check the address. If it is right, save it and type a model name yourself.", true)
                 } else {
-                    CheckResult(text.title, text.message, e.error.kind != ErrorKind.BLOCKED_ADDRESS)
+                    CheckResult(text.title.replaceFirstChar(Char::uppercase), text.message, e.error.kind != ErrorKind.BLOCKED_ADDRESS)
                 }
             } finally {
                 checking = false
             }
         }
     }
+
+    // The answer appears under a long form, often behind the keyboard.
+    LaunchedEffect(result) { if (result != null) scroll.animateScrollTo(scroll.maxValue) }
 
     Scaffold(
         topBar = {

@@ -78,6 +78,14 @@ class ToolsTest {
         assertEquals("Checked index.html: 3 problems", outcome.summary)
     }
 
+    @Test fun `a page that never finishes still reports the errors it had`() {
+        agent.files.write("index.html", "x")
+        agent.report = { PreviewReport(errors = listOf("boom"), loaded = false) }
+        val outcome = run("check_preview")
+        listOf("did not finish loading", "boom").forEach { assertTrue(it, it in outcome.text) }
+        assertEquals("Checked index.html: it did not finish loading", outcome.summary)
+    }
+
     @Test fun `every required field is declared and every tool is handled`() {
         Tools.all.forEach { tool ->
             val declared = tool.schema.at("properties")

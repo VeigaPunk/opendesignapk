@@ -82,11 +82,11 @@ private fun KeyRow(key: ApiKey, models: ModelList?, onEdit: () -> Unit, onEnable
                     .heightIn(min = OpdSpacing.touchTarget).padding(OpdSpacing.lg),
             ) {
                 Text(key.label, style = MaterialTheme.typography.titleSmall)
-                Quiet(listOf(key.host, if (key.hint.isEmpty()) "" else "ends in ${key.hint}").filter { it.isNotEmpty() }.joinToString(" · "))
+                Quiet(listOf(if (key.preset.customAddress) key.baseUrl else key.host, if (key.hint.isEmpty()) "" else "ends in ${key.hint}").filter { it.isNotEmpty() }.joinToString(" · "))
                 val error = models?.error
                 when {
                     models?.loading == true -> Quiet("Loading models")
-                    error != null -> Text(error.explain(key.preset.name).title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    error != null -> Text(error.explain(key.label).title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     models != null && models.models.isNotEmpty() -> Quiet("${models.models.size} models")
                 }
             }

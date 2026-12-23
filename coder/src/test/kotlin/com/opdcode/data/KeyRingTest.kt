@@ -105,4 +105,11 @@ class KeyRingTest {
         ring.save(draft())
         assertEquals("{ broken", File(temp.root, "keys.json.unreadable").readText())
     }
+
+    @Test
+    fun `an unnamed key for a server of one's own is called after the server`() {
+        ring.save(draft("custom-openai", "http://192.168.1.20:8000/v1"))
+        ring.save(draft("custom-anthropic", "https://models.example.org"))
+        assertEquals(listOf("192.168.1.20:8000", "models.example.org"), ring.keys.value.map { it.label })
+    }
 }

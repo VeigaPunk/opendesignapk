@@ -28,11 +28,11 @@ data class ErrorText(val title: String, val message: String, val fix: ErrorFix)
 /** Says what went wrong and what to do about it, in the words of the person's own setup. */
 fun ApiError.explain(provider: String, model: String? = null): ErrorText {
     val named = model ?: "this model"
-    val said = detail.takeIf { it.isNotBlank() }?.let { "\n\n$provider said: $it" }.orEmpty()
+    val said = detail.takeIf { it.isNotBlank() }?.let { "\n\n${provider.replaceFirstChar(Char::uppercase)} said: $it" }.orEmpty()
     return when (kind) {
         ErrorKind.KEY_REJECTED -> ErrorText(
             "Key rejected by $provider",
-            "Check it in Keys: it may be mistyped, expired or deleted.$said", ErrorFix.OPEN_KEYS,
+            "It may be mistyped, expired or deleted.$said", ErrorFix.OPEN_KEYS,
         )
         ErrorKind.BILLING -> ErrorText(
             "$provider needs payment",
