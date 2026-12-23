@@ -9,7 +9,6 @@ import com.opdapk.core.data.pairing.DataStorePairingStore
 import com.opdapk.core.data.pairing.PairingStore
 import com.opdapk.core.data.settings.SettingsRepository
 import com.opdapk.core.data.token.KeystoreTokenCipher
-import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.GatewayEndpoint
 import kotlinx.coroutines.CoroutineScope
@@ -17,8 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
@@ -46,14 +43,8 @@ class AppGraph(
 
     val jobs: JobsRepository = JobsRepository(gateway)
 
-    /**
-     * How many generations this phone is watching itself. Always 0 with a gateway, which finishes
-     * its work whether or not the phone is there, and while the key is refused, when nothing moves.
-     */
-    val ownWork: Flow<Int> = combine(gateway.state, jobs.state) { connection, live ->
-        val watching = connection.isCloud && connection.state != ConnectionState.UNAUTHORIZED
-        if (watching) live.jobs.count { it.status.isActive } else 0
-    }.distinctUntilChanged()
+    /** How many generations this phone is watching itself, under any saved key. */
+    val ownWork: Flow<Int> = gateway.ownWork
 
     init {
         jobs.start(scope)
