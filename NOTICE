@@ -559,6 +559,79 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
+## OPD Code
+
+The second Android app of this repository (`:coder`, `com.opdcode`) has its own licence screen. The
+rows below are that screen's list; `:coder`'s LicensesTest compares them with the modules the build
+resolves. The licence texts it carries are the Apache License 2.0 and the SIL Open Font License 1.1
+printed above, and the MIT texts of the design content in
+`coder/src/main/assets/licenses/design-content-mit.txt`.
+
+Design systems named after a company describe a style. They are aesthetic inspiration, not official
+or affiliated, and no logo or picture of any company is included.
+
+| Component | Version | Licence | Ships as |
+| --- | --- | --- | --- |
+| Kotlin standard library | 2.4.21 | Apache-2.0 | APK classes |
+| JetBrains annotations | 23.0.0 | Apache-2.0 | APK classes |
+| kotlinx.coroutines | 1.11.0 | Apache-2.0 | APK classes |
+| kotlinx.serialization | 1.13.0 | Apache-2.0 | APK classes |
+| Jetpack Compose runtime | 1.11.4 | Apache-2.0 | APK classes |
+| Jetpack Compose UI | 1.11.4 | Apache-2.0 | APK classes |
+| Jetpack Compose foundation | 1.11.4 | Apache-2.0 | APK classes |
+| Jetpack Compose animation | 1.11.4 | Apache-2.0 | APK classes |
+| Jetpack Compose Material 3 | 1.4.0 | Apache-2.0 | APK classes |
+| Compose Material icons | 1.7.8 | Apache-2.0 | APK classes |
+| Compose Material ripple | 1.11.4 | Apache-2.0 | APK classes |
+| Jetpack Compose UI tooling | 1.11.4 | Apache-2.0 | debug build only |
+| Compose UI test manifest | 1.11.4 | Apache-2.0 | debug build only |
+| AndroidX Activity | 1.13.0 | Apache-2.0 | APK classes |
+| AndroidX Annotation | 1.10.0 | Apache-2.0 | APK classes |
+| AndroidX Annotation Experimental | 1.4.1 | Apache-2.0 | APK classes |
+| AndroidX AppCompat | 1.7.1 | Apache-2.0 | APK classes |
+| AndroidX Arch Core | 2.2.0 | Apache-2.0 | APK classes |
+| AndroidX Autofill | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Collection | 1.5.0 | Apache-2.0 | APK classes |
+| AndroidX Concurrent Futures | 1.1.0 | Apache-2.0 | APK classes |
+| AndroidX Core | 1.18.0 | Apache-2.0 | APK classes |
+| AndroidX Core ViewTree | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX CustomView | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX DocumentFile | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX DynamicAnimation | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Emoji2 | 1.4.0 | Apache-2.0 | APK classes |
+| AndroidX ExifInterface | 1.4.2 | Apache-2.0 | APK classes |
+| AndroidX Graphics Path | 1.0.1 | Apache-2.0 | APK classes |
+| AndroidX Interpolator | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Legacy Support Core Utils | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Lifecycle | 2.9.4 | Apache-2.0 | APK classes |
+| AndroidX Loader | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX LocalBroadcastManager | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX NavigationEvent | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Print | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX ProfileInstaller | 1.4.1 | Apache-2.0 | APK classes |
+| AndroidX SavedState | 1.4.0 | Apache-2.0 | APK classes |
+| AndroidX Startup | 1.2.0 | Apache-2.0 | APK classes |
+| AndroidX Tracing | 1.2.0 | Apache-2.0 | APK classes |
+| AndroidX Transition | 1.6.0 | Apache-2.0 | APK classes |
+| AndroidX VectorDrawable | 1.1.0 | Apache-2.0 | APK classes |
+| AndroidX VersionedParcelable | 1.1.1 | Apache-2.0 | APK classes |
+| AndroidX Window | 1.5.0 | Apache-2.0 | APK classes |
+| OkHttp | 5.4.0 | Apache-2.0 | APK classes |
+| Okio | 3.17.0 | Apache-2.0 | APK classes |
+| OkHttp public suffix database | 5.4.0 | Apache-2.0 | `assets/PublicSuffixDatabase.list` |
+| Coil image loading | 3.5.0 | Apache-2.0 | APK classes |
+| JetBrains Mono Nerd Font Mono NL | 3.5.1 | OFL-1.1 | `res/font/jetbrains_mono_nl_*.ttf`; eight weights |
+| Accompanist DrawablePainter | 0.37.3 | Apache-2.0 | APK classes |
+| Guava listenablefuture | 1.0 | Apache-2.0 | APK classes |
+| JSpecify | 1.0.0 | Apache-2.0 | APK classes |
+| Open Design | cf58d3857424 | Apache-2.0 | `assets/od`; design systems, templates and craft guides; some files are shortened, none is official or affiliated |
+| awesome-design-md | via Open Design | MIT | `assets/od` |
+| awesome-design-skills | via Open Design | MIT | `assets/od` |
+| taste-skill | via Open Design | MIT | `assets/od` |
+| kami | via Open Design | MIT | `assets/od` |
+| tom-modern-html-style-rule | via Open Design | MIT | `assets/od` |
+| refero_skill | via Open Design | MIT | `assets/od` |
+
 ## Gateway
 
 `opdgw` is Python source: it vendors no dependency, and `uv sync` resolves these packages from
