@@ -86,6 +86,13 @@ data class BudgetStatus(
     val remaining: Int? get() = paidPerDay?.let { (it - usedToday).coerceAtLeast(0) }
 }
 
+/** What the app is connected to: a gateway on the person's computer, or Open Design Cloud directly. */
+@Serializable
+enum class ConnectionMode {
+    @SerialName("gateway") GATEWAY,
+    @SerialName("cloud") CLOUD,
+}
+
 /** Where the app is with its gateway. `UNAUTHORIZED` means the token was rejected: re-pair. */
 @Serializable
 enum class ConnectionState {

@@ -14,6 +14,7 @@ label for each claim, so a reader can tell a measured fact from an inference.
 | `od-repos-for-apk.md` | The Open Design organisation inventory, licence review and what is worth adopting. |
 | `od-telemetry.md` | Open Design's telemetry: what leaves the machine, the opt-out, and why the app requires an opted-out daemon. |
 | `amr-fixtures/models.json` | The AMR catalogue response, credential removed. |
+| `cloud-fixtures/catalog.json` | Twelve models from the public OpenDesign Cloud catalogue, with their schemas and prices; what standalone mode is tested against. Its own `README.md` says how it was trimmed. |
 | `od-fixtures/*.json` | Captured daemon responses: project, run, run events, catalogs, agents, exports, mutations, preview scopes. |
 | `../docs/reference/od-daemon-routes.tsv` | The daemon's route inventory (403 rows on the pinned build). |
 

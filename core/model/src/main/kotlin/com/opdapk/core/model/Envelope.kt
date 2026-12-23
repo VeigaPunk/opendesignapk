@@ -34,6 +34,12 @@ object ErrorCodes {
     const val MODEL_NOT_FOUND = "model_not_found"
     const val DISCLOSURE_UNACKNOWLEDGED = "disclosure_unacknowledged"
     const val INTERNAL = "internal"
+
+    /** A generation the provider accepted and then failed. */
+    const val JOB_FAILED = "job_failed"
+
+    /** Never sent by a gateway: Open Design Cloud has no such feature, so only a gateway can do it. */
+    const val NEEDS_GATEWAY = "needs_gateway"
 }
 
 /** `{"items": [...], "nextCursor": string|null}` */
@@ -69,7 +75,12 @@ data class CostEstimate(
                 "GBP" -> "£"
                 else -> ""
             }
-            val amount = if (value >= 1.0) "%.2f".format(value) else "%.3f".format(value).trimEnd('0').trimEnd('.')
+            val amount = when {
+                value >= 1.0 -> "%.2f".format(value)
+                // Three decimals would print a real price of $0.000165 as $0.
+                value > 0.0 && value < 0.001 -> value.toBigDecimal().stripTrailingZeros().toPlainString()
+                else -> "%.3f".format(value).trimEnd('0').trimEnd('.')
+            }
             return if (symbol.isEmpty()) "$amount ${currency.uppercase()}" else "$symbol$amount"
         }
         val suffix = unit?.takeIf { it.isNotBlank() }?.let { " per $it" }.orEmpty()
