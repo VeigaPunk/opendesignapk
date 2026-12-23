@@ -48,6 +48,16 @@ App:
 new lint error fails the build. `assembleRelease` additionally runs R8 and needs a
 `keystore.properties` at the repository root to sign (gitignored; see `README.md`).
 
+One test, `MockCloudScriptTest`, starts `tools/mock-cloud.py` and needs `python3`; without it that test is
+skipped. To try standalone mode by hand, no key needed:
+
+```sh
+python3 tools/mock-cloud.py --self-test                 # the script checks itself
+python3 tools/mock-cloud.py --key pretend-key-1234      # then, in another terminal:
+adb reverse tcp:8899 tcp:8899
+./gradlew :app:installDebug -PopdCloudUrl=http://127.0.0.1:8899
+```
+
 Gateway:
 
 ```sh
@@ -84,7 +94,7 @@ actionlint        # optional; validates .github/workflows/
 
 - Keep a pull request to one area. A gateway route with no app change is a fine PR; a refactor that
   touches every module is not.
-- No secrets, device tokens, pairing codes, keystores or certificates in a commit, a test fixture or
+- No secrets, API keys, device tokens, pairing codes, keystores or certificates in a commit, a test fixture or
   a log. Tests that need a token generate one.
 - No absolute host paths in code, docs, tests or workflows. Paths under the data directory, `$HOME`
   and the repository are relative, and the gateway dependency is sourced from `../trndsttr-media`.

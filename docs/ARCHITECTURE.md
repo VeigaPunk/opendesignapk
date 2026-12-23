@@ -3,9 +3,10 @@
 This repository builds two Android apps. OPD Studio (`:app`) is described first; OPD Code (`:coder`), which
 shares only `:core:designsystem` with it, has [its own section](#opd-code-coder) at the end.
 
-OPD Studio is one Android app over a host-side gateway. The app never holds a provider secret: it
-holds one per-device bearer token for `opdgw`, and every AMR call, Open Design call and publishing
-step happens on the host.
+OPD Studio is one Android app over a host-side gateway. With a gateway the app never holds a provider
+secret: it holds one per-device bearer token for `opdgw`, and every AMR call, Open Design call and
+publishing step happens on the host. [Standalone mode](#standalone-mode) replaces the gateway for image,
+video and audio generation only, and then the phone holds the person's Open Design key.
 
 ```
 :app ──► :feature:{studio,design,pipeline,library} ──► :core:{designsystem,data,network,model}
@@ -22,9 +23,9 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
 | Module | Contains | Depends on |
 | --- | --- | --- |
 | `:core:model` | `@Serializable` DTOs named after the JSON (`Job`, `Asset`, `Platform`, `AmrModel`, AMR/compose/media request bodies, `ErrorBody`), JsonObject-backed Open Design wrappers (`OdProject`, `OdRun`, `OdDesignSystem`, `OdCatalog`), `GatewayEvent`, cross-feature route objects (`StudioRoute`, `DesignRoute`, `PipelineRoute`, `LibraryRoute`), and `OpdJson` | kotlinx-serialization only |
-| `:core:network` | `GatewayApi` (typed calls: one function per concrete route, generic helpers for the Open Design proxy), `GatewayClient` (pinned OkHttp, SSE with backoff), `GatewayException`, `UploadSource` | `:core:model`, OkHttp |
-| `:core:data` | `PairingStore` (Android Keystore-wrapped token in DataStore), `GatewayRepository` (connection state machine), `JobsRepository` (SSE-fed job/asset cache), `SettingsRepository`, `AppGraph` + `LocalAppGraph` | `:core:network`, DataStore, Compose runtime |
-| `:core:designsystem` | Default-dark brand theme (dark/light/system modes, dynamic color option), typography on the bundled JetBrains Mono Nerd Font Mono NL family, spacing, shapes, and the shared components (`JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `SchemaForm`, `ConfirmCostSheet`, `DisclosureAckSheet`, skeletons) | `:core:model`, Compose, Coil |
+| `:core:network` | `GatewayApi` (typed calls: one function per concrete route, generic helpers for the Open Design proxy), `GatewayClient` (pinned OkHttp, SSE with backoff), `GatewayException`, `UploadSource`; package `cloud`: `CloudGateway`, the same interface answered on the phone | `:core:model`, OkHttp |
+| `:core:data` | `PairingStore` (Android Keystore-wrapped token or key in DataStore), `GatewayRepository` (connection state machine), `JobsRepository` (SSE-fed job/asset cache), `SettingsRepository`, `AppGraph` + `LocalAppGraph` | `:core:network`, DataStore, Compose runtime |
+| `:core:designsystem` | Default-dark brand theme (dark/light/system modes, dynamic color option), typography on the bundled JetBrains Mono Nerd Font Mono NL family, spacing, shapes, and the shared components (`JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `SchemaForm`, `ConfirmCostSheet`, `DisclosureAckSheet`, `NeedsGatewayState`, skeletons) | `:core:model`, Compose, Coil |
 | `:feature:studio` | AMR image, video and audio generation, schema-driven parameters, references, cost confirmation, cover composition | `:core:*` |
 | `:feature:design` | Open Design projects, runs, project media generation (`od.media` jobs over the daemon's media routes), sandboxed previews, exports, design systems (with import) / skills / plugins / templates / brands, clip, the Automations hub (routines, templates, proposals), and the Open Design service screens (service settings, integrations, memory, marketplace) | `:core:*` |
 | `:feature:pipeline` | Platform picker, probe → plan → render → verify → loudness → metadata → upload/share with the disclosure gate; a real upload needs a passing verify of the file being sent | `:core:*` |
@@ -58,7 +59,7 @@ registers them.
   `onNewIntent` replaces the pending request instead of queueing it, and the navigation graph
   clears a request before it acts. Every in-app Back goes through `dropUnlessResumed`, so a tap
   cannot pop a destination while the screen is paused. Routes are `StartRoute`, `OnboardingRoute`,
-  `PairingRoute(url, code, fingerprint, scan, fromLink)`, `SettingsAppRoute`, `DevicesRoute` and
+  `PairingRoute(url, code, fingerprint, scan, fromLink)`, `CloudKeyRoute`, `SettingsAppRoute`, `DevicesRoute` and
   `LicensesRoute`.
 - **Pairing.** `PairingScreen` offers the QR camera path and an always-present manual form. The
   exchange runs in a `PairingViewModel`, so a rotation mid-pairing keeps the button state and the
@@ -98,6 +99,43 @@ registers them.
   crashing. Neither sends anything while the app has no gateway API; the snackbar says so and
   pairing opens.
 
+## Standalone mode
+
+`Pairing.mode` says who answers: `GATEWAY` or `CLOUD`. `GatewayRepository.connectCloud(key)` tries the key
+with a free call, stores it and swaps the client; everything above keeps talking to `GatewayApi`.
+`ConnectionSnapshot.isCloud` is the one flag a view model branches on, and `LocalStandaloneMode` (non-null
+only in this mode) the one a composable reads for its wording and for the two ways forward.
+
+`CloudGateway` (`:core:network`, package `cloud`) reproduces on the phone what the gateway does for media:
+
+| Part | Does |
+| --- | --- |
+| `CloudCatalogue`, `CloudPricing` | Merge the entitled list with the public catalogue's schemas and prices into `AmrModel`. A price that depends on something unknown stays `unknown` |
+| `CloudRequests` | Checks a request against the model's schema and builds the body, before anything is sent |
+| `CloudJobRunner` | Uploads references, submits, polls with backoff, downloads, hashes, records provenance, cancels |
+| `CloudHttp` | The only class that sees the key: one host, no redirects, errors as `GatewayException` |
+| `CloudStore`, `LocalAssets` | Jobs and assets as two JSON lists and one file each, written atomically; served to Coil and Media3 by a client that has no network, with `Range` support |
+| `GatewayOnlyRoutes` | Every other route: `GatewayException.needsGateway()`, code `needs_gateway` |
+
+Decisions worth knowing before changing something:
+
+- **A paid request is saved before it is sent**, with its `Idempotency-Key`. An answer that got lost is
+  asked for again with the same body and key for up to 15 minutes, also after a restart. After that, or
+  under another key, the job fails and says to check the usage instead of risking a second charge.
+- **Being offline never fails a job that was accepted.** The task runs at the provider; the phone waits for
+  the network and asks again. It gives up after three hours if the provider still says "not finished".
+- **`GenerationService`** (`:app`, foreground type `dataSync`) runs while such a job is active, so Android
+  does not cut the connection when another app is open. The app does not ask for the notification
+  permission; without it Android 13 and later show the service in the task manager only. The work itself
+  lives in `CloudJobRunner` and resumes at the next start if the process ends.
+- **Events are local.** `events()` emits what `CloudStore` changes, so `JobsRepository` is the same in both
+  modes. It empties its lists when the mode changes, because the two hold different files.
+- **Areas that need a gateway say so** with `NeedsGatewayState` instead of an empty list, and offer pairing
+  and Open Design on the web.
+- A debug build made with `-PopdCloudUrl=http://127.0.0.1:8899` talks to `tools/mock-cloud.py`.
+  `CloudEndpoints.loopback` refuses any other host, and a release build has the constant `""`.
+  `MockCloudScriptTest` runs the client against that script.
+
 ## Conventions
 
 - **One codec.** `OpdJson` ignores unknown fields and coerces unknown enum values to a declared
@@ -122,8 +160,9 @@ registers them.
   network security config; a network gateway must present TLS.
 - When the pairing QR carries a certificate fingerprint, the gateway's leaf SHA-256 is pinned; the
   client trusts exactly that leaf and no other, and never follows a redirect.
-- The device token is AES-GCM sealed by a key that never leaves the Android Keystore, stored
-  base64 in DataStore. A lost key means the device must pair again.
+- The device token, or the Open Design key in standalone mode, is AES-GCM sealed by a key that never
+  leaves the Android Keystore, stored base64 in DataStore. If that Keystore key is lost, the device must
+  pair again or the person must paste the key again. `SECURITY.md` covers the Open Design key in full.
 - SSE frames, JSON bodies and asset downloads are size-capped. A capability preview loads in a
   WebView sandboxed by the gateway's CSP, without `allow-same-origin`; its requests to the gateway's
   own origin are fetched through the pinned client rather than the WebView's own TLS stack, and

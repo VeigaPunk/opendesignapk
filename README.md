@@ -1,12 +1,12 @@
 # OPD Studio
 
-**[Download the APK (0.1.6)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.1.6-release.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+**[Download the APK (0.2.0)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.2.0-release.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
 
-OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and Pornhub — plus the small host-side gateway, `opdgw`, that does the work.
+OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and Pornhub — plus the small host-side gateway, `opdgw`, that does the work. For images, video and audio it also works [on its own, without a gateway](#standalone-an-open-design-key-instead-of-a-gateway).
 
 This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.1.0.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
 
-OPD Studio never holds a provider secret. AMR keys, Open Design tokens and platform tokens stay on the host; the phone holds one per-device token for the gateway. It defaults to the dark studio palette and uses JetBrains Mono Nerd Font Mono NL throughout the Compose frontend (System and Light remain selectable in Settings).
+Paired with a gateway, OPD Studio never holds a provider secret: AMR keys, Open Design tokens and platform tokens stay on the host, and the phone holds one per-device token for the gateway. In standalone mode it holds exactly one, the Open Design key you paste, [encrypted on the phone](SECURITY.md#standalone-mode). It defaults to the dark studio palette and uses JetBrains Mono Nerd Font Mono NL throughout the Compose frontend (System and Light remain selectable in Settings).
 
 ```mermaid
 flowchart LR
@@ -26,13 +26,48 @@ flowchart LR
 | **Library** | Assets and jobs: thumbnails, playback, provenance, uploads, history | Gateway asset store with Range reads and provenance sidecars |
 | **Host gateway** | Pairing, devices, status, settings | `opdgw serve` / `opdgw pair` |
 
+## Standalone: an Open Design key instead of a gateway
+
+The app can call the [OpenDesign Cloud API](https://open-design.ai/cloud/dashboard) itself, with your own workspace key. No computer has to run.
+
+1. In the app choose **Use an Open Design key** (first screen, or the end of Settings).
+2. **Open the Cloud Console**, sign in, and create a key under **API keys**.
+3. Paste it. The app checks it with a free call and stores it encrypted; a refused key is not stored.
+
+What you generate is charged to that Open Design account. Every paid call still shows its price and waits for your confirmation; a price the catalogue does not state for the whole request is shown as unavailable, never as zero.
+
+| | Standalone | With a gateway |
+| --- | --- | --- |
+| Images, video, audio, reference images | yes, billed to your Open Design account | yes, through the host's AMR key, with a daily cap |
+| Activity, Library, playback, provenance, download | yes, files live on this phone | yes, files live on the host |
+| Share to another app, with the AI-disclosure step | yes, from Library | yes, from Library and Pipeline |
+| Prompt suggestions, platform sizes, covers | no | yes |
+| Design projects, runs, previews, exports | no: pair a gateway, or use Open Design on the web | yes |
+| Pipeline, platform uploads, paired devices | no | yes |
+
+- Leave the app while it generates and the work goes on, behind a quiet notification. If Android stops the app, it picks up the unfinished generations at the next start; the result waits at Open Design.
+- An image or a video can be cancelled only while it is still queued. Audio cannot be cancelled.
+- 3D and world models, and `seed-audio-1.5`, are left out because the app has no form for them.
+- **Settings → Remove key** forgets the key. The files stay on the phone until you delete them or uninstall the app, and show again when you add a key. To end the key itself, delete it in the Cloud Console.
+- This mode is built from the public API documentation and catalogue and tested against a pretend cloud. It has not been run against the real service with a real key yet.
+
+To try it without a key, on an emulator or a phone over USB:
+
+```sh
+python3 tools/mock-cloud.py --key pretend-key-1234
+adb reverse tcp:8899 tcp:8899
+./gradlew :app:installDebug -PopdCloudUrl=http://127.0.0.1:8899
+```
+
+Then paste `pretend-key-1234`. The property works in debug builds only and accepts loopback addresses only.
+
 ## Repository layout
 
 ```
 app/                 :app — activity, adaptive shell, onboarding, pairing, settings, licences
 core/model/          DTOs for every gateway route, cross-feature route objects
-core/network/        GatewayApi/GatewayClient: pinned OkHttp, SSE, uploads with progress
-core/data/           Keystore-wrapped token, connection state, SSE-fed job and asset cache
+core/network/        GatewayApi/GatewayClient: pinned OkHttp, SSE, uploads with progress; cloud/ answers the same interface on the phone
+core/data/           Keystore-wrapped token or key, connection state, SSE-fed job and asset cache
 core/designsystem/   Theme, tokens, shared components (schema form, cost and disclosure sheets)
 feature/studio/      :feature:studio
 feature/design/      :feature:design
@@ -40,6 +75,7 @@ feature/pipeline/    :feature:pipeline
 feature/library/     :feature:library
 coder/               :coder — OPD Code, the standalone app (needs no gateway)
 gateway/             opdgw: the host service (Python, uv project) — see gateway/README.md
+tools/               Pretend services for trying both apps without a key, and the content sync for OPD Code
 research/            Reconnaissance that the design is based on, with sanitized fixtures
 docs/                ARCHITECTURE.md, the Open Design route inventory, the release checklist
 CONTRACT.md          The gateway API, DTOs and rules both sides implement
@@ -185,7 +221,7 @@ An asset is synthetic when it came from a generative model, was composed from on
 - Loopback bind by default; a LAN bind is an explicit choice and comes with TLS.
 - One token per device: 32 random bytes, stored only as a SHA-256 hash, compared in constant time.
 - The app pins the gateway's leaf certificate from the pairing QR, never follows redirects, and allows cleartext only to loopback.
-- The device token is AES-GCM sealed by an Android Keystore key.
+- The device token, or the Open Design key in standalone mode, is AES-GCM sealed by an Android Keystore key.
 - Bodies, uploads and streams are size-capped; asset and preview paths are traversal-proofed.
 
 Please report a vulnerability privately, not in a public issue: see [`SECURITY.md`](SECURITY.md) for the process and the threat model.
@@ -227,11 +263,11 @@ successful Open Design Cloud render (the account has no credits and no image ent
 - The Open Design Cloud (Vela) models need a funded workspace wallet and an entitled image tier: an empty wallet answers HTTP `402` `quota_exceeded` carrying the daemon's own `insufficient_balance` message, and a model the account may not use surfaces `tier_request_kind_not_entitled`.
 - Platform uploads are dry-run by default. Vimeo has a native upload client; the other platforms go through a browser surface or the Android share sheet. Pornhub has no upload API.
 - Open Design's `pdf`, `pptx` and `image` exports need its desktop runtime.
-- A job can be cancelled in the app, which stops waiting for it; AMR has no route to cancel a provider task.
+- With a gateway, a job can be cancelled in the app, which stops waiting for it; the gateway does not cancel the provider task.
 - Brand, font and template licences for anything taken from the Open Design catalogues are not reviewed by this project.
 - The gateway builds against a `trndsttr-media` checkout and is not installable from this repository alone; `trndsttr-media` is not on PyPI, and the checkout must contain the modules the gateway imports (`generate.py`, `compose.py`, `clients/amr.py`, `clients/vimeo.py`, `clients/webbridge.py`, `upload.py`) and `DEFAULT_TOKEN_ENV` in `upload.py` — the published `trndsttr-media` `main` is older than that, so CI says so explicitly rather than failing on an import.
 - This repository ships no provider credentials. The gateway reads `AMR_API_KEY` and the other upstream tokens from its own environment; anyone running a gateway brings their own.
-- Without a gateway, the first-run screen and every unpaired Design screen offer **Use Open Design on the web**: it opens Open Design's hosted web app (`https://open-design.ai/`) in a browser tab, where you sign in with your own Open Design account. The app holds no Open Design credential and its native screens still need a paired gateway.
+- Without a gateway, the first-run screen and every Design screen offer **Use Open Design on the web**: it opens Open Design's hosted web app (`https://open-design.ai/`) in a browser tab, where you sign in with your own Open Design account. That sign-in stays in the browser. The standalone key makes media only; the native Design screens still need a paired gateway.
 - The Open Design service is exposed as native screens over the allowlisted gateway proxy, not as a WebView wrapper around the desktop web app. Host-side operations the web app performs through privileged local routes stay on the host: connector and MCP OAuth/configuration, Vela sign-in, plugin marketplace edits, OD Library (hidden in the web build), team/workspace and collaboration/comment flows, and git/agent publishing commands. Routine resources are Personal-only because the gateway does not forward workspace identity headers.
 - The v0.1.4 on-device pass on the isolated `andypip` guest was timeboxed after the raw-response fix rebuild: pairing, opening/editing/saving a project file, Versions view and Version 1 restore, conversation create/rename/delete, Messages view and message edit/save, and Run feedback reaching its sent state were confirmed on the release APK; the open Files list did not refresh from a project event within 8 s even after the SSE stream was given 2.5 s to settle, and active-run steering/critique interrupt, Run notices, file new/rename/delete, upload and Figma pickers, Settings/Catalogues/Memory navigation and font-scale-2.0 layout were recorded as SKIP rather than re-run. The affected routes remain covered by JVM/gateway tests; see `evidence/VERIFICATION.md`.
 
