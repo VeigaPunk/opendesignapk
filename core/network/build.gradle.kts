@@ -8,6 +8,8 @@ android {
     buildFeatures {
         buildConfig = false
     }
+    // The published catalogue the cloud tests read, kept once with the other captures.
+    sourceSets["test"].resources.directories.add(rootProject.file("research/cloud-fixtures").path)
 }
 
 dependencies {

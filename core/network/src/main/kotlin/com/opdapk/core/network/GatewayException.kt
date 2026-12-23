@@ -32,6 +32,9 @@ class GatewayException(
 
     val isBudgetExceeded: Boolean get() = code == ErrorCodes.BUDGET_EXCEEDED
 
+    /** Open Design Cloud cannot do this; a paired gateway can. Nothing broke, so it is never retried. */
+    val isNeedsGateway: Boolean get() = code == ErrorCodes.NEEDS_GATEWAY
+
     /** Fields the gateway refused to forward because it has no request path for them. */
     val unsupportedFields: List<String>
         get() = detail?.array("unsupported")?.mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }.orEmpty()
@@ -55,6 +58,14 @@ class GatewayException(
 
         fun transport(code: String, message: String, retryable: Boolean = true, cause: Throwable? = null) =
             GatewayException(code = code, message = message, retryable = retryable, httpStatus = 0, cause = cause)
+
+        /** Not a transport failure: the status keeps a missing feature from looking like a lost link. */
+        fun needsGateway() = GatewayException(
+            code = ErrorCodes.NEEDS_GATEWAY,
+            message = "This needs a gateway on your computer. Open Design Cloud cannot do it.",
+            retryable = false,
+            httpStatus = 501,
+        )
 
         fun fromErrorBody(body: ErrorBody, httpStatus: Int) = GatewayException(
             code = body.code,
