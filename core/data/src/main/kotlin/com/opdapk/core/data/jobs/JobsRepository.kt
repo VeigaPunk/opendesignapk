@@ -2,6 +2,7 @@ package com.opdapk.core.data.jobs
 
 import com.opdapk.core.data.connection.GatewayRepository
 import com.opdapk.core.model.Asset
+import com.opdapk.core.model.ConnectionMode
 import com.opdapk.core.model.GatewayEvent
 import com.opdapk.core.model.Job
 import com.opdapk.core.network.GatewayApi
@@ -47,6 +48,7 @@ class JobsRepository(private val gateway: GatewayRepository) {
     private var controller: CoroutineJob? = null
     private var listener: CoroutineJob? = null
     private var subscribedApi: GatewayApi? = null
+    private var listedMode: ConnectionMode? = null
 
     @Volatile
     private var hostScope: CoroutineScope? = null
@@ -60,6 +62,11 @@ class JobsRepository(private val gateway: GatewayRepository) {
                 gateway.state.collect { snapshot ->
                     val api = gateway.api
                     synchronized(lock) {
+                        snapshot.pairing?.mode?.let { mode ->
+                            // The other mode keeps its jobs and files elsewhere; none of them open here.
+                            if (listedMode != null && listedMode != mode) _state.value = JobsState()
+                            listedMode = mode
+                        }
                         when {
                             snapshot.pairing == null || api == null -> unsubscribe()
                             api !== subscribedApi -> {
@@ -249,7 +256,7 @@ class JobsRepository(private val gateway: GatewayRepository) {
 
     private fun unpaired(): GatewayException = GatewayException(
         code = UNPAIRED,
-        message = "Pair this device with a gateway first.",
+        message = "Pair a gateway or add an Open Design key first.",
         retryable = false,
         httpStatus = 409,
     )
