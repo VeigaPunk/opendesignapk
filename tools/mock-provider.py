@@ -15,6 +15,9 @@ Then add a key in the app with "Other (OpenAI-compatible)" and one of these addr
     http://localhost:8787           Messages ("Other (Anthropic-compatible)")
     http://localhost:8787/v1beta    Gemini
 
+For the usage meters, choose "omp pass" or "Vercel" instead and put http://localhost:8787/v1 under "Name
+and address".
+
 Words in the request change what happens: "ask" asks a question first, "slow" streams slowly enough to
 press Stop, "limit" answers 429 once, "drop" cuts the first stream off, "refuse" declines.
 """
@@ -372,6 +375,14 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path.endswith("/models"):
             self.reply(200, model_list(path, self.headers))
+        elif path == "/v1/usage":
+            now = int(time.time())
+            self.reply(200, {"plan": {"name": "Pretend pass", "status": "active"}, "windows": {
+                "rolling5h": {"usedFraction": 0.42, "resetsAt": now + 7_800, "state": "ok"},
+                "weekly7d": {"usedFraction": 0.93, "resetsAt": now + 190_000, "state": "ok"},
+            }})
+        elif path == "/v1/credits":
+            self.reply(200, {"balance": "12.40", "total_used": "7.60"})
         else:
             self.reply(404, {"error": {"message": f"There is nothing at {path}"}})
 

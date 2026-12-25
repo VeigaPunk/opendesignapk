@@ -7,6 +7,7 @@ import com.opdcode.engine.net.arr
 import com.opdcode.engine.net.long
 import com.opdcode.engine.net.text
 import com.opdcode.engine.preview.PreviewServer
+import com.opdcode.engine.preview.Runner
 import com.opdcode.engine.protocol.ToolCall
 import com.opdcode.engine.protocol.argumentsObject
 import java.io.IOException
@@ -54,6 +55,15 @@ data class PreviewReport(
     }
 }
 
+/** Runs a program of the project; like the page checker it needs a real WebView. */
+fun interface CodeRunner {
+    suspend fun run(path: String, input: String): RunReport
+}
+
+class RunReport(val succeeded: Boolean, val output: String, val message: String, val files: List<MadeFile> = emptyList()) {
+    class MadeFile(val path: String, val content: ByteArray)
+}
+
 /** Asks the person and suspends until they answer. */
 fun interface Asker {
     suspend fun ask(question: String, choices: List<String>): String
@@ -67,6 +77,7 @@ class ToolRunner(
     private val references: Map<String, () -> String?>,
     private val preview: PreviewChecker,
     private val asker: Asker,
+    private val runner: CodeRunner,
 ) {
     suspend fun run(call: ToolCall): ToolOutcome {
         val arguments = call.argumentsObject()
@@ -81,6 +92,7 @@ class ToolRunner(
                 "rename_file" -> renameFile(arguments)
                 "search_files" -> searchFiles(arguments)
                 "check_preview" -> checkPreview(arguments)
+                "run_code" -> runCode(arguments)
                 "ask_user" -> askUser(arguments)
                 else -> failed("There is no tool ${call.name}. Use one of: ${Tools.all.joinToString { it.name }}.", "Unknown tool ${call.name}")
             }
@@ -189,6 +201,26 @@ class ToolRunner(
         return ToolOutcome(report.describe(safe, width), false, "Checked $safe: $found")
     }
 
+    private suspend fun runCode(arguments: JsonObject): ToolOutcome {
+        val path = projectPath(arguments, "path")
+        if (!files.exists(path)) throw FileRuleException("There is no file $path to run.")
+        if (!Runner.canRun(path)) throw FileRuleException("$path cannot run on this phone; only .py, .js, .mjs and .cjs files can. Check the code by reading it, and tell the person how to run it on a computer.")
+        val report = runner.run(path, arguments["input"].text.orEmpty())
+        val kept = report.files.mapNotNull { made ->
+            runCatching { ProjectPath.normalise(made.path).also { files.write(it, made.content) } }.getOrNull()
+        }
+        val text = buildString {
+            appendLine("$path: ${report.message}")
+            if (report.output.isNotBlank()) {
+                val output = report.output.trimEnd()
+                appendLine("Output:")
+                appendLine(if (output.length <= OUTPUT_LIMIT) output else output.take(OUTPUT_LIMIT / 2) + "\n[… ${output.length - OUTPUT_LIMIT} characters left out …]\n" + output.takeLast(OUTPUT_LIMIT / 2))
+            }
+            if (kept.isNotEmpty()) appendLine("Files it wrote, now in the project: ${kept.joinToString()}")
+        }
+        return ToolOutcome(text.trim(), false, "Ran $path: ${if (report.succeeded) "it worked" else "it did not work"}", kept.isNotEmpty())
+    }
+
     private suspend fun askUser(arguments: JsonObject): ToolOutcome {
         val question = arguments.required("question")
         val choices = arguments["choices"].arr.orEmpty().mapNotNull { it.text?.trim() }.filter { it.isNotEmpty() }.distinct().take(6)
@@ -210,6 +242,7 @@ class ToolRunner(
     companion object {
         private const val READ_LIMIT = 60_000
         private const val SEARCH_LIMIT = 60
+        private const val OUTPUT_LIMIT = 16_000
 
         /** One line for the chat; the same words are used while a call is running and after it. */
         fun summaryOf(name: String, arguments: JsonObject?, failed: Boolean = false, running: Boolean = false): String {
@@ -223,6 +256,7 @@ class ToolRunner(
                 "search_files" -> Triple("Searched for", "Searching for", "search for") to "“${arguments?.get("query").text.orEmpty()}”"
                 "list_files" -> Triple("Looked at", "Looking at", "look at") to "the file list"
                 "check_preview" -> Triple("Checked", "Checking", "check") to "the preview"
+                "run_code" -> Triple("Ran", "Running", "run") to arg("path")
                 "ask_user" -> Triple("Asked", "Asking", "ask") to "you a question"
                 else -> Triple("Used", "Using", "use") to name
             }.let { (verbs, what) -> Triple("${verbs.first} $what", "${verbs.second} $what", "Could not ${verbs.third} $what") }

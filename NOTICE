@@ -567,6 +567,9 @@ resolves. The licence texts it carries are the Apache License 2.0 and the SIL Op
 printed above, and the MIT texts of the design content in
 `coder/src/main/assets/licenses/design-content-mit.txt`.
 
+Its launcher and notification icons are the Open Design mark described under "Open Design icon
+artwork" above, with the two colours switched (`#13120A` on white). Licence: Apache-2.0.
+
 Design systems named after a company describe a style. They are aesthetic inspiration, not official
 or affiliated, and no logo or picture of any company is included.
 

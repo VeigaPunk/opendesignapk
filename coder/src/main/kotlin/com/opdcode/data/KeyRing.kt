@@ -97,7 +97,12 @@ class KeyRing(folder: File, private val cipher: SecretCipher) {
     fun open(id: String): OpenedKey {
         val key = state.value.firstOrNull { it.id == id } ?: return OpenedKey.Missing
         val secret = if (key.sealed == null) "" else cipher.decrypt(key.sealed) ?: return OpenedKey.Unreadable
-        return OpenedKey.Ready(Target(key.preset, key.protocol, key.baseUrl, secret, key.label))
+        return OpenedKey.Ready(Target(key.preset, key.protocol, key.baseUrl, secret, key.label, key.id))
+    }
+
+    /** The saved key with this very secret for the same provider, so a second paste does not store it twice. */
+    fun find(presetId: String, secret: String): ApiKey? = state.value.firstOrNull { key ->
+        key.presetId == presetId && key.sealed != null && (key.hint.isEmpty() || secret.endsWith(key.hint)) && cipher.decrypt(key.sealed) == secret
     }
 
     private fun checkedAddress(draft: KeyDraft): String =

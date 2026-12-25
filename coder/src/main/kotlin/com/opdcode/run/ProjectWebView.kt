@@ -38,7 +38,8 @@ fun secure(web: WebView) {
         setGeolocationEnabled(false)
         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         mediaPlaybackRequiresUserGesture = true
-        cacheMode = WebSettings.LOAD_NO_CACHE
+        // The project itself is served with no-store; what a script host sends may be kept.
+        cacheMode = WebSettings.LOAD_DEFAULT
         useWideViewPort = true
         loadWithOverviewMode = true
         // The page is shown as built; the person's font scale applies to the app around it.

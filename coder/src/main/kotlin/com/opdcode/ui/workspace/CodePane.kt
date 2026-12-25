@@ -32,6 +32,8 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -66,6 +68,8 @@ import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdcode.engine.files.FileEntry
 import com.opdcode.engine.files.FileRuleException
 import com.opdcode.engine.files.ProjectPath
+import com.opdcode.engine.preview.Runner
+import com.opdcode.engine.preview.Showing
 import com.opdcode.run.ProjectSession
 import com.opdcode.ui.common.BackButton
 import com.opdcode.ui.common.ConfirmDialog
@@ -82,11 +86,11 @@ import kotlinx.coroutines.withContext
 private const val EDIT_LIMIT = 200_000
 
 @Composable
-fun CodePane(session: ProjectSession, files: List<FileEntry>, revision: Int, running: Boolean, onShare: (String) -> Unit, modifier: Modifier = Modifier) {
+fun CodePane(session: ProjectSession, files: List<FileEntry>, revision: Int, running: Boolean, onShare: (String) -> Unit, onShow: (String) -> Unit, modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val path = open
     if (path != null && files.any { it.path == path }) {
-        FilePane(session, path, revision, running, onShare = { onShare(path) }, onOpen = { open = it }, onClose = { open = null }, modifier)
+        FilePane(session, path, revision, running, onShare = { onShare(path) }, onShow = { onShow(path) }, onOpen = { open = it }, onClose = { open = null }, modifier)
     } else {
         FileList(session, files, running, { open = it }, modifier)
     }
@@ -114,7 +118,7 @@ private fun FileList(session: ProjectSession, files: List<FileEntry>, running: B
     var adding by rememberSaveable { mutableStateOf(false) }
     if (files.isEmpty()) {
         EmptyState(
-            "No files yet", "Ask for a page in Chat, or start one yourself.", Icons.Outlined.Code,
+            "No files yet", "Ask for something in Chat, or start a file yourself.", Icons.Outlined.Code,
             if (running) null else "Add a file", { adding = true }, modifier.fillMaxSize(),
         )
     } else {
@@ -133,7 +137,7 @@ private fun FileList(session: ProjectSession, files: List<FileEntry>, running: B
         }
     }
     if (adding) {
-        TextDialog("Add a file", "Name, such as about.html", "", "Add", { adding = false }, problem = { pathProblem(it, files) }) { name ->
+        TextDialog("Add a file", "Name, such as about.html or src/main.py", "", "Add", { adding = false }, problem = { pathProblem(it, files) }) { name ->
             val path = ProjectPath.normalise(name)
             session.editFiles({ session.files.write(path, "") }) { problem -> if (problem == null) onOpen(path) else messages(problem) }
         }
@@ -180,7 +184,7 @@ internal fun fileSize(bytes: Long): String = when {
 
 @Composable
 private fun FilePane(
-    session: ProjectSession, path: String, revision: Int, running: Boolean, onShare: () -> Unit, onOpen: (String) -> Unit, onClose: () -> Unit, modifier: Modifier,
+    session: ProjectSession, path: String, revision: Int, running: Boolean, onShare: () -> Unit, onShow: () -> Unit, onOpen: (String) -> Unit, onClose: () -> Unit, modifier: Modifier,
 ) {
     val messages = LocalMessages.current
     val isText = ProjectPath.isText(path)
@@ -214,7 +218,7 @@ private fun FilePane(
 
     Column(modifier.fillMaxSize().imePadding()) {
         FileBar(session, path, running, editing = draft != null, canEdit = stored != null && stored.length <= EDIT_LIMIT, dirty = dirty,
-            onBack = ::close, onEdit = { draft = stored }, onSave = ::save, onShare = onShare, onRenamed = onOpen, onDeleted = onClose)
+            onBack = ::close, onEdit = { draft = stored }, onSave = ::save, onShare = onShare, onShow = onShow, onRenamed = onOpen, onDeleted = onClose)
         HorizontalDivider()
         val editing = draft
         when {
@@ -237,7 +241,7 @@ private fun FilePane(
 @Composable
 private fun FileBar(
     session: ProjectSession, path: String, running: Boolean, editing: Boolean, canEdit: Boolean, dirty: Boolean, onBack: () -> Unit,
-    onEdit: () -> Unit, onSave: () -> Unit, onShare: () -> Unit, onRenamed: (String) -> Unit, onDeleted: () -> Unit,
+    onEdit: () -> Unit, onSave: () -> Unit, onShare: () -> Unit, onShow: () -> Unit, onRenamed: (String) -> Unit, onDeleted: () -> Unit,
 ) {
     val messages = LocalMessages.current
     var menu by remember { mutableStateOf(false) }
@@ -249,6 +253,11 @@ private fun FileBar(
         if (editing) {
             Button(onClick = onSave, enabled = dirty && !running, modifier = Modifier.padding(horizontal = OpdSpacing.sm)) { Text("Save") }
         } else {
+            Runner.showing(path)?.let { showing ->
+                IconButton(onClick = onShow) {
+                    if (showing == Showing.PROGRAM) Icon(Icons.Outlined.PlayArrow, contentDescription = "Run") else Icon(Icons.Outlined.Visibility, contentDescription = "Show")
+                }
+            }
             if (canEdit) IconButton(onClick = onEdit, enabled = !running) { Icon(Icons.Outlined.Edit, contentDescription = "Edit") }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More for this file") }

@@ -2,6 +2,7 @@ package com.opdcode.data
 
 import com.opdcode.engine.agent.ChatLog
 import com.opdcode.engine.agent.ImageRef
+import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.files.ProjectFiles
 import com.opdcode.engine.files.Versions
 import java.io.File
@@ -24,6 +25,7 @@ data class Project(
     val model: ModelRef? = null,
     /** Pages of this project may load anything over https, not only the short list of script hosts. */
     val allowNetwork: Boolean = false,
+    val kind: ProjectKind = ProjectKind.WEB,
 )
 
 /** Everything one project keeps on disk. */
@@ -65,11 +67,11 @@ class ProjectStore(private val root: File) {
     fun folder(id: String): ProjectFolder = folders.getOrPut(id) { ProjectFolder(File(root, id)) }
 
     @Synchronized
-    fun create(name: String, designSystem: String?, template: String?, model: ModelRef?): Project {
+    fun create(name: String, designSystem: String?, template: String?, model: ModelRef?, kind: ProjectKind = ProjectKind.WEB): Project {
         val now = System.currentTimeMillis()
         // Short and lower case, because it becomes part of the preview's host name.
         val id = UUID.randomUUID().toString().replace("-", "").take(16)
-        val project = Project(id, name.trim().take(80).ifEmpty { "New project" }, now, now, designSystem, template, model)
+        val project = Project(id, name.trim().take(80).ifEmpty { "New project" }, now, now, designSystem, template, model, kind = kind)
         store(project)
         return project
     }

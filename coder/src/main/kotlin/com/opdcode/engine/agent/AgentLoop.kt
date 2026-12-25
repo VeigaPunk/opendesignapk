@@ -44,6 +44,9 @@ interface LoopHost {
     fun live(answer: LiveAnswer?)
     fun loadImage(ref: ImageRef): ImageData?
     fun now(): Long
+
+    /** One answer arrived. [usage] and [costUsd] are null when nobody said. */
+    fun used(model: ModelInfo, usage: TokenUsage?, costUsd: Double?) = Unit
 }
 
 data class LoopSetup(
@@ -104,7 +107,9 @@ class AgentLoop(
         var repairs = 0
         var cutOffs = 0
         var forcedCompactions = 0
-        val origin = "${setup.target.preset.id}|${setup.target.baseUrl}|${setup.model.id}"
+        // One provider can answer in several formats, and none accepts another one's raw answers.
+        val origin = "${setup.target.preset.id}|${setup.target.baseUrl}|${setup.model.id}" +
+            if (setup.target.protocol == setup.target.preset.protocol) "" else "|${setup.target.protocol}"
     }
 
     /** Called when a model turns out not to accept tools, so the choice can be remembered. */
@@ -136,12 +141,14 @@ class AgentLoop(
         val calls = fenced?.calls ?: answer.calls.takeIf { runnable }.orEmpty()
         // A cut-off answer has half a call in its raw form, which no provider accepts back.
         val raw = answer.raw.takeIf { fenced == null && answer.stop != StopReason.LENGTH && answer.stop != StopReason.REFUSED }
+        val cost = answer.usage?.let { it.cost ?: state.setup.model.cost(it) }
+        host.used(state.setup.model, answer.usage, cost)
         val turn = Turn.Assistant(
             id = host.log.nextId, time = host.now(),
             text = fenced?.prose ?: answer.text, reasoning = answer.reasoning,
             calls = calls.map { CallRecord(it.id, it.name, it.arguments) },
             raw = raw, origin = state.origin, epoch = epoch(state, host.log),
-            modelName = state.setup.model.name, usage = answer.usage, costUsd = answer.usage?.let { state.setup.model.cost(it) },
+            modelName = state.setup.model.name, usage = answer.usage, costUsd = cost,
         )
         if (turn.text.isNotBlank() || turn.calls.isNotEmpty() || raw != null || turn.reasoning.isNotBlank()) {
             host.update(host.log.copy(turns = host.log.turns + turn))

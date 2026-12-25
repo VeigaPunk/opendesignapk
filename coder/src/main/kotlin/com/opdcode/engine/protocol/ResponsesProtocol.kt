@@ -108,9 +108,9 @@ object ResponsesProtocol : ChatProtocol {
         },
     )
 
-    override fun reader(target: Target): StreamReader = Reader(target.secret)
+    override fun reader(target: Target): StreamReader = Reader(target)
 
-    private class Reader(private val secret: String) : StreamReader {
+    private class Reader(private val target: Target) : StreamReader {
         private val items = TreeMap<Int, JsonObject>()
         private var ended = false
 
@@ -153,6 +153,7 @@ object ResponsesProtocol : ChatProtocol {
                         input = it["input_tokens"].long ?: 0,
                         output = it["output_tokens"].long ?: 0,
                         cached = it.at("input_tokens_details", "cached_tokens").long ?: 0,
+                        cost = target.reportedCost(it),
                     ),
                 )
             }
@@ -170,7 +171,7 @@ object ResponsesProtocol : ChatProtocol {
 
         private fun fail(error: JsonElement?): List<ChatEvent> {
             ended = true
-            return listOf(ChatEvent.Failed(errorFromStream(error, secret)))
+            return listOf(ChatEvent.Failed(errorFromStream(error, target.secret)))
         }
 
         override fun close(): List<ChatEvent> =

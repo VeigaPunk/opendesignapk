@@ -6,15 +6,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -35,15 +37,17 @@ import com.opdapk.core.designsystem.components.StatusPill
 import com.opdapk.core.designsystem.components.StatusTone
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdcode.data.Project
+import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.run.ActiveRun
 import com.opdcode.ui.catalogue.Swatches
 import com.opdcode.ui.common.LocalGraph
 import com.opdcode.ui.common.OpdBar
 import com.opdcode.ui.common.Quiet
 import com.opdcode.ui.common.timeAgo
+import com.opdcode.ui.usage.UsageStrip
 
 @Composable
-fun ProjectsScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onSettings: () -> Unit) {
+fun ProjectsScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onSettings: () -> Unit, onKeys: () -> Unit) {
     val graph = LocalGraph.current
     val projects by graph.projects.projects.collectAsState()
     val active by graph.runs.active.collectAsState()
@@ -62,16 +66,20 @@ fun ProjectsScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onSettings: () -
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         if (projects.isEmpty()) {
-            EmptyState(
-                "Nothing built yet", "Describe a page, a site or a small web app, and a model writes the files while you watch.",
-                Icons.Outlined.Language, "New project", onNew, Modifier.padding(padding).fillMaxSize(),
-            )
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                UsageStrip(onKeys, Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm))
+                EmptyState(
+                    "Nothing built yet", "Describe a website, a script, a game or an app in any language, and a model writes the files while you watch.",
+                    Icons.Outlined.Code, "New project", onNew, Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(320.dp), state = grid, modifier = Modifier.fillMaxSize().padding(padding),
                 contentPadding = PaddingValues(OpdSpacing.lg, OpdSpacing.md, OpdSpacing.lg, OpdSpacing.xxl * 3),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm), horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
             ) {
+                item(key = "usage", span = { GridItemSpan(maxLineSpan) }) { UsageStrip(onKeys, Modifier.padding(bottom = OpdSpacing.sm)) }
                 items(projects, key = { it.id }) { project ->
                     ProjectCard(project, active.firstOrNull { it.projectId == project.id }) { onOpen(project.id) }
                 }
@@ -88,7 +96,7 @@ private fun ProjectCard(project: Project, run: ActiveRun?, onOpen: () -> Unit) {
         Column(Modifier.padding(OpdSpacing.lg), verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
             Text(project.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-                val facts = listOfNotNull(timeAgo(project.updated), system?.name, catalogue.template(project.template)?.name)
+                val facts = listOfNotNull(timeAgo(project.updated), "Code".takeIf { project.kind == ProjectKind.CODE }, system?.name, catalogue.template(project.template)?.name)
                 Quiet(facts.joinToString(" · "), Modifier.weight(1f))
                 if (system != null) Swatches(system.swatches, 16)
             }

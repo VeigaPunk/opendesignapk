@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run</title>
+<style>
+:root { color-scheme: light dark; --page: #f7f9f7; --text: #18211f; --quiet: #55625e; --line: #cdd6d2; --accent: #00695a; --on: #ffffff; --bad: #b3261e; --box: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --page: #0e1514; --text: #e1e8e4; --quiet: #9fada8; --line: #33403d; --accent: #7cd8c4; --on: #00201a; --bad: #ffb4ab; --box: #151d1c; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--page); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+header { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+#state { flex: 1; min-width: 0; color: var(--quiet); overflow-wrap: anywhere; }
+#state.bad { color: var(--bad); }
+button { min-height: 48px; padding: 0 24px; border: 0; border-radius: 24px; background: var(--accent); color: var(--on); font: 600 15px system-ui, sans-serif; }
+button:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+details { padding: 0 16px; border-bottom: 1px solid var(--line); }
+summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; color: var(--quiet); }
+summary::after { content: '+'; font-size: 22px; }
+[open] > summary::after { content: '\2212'; }
+textarea { width: 100%; min-height: 88px; margin-bottom: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--box); color: var(--text); font: 16px/1.4 ui-monospace, monospace; }
+main { flex: 1; overflow: auto; padding: 12px 16px; }
+#out { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.5 ui-monospace, monospace; }
+#out .err { color: var(--bad); }
+#files figure { margin: 16px 0 0; }
+#files img { display: block; max-width: 100%; border-radius: 8px; background: #fff; }
+#files figcaption, #files p { margin: 6px 0 0; color: var(--quiet); }
+</style>
+</head>
+<body>
+<header><div id="state" role="status">Ready</div><button id="go" type="button">Run</button></header>
+<details><summary>Input for the program</summary><textarea id="input" aria-label="Input for the program, one line per question" placeholder="One line per question the program asks" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea></details>
+<main><pre id="out" tabindex="0"></pre><div id="files"></div></main>
+<script src="/.opd/run.js"></script>
+</body>
+</html>

@@ -48,9 +48,14 @@ data class TokenUsage(
     val output: Long = 0,
     /** The part of [input] that came from the provider's cache. */
     val cached: Long = 0,
+    /** US dollars, when the provider sent the price along with the answer. */
+    val cost: Double? = null,
 ) {
     operator fun plus(other: TokenUsage) =
-        TokenUsage(input + other.input, output + other.output, cached + other.cached)
+        TokenUsage(
+            input + other.input, output + other.output, cached + other.cached,
+            if (cost == null && other.cost == null) null else (cost ?: 0.0) + (other.cost ?: 0.0),
+        )
 }
 
 enum class StopReason { END, TOOL_USE, LENGTH, REFUSED, PAUSED, OTHER }

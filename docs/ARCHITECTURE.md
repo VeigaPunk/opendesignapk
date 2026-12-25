@@ -235,11 +235,12 @@ ui ──► run ──► engine.agent ──► engine.protocol ──► engi
 | `engine.provider` | The presets with each provider's documented differences (`Quirks`), `HostRule` (where a key may go), `ModelInfo` |
 | `engine.protocol` | The four wire formats behind `ChatProtocol`: Messages, Responses, Gemini and chat completions. Each turns a `ChatRequest` into HTTP and a stream into `ChatEvent`s |
 | `engine.net` | `ProviderClient`, the only class that opens a connection; errors as `ApiError` with a plain explanation; redaction |
-| `engine.agent` | `AgentLoop` (ask, run tools, repeat), the nine tools, `HistoryView` (what one model may see of the chat), context compaction, file blocks for models without tools |
+| `engine.agent` | `AgentLoop` (ask, run tools, repeat), the ten tools, `HistoryView` (what one model may see of the chat), context compaction, file blocks for models without tools |
 | `engine.files` | Path rules, the project's files, versions stored by content, zip import and export |
-| `engine.preview` | `PreviewServer`: a project under its own `https://….opdcode.invalid` origin, with its content policy |
-| `data` | Keys, settings, model lists and projects, each a JSON file written atomically |
-| `run` | `ProjectSession` (one project's chat and its one run), `BuildService`, notifications, the WebView set-up and the hidden page checker |
+| `engine.preview` | `PreviewServer`: a project under its own `https://….opdcode.invalid` origin, with its content policy; `Runner`: the page below `/.opd/` that runs a program |
+| `engine.usage` | `UsageReader` (each provider's own usage address), `LimitHeaders` (limits printed on answers) |
+| `data` | Keys, settings, model lists, usage and projects, each a JSON file written atomically |
+| `run` | `ProjectSession` (one project's chat and its one run), `BuildService`, notifications, the WebView set-up and the hidden page checker and program runner |
 | `ui` | Compose screens over the state above; navigation is a saved list of screens |
 
 `engine` is plain Kotlin and tested on the JVM against a scripted HTTP server.
@@ -262,6 +263,17 @@ Decisions worth knowing before changing something:
   `onTimeout` pauses the run and the app says so. Without the notification permission the work still runs.
 - **`check_preview` is a real page load** in a WebView nobody sees, with the same server and content policy
   as the visible preview. It reports script errors, missing files, blocked requests and sideways overflow.
+
+- **Gateways speak each model's own format.** `Preset.wire` or the provider's model list names the format, and
+  `Target.forModel` switches to it for the request. The model list itself is always read in the preset's format.
+- **Usage is reported or counted, never estimated.** `UsageBoard` keeps what a provider said, `UsageLedger` what
+  arrived on this phone. A price is the one the provider sent with the answer, or its published price; without
+  either the answer is counted as "without a price".
+- **Programs run in a Web Worker of a page of the project's own origin** (`coder/src/main/resources/opdrun`):
+  Python with Pyodide, JavaScript directly with small stand-ins for `fs`, `readline` and `process`. A worker can
+  be stopped in the middle of an endless loop, and the same request filter applies as for any page. The visible
+  page starts a program only when the person presses Run; `run_code` does it in a hidden WebView, stops it after
+  60 seconds and saves the files it wrote.
 
 The bundled content under `coder/src/main/assets/od` is generated. Change `tools/sync-open-design.py`, not
 the files; `CatalogueTest` checks that every entry is complete and has a licence that allows shipping it.

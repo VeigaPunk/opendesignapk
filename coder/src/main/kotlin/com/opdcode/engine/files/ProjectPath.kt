@@ -40,5 +40,12 @@ object ProjectPath {
     private val TEXT = setOf(
         "html", "htm", "css", "js", "mjs", "cjs", "jsx", "ts", "tsx", "json", "md", "txt", "svg", "xml", "csv", "yml",
         "yaml", "toml", "webmanifest", "map", "vue", "svelte", "scss", "less", "sh", "py", "ini", "env", "gitignore",
+        "bash", "zsh", "fish", "bat", "cmd", "ps1", "pyi", "ipynb", "rb", "php", "pl", "lua", "r", "jl", "tcl",
+        "java", "kt", "kts", "groovy", "gradle", "scala", "clj", "swift", "m", "mm", "dart",
+        "c", "h", "cc", "cpp", "cxx", "hh", "hpp", "ino", "cs", "fs", "vb", "go", "rs", "zig", "nim", "d", "asm", "s", "v", "sv", "vhd",
+        "hs", "elm", "ex", "exs", "erl", "ml", "mli", "lisp", "el", "scm", "rkt", "sol", "glsl", "vert", "frag", "wgsl", "hlsl",
+        "sql", "graphql", "gql", "proto", "prisma", "tf", "hcl", "nix", "cmake", "mk", "dockerfile", "dockerignore", "editorconfig",
+        "conf", "cfg", "properties", "lock", "log", "rst", "tex", "adoc", "org", "tsv", "jsonl", "json5", "jsonc", "geojson", "mts", "cts",
+        "astro", "sass", "styl", "pug", "hbs", "ejs", "njk", "liquid", "bib", "srt", "vtt", "ics", "vcf", "gd", "tscn", "scad", "puml", "mmd",
     )
 }

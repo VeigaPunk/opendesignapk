@@ -1,6 +1,9 @@
 package com.opdcode.ui
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -9,6 +12,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -62,8 +66,8 @@ class ScreensTest {
 
     @Test fun `from a fresh install to a built page with nothing but a key`() {
         show()
-        compose.onNodeWithText("Describe a website. Watch it get built on your phone.").assertIsDisplayed()
-        compose.onNodeWithText("13 more").performClick()
+        compose.onNodeWithText("Describe it. Watch it get built on your phone.").assertIsDisplayed()
+        compose.onNodeWithText("18 more").performClick()
         compose.onNodeWithText("Other (OpenAI-compatible)").performScrollTo().performClick()
         compose.onNode(hasSetTextAction() and hasText("Key", substring = true)).performScrollTo().performTextInput("sk-0123456789abWXYZ")
         compose.onNodeWithText("Server address").performScrollTo().performTextInput(provider.server.url("/v1").toString())
@@ -96,7 +100,7 @@ class ScreensTest {
         show()
         compose.onNodeWithText("Check key and start").performScrollTo().performClick()
         compose.onNodeWithText("Paste the key.").assertIsDisplayed()
-        compose.onNodeWithText("13 more").performScrollTo().performClick()
+        compose.onNodeWithText("18 more").performScrollTo().performClick()
         compose.onNodeWithText("Other (OpenAI-compatible)").performScrollTo().performClick()
         compose.onNodeWithText("Server address").performScrollTo().performTextInput(provider.server.url("/v1").toString())
         provider.answer(401, "{}")
@@ -111,7 +115,7 @@ class ScreensTest {
         graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
         show()
         compose.onNodeWithContentDescription("Settings and keys").performClick()
-        compose.onNodeWithText("Keys").performClick()
+        compose.onNodeWithText("Keys and usage").performClick()
         compose.onNodeWithText("Desk").performClick()
         compose.onNodeWithText("Delete this key").performScrollTo().assertIsDisplayed()
         repeat(2) { compose.onNodeWithContentDescription("Back").performClick() }
@@ -133,5 +137,50 @@ class ScreensTest {
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("A tea shop").assertIsDisplayed()
         compose.onNodeWithText("Neutral Modern").assertIsDisplayed()
+    }
+
+    private fun copy(text: String) {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", text))
+    }
+
+    @Test fun `a copied key without a known owner waits for the person to choose`() {
+        copy("0123456789abcdef0123WXYZ")
+        show()
+        compose.onNodeWithText("Paste a copied key").performClick()
+        waitForText("Choose whose key this is")
+        compose.onNodeWithText("24 characters, ends in WXYZ").performScrollTo().assertIsDisplayed()
+        assertEquals("nothing was sent anywhere", 0, provider.server.requestCount)
+    }
+
+    @Test fun `typing a key picks its provider`() {
+        show()
+        compose.onNode(hasSetTextAction() and hasText("omp pass key", substring = true)).performScrollTo().performTextInput("vck_0123456789abcdefWXYZ")
+        compose.onNodeWithText("Vercel key").assertExists()
+        compose.onNodeWithText("Get a key from Vercel").assertExists()
+    }
+
+    @Test fun `usage is on the home screen and in full behind it`() {
+        val key = graph.keys.save(KeyDraft(null, "omp-pass", "My pass", Protocol.CHAT, provider.server.url("/v1").toString(), "sk-omp-0123456789abcdef"))
+        provider.answer(200, """{"plan":{"name":"Pro"},"windows":{"rolling5h":{"usedFraction":0.42},"weekly7d":{"usedFraction":0.1}}}""")
+        graph.ledger.add(key.id, "deepseek/deepseek-v4.1-flash", com.opdcode.engine.protocol.TokenUsage(12_000, 900), 0.02)
+        show()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("42% used", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("My pass. 5 hours: 42% used. Open keys and usage").performClick()
+        compose.onNodeWithText("Keys and usage").assertIsDisplayed()
+        compose.onNodeWithText("42% used", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("1 answer · 12K in · 900 out · $0.02", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun `a code project has no design choices and a Run tab`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        show()
+        compose.onNodeWithText("New project").performClick()
+        compose.onNodeWithText("Any code").performClick()
+        compose.onNodeWithText("Design system").assertDoesNotExist()
+        compose.onNodeWithText("Start with an empty project").performScrollTo().performClick()
+        compose.onNodeWithText("Run").performClick()
+        waitForText("Nothing to show yet")
+        assertEquals(com.opdcode.engine.agent.ProjectKind.CODE, graph.projects.projects.value.single().kind)
     }
 }

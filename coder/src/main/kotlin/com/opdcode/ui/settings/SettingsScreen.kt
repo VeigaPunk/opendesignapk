@@ -50,7 +50,7 @@ fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onLicences: () -> Uni
     Scaffold(topBar = { OpdBar("Settings", scroll.canScrollBackward, onBack) }, contentWindowInsets = WindowInsets.safeDrawing) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-                ActionRow(Icons.Outlined.Key, "Keys", if (keys.isEmpty()) "None yet" else keys.joinToString { it.label }, onKeys)
+                ActionRow(Icons.Outlined.Key, "Keys and usage", if (keys.isEmpty()) "None yet" else keys.joinToString { it.label }, onKeys)
 
                 SectionTitle("Theme", Modifier.padding(horizontal = OpdSpacing.lg))
                 OpdSegmentedChoice(

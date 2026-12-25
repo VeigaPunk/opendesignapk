@@ -20,10 +20,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +63,7 @@ import com.opdcode.data.KeyProblem
 import com.opdcode.engine.net.ApiException
 import com.opdcode.engine.net.ErrorKind
 import com.opdcode.engine.net.explain
+import com.opdcode.engine.provider.KeyFinder
 import com.opdcode.engine.provider.Preset
 import com.opdcode.engine.provider.Presets
 import com.opdcode.engine.provider.Protocol
@@ -86,9 +89,10 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
     val messages = LocalMessages.current
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
+    val context = LocalContext.current
     val existing = remember(keyId) { graph.keys.keys.value.firstOrNull { it.id == keyId } }
 
-    var presetId by rememberSaveable { mutableStateOf(existing?.presetId ?: "anthropic") }
+    var presetId by rememberSaveable { mutableStateOf(existing?.presetId ?: Presets.all.first().id) }
     val preset = Presets.of(presetId)
     // The key is typed text of this screen only: it is never put into saved state, which Android writes to disk.
     var secret by remember { mutableStateOf("") }
@@ -98,6 +102,7 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
     var showDetails by rememberSaveable { mutableStateOf(existing != null) }
     var problem by remember { mutableStateOf<KeyProblem?>(null) }
     var result by remember { mutableStateOf<CheckResult?>(null) }
+    var imported by remember { mutableStateOf(emptyList<ImportedKey>()) }
     var checking by remember { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
 
@@ -107,6 +112,15 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
         protocol = next.protocol
         problem = null
         result = null
+    }
+
+    /** Takes what was pasted or typed; a key that says whose it is also picks its provider. */
+    fun enter(text: String) {
+        // A key keeps no spaces, but several lines are several keys until the paste has been read.
+        secret = text.filterNot(Char::isWhitespace)
+        problem = null
+        result = null
+        if (existing == null) KeyFinder.presetOf(secret)?.takeIf { it != presetId && !preset.customAddress }?.let { choose(Presets.of(it)) }
     }
 
     fun draft() = KeyDraft(keyId, presetId, label, protocol, address, secret)
@@ -124,6 +138,7 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
     fun save() = attempt {
         val key = graph.keys.save(draft())
         graph.refreshModels(key.id)
+        graph.refreshUsage(key.id)
         messages("${key.label} saved")
         onSaved()
     }
@@ -156,6 +171,37 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
         }
     }
 
+    fun paste() {
+        val found = KeyFinder.find(clipboardText(context))
+        imported = emptyList()
+        when {
+            found.isEmpty() -> messages("There is no key on the clipboard. Copy it at the provider first.")
+            found.size == 1 -> {
+                val key = found.single()
+                key.presetId?.let { choose(Presets.of(it)) }
+                secret = key.secret
+                // Without a provider to be sure of, the person still has to choose before the key goes anywhere.
+                if (key.presetId != null) check() else messages("Choose whose key this is, then check it.")
+            }
+            else -> {
+                checking = true
+                scope.launch {
+                    try {
+                        val results = importKeys(graph, found)
+                        if (results.all { it.saved }) {
+                            messages("${results.size} keys saved")
+                            onSaved()
+                        } else {
+                            imported = results
+                        }
+                    } finally {
+                        checking = false
+                    }
+                }
+            }
+        }
+    }
+
     // The answer appears under a long form, often behind the keyboard.
     LaunchedEffect(result) { if (result != null) scroll.animateScrollTo(scroll.maxValue) }
 
@@ -174,6 +220,14 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
                 if (firstRun) Introduction()
+                if (existing == null) {
+                    FilledTonalButton(onClick = ::paste, enabled = !checking, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text("Paste a copied key", modifier = Modifier.padding(start = OpdSpacing.sm))
+                    }
+                    Quiet("The app recognises the provider and checks the key. A whole .env file works too.")
+                    if (imported.isNotEmpty()) ImportResults(imported, onSaved)
+                }
                 if (existing == null) ProviderChoice(preset, ::choose)
                 preset.note?.let { Quiet(it) }
                 if (preset.customAddress) AddressField(address, problem) {
@@ -184,11 +238,7 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
 
                 OutlinedTextField(
                     value = secret,
-                    onValueChange = {
-                        secret = it.filterNot(Char::isWhitespace)
-                        problem = null
-                        result = null
-                    },
+                    onValueChange = ::enter,
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = {
                         Text(
@@ -271,11 +321,11 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
 private fun Introduction() {
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
         Text(
-            "Describe a website. Watch it get built on your phone.",
+            "Describe it. Watch it get built on your phone.",
             style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() },
         )
         Text(
-            "OPD Code works with your own key from any of these providers. The app has no server and no account: requests go straight from this phone to the provider, and the provider bills you.",
+            "A website, a script, an app: anything made of code. Bring your own key. Requests go straight from this phone to the provider, which bills you; there is no account and no server in between.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -316,6 +366,28 @@ private fun KeyPageLink(name: String, url: String) {
     TextButton(onClick = { if (!openInBrowser(context, url)) messages("No browser is installed. The address is $url") }) {
         Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
         Text("Get a key from $name", modifier = Modifier.padding(start = OpdSpacing.sm))
+    }
+}
+
+/** What became of each key when several were pasted at once. */
+@Composable
+private fun ImportResults(results: List<ImportedKey>, onDone: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Column(Modifier.padding(OpdSpacing.lg), verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+            results.forEach { key ->
+                Column {
+                    Text(key.name, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        key.outcome, style = MaterialTheme.typography.bodySmall,
+                        color = if (key.saved) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            if (results.any { it.saved }) OutlinedButton(onClick = onDone) { Text("Go on") }
+        }
     }
 }
 

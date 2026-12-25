@@ -28,11 +28,13 @@ sealed interface PreviewDecision {
 interface SiteSource {
     fun paths(): List<String>
     fun open(path: String): InputStream?
+    fun sizes(): List<Pair<String, Long>> = paths().map { it to 0L }
 }
 
 private class ProjectSource(private val files: ProjectFiles) : SiteSource {
     override fun paths() = files.list().map { it.path }
     override fun open(path: String) = files.find(path)?.inputStream()
+    override fun sizes() = files.list().map { it.path to it.size }
 }
 
 /**
@@ -49,10 +51,18 @@ class PreviewServer(projectId: String, private val files: SiteSource, private va
 
     fun url(path: String): String = origin + "/" + path.split('/').joinToString("/") { encode(it) }
 
+    /** The address that shows [path]: the file itself, or for a program the page that runs it. */
+    fun showUrl(path: String): String = if (Runner.canRun(path)) "$origin/${Runner.address(path)}" else url(path)
+
     fun isOwn(url: String): Boolean = runCatching { URI(url).let { it.scheme == "https" && it.host == host } }.getOrDefault(false)
 
     /** The project path of one of this server's own addresses. */
-    fun pathOf(url: String): String? = if (!isOwn(url)) null else resolve(runCatching { URI(url).path }.getOrNull().orEmpty())
+    fun pathOf(url: String): String? {
+        if (!isOwn(url)) return null
+        val address = runCatching { URI(url) }.getOrNull()
+        val path = address?.path.orEmpty().trim('/')
+        return if (Runner.owns(path)) Runner.fileOf(path, address?.rawQuery) else resolve(path)
+    }
 
     fun decide(url: String, method: String, mainFrame: Boolean): PreviewDecision {
         if (isOwn(url)) return PreviewDecision.Serve(if (method == "GET" || method == "HEAD") serve(url) else refuse(405, "Method Not Allowed"))
@@ -64,6 +74,11 @@ class PreviewServer(projectId: String, private val files: SiteSource, private va
     }
 
     private fun serve(url: String): PreviewResponse {
+        val address = runCatching { URI(url).path }.getOrNull().orEmpty().trim('/')
+        if (Runner.owns(address)) {
+            val (mime, body) = Runner.open(address, files, allowNetwork()) ?: return notFound(address)
+            return PreviewResponse(200, "OK", mime, headers(Runner.policy(allowNetwork())), body)
+        }
         val path = pathOf(url)
         val file = path?.let { files.open(it) } ?: return notFound(path ?: "that address")
         return PreviewResponse(200, "OK", mimeOf(path), headers(), file)
@@ -78,8 +93,8 @@ class PreviewServer(projectId: String, private val files: SiteSource, private va
         return listOf(safe, "$safe/index.html", "$safe.html").firstOrNull { it in paths } ?: safe
     }
 
-    private fun headers(): Map<String, String> = mapOf(
-        "Content-Security-Policy" to contentPolicy(allowNetwork()),
+    private fun headers(policy: String = contentPolicy(allowNetwork())): Map<String, String> = mapOf(
+        "Content-Security-Policy" to policy,
         "Cache-Control" to "no-store",
         "X-Content-Type-Options" to "nosniff",
         "Referrer-Policy" to "no-referrer",

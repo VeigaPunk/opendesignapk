@@ -7,6 +7,8 @@ import com.opdcode.data.ModelLibrary
 import com.opdcode.data.ProjectStore
 import com.opdcode.data.SecretCipher
 import com.opdcode.data.SettingsStore
+import com.opdcode.data.UsageBoard
+import com.opdcode.data.UsageLedger
 import com.opdcode.engine.agent.PreviewChecker
 import com.opdcode.engine.assets.Catalogue
 import com.opdcode.engine.net.ProviderClient
@@ -40,6 +42,8 @@ class AppGraph(
     val settings = SettingsStore(root)
     val keys = KeyRing(root, cipher)
     val models = ModelLibrary(File(root, "models"), keys, client)
+    val ledger = UsageLedger(root)
+    val usage = UsageBoard(root, keys, client)
     val projects = ProjectStore(File(root, "projects"))
     val runs = RunManager(context, this)
 
@@ -49,10 +53,17 @@ class AppGraph(
         scope.launch { models.refresh(keyId) }
     }
 
+    /** Asks the provider how much of the key's allowance is used, unless that is known from less than [olderThan] ago. */
+    fun refreshUsage(keyId: String, olderThan: Long = 0) {
+        scope.launch(Dispatchers.IO) { usage.refresh(keyId, olderThan) }
+    }
+
     fun deleteKey(keyId: String) {
         keys.delete(keyId)
         models.forget(keyId)
         settings.forgetKey(keyId)
+        usage.forget(keyId)
+        ledger.forget(keyId)
     }
 
     fun deleteProject(projectId: String) {

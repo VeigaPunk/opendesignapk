@@ -4,6 +4,7 @@ import com.opdcode.engine.net.ApiError
 import com.opdcode.engine.net.ErrorKind
 import com.opdcode.engine.net.Redactor
 import com.opdcode.engine.net.at
+import com.opdcode.engine.net.number
 import com.opdcode.engine.net.obj
 import com.opdcode.engine.net.parseJson
 import com.opdcode.engine.net.text
@@ -31,6 +32,10 @@ internal fun Request.Builder.bearer(secret: String): Request.Builder =
 /** The object a tool call's arguments must be, or null when the model wrote something else. */
 fun ToolCall.argumentsObject(): JsonObject? =
     if (arguments.isBlank()) JsonObject(emptyMap()) else parseJson(arguments).obj
+
+/** The price in a provider's usage object: a plain number, or an object with a total. */
+internal fun Target.reportedCost(usage: JsonObject): Double? =
+    if (!preset.quirks.reportsCost) null else (usage["cost"].number ?: usage.at("cost", "total_cost").number)?.takeIf { it >= 0 }
 
 /** What a server's error means. Status first; the words only separate cases that share a status. */
 fun errorFromResponse(status: Int, body: String, retryAfter: String?, secret: String): ApiError {

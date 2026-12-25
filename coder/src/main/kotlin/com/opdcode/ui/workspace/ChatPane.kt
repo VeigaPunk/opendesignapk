@@ -103,7 +103,7 @@ fun ChatPane(
     if (items.isEmpty() && !run.running && run.pause == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyState(
-                "What should it be?", starter?.let { "For example: $it" } ?: "Describe the page below. Say who it is for and what is on it.",
+                "What should it be?", starter?.let { "For example: $it" } ?: "Describe it below. Say who it is for and what it should do.",
                 Icons.Outlined.AutoAwesome, if (starter != null) "Use this text" else null, starter?.let { { onStarter(it) } },
             )
         }

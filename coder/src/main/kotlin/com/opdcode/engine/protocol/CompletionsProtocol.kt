@@ -11,7 +11,7 @@ import com.opdcode.engine.net.text
 import com.opdcode.engine.provider.ModelFilter
 import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.provider.ModelPage
-import com.opdcode.engine.provider.ReasoningEcho
+import com.opdcode.engine.provider.Protocol
 import com.opdcode.engine.provider.Target
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
@@ -122,27 +122,40 @@ object CompletionsProtocol : ChatProtocol {
         val id = item["id"].text ?: item["name"].text ?: return null
         val type = item["type"].text
         val chat = type == null || type in CHAT_TYPES
-        val usable = item["active"].flag != false && item.at("capabilities", "completion_chat").flag != false
+        val abilities = item["capabilities"].arr?.mapNotNull { it.text }
+        val kind = item["kind"].text
+        val usable = item["active"].flag != false && item["available"].flag != false && item["enabled"].flag != false &&
+            (kind == null || kind == "chat") && abilities?.contains("streaming") != false && item.at("capabilities", "completion_chat").flag != false
         if (!chat || !usable || !ModelFilter.canChat(id, presetId)) return null
 
+        // Open Design lists only its reasoning switches here, so what is missing says nothing about tools.
         val parameters = item["supported_parameters"].arr?.mapNotNull { it.text }
+        val complete = parameters?.takeIf { presetId != "open-design" }
         val tags = item["tags"].arr?.mapNotNull { it.text }
-        val inputs = (item.at("architecture", "input_modalities") ?: item["input_modalities"]).arr?.mapNotNull { it.text }
+        val inputs = (item.at("architecture", "input_modalities") ?: item["input_modalities"] ?: item.at("modalities", "input")).arr?.mapNotNull { it.text }
         val perToken = presetId in PRICED_PER_TOKEN
+        // Both are dollars per million tokens already.
+        val listed = item["listPrice"].takeIf { presetId == "omp-pass" }
+        val millions = item.at("cost", "text").takeIf { presetId == "opencode-go" }
         return ModelInfo(
             id = id,
             name = item["name"].text ?: item["display_name"].text ?: id,
-            contextTokens = CONTEXT_FIELDS.firstNotNullOfOrNull { item[it].long } ?: item.at("top_provider", "context_length").long,
+            contextTokens = CONTEXT_FIELDS.firstNotNullOfOrNull { item[it].long } ?: item.at("top_provider", "context_length").long
+                ?: item.at("limit", "context").long,
             maxOutputTokens = item.at("top_provider", "max_completion_tokens").long
-                ?: OUTPUT_FIELDS.firstNotNullOfOrNull { item[it].long },
-            inputPrice = price(item, perToken, "prompt", "input"),
-            outputPrice = price(item, perToken, "completion", "output"),
-            cachedInputPrice = price(item, perToken, "input_cache_read"),
-            tools = parameters?.contains("tools") ?: tags?.contains("tool-use") ?: item.at("capabilities", "function_calling").flag,
-            vision = inputs?.contains("image") ?: tags?.takeIf { "vision" in it }?.let { true }
+                ?: OUTPUT_FIELDS.firstNotNullOfOrNull { item[it].long } ?: item.at("limit", "output").long,
+            inputPrice = price(item, perToken, "prompt", "input") ?: listed.at("input").number ?: millions.at("input", "price").number,
+            outputPrice = price(item, perToken, "completion", "output") ?: listed.at("output").number ?: millions.at("output", "price").number,
+            cachedInputPrice = price(item, perToken, "input_cache_read") ?: listed.at("cacheRead").number ?: millions.at("input", "cache", "read").number,
+            tools = abilities?.contains("tools") ?: complete?.contains("tools") ?: tags?.contains("tool-use") ?: item.at("capabilities", "function_calling").flag
+                ?: item.at("capabilities", "tools", "supported").flag,
+            vision = abilities?.contains("vision") ?: inputs?.any { it.startsWith("image") } ?: tags?.takeIf { "vision" in it }?.let { true }
                 ?: item.at("capabilities", "vision").flag ?: item["supports_image_in"].flag,
-            reasoning = parameters?.any { it == "reasoning" || it == "include_reasoning" }
-                ?: tags?.contains("reasoning") ?: item.at("capabilities", "reasoning").flag ?: item["supports_reasoning"].flag,
+            reasoning = abilities?.contains("reasoning") ?: parameters?.any { it == "reasoning" || it == "include_reasoning" }
+                ?: tags?.contains("reasoning") ?: item.at("capabilities", "reasoning").flag ?: item["supports_reasoning"].flag
+                ?: item.at("capabilities", "reasoning", "supported").flag,
+            adaptiveThinking = ADAPTIVE_CLAUDE.containsMatchIn(id),
+            protocol = if (presetId == "opencode-go") OPENCODE_FORMATS[item["recommended_api"].text] else null,
             created = item["created"].long,
         )
     }
@@ -156,10 +169,16 @@ object CompletionsProtocol : ChatProtocol {
     }
 
     private val CHAT_TYPES = setOf("language", "chat", "code", "model", "llm", "text-generation", "base")
+    /** Claude models that decide for themselves how much to think. Gateways do not list the ability. */
+    private val ADAPTIVE_CLAUDE = Regex("(^|/)claude-(opus|sonnet|haiku|fable)-[5-9]")
+    private val OPENCODE_FORMATS = mapOf(
+        "chat-completions" to Protocol.CHAT, "responses" to Protocol.RESPONSES, "messages" to Protocol.ANTHROPIC,
+        "interactions" to Protocol.GEMINI, "generate-content" to Protocol.GEMINI,
+    )
     private val PRICED_PER_TOKEN = setOf("openrouter", "vercel")
     private val CONTEXT_FIELDS =
-        listOf("context_length", "context_window", "max_context_length", "max_model_len", "context_size")
+        listOf("context_length", "context_window", "max_context_length", "max_model_len", "context_size", "contextWindow")
     private val OUTPUT_FIELDS = listOf("max_output_tokens", "max_completion_tokens", "max_tokens")
 
-    override fun reader(target: Target): StreamReader = CompletionsReader(target.preset.quirks.echo, target.secret)
+    override fun reader(target: Target): StreamReader = CompletionsReader(target)
 }

@@ -48,3 +48,11 @@ attribution for these adapted icons.
 | `app/src/main/res/values/colors.xml` | `ic_launcher_background` `#13120A`, `ic_launcher_foreground` `#FFFFFF`, `splash_mark` `#FFFFFF`, `splash_background` `#0D1414`. |
 | `app/src/main/res/values-night/colors.xml` | `splash_mark` `#FFFFFF`, `splash_background` `#0D1414`. |
 | `app/src/main/assets/licenses/apache-2.0.txt` | Bundled Apache-2.0 licence text. |
+
+## OPD Code
+
+OPD Code (`:coder`) uses the same mark with the two colours switched: a `#13120A` mark on a white
+(`#FFFFFF`) background, set in `coder/src/main/res/values/colors.xml`. Its
+`ic_launcher_foreground.xml` and `ic_launcher_monochrome.xml` are copies of the files above, and
+`ic_notification.xml` is the same mark at 24dp for the status bar. The source, the licence and the
+attribution are the same; its licence screen carries the Apache-2.0 text.

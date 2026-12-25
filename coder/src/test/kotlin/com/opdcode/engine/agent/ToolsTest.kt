@@ -21,7 +21,7 @@ class ToolsTest {
 
     @Before fun open() {
         agent = AgentHarness(temp)
-        tools = ToolRunner(agent.files, bundledCatalogue.referenceFiles("kami", "mobile-app"), { _, _ -> agent.report() }, { _, _ -> "Yes" })
+        tools = ToolRunner(agent.files, bundledCatalogue.referenceFiles("kami", "mobile-app"), { _, _ -> agent.report() }, { _, _ -> "Yes" }, { path, input -> agent.run(path, input) })
     }
 
     @After fun close() = agent.close()
@@ -93,7 +93,32 @@ class ToolsTest {
             assertFalse(tool.name, "no tool" in runBlocking { tools.run(ToolCall("1", tool.name, "{}")) }.text)
         }
     }
+
+    @Test fun `a program runs with its input, and what it writes joins the project`() {
+        agent.files.write("main.py", "print(input())")
+        var asked = ""
+        agent.run = { path, input ->
+            asked = "$path|$input"
+            val made = listOf(RunReport.MadeFile("out/a.txt", "hi".toByteArray()), RunReport.MadeFile("../../evil", ByteArray(1)))
+            RunReport(true, "x".repeat(40_000), "finished without errors", made)
+        }
+        val outcome = run("run_code", "path" to "main.py", "input" to "Ada\n7")
+        assertEquals("main.py|Ada\n7", asked)
+        assertFalse(outcome.failed)
+        assertTrue(outcome.changedFiles)
+        assertTrue("long output is cut in the middle", outcome.text.length < 17_000 && "characters left out" in outcome.text)
+        assertTrue(outcome.text.endsWith("now in the project: out/a.txt"))
+        assertEquals("hi", agent.files.readText("out/a.txt"))
+        assertEquals("Ran main.py: it worked", outcome.summary)
+    }
+
+    @Test fun `only what the phone can run is run`() {
+        agent.files.write("Main.kt", "fun main() {}")
+        assertTrue("cannot run on this phone" in run("run_code", "path" to "Main.kt").text)
+        assertTrue(run("run_code", "path" to "missing.py").failed)
+    }
 }
+
 
 class FencedFilesTest {
     @Test fun `files, deletions and prose are told apart`() {
