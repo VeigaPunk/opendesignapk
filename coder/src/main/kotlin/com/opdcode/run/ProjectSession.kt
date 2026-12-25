@@ -6,11 +6,13 @@ import com.opdcode.data.OpenedKey
 import com.opdcode.data.Project
 import com.opdcode.engine.agent.AgentLoop
 import com.opdcode.engine.agent.ChatLog
+import com.opdcode.engine.agent.CodeRunner
 import com.opdcode.engine.agent.ImageRef
 import com.opdcode.engine.agent.LiveAnswer
 import com.opdcode.engine.agent.LoopEnd
 import com.opdcode.engine.agent.LoopHost
 import com.opdcode.engine.agent.LoopSetup
+import com.opdcode.engine.agent.RunReport
 import com.opdcode.engine.agent.SystemPrompt
 import com.opdcode.engine.agent.ToolRunner
 import com.opdcode.engine.agent.Turn
@@ -19,6 +21,8 @@ import com.opdcode.engine.net.ErrorFix
 import com.opdcode.engine.net.explain
 import com.opdcode.engine.preview.PreviewServer
 import com.opdcode.engine.protocol.ImageData
+import com.opdcode.engine.protocol.TokenUsage
+import com.opdcode.engine.provider.ModelInfo
 import java.io.IOException
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -233,15 +237,22 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         }
         val model = graph.models.find(ref)
         val useTools = model.tools != false && ref !in graph.settings.settings.value.withoutTools
-        fun prompt(tools: Boolean) = SystemPrompt.build(graph.catalogue, project.designSystem, project.template, tools, project.allowNetwork)
+        fun prompt(tools: Boolean) = SystemPrompt.build(graph.catalogue, project.designSystem, project.template, tools, project.allowNetwork, project.kind)
         val checker = graph.previewChecker(server)
         val references = graph.catalogue.referenceFiles(project.designSystem, project.template)
-        val tools = ToolRunner(files, references, checker) { question, choices -> ask(question, choices) }
+        val runner = checker as? CodeRunner ?: CodeRunner { _, _, _ -> RunReport(false, "", "programs cannot run on this phone") }
+        val tools = ToolRunner(files, references, checker, { question, choices -> ask(question, choices) }, runner)
         val loop = AgentLoop(graph.client, files, tools, checker)
         loop.onToolsUnsupported = { graph.settings.update { it.copy(withoutTools = it.withoutTools + ref) } }
         graph.settings.used(ref)
 
-        val end = withContext(Dispatchers.IO) { loop.run(LoopSetup(target, model, prompt(true), prompt(false), useTools), host) }
+        usingKey = ref.keyId
+        val end = try {
+            withContext(Dispatchers.IO) { loop.run(LoopSetup(target.forModel(model), model, prompt(true), prompt(false), useTools), host) }
+        } finally {
+            // A stopped run has cost something too.
+            graph.refreshUsage(ref.keyId)
+        }
         return when (end) {
             LoopEnd.Finished -> null
             is LoopEnd.Failed -> end.error.explain(target.label, model.name).let { Pause(it.title, it.message, it.fix) }
@@ -264,6 +275,10 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         }
     }
 
+    /** The key of the run that is going on. */
+    @Volatile
+    private var usingKey: String? = null
+
     private val host = object : LoopHost {
         override val log: ChatLog get() = current()
         override suspend fun update(log: ChatLog) {
@@ -279,6 +294,9 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         override fun loadImage(ref: ImageRef): ImageData? =
             folder.image(ref)?.let { ImageData(ref.mediaType, Base64.getEncoder().encodeToString(it.readBytes())) }
         override fun now(): Long = System.currentTimeMillis()
+        override fun used(model: ModelInfo, usage: TokenUsage?, costUsd: Double?) {
+            usingKey?.let { graph.ledger.add(it, model.id, usage, costUsd) }
+        }
     }
 
     private fun current(): ChatLog = log.value ?: ChatLog()

@@ -110,4 +110,14 @@ class PresentationTest {
         assertEquals(20_001, highlightedLines(big, "js", colors).size)
         assertTrue((System.nanoTime() - start) / 1_000_000 < 5_000)
     }
+
+    @Test fun `other languages are coloured by their own comments`() {
+        fun kinds(code: String, extension: String) = Highlighter.tokens(code, extension).map { code.substring(it.start, it.end) to it.kind }
+        assertTrue(("# note" to TokenKind.COMMENT) in kinds("def a():  # note\n  return 'x'", "py"))
+        assertTrue(("def" to TokenKind.KEYWORD) in kinds("def a():  # note\n  return 'x'", "py"))
+        assertTrue(("\"\"\"a\nb\"\"\"" to TokenKind.STRING) in kinds("\"\"\"a\nb\"\"\"", "py"))
+        assertTrue(("// x" to TokenKind.COMMENT) in kinds("fun main() {} // x", "kt"))
+        assertTrue(("select" to TokenKind.KEYWORD) in kinds("select 1 -- one", "sql"))
+        assertTrue(kinds("select one from many", "txt").isEmpty())
+    }
 }

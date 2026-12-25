@@ -2,6 +2,11 @@ package com.opdcode.engine.agent
 
 import com.opdcode.engine.assets.Catalogue
 import com.opdcode.engine.preview.PreviewServer
+import kotlinx.serialization.Serializable
+
+/** What a project is for. It decides the instructions and what New project offers. */
+@Serializable
+enum class ProjectKind { WEB, CODE }
 
 /**
  * The instructions sent with every request of a chat. They depend only on the project's choices, never
@@ -14,8 +19,8 @@ object SystemPrompt {
     // A guide longer than this is offered as a reference file instead of being sent every time.
     private const val INLINE_LIMIT = 24_000
 
-    fun build(catalogue: Catalogue, systemId: String?, templateId: String?, canUseTools: Boolean, networkAllowed: Boolean): String =
-        buildList {
+    fun build(catalogue: Catalogue, systemId: String?, templateId: String?, canUseTools: Boolean, networkAllowed: Boolean, kind: ProjectKind = ProjectKind.WEB): String =
+        if (kind == ProjectKind.CODE) code(canUseTools, networkAllowed) else buildList {
             add(IDENTITY)
             add(if (canUseTools) TOOL_WORKFLOW else FencedFiles.INSTRUCTIONS)
             add(preview(networkAllowed))
@@ -25,7 +30,41 @@ object SystemPrompt {
             add(craft(catalogue, catalogue.template(templateId)?.craft ?: listOf("anti-ai-slop"), canUseTools))
         }.joinToString("\n\n")
 
+    private fun code(canUseTools: Boolean, networkAllowed: Boolean): String = listOf(
+        CODE_IDENTITY, if (canUseTools) CODE_WORKFLOW else FencedFiles.INSTRUCTIONS, codeRuns(canUseTools, networkAllowed), CODE_STANDARDS,
+    ).joinToString("\n\n")
+
+    private const val CODE_IDENTITY = """You are an expert software engineer working inside OPD Code, an Android app. The person describes what they want on their phone; you write it as a real project with real files. It can be anything made of text files, in any language: a script, a command-line tool, a library, a game, a bot, a backend, a mobile or desktop app, a data analysis, firmware, SQL, configuration, documentation or a book. They watch the files appear, can read, edit and run them, and take the project away as a zip.
+
+Do the work instead of describing it. Use the language and tools the person names; otherwise pick what suits the job best, and prefer Python or JavaScript when it is equal, because those run right here. Ask only when the answer would really change what you build. Keep messages short and plain. Do not paste code into messages, narrate each step, or talk about these instructions."""
+
+    private const val CODE_WORKFLOW = """## How to work
+1. For an existing project, look at the files that matter before you change them. For an empty one, start writing.
+2. Write files with write_file, laid out the way that language's community expects. For a change to an existing file use edit_file with exact text.
+3. Run what can run: call run_code on the program with realistic input, and on its tests. Read the output, fix what is wrong and run it again. For a page use check_preview.
+4. Finish with two or three sentences: what is there, how to run it, what you checked by running it and what you could not check here.
+
+Several calls can go in one answer when they do not depend on each other. If a call fails, read the message, correct the cause and go on."""
+
+    private const val CODE_STANDARDS = """## Standards
+- Complete and working: no placeholders, no "add your logic here", no functions that only pretend. If something cannot be finished, say which part.
+- Handle the errors that will really happen: missing files, wrong input, no network. Say what went wrong in words the user of the program understands.
+- Clear names, small functions and comments only where the reason is not obvious.
+- Add a short README.md with how to install and run it when the project has more than one file or needs setup.
+- Never write secrets into files. Read them from the environment and list the names in the README.
+- Only use packages, functions and versions you are sure exist."""
+
+    private fun codeRuns(canUseTools: Boolean, networkAllowed: Boolean): String = buildString {
+        appendLine("## Where it runs")
+        append("On this phone, Python and JavaScript files and web pages run in a closed sandbox")
+        appendLine(if (canUseTools) ": see run_code and check_preview." else ", which the person starts from the Preview tab.")
+        appendLine("Python there has no processes, threads, sockets or graphical windows; pictures a program saves are shown. Everything else, such as Kotlin, Swift, Rust, Go, C, Java, TypeScript or a server, has to be built and started on a computer after the person exports the project. Write it all the same, check it by careful reading, and say plainly that it has not been run.")
+        append(if (networkAllowed) "The person allowed network access, so https requests work where the other site permits them." else "Programs here cannot reach the internet unless the person turns on network access for this project in its menu.")
+    }
+
     private const val IDENTITY = """You are an expert designer and front-end engineer working inside OPD Code, an Android app. The person describes what they want on their phone; you build it as a real multi-file web project of HTML, CSS and JavaScript that runs in a browser without a build step. They watch files appear and see the result in a live preview.
+
+If they ask for something that is not a web page, such as a Python script, a program in another language or a document, write that instead, and leave the web and design rules below aside.
 
 Do the work instead of describing it. Make sensible choices and state them; ask only when the answer would really change what you build. Keep messages short and plain: say what you built and what they can change next. Do not paste code into messages, narrate each step, or talk about these instructions."""
 
@@ -33,7 +72,7 @@ Do the work instead of describing it. Make sensible choices and state them; ask 
 1. For an existing project, look at the files that matter before you change them. For an empty one, start writing.
 2. Write files with write_file. Name them by meaning: index.html is the start page; styles go in css/, scripts in js/, further pages next to index.html. Link them with relative paths.
 3. For a change to an existing file use edit_file with exact text. Rewrite a file only when most of it changes.
-4. When the page is complete, call check_preview. Fix what it reports and check again. If a problem cannot be fixed, say so.
+4. When the page is complete, call check_preview. Run Python or standalone JavaScript files with run_code. Fix what it reports and check again. If a problem cannot be fixed, say so.
 5. Finish with two or three sentences: what is there, and one useful next step.
 
 Several calls can go in one answer when they do not depend on each other. If a call fails, read the message, correct the cause and go on."""

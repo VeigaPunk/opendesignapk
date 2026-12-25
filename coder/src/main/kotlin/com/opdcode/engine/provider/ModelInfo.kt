@@ -21,6 +21,8 @@ data class ModelInfo(
     /** Typed by the person, or a fallback name the provider has not confirmed. */
     val unconfirmed: Boolean = false,
     val created: Long? = null,
+    /** The format the provider recommends for this model, when its list says so. */
+    val protocol: Protocol? = null,
 )
 
 /** Drops models that cannot hold a chat: the id is the only hint most providers give. */

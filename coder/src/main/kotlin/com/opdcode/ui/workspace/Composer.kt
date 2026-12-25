@@ -67,14 +67,14 @@ private const val LONGEST_SIDE = 1_568
 /** The three choices that shape an answer, always one tap away. */
 @Composable
 fun ChoiceChips(
-    model: ModelRef?, system: String?, template: String?, enabled: Boolean = true, wrap: Boolean = false,
+    model: ModelRef?, system: String?, template: String?, enabled: Boolean = true, wrap: Boolean = false, web: Boolean = true,
     onModel: () -> Unit, onSystem: () -> Unit, onTemplate: () -> Unit,
 ) {
     val graph = LocalGraph.current
     val chips = @Composable {
         Choice(Icons.Outlined.Memory, model?.let { graph.models.find(it).name } ?: "Pick a model", "Model", enabled, onModel)
-        Choice(Icons.Outlined.Palette, graph.catalogue.system(system)?.name ?: "Design system", "Design system", enabled, onSystem)
-        Choice(Icons.Outlined.Dashboard, graph.catalogue.template(template)?.name ?: "Template", "Template", enabled, onTemplate)
+        if (web) Choice(Icons.Outlined.Palette, graph.catalogue.system(system)?.name ?: "Design system", "Design system", enabled, onSystem)
+        if (web) Choice(Icons.Outlined.Dashboard, graph.catalogue.template(template)?.name ?: "Template", "Template", enabled, onTemplate)
     }
     if (wrap) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) { chips() }

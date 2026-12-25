@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Language
@@ -46,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -67,16 +70,20 @@ import com.opdapk.core.designsystem.theme.OpdFontFamily
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdcode.engine.agent.PreviewWidth
 import com.opdcode.engine.files.FileEntry
-import com.opdcode.engine.files.ProjectPath
 import com.opdcode.engine.preview.PreviewServer
+import com.opdcode.engine.preview.Runner
+import com.opdcode.engine.preview.Showing
 import com.opdcode.run.ProjectWebClient
 import com.opdcode.run.consoleLine
 import com.opdcode.run.secure
 import com.opdcode.ui.common.ConfirmDialog
 import com.opdcode.ui.common.LocalMessages
+import com.opdcode.ui.common.MarkdownBlock
 import com.opdcode.ui.common.Quiet
 import com.opdcode.ui.common.openInBrowser
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 data class ConsoleEntry(val text: String, val error: Boolean, val count: Int = 1)
 
@@ -100,6 +107,13 @@ class PreviewController(private val context: Context, private val server: Previe
         private set
     private var view: WebView? = null
 
+    /** A Markdown file shown by the app itself instead of the WebView. */
+    var document by mutableStateOf<String?>(null)
+        private set
+
+    /** What is on screen now, page or not. */
+    val shown: String? get() = document ?: page
+
     val errors: List<String> get() = console.filter { it.error }.map { it.text }
 
     fun view(): WebView = view ?: create().also { view = it }
@@ -110,14 +124,31 @@ class PreviewController(private val context: Context, private val server: Previe
         console.clear()
         crashed = false
         val url = when {
-            path != null -> server.url(path)
+            path != null -> server.showUrl(path)
             view?.url?.let(server::isOwn) == true -> view?.url.orEmpty()
             else -> server.origin + "/"
         }
         view().loadUrl(url)
     }
 
-    fun goBack(): Boolean = view?.takeIf { it.canGoBack() }?.goBack() != null
+    /** Shows any file the Preview tab knows how to show. */
+    fun open(revision: Int, path: String) {
+        if (Runner.showing(path) == Showing.DOCUMENT) {
+            document = path
+            shownRevision = revision
+        } else {
+            document = null
+            page = path
+            load(revision, path)
+        }
+    }
+
+    /** Takes note of a change that the open file does not need to be loaded again for. */
+    fun keep(revision: Int) {
+        shownRevision = revision
+    }
+
+    fun goBack(): Boolean = document == null && view?.takeIf { it.canGoBack() && page?.let(Runner::canRun) != true }?.goBack() != null
 
     fun destroy() {
         view?.apply {
@@ -169,8 +200,8 @@ class PreviewController(private val context: Context, private val server: Previe
 }
 
 @Composable
-fun PreviewPane(controller: PreviewController, files: List<FileEntry>, revision: Int, running: Boolean, onFix: (String) -> Unit, modifier: Modifier = Modifier) {
-    val pages = remember(files) { files.map { it.path }.filter { ProjectPath.extension(it) in setOf("html", "htm") } }
+fun PreviewPane(controller: PreviewController, files: List<FileEntry>, revision: Int, running: Boolean, readText: (String) -> String, onFix: (String) -> Unit, modifier: Modifier = Modifier) {
+    val pages = remember(files) { Runner.offers(files.map { it.path }) }
     var width by rememberSaveable { mutableStateOf(PreviewWidth.PHONE) }
     var showConsole by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -178,7 +209,12 @@ fun PreviewPane(controller: PreviewController, files: List<FileEntry>, revision:
 
     if (pages.isEmpty()) {
         EmptyState(
-            "Nothing to show yet", if (running) "The page appears here as soon as its first file is written." else "Ask for a page in Chat, or add index.html in Code.",
+            "Nothing to show yet",
+            when {
+                running -> "It appears here as soon as there is something to open."
+                files.isEmpty() -> "Ask for something in Chat, or add a file in Code."
+                else -> "Pages, Python, JavaScript, SVG and Markdown open here. Save the project as a zip to run these files on a computer."
+            },
             Icons.Outlined.Language, modifier = modifier.fillMaxSize(),
         )
         return
@@ -187,18 +223,27 @@ fun PreviewPane(controller: PreviewController, files: List<FileEntry>, revision:
         if (controller.shownRevision == revision) return@LaunchedEffect
         // Several files usually change together; the page is loaded once they are all there.
         if (controller.shownRevision >= 0) delay(500)
-        controller.load(revision, controller.page?.takeIf { it !in pages }?.let { PreviewServer.entryPage(pages) })
+        val shown = controller.shown
+        when {
+            shown == null || shown !in files.map { it.path } -> controller.open(revision, pages.first())
+            // A program reads the files when it starts, and what it printed should stay on screen.
+            controller.document != null || Runner.canRun(shown) -> controller.keep(revision)
+            else -> controller.load(revision)
+        }
     }
 
     Column(modifier.fillMaxSize()) {
-        PreviewBar(controller, pages, width, { width = it }, showConsole, { showConsole = it }, onReload = { controller.load(revision) }) { controller.load(revision, it) }
+        PreviewBar(controller, pages, width, { width = it }, showConsole, { showConsole = it }, onReload = { controller.load(revision) }) { controller.open(revision, it) }
         Box(Modifier.fillMaxWidth().heightIn(min = 2.dp)) { if (controller.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        if (controller.crashed) {
-            ErrorState("The page crashed", "It used too much memory or got stuck in a loop.", { controller.load(revision) }, Modifier.weight(1f))
+        val document = controller.document
+        if (document != null) {
+            Document(document, revision, readText, Modifier.weight(1f))
+        } else if (controller.crashed) {
+            ErrorState("This crashed", "It used too much memory or got stuck in a loop.", { controller.load(revision, controller.page) }, Modifier.weight(1f))
         } else {
-            ScaledPage(controller, width, Modifier.weight(1f))
+            ScaledPage(controller, width.takeIf { controller.page?.let(Runner::showing) == Showing.PAGE }, Modifier.weight(1f))
         }
-        if (showConsole) ConsolePanel(controller, running, onFix)
+        if (showConsole && document == null && controller.page?.let(Runner::canRun) != true) ConsolePanel(controller, running, onFix)
     }
 
     controller.leavingTo?.let { url ->
@@ -218,7 +263,7 @@ private fun PreviewBar(
     Row(Modifier.fillMaxWidth().padding(horizontal = OpdSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             TextButton(onClick = { choosing = true }, enabled = pages.size > 1, contentPadding = PaddingValues(horizontal = OpdSpacing.sm)) {
-                Text(controller.page ?: pages.first(), maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                Text(controller.shown ?: pages.first(), maxLines = 1, overflow = TextOverflow.StartEllipsis)
             }
             DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                 pages.forEach { path ->
@@ -229,9 +274,13 @@ private fun PreviewBar(
                 }
             }
         }
-        WidthButton(Icons.Outlined.PhoneAndroid, PreviewWidth.PHONE, width, onWidth)
-        WidthButton(Icons.Outlined.TabletAndroid, PreviewWidth.TABLET, width, onWidth)
-        WidthButton(Icons.Outlined.Computer, PreviewWidth.DESKTOP, width, onWidth)
+        val showing = (controller.shown ?: pages.first()).let(Runner::showing)
+        if (showing == Showing.PAGE) {
+            WidthButton(Icons.Outlined.PhoneAndroid, PreviewWidth.PHONE, width, onWidth)
+            WidthButton(Icons.Outlined.TabletAndroid, PreviewWidth.TABLET, width, onWidth)
+            WidthButton(Icons.Outlined.Computer, PreviewWidth.DESKTOP, width, onWidth)
+        }
+        if (showing != Showing.PAGE && showing != Showing.PICTURE) return@Row
         IconButton(onClick = onReload) { Icon(Icons.Outlined.Refresh, contentDescription = "Load the page again") }
         val errors = controller.errors.size
         IconToggleButton(checked = showConsole, onCheckedChange = onConsole) {
@@ -249,12 +298,18 @@ private fun WidthButton(icon: ImageVector, width: PreviewWidth, selected: Previe
     }
 }
 
-/** Lays the page out at the chosen width and shrinks the result when the screen is narrower. */
 @Composable
-private fun ScaledPage(controller: PreviewController, width: PreviewWidth, modifier: Modifier) {
+private fun Document(path: String, revision: Int, readText: (String) -> String, modifier: Modifier) {
+    val text by produceState("", path, revision) { value = withContext(Dispatchers.IO) { runCatching { readText(path) }.getOrDefault("") } }
+    MarkdownBlock(text, modifier.verticalScroll(rememberScrollState()).padding(OpdSpacing.lg))
+}
+
+/** Lays the page out at the chosen width, or as wide as the screen, and shrinks the result when the screen is narrower. */
+@Composable
+private fun ScaledPage(controller: PreviewController, width: PreviewWidth?, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxWidth().clipToBounds().background(MaterialTheme.colorScheme.surfaceContainerLowest), contentAlignment = Alignment.TopCenter) {
         // A phone previews at its own width; that is the most honest phone there is.
-        val pageWidth = if (width == PreviewWidth.PHONE) min(maxWidth, PreviewWidth.PHONE.dp.dp) else if (width == PreviewWidth.DESKTOP) max(maxWidth, width.dp.dp) else width.dp.dp
+        val pageWidth = if (width == null) maxWidth else if (width == PreviewWidth.PHONE) min(maxWidth, PreviewWidth.PHONE.dp.dp) else if (width == PreviewWidth.DESKTOP) max(maxWidth, width.dp.dp) else width.dp.dp
         val scale = min(maxWidth / pageWidth, 1f)
         AndroidView(
             modifier = Modifier.requiredSize(pageWidth, maxHeight / scale).align(Alignment.Center).graphicsLayer {

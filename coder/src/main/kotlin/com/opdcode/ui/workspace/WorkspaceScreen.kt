@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.OpdTab
 import com.opdcode.engine.agent.ChatLog
 import com.opdcode.engine.agent.ImageRef
+import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.files.FileEntry
 import com.opdcode.engine.net.ErrorFix
 import com.opdcode.run.Notices
@@ -178,7 +179,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                     session, run, text, { text = it }, images, { added -> imageNames = added.map { it.name } }, canSee = model != null && model.vision != false,
                     chips = {
                         ChoiceChips(
-                            project.model, project.designSystem, project.template, enabled = !run.running,
+                            project.model, project.designSystem, project.template, enabled = !run.running, web = project.kind == ProjectKind.WEB,
                             onModel = { choosing = Choosing.MODEL }, onSystem = { choosing = Choosing.SYSTEM }, onTemplate = { choosing = Choosing.TEMPLATE },
                         )
                     },
@@ -192,8 +193,11 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                 }
             }
         }
-        val preview: @Composable (Modifier) -> Unit = { modifier -> PreviewPane(controller, files, revision, run.running, ::send, modifier) }
-        val code: @Composable (Modifier) -> Unit = { modifier -> CodePane(session, files, revision, run.running, sharing::shareFile, modifier) }
+        val preview: @Composable (Modifier) -> Unit = { modifier -> PreviewPane(controller, files, revision, run.running, { path -> session.files.readText(path) }, ::send, modifier) }
+        val code: @Composable (Modifier) -> Unit = { modifier -> CodePane(session, files, revision, run.running, sharing::shareFile, onShow = { path ->
+            controller.open(revision, path)
+            tab = Tab.PREVIEW
+        }, modifier) }
 
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             if (maxWidth >= WIDE) {
@@ -202,13 +206,13 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                     VerticalDivider()
                     Column(Modifier.weight(1f)) {
                         val side = if (tab == Tab.CODE) Tab.CODE else Tab.PREVIEW
-                        Tabs(listOf(Tab.PREVIEW, Tab.CODE), side) { tab = it }
+                        Tabs(listOf(Tab.PREVIEW, Tab.CODE), side, project.kind) { tab = it }
                         if (side == Tab.CODE) code(Modifier) else preview(Modifier)
                     }
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    Tabs(Tab.entries, tab) { tab = it }
+                    Tabs(Tab.entries, tab, project.kind) { tab = it }
                     Box(Modifier.weight(1f)) {
                         when (tab) {
                             Tab.CHAT -> chat(Modifier.fillMaxSize())
@@ -223,9 +227,9 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
 }
 
 @Composable
-private fun Tabs(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit) {
+private fun Tabs(tabs: List<Tab>, selected: Tab, kind: ProjectKind, onSelect: (Tab) -> Unit) {
     PrimaryTabRow(selectedTabIndex = tabs.indexOf(selected)) {
-        tabs.forEach { tab -> OpdTab(selected = tab == selected, onClick = { onSelect(tab) }, label = tab.label) }
+        tabs.forEach { tab -> OpdTab(selected = tab == selected, onClick = { onSelect(tab) }, label = if (tab == Tab.PREVIEW && kind == ProjectKind.CODE) "Run" else tab.label) }
     }
 }
 
@@ -274,7 +278,7 @@ private fun ProjectMenu(
     if (allowing) {
         ConfirmDialog(
             "Allow network access?",
-            "Pages of this project may then load pictures and data from any website, and send data there. Your keys stay out of reach either way.",
+            "Pages and programs of this project may then load pictures and data from any website, and send data there. Your keys stay out of reach either way.",
             "Allow", { onNetwork(true) }, { allowing = false },
         )
     }

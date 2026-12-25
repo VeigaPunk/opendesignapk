@@ -69,10 +69,17 @@ class RunManager(private val context: Context, private val graph: AppGraph) {
 
     private fun startService() {
         keepAwake()
+        val intent = Intent(context, BuildService::class.java)
         try {
-            ContextCompat.startForegroundService(context, Intent(context, BuildService::class.java))
+            // From a visible app this is enough, and unlike startForegroundService it sets no deadline that
+            // ends the app when the phone is too busy to create the service in time.
+            context.startService(intent)
         } catch (e: IllegalStateException) {
-            // Not allowed from the background. The work still runs for as long as Android leaves it alone.
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (e: IllegalStateException) {
+                // Not allowed from the background. The work still runs for as long as Android leaves it alone.
+            }
         }
     }
 

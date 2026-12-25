@@ -101,7 +101,7 @@ private fun Show(screen: Screen, navigator: Navigator) {
         )
         Screen.Projects -> ProjectsScreen(
             onOpen = { navigator.open(Screen.Workspace(it)) }, onNew = { navigator.open(Screen.NewProject) },
-            onSettings = { navigator.open(Screen.Settings) },
+            onSettings = { navigator.open(Screen.Settings) }, onKeys = { navigator.open(Screen.Keys) },
         )
         Screen.NewProject -> NewProjectScreen(
             onBack = back, onCreated = { navigator.reset(Screen.Projects, Screen.Workspace(it)) },

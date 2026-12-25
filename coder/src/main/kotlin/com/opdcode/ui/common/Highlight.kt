@@ -11,7 +11,7 @@ enum class TokenKind { COMMENT, STRING, KEYWORD, TAG, NAME, NUMBER }
 data class CodeToken(val start: Int, val end: Int, val kind: TokenKind)
 
 /**
- * Colours HTML, CSS, JavaScript and JSON well enough to read them. It is a scanner, not a parser:
+ * Colours web files, and most programming languages by their common shape, well enough to read them. It is a scanner, not a parser:
  * code that does not follow the rules is shown in plain colour, never rejected.
  */
 object Highlighter {
@@ -32,8 +32,43 @@ object Highlighter {
         "html", "htm", "svg", "xml" -> html(text)
         "css" -> scan(CSS, text, 0, text.length)
         "js", "mjs", "cjs", "jsx", "ts", "json", "webmanifest" -> scan(JS, text, 0, text.length)
-        else -> emptyList()
+        "tsx", "mts", "cts", "jsonc", "json5", "jsonl", "geojson", "ipynb", "map" -> scan(JS, text, 0, text.length)
+        "vue", "svelte", "astro" -> html(text)
+        "scss", "sass", "less", "styl" -> scan(CSS, text, 0, text.length)
+        in HASH_FILES -> scan(HASH, text, 0, text.length)
+        "sql" -> scan(SQL, text, 0, text.length)
+        in DASH_FILES -> scan(DASH, text, 0, text.length)
+        in PLAIN_FILES -> emptyList()
+        else -> scan(SLASH, text, 0, text.length)
     }
+
+    private const val WORDS =
+        "\\b(?:abstract|async|await|begin|bool|boolean|break|case|catch|char|class|const|constexpr|continue|data|def|default|defer|del|do|double|echo|elif|else|elsif|" +
+            "end|enum|except|export|extends|extern|false|False|fi|final|finally|float|fn|for|foreach|func|fun|function|global|go|goto|if|impl|implements|import|in|include|" +
+            "inline|int|interface|internal|is|lambda|let|local|long|loop|match|mod|module|mut|namespace|new|nil|None|object|open|operator|override|package|pass|private|" +
+            "protected|protocol|pub|public|raise|range|return|self|short|signed|sizeof|static|string|struct|super|suspend|switch|template|then|this|throw|throws|trait|" +
+            "true|True|try|type|typedef|typename|union|unless|unsafe|unsigned|until|use|using|val|var|virtual|void|when|while|with|yield)\\b"
+    private const val SQL_WORDS =
+        "\\b(?i:select|from|where|insert|into|values|update|set|delete|create|alter|drop|table|view|index|join|left|right|inner|outer|on|group|order|by|having|limit|offset|" +
+            "primary|foreign|references|key|unique|default|not|null|and|or|as|in|is|like|between|union|all|distinct|case|when|then|else|end|begin|commit|with|exists)\\b"
+    private val PLAIN_FILES = setOf("", "txt", "md", "rst", "adoc", "org", "csv", "tsv", "log", "srt", "vtt", "ics", "vcf", "lock")
+    private val HASH_FILES = setOf(
+        "py", "pyi", "rb", "sh", "bash", "zsh", "fish", "ps1", "pl", "r", "jl", "ex", "exs", "nim", "yml", "yaml", "toml", "ini", "cfg", "conf", "env", "properties",
+        "tf", "hcl", "nix", "cmake", "mk", "dockerfile", "dockerignore", "gitignore", "editorconfig", "graphql", "gql", "gd", "tcl",
+    )
+    private val DASH_FILES = setOf("lua", "hs", "elm", "vhd")
+    private val HASH = rules("""#[^\n]*""")
+    private val DASH = rules("""--[^\n]*|/\*[\s\S]*?(?:\*/|$)""")
+    private val SQL = rules("""--[^\n]*|/\*[\s\S]*?(?:\*/|$)""", SQL_WORDS)
+    private val SLASH = rules("""//[^\n]*|/\*[\s\S]*?(?:\*/|$)""")
+
+    /** Languages differ in how a comment starts; strings, numbers and the usual words are close enough to share. */
+    private fun rules(comment: String, words: String = WORDS) = Regex(
+        "(?<c>$comment)" +
+            "|(?<s>\"\"\"[\\s\\S]*?(?:\"\"\"|$)|'''[\\s\\S]*?(?:'''|$)|\"(?:\\\\.|[^\"\\\\\\n])*\"?|'(?:\\\\.|[^'\\\\\\n])*')" +
+            "|(?<k>$words)" +
+            "|(?<n>\\b\\d[\\w.]*)",
+    )
 
     private fun scan(rules: Regex, text: String, from: Int, to: Int): List<CodeToken> {
         val out = mutableListOf<CodeToken>()

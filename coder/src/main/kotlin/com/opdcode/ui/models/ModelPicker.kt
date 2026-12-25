@@ -58,6 +58,7 @@ import com.opdcode.data.ApiKey
 import com.opdcode.data.ModelList
 import com.opdcode.data.ModelRef
 import com.opdcode.data.Settings
+import com.opdcode.data.sum
 import com.opdcode.engine.net.explain
 import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.ui.common.ActionRow
@@ -69,10 +70,12 @@ import com.opdcode.ui.common.SectionTitle
 import com.opdcode.ui.common.TextDialog
 import com.opdcode.ui.common.dollars
 import com.opdcode.ui.common.shortCount
+import com.opdcode.ui.usage.STALE_MILLIS
+import com.opdcode.ui.usage.usageSummary
 
 /** One line of the picker's list. */
 sealed interface PickerRow {
-    data class Title(val text: String) : PickerRow
+    data class Title(val text: String, val keyId: String? = null) : PickerRow
     data class Model(val ref: ModelRef, val model: ModelInfo, val keyLabel: String, val section: String) : PickerRow
 }
 
@@ -84,16 +87,16 @@ fun pickerRows(keys: List<ApiKey>, lists: Map<String, ModelList>, settings: Sett
         val text = "${model.id} ${model.name} ${key.label} ${key.preset.name}".lowercase()
         return words.all { it in text }
     }
-    fun section(title: String, refs: List<ModelRef>): List<PickerRow> {
+    fun section(title: String, refs: List<ModelRef>, ofKey: String? = null): List<PickerRow> {
         val rows = refs.mapNotNull { ref ->
             val key = enabled.firstOrNull { it.id == ref.keyId } ?: return@mapNotNull null
             val model = lists[key.id]?.models?.firstOrNull { it.id == ref.modelId } ?: ModelInfo(ref.modelId, unconfirmed = true)
             if (matches(model, key)) PickerRow.Model(ref, model, key.label, title) else null
         }
-        return if (rows.isEmpty()) emptyList() else listOf(PickerRow.Title(title)) + rows
+        return if (rows.isEmpty()) emptyList() else listOf(PickerRow.Title(title, ofKey)) + rows
     }
     val top = section("Favourites", settings.favourites) + section("Recent", settings.recents.filter { it !in settings.favourites }.take(3))
-    return top + enabled.flatMap { key -> section(key.label, lists[key.id]?.models.orEmpty().map { ModelRef(key.id, it.id) }) }
+    return top + enabled.flatMap { key -> section(key.label, lists[key.id]?.models.orEmpty().map { ModelRef(key.id, it.id) }, key.id) }
 }
 
 @Composable
@@ -103,6 +106,7 @@ fun ModelPicker(selected: ModelRef?, onPick: (ModelRef) -> Unit, onBack: () -> U
     val keys by graph.keys.keys.collectAsState()
     val lists by graph.models.lists.collectAsState()
     val settings by graph.settings.settings.collectAsState()
+    val usage by graph.usage.usage.collectAsState()
     val enabled = keys.filter { it.enabled }
     var query by rememberSaveable { mutableStateOf("") }
     var keyId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -110,6 +114,7 @@ fun ModelPicker(selected: ModelRef?, onPick: (ModelRef) -> Unit, onBack: () -> U
     val listState = rememberLazyListState()
     val rows = remember(keys, lists, settings, query, keyId) { pickerRows(keys, lists, settings, query, keyId) }
 
+    LaunchedEffect(enabled.map { it.id }) { enabled.forEach { graph.refreshUsage(it.id, STALE_MILLIS) } }
     LaunchedEffect(enabled.map { it.id }) { enabled.filter { graph.models.isStale(it.id) }.forEach { graph.refreshModels(it.id) } }
     // A shorter list starts at its top, not wherever the longer one was.
     LaunchedEffect(query, keyId) { listState.scrollToItem(0) }
@@ -151,7 +156,10 @@ fun ModelPicker(selected: ModelRef?, onPick: (ModelRef) -> Unit, onBack: () -> U
                 }
                 items(rows, key = { row -> if (row is PickerRow.Model) "${row.section}|${row.ref.keyId}|${row.ref.modelId}" else "title|${(row as PickerRow.Title).text}" }) { row ->
                     when (row) {
-                        is PickerRow.Title -> SectionTitle(row.text, Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.xs))
+                        is PickerRow.Title -> Column(Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.xs)) {
+                            SectionTitle(row.text)
+                            row.keyId?.let { id -> usageSummary(usage[id], graph.ledger.today(id).sum()) }?.let { Quiet(it) }
+                        }
                         is PickerRow.Model -> ModelRow(
                             row, row.ref == selected, row.ref in settings.favourites,
                             onPick = { onPick(row.ref) }, onFavourite = { graph.settings.toggleFavourite(row.ref) },

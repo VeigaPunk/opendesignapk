@@ -10,6 +10,7 @@ import com.opdcode.engine.net.obj
 import com.opdcode.engine.net.parseJson
 import com.opdcode.engine.net.text
 import com.opdcode.engine.provider.ReasoningEcho
+import com.opdcode.engine.provider.Target
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -22,7 +23,10 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /** Reads a Chat Completions stream, or the single JSON body of a server that ignored `stream`. */
-internal class CompletionsReader(private val echo: ReasoningEcho, private val secret: String) : StreamReader {
+internal class CompletionsReader(private val target: Target) : StreamReader {
+    private val echo = target.preset.quirks.echo
+    private val secret = target.secret
+
     private class Call(val index: Int) {
         var id = ""
         var name = ""
@@ -73,6 +77,7 @@ internal class CompletionsReader(private val echo: ReasoningEcho, private val se
         input = counts["prompt_tokens"].long ?: 0,
         output = counts["completion_tokens"].long ?: 0,
         cached = counts.at("prompt_tokens_details", "cached_tokens").long ?: counts["prompt_cache_hit_tokens"].long ?: 0,
+        cost = target.reportedCost(counts),
     )
 
     private fun delta(delta: JsonObject, out: MutableList<ChatEvent>) {

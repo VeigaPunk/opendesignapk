@@ -63,6 +63,20 @@ object Tools {
             ),
         ),
         ToolSpec(
+            "run_code",
+            "Run a Python (.py) or JavaScript (.js, .mjs) file of the project on the phone and get what it printed, its errors " +
+                "and whether it succeeded. Files it writes are saved to the project. Run every program you write, and its tests, " +
+                "before you say it works. Python 3 comes with the standard library, and numpy, pandas, matplotlib, sympy, pillow and " +
+                "many other packages load by themselves; there are no processes, threads, sockets or windows. JavaScript has console, " +
+                "timers, fs, readline and npm packages that work in a browser. A run stops after 60 seconds.",
+            schema(
+                "path" to text("The file to run, such as main.py"),
+                "input" to text("What the person would type, one line per question the program asks; leave out when it asks nothing"),
+                "arguments" to text("Command line arguments, such as data.csv --top 5; leave out when it takes none"),
+                required = listOf("path"),
+            ),
+        ),
+        ToolSpec(
             "ask_user",
             "Ask the person one short question and wait for the answer. Only when the answer would change what you build " +
                 "and you cannot make a sensible choice yourself.",

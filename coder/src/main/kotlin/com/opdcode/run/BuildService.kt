@@ -35,7 +35,13 @@ class BuildService : Service() {
         super.onCreate()
         val notices = Notices(this)
         // Has to happen for every start, also when the work is already over again.
-        ServiceCompat.startForeground(this, Notices.WORKING_ID, notices.working(runs.active.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        try {
+            ServiceCompat.startForeground(this, Notices.WORKING_ID, notices.working(runs.active.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } catch (e: IllegalStateException) {
+            // The person left the app before the service was created, and Android no longer allows it.
+            stopSelf()
+            return
+        }
         scope.launch {
             runs.active.collect { if (it.isEmpty()) stopSelf() }
         }

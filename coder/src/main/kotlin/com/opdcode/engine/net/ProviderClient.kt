@@ -9,6 +9,8 @@ import com.opdcode.engine.protocol.url
 import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.provider.ModelPage
 import com.opdcode.engine.provider.Target
+import com.opdcode.engine.usage.LimitHeaders
+import com.opdcode.engine.usage.UsageWindow
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -43,6 +45,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 /** The one place that talks to providers. Every failure comes out as an [ApiError]. */
 class ProviderClient(private val http: OkHttpClient = providerHttpClient()) {
 
+    /** Told what an answer's headers say about the limits of its key. Called on a background thread. */
+    @Volatile
+    var onLimits: (keyId: String, limits: List<UsageWindow>) -> Unit = { _, _ -> }
+
     /** Streams one answer. Cancelling the collector closes the connection. */
     fun chat(target: Target, request: ChatRequest): Flow<ChatEvent> = callbackFlow {
         val protocol = ChatProtocol.of(target.protocol)
@@ -56,6 +62,7 @@ class ProviderClient(private val http: OkHttpClient = providerHttpClient()) {
             }
             try {
                 call.execute().use { response ->
+                    target.keyId?.let { id -> LimitHeaders.read(response.headers).takeIf { it.isNotEmpty() }?.let { onLimits(id, it) } }
                     if (!response.isSuccessful) {
                         emit(ChatEvent.Failed(failure(response, target)))
                     } else {
@@ -101,6 +108,14 @@ class ProviderClient(private val http: OkHttpClient = providerHttpClient()) {
             // Only a refusal says anything about the key; the path itself may move.
             if (e.error.kind == ErrorKind.KEY_REJECTED || e.error.kind == ErrorKind.FORBIDDEN) throw e
         }
+    }
+
+    /** What the provider says this key has used. [path] is absolute on the same server the key belongs to. */
+    internal suspend fun account(target: Target, path: String, bearer: Boolean = true, query: Map<String, String> = emptyMap()): JsonElement {
+        val url = target.url("").newBuilder().encodedPath(path).apply { query.forEach { (name, value) -> addQueryParameter(name, value) } }.build()
+        val request = Request.Builder().url(url).header("Accept", "application/json")
+        if (bearer) request.bearer(target.secret) else request.header("Authorization", target.secret)
+        return json(request.build(), target)
     }
 
     private suspend fun ollamaDetails(target: Target, models: List<ModelInfo>): List<ModelInfo> = coroutineScope {

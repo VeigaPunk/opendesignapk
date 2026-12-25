@@ -21,8 +21,9 @@ class AgentHarness(temp: TemporaryFolder, private val preset: String = "custom-o
     val checked = mutableListOf<String>()
     var report: () -> PreviewReport = { PreviewReport(title = "T", visibleTextLength = 100, elementCount = 20) }
     var answer = "Blue"
+    var run: (String, String, String) -> RunReport = { _, _, _ -> RunReport(true, "", "finished without errors") }
     private val checker = PreviewChecker { path, _ -> report().also { checked += path } }
-    private val runner = ToolRunner(files, bundledCatalogue.referenceFiles("default", "web-prototype"), checker, { _, _ -> answer })
+    private val runner = ToolRunner(files, bundledCatalogue.referenceFiles("default", "web-prototype"), checker, { _, _ -> answer }, { path, input, arguments -> run(path, input, arguments) })
     val limits = AgentLoop.Limits(steps = 12, firstDelayMillis = 1)
     val loop = AgentLoop(provider.client, files, runner, checker, limits)
 

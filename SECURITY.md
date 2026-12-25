@@ -158,7 +158,7 @@ allowlisted daemon proxy, and server-side paid and disclosure gates. `docs/ARCHI
 ## OPD Code
 
 OPD Code (`:coder`) has no gateway. It holds provider keys on the phone, sends requests straight to the
-providers, and runs web pages that a model wrote. The sections above are about OPD Studio.
+providers, and runs web pages and programs that a model wrote. The sections above are about OPD Studio.
 
 ### What is protected
 
@@ -169,7 +169,7 @@ providers, and runs web pages that a model wrote. The sections above are about O
 
 ### Who is not trusted
 
-1. **Generated and imported pages.** They run scripts, in a WebView without a JavaScript bridge, file or
+1. **Generated and imported pages and programs.** They run scripts, Python included, in a WebView without a JavaScript bridge, file or
    content access, cookies, pop-ups or service workers. Every project has its own origin under `.invalid`.
    A content policy and the request filter both limit the network to the project's files and seven script
    and font hosts. "Allow network access" opens it per project to any public `https://` address, never to
@@ -179,7 +179,7 @@ providers, and runs web pages that a model wrote. The sections above are about O
    cannot leave the project. Every request that changes files leaves a version to go back to.
 3. **Imported zips.** Names are checked like the model's paths; files, total size and count are limited
    while unpacking, not by what the archive claims.
-4. **The network and the address the person typed.** A key goes only to its own base address. Redirects are
+4. **The network and the address the person typed.** A key goes only to its own base address and, to ask for usage, to the same server. Redirects are
    never followed. `http://` works only for this phone and private networks, checked by name before and by
    the connected address after connecting, and before any header is written. Changing a key's server asks
    for the key again. Provider messages are stripped of anything like a key before they are shown.
@@ -193,6 +193,9 @@ providers, and runs web pages that a model wrote. The sections above are about O
   knows only its own project.
 - A rooted or instrumented phone, a debug build and a malicious keyboard are out of scope. A key is read
   into memory for the duration of a request.
+- The clipboard is read only when the person presses "Paste a copied key". A key whose provider is not certain is not
+  sent anywhere until the person has chosen one.
+- Python and npm packages come from cdn.jsdelivr.net and esm.sh when a program needs them.
 - The app does not limit spending. It pauses after 40 steps; set a limit at the provider.
 
 ## Known open items

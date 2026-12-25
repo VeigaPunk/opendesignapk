@@ -42,8 +42,14 @@ object AnthropicProtocol : ChatProtocol {
             put("model", request.model.id)
             put("max_tokens", minOf(request.model.maxOutputTokens ?: DEFAULT_OUTPUT, LARGEST_OUTPUT))
             put("stream", true)
-            if (request.system.isNotBlank()) put("system", request.system)
-            if (target.official) putJsonObject("cache_control") { put("type", "ephemeral") }
+            val marks = target.preset.quirks.cacheMarks
+            if (request.system.isNotBlank()) {
+                if (marks) putJsonArray("system") { add(marked(buildJsonObject {
+                    put("type", "text")
+                    put("text", request.system)
+                })) } else put("system", request.system)
+            }
+            if (target.anthropic) putJsonObject("cache_control") { put("type", "ephemeral") }
             if (request.model.adaptiveThinking) {
                 putJsonObject("thinking") {
                     put("type", "adaptive")
@@ -58,14 +64,29 @@ object AnthropicProtocol : ChatProtocol {
                             put("description", tool.description)
                             put("input_schema", tool.schema)
                             // Without it a whole file arrives in one burst. The loop checks the JSON itself.
-                            if (target.official) put("eager_input_streaming", true)
+                            if (target.anthropic) put("eager_input_streaming", true)
                         }
                     }
                 }
             }
-            putJsonArray("messages") { request.messages.forEach { message(it) } }
+            val messages = buildJsonArray { request.messages.forEach { message(it) } }
+            put("messages", if (marks) markLast(messages) else messages)
         }
         return Request.Builder().url(target.endpoint("messages")).auth(target).json(body).build()
+    }
+
+    /** Anthropic's own service, whose newest version and extras the compatible ones do not have. */
+    private val Target.anthropic: Boolean get() = official && preset.id == "anthropic"
+
+    private fun marked(block: JsonObject) = JsonObject(block + ("cache_control" to buildJsonObject { put("type", "ephemeral") }))
+
+    /** The end of the conversation is where the next request goes on, so that is what is worth caching. */
+    private fun markLast(messages: JsonArray): JsonArray {
+        val last = messages.lastOrNull().obj ?: return messages
+        val content = last["content"].arr ?: return messages
+        val block = content.lastOrNull().obj ?: return messages
+        val changed = JsonObject(last + ("content" to JsonArray(content.dropLast(1) + marked(block))))
+        return JsonArray(messages.dropLast(1) + changed)
     }
 
     private fun JsonArrayBuilder.message(message: Message) {
@@ -121,8 +142,9 @@ object AnthropicProtocol : ChatProtocol {
         if (Regex("/v\\d+$").containsMatchIn(baseUrl.trimEnd('/'))) url(path) else url("v1/$path")
 
     private fun Request.Builder.auth(target: Target): Request.Builder {
-        header("anthropic-version", if (target.official) VERSION else COMPATIBLE_VERSION)
-        return if (target.secret.isEmpty()) this else header("x-api-key", target.secret)
+        header("anthropic-version", if (target.anthropic) VERSION else COMPATIBLE_VERSION)
+        // The gateways document the Bearer form for every format they speak.
+        return if (target.preset.quirks.cacheMarks) bearer(target.secret) else if (target.secret.isEmpty()) this else header("x-api-key", target.secret)
     }
 
     override fun models(target: Target, page: String?): Request = Request.Builder()
@@ -151,9 +173,9 @@ object AnthropicProtocol : ChatProtocol {
         return ModelPage(models, body.at("last_id").text.takeIf { more })
     }
 
-    override fun reader(target: Target): StreamReader = Reader(target.secret)
+    override fun reader(target: Target): StreamReader = Reader(target)
 
-    private class Reader(private val secret: String) : StreamReader {
+    private class Reader(private val target: Target) : StreamReader {
         /** A content block while it streams. [start] is the block as announced, kept for unknown types. */
         private class Block(val type: String, val start: JsonObject) {
             val text = StringBuilder(start["text"].text ?: start["thinking"].text.orEmpty())
@@ -204,7 +226,7 @@ object AnthropicProtocol : ChatProtocol {
                 "message_stop" -> finish()
                 "error" -> {
                     ended = true
-                    listOf(ChatEvent.Failed(errorFromStream(data["error"], secret)))
+                    listOf(ChatEvent.Failed(errorFromStream(data["error"], target.secret)))
                 }
                 else -> emptyList()
             }
@@ -236,11 +258,11 @@ object AnthropicProtocol : ChatProtocol {
         /** Counts are cumulative and later events repeat only some of them. */
         private fun usage(update: JsonElement?): List<ChatEvent> {
             val counts = update.obj ?: return emptyList()
-            usage = JsonObject(usage + counts.filterValues { it.long != null })
+            usage = JsonObject(usage + counts.filter { (name, value) -> value.long != null || name == "cost" })
             val cached = usage["cache_read_input_tokens"].long ?: 0
             val written = usage["cache_creation_input_tokens"].long ?: 0
             val input = (usage["input_tokens"].long ?: 0) + cached + written
-            return listOf(ChatEvent.Usage(TokenUsage(input, usage["output_tokens"].long ?: 0, cached)))
+            return listOf(ChatEvent.Usage(TokenUsage(input, usage["output_tokens"].long ?: 0, cached, target.reportedCost(usage))))
         }
 
         private fun finish(): List<ChatEvent> {

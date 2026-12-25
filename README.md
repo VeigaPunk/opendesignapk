@@ -12,7 +12,7 @@ New to Open Design? [Create an account through my partner link](https://go.open-
 
 OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and Pornhub — plus the small host-side gateway, `opdgw`, that does the work. For images, video and audio it also works [on its own, without a gateway](#standalone-an-open-design-key-instead-of-a-gateway).
 
-This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.1.0.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
+This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites, scripts and any other code on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.0.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
 
 Paired with a gateway, OPD Studio never holds a provider secret: AMR keys, Open Design tokens and platform tokens stay on the host, and the phone holds one per-device token for each gateway you pair. In standalone mode it holds the Open Design keys you paste, [each encrypted on the phone](SECURITY.md#standalone-mode). It defaults to the dark studio palette and uses JetBrains Mono Nerd Font Mono NL throughout the Compose frontend (System and Light remain selectable in Settings).
 
@@ -108,15 +108,17 @@ Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` e
 
 ## OPD Code
 
-**[Download the APK (0.1.0)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.1.0.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+**[Download the APK (0.2.0)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.0.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
 
-Describe a page on your phone and watch a model write it: real HTML, CSS and JavaScript files, a live preview, the code, and a way back to every earlier version. The app talks straight to the model provider with your own key. There is no gateway, no account and no server of ours in between.
+Describe something on your phone and watch a model write it: a website with a live preview, a Python or JavaScript program that runs on the phone, or a project in any other language to take to a computer. You get the real files and a way back to every earlier version. The app talks straight to the model provider with your own key. There is no gateway, no account and no server of ours in between.
 
-- **Keys.** Anthropic, OpenAI, Google Gemini, OpenRouter, xAI, DeepSeek, Mistral, Groq, Moonshot, Z.ai, Vercel AI Gateway, Together, Hugging Face, NVIDIA, Ollama on your network, and any server that speaks one of these formats. Several keys at once, also from one provider. Each is checked before it is saved.
-- **Models.** The live list of every key, with context size, output limit, price and abilities where the provider publishes them. A name the list leaves out can be typed.
-- **Building.** The model works with nine tools: list, read, write, edit, delete, rename and search files, check the page in a hidden browser, and ask you. A model that cannot call tools writes whole files instead. Work goes on when you leave the app, and a request that stopped can be continued.
+- **Keys.** omp pass, Vercel (AI Gateway and Token Pass), Open Design, Anthropic, OpenAI, Google Gemini, OpenRouter, xAI, DeepSeek, Mistral, Groq, Moonshot, Z.ai and its Coding Plan, OpenCode Go, MiniMax Token Plan, Together, Hugging Face, NVIDIA, Ollama on your network, and any server that speaks one of these formats. Copy a key and press Paste: the app recognises the provider, checks the key and saves it. A whole `.env` file works too.
+- **Usage.** Every key shows what its provider reports: how full the five-hour, weekly or monthly allowance is and when it resets, or the credit left. Next to it stands what this phone counted per day and model. omp pass, Vercel, OpenRouter, DeepSeek, Moonshot, Mistral, Z.ai Coding Plan, OpenCode Go and MiniMax answer such a question; for the others the app shows the limits printed on the last answer, when there are any, and its own count.
+- **Models.** The live list of every key, with context size, output limit, price and abilities where the provider publishes them. A name the list leaves out can be typed. On omp pass, Vercel, Open Design and OpenCode Go each model is asked in its own format, so Claude and GPT models keep their reasoning and caching.
+- **Building.** The model works with ten tools: list, read, write, edit, delete, rename and search files, check a page in a hidden browser, run a program, and ask you. A model that cannot call tools writes whole files instead. Work goes on when you leave the app, and a request that stopped can be continued.
+- **Running.** Python 3 (with numpy, pandas, matplotlib and many other packages) and JavaScript (with npm packages that work in a browser) run in a closed sandbox on the phone, for you in the Run tab and for the model while it works. Python is a download of about 12 MB the first time. Other languages are written and exported, not run.
 - **Design.** 29 design systems, 16 templates and 11 craft guides from [Open Design](https://github.com/nexu-io/open-design), chosen by licence. The ones named after a company are aesthetic inspiration, not official or affiliated.
-- **Yours.** Import a site as a zip; save or share it as a zip or one file at a time.
+- **Yours.** Import a project as a zip; save or share it as a zip or one file at a time.
 
 ```sh
 ./gradlew :coder:assembleDebug
