@@ -12,7 +12,7 @@ The walkthrough was captured on an Android emulator with `tools/mock-cloud.py` s
 
 OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and Pornhub — plus the small host-side gateway, `opdgw`, that does the work. For images, video and audio it also works [on its own, without a gateway](#standalone-an-open-design-key-instead-of-a-gateway).
 
-This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites, scripts and any other code on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.0.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
+This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites, scripts and any other code on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.1.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
 
 Paired with a gateway, OPD Studio never holds a provider secret: AMR keys, Open Design tokens and platform tokens stay on the host, and the phone holds one per-device token for each gateway you pair. In standalone mode it holds the Open Design keys you paste, [each encrypted on the phone](SECURITY.md#standalone-mode). It defaults to the dark studio palette and uses JetBrains Mono Nerd Font Mono NL throughout the Compose frontend (System and Light remain selectable in Settings).
 
@@ -108,7 +108,7 @@ Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` e
 
 ## OPD Code
 
-**[Download the APK (0.2.0)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.0.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+**[Download the APK (0.2.1)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.1.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
 
 Describe something on your phone and watch a model write it: a website with a live preview, a Python or JavaScript program that runs on the phone, or a project in any other language to take to a computer. You get the real files and a way back to every earlier version. The app talks straight to the model provider with your own key. There is no gateway, no account and no server of ours in between.
 
