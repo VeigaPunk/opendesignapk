@@ -76,6 +76,14 @@ class ModelListTest {
         assertEquals(false, router.tools)
     }
 
+    @Test fun `only a complete list can say a model has no tools`() {
+        val list = """{"data":[{"id":"kimi-k3.2-flash","kind":"chat","supported_parameters":["reasoning","include_reasoning"]},{"id":"b","supported_parameters":["tools"]}]}"""
+        provider.answer(200, list)
+        assertEquals("a gateway added by its address", listOf(null, true), models("custom-openai").sortedByDescending { it.id }.map { it.tools })
+        provider.answer(200, list)
+        assertEquals("OpenRouter's list is complete", listOf(false, true), models("openrouter").sortedByDescending { it.id }.map { it.tools })
+    }
+
     @Test fun `the other shapes providers use`() {
         provider.answer(200, """{"data":[{"id":"a/b","type":"language","context_window":1000,"max_tokens":100,"tags":["tool-use"],"pricing":{"input":"0.000001","output":"0.000002"}},{"id":"c","type":"embedding"}]}""")
         models("vercel").single().let {

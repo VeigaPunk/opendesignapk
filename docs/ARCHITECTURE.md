@@ -255,6 +255,10 @@ Decisions worth knowing before changing something:
 - **Signed reasoning** is valid only while everything before it is unchanged. It is sent back for the last
   unbroken run of answers under one system prompt and dropped elsewhere. The system prompt therefore
   contains no time and no file state.
+- **An answer is not proof of a change.** A model can say it built the page and write nothing. The chat counts what
+  the tools did, not what the words claim, and says "No files were changed" under a finished request that left the
+  project as it was. A model list that does not mention tools does not turn them off either, except OpenRouter's,
+  which is documented as complete; a model that refuses them falls back to file blocks.
 - **Everything is saved before it is shown as done.** A tool result is on disk before the next request, so a
   run that was stopped, failed or killed continues with the same chat file.
 - **Foreground service type `dataSync`.** An answer is a transfer over the network that the person started,

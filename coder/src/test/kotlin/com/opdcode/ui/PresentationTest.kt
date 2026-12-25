@@ -58,6 +58,20 @@ class PresentationTest {
         assertEquals("keys are unique", items.size, items.map { it.key }.toSet().size)
     }
 
+    @Test fun `an answer that changed nothing is marked, whatever it claims`() {
+        fun unchanged(vararg calls: CallRecord, version: Long? = null, stopped: Boolean = false, open: Boolean = false): Boolean {
+            val answer = Turn.Assistant(2, 0, "I drew the harbour.", calls = calls.toList(), usage = usage(1, 1), version = version, stopped = stopped)
+            return (chatItems(ChatLog(listOf(Turn.User(1, 0, "Draw"), answer), open = open), running = false).last() as ChatItem.Summary).unchanged
+        }
+        assertTrue(unchanged())
+        assertTrue("reading and failing change nothing", unchanged(call("a").copy(name = "read_file"), call("b").copy(failed = true)))
+        assertFalse(unchanged(call("a"), version = 3))
+        assertFalse("undone later, but it did change files", unchanged(call("a")))
+        assertFalse("a program may have written files", unchanged(call("a").copy(name = "run_code", failed = true)))
+        assertFalse("stopped", unchanged(stopped = true))
+        assertFalse("paused", unchanged(open = true))
+    }
+
     @Test fun `the picker puts favourites first, searches every word and hides keys that are off`() {
         fun key(id: String, label: String, enabled: Boolean = true) = ApiKey(id, "openai", label, Protocol.RESPONSES, "https://a.example", enabled = enabled)
         fun list(vararg ids: String) = ModelList(StoredModels(fetched = ids.map { ModelInfo(it) }))
