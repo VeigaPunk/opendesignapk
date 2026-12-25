@@ -2,6 +2,14 @@
 
 **[Download the APK (0.2.0)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.2.0-release.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
 
+**[See it working on the showcase page](https://veigapunk.github.io/opendesignapk/)**
+
+<a href="https://veigapunk.github.io/opendesignapk/"><img src="https://github.com/VeigaPunk/opendesignapk/raw/gh-pages/shots/demo.gif" width="240" alt="OPD Studio walkthrough: add an Open Design key, pick a model, confirm the price, see the finished image in the Library, switch between two accounts"></a>
+
+The walkthrough was captured on an Android emulator with `tools/mock-cloud.py` standing in for Open Design Cloud, so nothing was charged and the picture in it is a test gradient, not a model's output.
+
+New to Open Design? [Create an account through my partner link](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_043&ref=88c238593f8e430784a0777a6ea27868). Disclosure: that is an affiliate link. If you subscribe or top up after using it, I earn a commission from Open Design at no extra cost to you. The app works the same whichever way you sign up, and it is an independent project, not an official Open Design app.
+
 OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and Pornhub — plus the small host-side gateway, `opdgw`, that does the work. For images, video and audio it also works [on its own, without a gateway](#standalone-an-open-design-key-instead-of-a-gateway).
 
 This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.1.0.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
