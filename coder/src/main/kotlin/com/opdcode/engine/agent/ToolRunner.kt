@@ -57,7 +57,8 @@ data class PreviewReport(
 
 /** Runs a program of the project; like the page checker it needs a real WebView. */
 fun interface CodeRunner {
-    suspend fun run(path: String, input: String): RunReport
+    /** [arguments] is what follows the program's name on a command line. */
+    suspend fun run(path: String, input: String, arguments: String): RunReport
 }
 
 class RunReport(val succeeded: Boolean, val output: String, val message: String, val files: List<MadeFile> = emptyList()) {
@@ -205,7 +206,7 @@ class ToolRunner(
         val path = projectPath(arguments, "path")
         if (!files.exists(path)) throw FileRuleException("There is no file $path to run.")
         if (!Runner.canRun(path)) throw FileRuleException("$path cannot run on this phone; only .py, .js, .mjs and .cjs files can. Check the code by reading it, and tell the person how to run it on a computer.")
-        val report = runner.run(path, arguments["input"].text.orEmpty())
+        val report = runner.run(path, arguments["input"].text.orEmpty(), arguments["arguments"].text.orEmpty())
         val kept = report.files.mapNotNull { made ->
             runCatching { ProjectPath.normalise(made.path).also { files.write(it, made.content) } }.getOrNull()
         }

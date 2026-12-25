@@ -12,14 +12,14 @@ self.onmessage = async ({ data }) => {
   try {
     await project.load();
     lines.push(...(data.input ? data.input.replace(/\n$/, '').split('\n') : []));
-    code = data.file.endsWith('.py') ? await python(data.file) : await javascript(data.file);
+    code = data.file.endsWith('.py') ? await python(data.file, data.args) : await javascript(data.file, data.args);
   } catch (error) {
     post('err', clean(error && error.stack || error) + '\n');
   }
   post('done', code);
 };
 
-async function python(file) {
+async function python(file, args) {
   post('phase', 'Getting Python. The first time it is about 12 MB');
   const { loadPyodide } = await import(PYODIDE + 'pyodide.mjs').catch(() => {
     throw 'Python could not be downloaded. It comes from cdn.jsdelivr.net the first time a program runs, so check the connection and run it again.';
@@ -58,6 +58,7 @@ async function python(file) {
     }
   }
   py.globals.set('_opd_file', file);
+  py.globals.set('_opd_args', JSON.stringify(args));
   post('running');
   const code = await py.runPythonAsync(RUN_PYTHON);
   const made = JSON.parse(py.globals.get('_opd_made'));
@@ -70,7 +71,7 @@ import json, os, runpy, sys, traceback, warnings
 sys.dont_write_bytecode = True
 os.chdir('/project')
 sys.path[:0] = [os.path.join('/project', os.path.dirname(_opd_file)), '/project']
-sys.argv = [_opd_file]
+sys.argv = [_opd_file, *json.loads(_opd_args)]
 
 def _opd_files():
     found = {}
@@ -113,11 +114,11 @@ _opd_made = json.dumps([path for path, state in _opd_files().items() if _opd_bef
 _opd_code
 `;
 
-async function javascript(file) {
+async function javascript(file, args) {
   const source = project.text(file);
   if (source === undefined) throw new Error('There is no file ' + file);
   // Only here: Python's loader would take the stand-in for a real Node.
-  (await import('/.opd/node/process.js')).default.argv[1] = file;
+  (await import('/.opd/node/process.js')).default.argv.splice(1, 1, file, ...args);
   let pending = 0, failed = 0;
   const wait = self.setTimeout.bind(self);
   countTimers((change) => { pending += change; });

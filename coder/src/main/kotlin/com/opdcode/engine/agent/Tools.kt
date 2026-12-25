@@ -72,6 +72,7 @@ object Tools {
             schema(
                 "path" to text("The file to run, such as main.py"),
                 "input" to text("What the person would type, one line per question the program asks; leave out when it asks nothing"),
+                "arguments" to text("Command line arguments, such as data.csv --top 5; leave out when it takes none"),
                 required = listOf("path"),
             ),
         ),

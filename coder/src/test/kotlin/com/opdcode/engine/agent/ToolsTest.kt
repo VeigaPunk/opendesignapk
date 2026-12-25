@@ -97,13 +97,13 @@ class ToolsTest {
     @Test fun `a program runs with its input, and what it writes joins the project`() {
         agent.files.write("main.py", "print(input())")
         var asked = ""
-        agent.run = { path, input ->
-            asked = "$path|$input"
+        agent.run = { path, input, arguments ->
+            asked = "$path|$input|$arguments"
             val made = listOf(RunReport.MadeFile("out/a.txt", "hi".toByteArray()), RunReport.MadeFile("../../evil", ByteArray(1)))
             RunReport(true, "x".repeat(40_000), "finished without errors", made)
         }
-        val outcome = run("run_code", "path" to "main.py", "input" to "Ada\n7")
-        assertEquals("main.py|Ada\n7", asked)
+        val outcome = run("run_code", "path" to "main.py", "input" to "Ada\n7", "arguments" to "--top 5")
+        assertEquals("main.py|Ada\n7|--top 5", asked)
         assertFalse(outcome.failed)
         assertTrue(outcome.changedFiles)
         assertTrue("long output is cut in the middle", outcome.text.length < 17_000 && "characters left out" in outcome.text)
@@ -111,7 +111,7 @@ class ToolsTest {
         assertEquals("hi", agent.files.readText("out/a.txt"))
         assertEquals("Ran main.py: it worked", outcome.summary)
 
-        agent.run = { _, _ -> RunReport(false, "NameError: name 'x' is not defined", "stopped with an error") }
+        agent.run = { _, _, _ -> RunReport(false, "NameError: name 'x' is not defined", "stopped with an error") }
         val broken = run("run_code", "path" to "main.py")
         assertTrue("a program that stops with an error is a failed step", broken.failed && "NameError" in broken.text)
     }

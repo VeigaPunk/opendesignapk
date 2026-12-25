@@ -2,6 +2,7 @@ package com.opdcode.run
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -24,6 +25,8 @@ import java.io.ByteArrayInputStream
  */
 @SuppressLint("SetJavaScriptEnabled")
 fun secure(web: WebView) {
+    // Without a fixed size WebView lays the page out as tall as its content, and height: 100% or 100vh becomes 0.
+    web.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     web.settings.apply {
         javaScriptEnabled = true
         domStorageEnabled = true

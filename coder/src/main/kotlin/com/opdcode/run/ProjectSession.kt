@@ -240,7 +240,7 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         fun prompt(tools: Boolean) = SystemPrompt.build(graph.catalogue, project.designSystem, project.template, tools, project.allowNetwork, project.kind)
         val checker = graph.previewChecker(server)
         val references = graph.catalogue.referenceFiles(project.designSystem, project.template)
-        val runner = checker as? CodeRunner ?: CodeRunner { _, _ -> RunReport(false, "", "programs cannot run on this phone") }
+        val runner = checker as? CodeRunner ?: CodeRunner { _, _, _ -> RunReport(false, "", "programs cannot run on this phone") }
         val tools = ToolRunner(files, references, checker, { question, choices -> ask(question, choices) }, runner)
         val loop = AgentLoop(graph.client, files, tools, checker)
         loop.onToolsUnsupported = { graph.settings.update { it.copy(withoutTools = it.withoutTools + ref) } }

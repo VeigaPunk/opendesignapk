@@ -37,11 +37,11 @@ class WebViewChecker(private val context: Context, private val server: PreviewSe
         withContext(Dispatchers.Main) { load(path, width) }
     }
 
-    override suspend fun run(path: String, input: String): RunReport = one.withLock {
-        withContext(Dispatchers.Main) { runProgram(path, input) }
+    override suspend fun run(path: String, input: String, arguments: String): RunReport = one.withLock {
+        withContext(Dispatchers.Main) { runProgram(path, input, arguments) }
     }
 
-    private suspend fun runProgram(path: String, input: String): RunReport {
+    private suspend fun runProgram(path: String, input: String, arguments: String): RunReport {
         val loaded = CompletableDeferred<Boolean>()
         val web = try {
             WebView(context)
@@ -64,7 +64,7 @@ class WebViewChecker(private val context: Context, private val server: PreviewSe
             crashed = false
             web.loadUrl(server.showUrl(path))
             if (withTimeoutOrNull(LOAD_MILLIS) { loaded.await() } != true) return RunReport(false, "", "the program could not be started on this phone")
-            web.evaluate("window.opd.start(${JsonPrimitive(input)})")
+            web.evaluate("window.opd.start(${JsonPrimitive(input)}, ${JsonPrimitive(arguments)})")
             var preparing = 0L
             var running = 0L
             while (true) {

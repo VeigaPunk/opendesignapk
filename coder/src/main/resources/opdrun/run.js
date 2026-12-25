@@ -60,7 +60,12 @@
     made.append(figure);
   }
 
-  function start(input) {
+  /** Splits a command line the way a shell does: spaces separate, quotes keep together. */
+  function split(line) {
+    return [...line.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"'])+/g)].map(([part]) => part.replace(/"([^"]*)"|'([^']*)'/g, (_, double, single) => double ?? single));
+  }
+
+  function start(input, args) {
     if (worker) worker.terminate();
     urls.forEach((url) => URL.revokeObjectURL(url));
     urls = [];
@@ -96,12 +101,12 @@
         else end('failed', data.value === 1 ? 'Stopped with an error' : 'Stopped with exit code ' + data.value, true);
       }
     };
-    worker.postMessage({ file, input: input || '' });
+    worker.postMessage({ file, input: input || '', args: split(args || '') });
   }
 
   button.addEventListener('click', () => {
     if (worker) end('stopped', 'Stopped');
-    else start(find('input').value);
+    else start(find('input').value, find('args').value);
   });
 
   window.opd = {
