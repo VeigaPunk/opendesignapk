@@ -30,6 +30,7 @@ class RunnerTest {
             listOf("main.py", "helper.py", "src/app.py", "test_main.py", "logo.svg", "README.md", "docs/a.md"),
             Runner.offers(listOf("docs/a.md", "helper.py", "logo.svg", "main.py", "README.md", "src/app.py", "test_main.py")),
         )
+        assertEquals("a try-out script comes last", listOf("expenses.py", "_smoke.py"), Runner.offers(listOf("_smoke.py", "expenses.py")))
         assertTrue(Runner.offers(listOf("Main.kt", "data.csv")).isEmpty())
     }
 

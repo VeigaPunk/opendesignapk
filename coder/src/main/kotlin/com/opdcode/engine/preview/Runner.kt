@@ -51,7 +51,7 @@ object Runner {
     }
 
     private fun nameOf(path: String) = path.substringAfterLast('/').substringBeforeLast('.').lowercase()
-    private fun isTest(path: String) = nameOf(path).let { it.startsWith("test_") || it.endsWith("_test") || it.endsWith(".test") || it == "__init__" || it == "setup" }
+    private fun isTest(path: String) = nameOf(path).let { it.startsWith("_") || it.startsWith("test_") || it.endsWith("_test") || it.endsWith(".test") || it == "setup" }
 
     internal fun address(path: String): String = "$PAGE?file=" + URLEncoder.encode(path, "UTF-8").replace("+", "%20")
 

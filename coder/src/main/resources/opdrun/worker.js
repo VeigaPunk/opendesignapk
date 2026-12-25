@@ -21,7 +21,9 @@ self.onmessage = async ({ data }) => {
 
 async function python(file) {
   post('phase', 'Getting Python. The first time it is about 12 MB');
-  const { loadPyodide } = await import(PYODIDE + 'pyodide.mjs');
+  const { loadPyodide } = await import(PYODIDE + 'pyodide.mjs').catch(() => {
+    throw 'Python could not be downloaded. It comes from cdn.jsdelivr.net the first time a program runs, so check the connection and run it again.';
+  });
   const py = await loadPyodide({ indexURL: PYODIDE, env: { HOME: '/project', MPLBACKEND: 'Agg' } });
   const writer = (type) => {
     const decoder = new TextDecoder();

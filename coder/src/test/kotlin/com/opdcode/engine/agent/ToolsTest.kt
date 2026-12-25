@@ -110,6 +110,10 @@ class ToolsTest {
         assertTrue(outcome.text.endsWith("now in the project: out/a.txt"))
         assertEquals("hi", agent.files.readText("out/a.txt"))
         assertEquals("Ran main.py: it worked", outcome.summary)
+
+        agent.run = { _, _ -> RunReport(false, "NameError: name 'x' is not defined", "stopped with an error") }
+        val broken = run("run_code", "path" to "main.py")
+        assertTrue("a program that stops with an error is a failed step", broken.failed && "NameError" in broken.text)
     }
 
     @Test fun `only what the phone can run is run`() {

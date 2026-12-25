@@ -7,7 +7,7 @@
   let worker = null, state = 'ready', text = '', length = 0, files = [], started = 0, urls = [];
 
   document.title = file;
-  status.textContent = file;
+  status.textContent = 'Ready';
 
   function say(message, bad) {
     status.textContent = message;

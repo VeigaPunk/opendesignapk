@@ -218,7 +218,7 @@ class ToolRunner(
             }
             if (kept.isNotEmpty()) appendLine("Files it wrote, now in the project: ${kept.joinToString()}")
         }
-        return ToolOutcome(text.trim(), false, "Ran $path: ${if (report.succeeded) "it worked" else "it did not work"}", kept.isNotEmpty())
+        return ToolOutcome(text.trim(), !report.succeeded, "Ran $path: ${if (report.succeeded) "it worked" else "it did not work"}", kept.isNotEmpty())
     }
 
     private suspend fun askUser(arguments: JsonObject): ToolOutcome {
