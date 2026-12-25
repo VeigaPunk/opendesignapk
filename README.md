@@ -2,6 +2,8 @@
 
 This branch holds the signed APKs only. The source is on [`main`](https://github.com/VeigaPunk/opendesignapk).
 
+Both apps can run on an Open Design key; OPD Code also takes keys from many other providers. New to Open Design? [Create an account through my partner link](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_043&ref=88c238593f8e430784a0777a6ea27868). Disclosure: that is an affiliate link. If you subscribe or top up after using it, I earn a commission from Open Design at no extra cost to you. The apps work the same whichever way you sign up, and they are independent projects, not official Open Design apps.
+
 ## OPD Code: build websites and any other code on your phone with your own model keys
 
 **[Download OPD Code 0.2.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.0.apk)** (4.5 MB, Android 10 or newer)
