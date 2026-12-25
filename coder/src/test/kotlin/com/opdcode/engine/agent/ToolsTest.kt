@@ -21,7 +21,7 @@ class ToolsTest {
 
     @Before fun open() {
         agent = AgentHarness(temp)
-        tools = ToolRunner(agent.files, bundledCatalogue.referenceFiles("kami", "mobile-app"), { _, _ -> agent.report() }, { _, _ -> "Yes" }, { path, input -> agent.run(path, input) })
+        tools = ToolRunner(agent.files, bundledCatalogue.referenceFiles("kami", "mobile-app"), { _, _ -> agent.report() }, { _, _ -> "Yes" }, { path, input, arguments -> agent.run(path, input, arguments) })
     }
 
     @After fun close() = agent.close()
