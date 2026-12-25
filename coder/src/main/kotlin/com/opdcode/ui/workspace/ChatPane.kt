@@ -229,7 +229,8 @@ private fun SummaryRow(item: ChatItem.Summary, canUndo: Boolean, onUndo: () -> U
         item.costUsd?.let { "about ${dollars(it)}" },
     ).joinToString(" · ")
     FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-        Quiet(used)
+        if (item.unchanged) Text("No files were changed", style = MaterialTheme.typography.bodySmall)
+        if (used.isNotEmpty()) Quiet(used)
         if (canUndo) TextButton(onClick = onUndo) { Text("Undo these changes") }
     }
 }

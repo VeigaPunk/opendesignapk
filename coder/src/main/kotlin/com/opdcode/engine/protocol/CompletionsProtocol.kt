@@ -128,9 +128,10 @@ object CompletionsProtocol : ChatProtocol {
             (kind == null || kind == "chat") && abilities?.contains("streaming") != false && item.at("capabilities", "completion_chat").flag != false
         if (!chat || !usable || !ModelFilter.canChat(id, presetId)) return null
 
-        // Open Design lists only its reasoning switches here, so what is missing says nothing about tools.
+        // Only OpenRouter documents this list as complete. Elsewhere, also behind an address the person typed, it may
+        // name just the reasoning switches, so a missing "tools" means nobody said. A refusal still turns tools off.
         val parameters = item["supported_parameters"].arr?.mapNotNull { it.text }
-        val complete = parameters?.takeIf { presetId != "open-design" }
+        val listsTools = parameters?.contains("tools")?.takeIf { it || presetId == "openrouter" }
         val tags = item["tags"].arr?.mapNotNull { it.text }
         val inputs = (item.at("architecture", "input_modalities") ?: item["input_modalities"] ?: item.at("modalities", "input")).arr?.mapNotNull { it.text }
         val perToken = presetId in PRICED_PER_TOKEN
@@ -147,7 +148,7 @@ object CompletionsProtocol : ChatProtocol {
             inputPrice = price(item, perToken, "prompt", "input") ?: listed.at("input").number ?: millions.at("input", "price").number,
             outputPrice = price(item, perToken, "completion", "output") ?: listed.at("output").number ?: millions.at("output", "price").number,
             cachedInputPrice = price(item, perToken, "input_cache_read") ?: listed.at("cacheRead").number ?: millions.at("input", "cache", "read").number,
-            tools = abilities?.contains("tools") ?: complete?.contains("tools") ?: tags?.contains("tool-use") ?: item.at("capabilities", "function_calling").flag
+            tools = abilities?.contains("tools") ?: listsTools ?: tags?.contains("tool-use") ?: item.at("capabilities", "function_calling").flag
                 ?: item.at("capabilities", "tools", "supported").flag,
             vision = abilities?.contains("vision") ?: inputs?.any { it.startsWith("image") } ?: tags?.takeIf { "vision" in it }?.let { true }
                 ?: item.at("capabilities", "vision").flag ?: item["supports_image_in"].flag,

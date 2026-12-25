@@ -48,6 +48,9 @@ sealed interface Turn {
     ) : Turn
 }
 
+/** The tools whose only purpose is to change the project's files. */
+val FILE_CHANGES = setOf("write_file", "edit_file", "delete_file", "rename_file")
+
 @Serializable
 data class CallRecord(
     val id: String,

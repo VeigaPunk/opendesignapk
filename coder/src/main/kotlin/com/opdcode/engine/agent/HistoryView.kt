@@ -57,7 +57,7 @@ class HistoryView(
                             flushNotes()
                             assistant(out, turn.text)
                         }
-                        notes += turn.calls.filter { !it.failed && it.name in CHANGES }.map(::note)
+                        notes += turn.calls.filter { !it.failed && it.name in FILE_CHANGES }.map(::note)
                     }
                 }
             }
@@ -97,8 +97,6 @@ class HistoryView(
     }
 
     companion object {
-        private val CHANGES = setOf("write_file", "edit_file", "delete_file", "rename_file")
-
         private fun note(call: CallRecord): String {
             val arguments = ToolCall(call.id, call.name, call.arguments).argumentsObject()
             val path = arguments.at("path").text ?: arguments.at("from").text ?: "a file"
