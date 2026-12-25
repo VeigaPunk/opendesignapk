@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OPD Studio: Open Design models from your Android phone</title>
+<meta name="description" content="OPD Studio is an independent, open-source Android app that makes images, video and audio with your own Open Design key. No computer needed, and you see the price before anything is sent.">
+<meta property="og:title" content="OPD Studio: Open Design models from your Android phone">
+<meta property="og:description" content="Images, video and audio with your own Open Design key. No computer needed. Free, open source, signed APK.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://veigapunk.github.io/opendesignapk/shots/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0d1414">
+<link rel="preload" href="fonts/mono-regular.ttf" as="font" type="font/ttf" crossorigin>
+<style>
+@font-face{font-family:"Studio Mono";src:url(fonts/mono-regular.ttf) format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"Studio Mono";src:url(fonts/mono-semibold.ttf) format("truetype");font-weight:600;font-display:swap}
+:root{
+  --bg:#0d1414;--panel:#111a19;--raised:#151f1e;--line:#26332f;--line-strong:#44535c;
+  --ink:#e6efec;--muted:#9db0ab;--mint:#9fd3c7;--mint-ink:#0b2420;--warn:#e8c98a;
+  --mono:"Studio Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --pad:clamp(20px,5vw,56px);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--mono);-webkit-font-smoothing:antialiased}
+a{color:var(--mint);text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:6px}
+h1,h2,h3{font-weight:600;line-height:1.15;margin:0;text-wrap:balance}
+p{margin:0;text-wrap:pretty}
+.wrap{max-width:1120px;margin:0 auto;padding:0 var(--pad)}
+.top{display:flex;justify-content:space-between;align-items:center;padding:22px 0;font-size:14px}
+.top b{font-weight:600;letter-spacing:.02em;font-size:16px}
+.top nav{display:flex;gap:22px}
+.top a{color:var(--muted);text-decoration:none}
+.top a:hover{color:var(--ink)}
+
+.hero{display:grid;gap:44px;padding:36px 0 72px;align-items:center}
+@media(min-width:900px){.hero{grid-template-columns:1.1fr .9fr;padding:64px 0 104px;gap:64px}}
+.eyebrow{display:inline-flex;gap:10px;align-items:center;font-size:13px;color:var(--mint);border:1px solid var(--line);background:var(--panel);padding:6px 12px;border-radius:999px;margin-bottom:22px}
+.eyebrow i{width:7px;height:7px;border-radius:50%;background:var(--mint);display:block}
+h1{font-size:clamp(34px,6.4vw,60px);letter-spacing:-.02em}
+h1 span{color:var(--mint)}
+.lede{font-size:clamp(16px,2.1vw,19px);color:var(--muted);margin-top:22px;max-width:36em}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 26px;border-radius:999px;font:600 15px/1 var(--mono);text-decoration:none;border:1px solid var(--line-strong);color:var(--ink);background:transparent;transition:background .15s,border-color .15s,transform .15s}
+.btn:hover{border-color:var(--mint);transform:translateY(-1px)}
+.btn.primary{background:var(--mint);color:var(--mint-ink);border-color:var(--mint)}
+.btn.primary:hover{background:#b4e0d6}
+.meta{margin-top:16px;font-size:13px;color:var(--muted)}
+.meta span+span::before{content:"·";margin:0 9px;color:var(--line-strong)}
+
+.phone{justify-self:center;width:min(100%,330px)}
+.bezel{position:relative;border-radius:38px;padding:10px;background:#050908;border:1px solid var(--line-strong);box-shadow:0 30px 80px -30px rgba(159,211,199,.28),0 0 0 6px #0a100f}
+.screen{position:relative;aspect-ratio:720/1520;border-radius:29px;overflow:hidden;background:var(--bg)}
+.screen img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s}
+.screen img.on{opacity:1}
+.caption{min-height:4.9em;margin-top:18px;text-align:center;font-size:14px;color:var(--muted)}
+.caption b{display:block;color:var(--ink);font-weight:600;margin-bottom:2px}
+.ctl{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:10px}
+.ctl button{font:600 14px/1 var(--mono);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;min-width:44px;height:44px;padding:0 14px;cursor:pointer}
+.ctl button:hover{border-color:var(--mint)}
+.dots{display:flex;gap:6px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--line-strong);transition:background .2s,transform .2s}
+.dots i.on{background:var(--mint);transform:scale(1.35)}
+
+section{padding:72px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(24px,3.6vw,34px);letter-spacing:-.01em}
+.sub{color:var(--muted);margin-top:12px;max-width:44em}
+.steps{counter-reset:s;display:grid;gap:14px;margin-top:36px;padding:0;list-style:none}
+@media(min-width:820px){.steps{grid-template-columns:repeat(3,1fr)}}
+.steps li{counter-increment:s;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px}
+.steps li::before{content:"0" counter(s);display:block;color:var(--mint);font-weight:600;font-size:13px;margin-bottom:14px}
+.steps h3{font-size:17px;margin-bottom:8px}
+.steps p{color:var(--muted);font-size:14.5px}
+
+.feat{display:grid;gap:14px;margin-top:36px}
+@media(min-width:720px){.feat{grid-template-columns:repeat(2,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:grid;grid-template-columns:1fr;align-content:start}
+.card .txt{padding:24px 24px 20px}
+.card h3{font-size:17px;margin-bottom:8px}
+.card p{color:var(--muted);font-size:14.5px}
+.card .crop{aspect-ratio:16/11;overflow:hidden;border-top:1px solid var(--line);background:var(--bg)}
+.card .crop img{display:block;width:100%;height:100%;object-fit:cover}
+
+.partner{background:linear-gradient(180deg,var(--raised),var(--panel));border:1px solid var(--line-strong);border-radius:22px;padding:clamp(24px,5vw,44px);display:grid;gap:22px}
+@media(min-width:820px){.partner{grid-template-columns:1.5fr auto;align-items:center}}
+.disclose{font-size:13.5px;color:var(--muted);margin-top:14px;padding-left:12px;border-left:2px solid var(--warn)}
+
+.honest{display:grid;gap:14px;margin-top:28px}
+@media(min-width:820px){.honest{grid-template-columns:1fr 1fr}}
+.honest div{border:1px solid var(--line);border-radius:18px;padding:24px;background:var(--panel)}
+.honest h3{font-size:15px;margin-bottom:12px;color:var(--mint)}
+.honest div+div h3{color:var(--warn)}
+.honest ul{margin:0;padding-left:18px;color:var(--muted);font-size:14.5px}
+.honest li+li{margin-top:8px}
+
+.verify{margin-top:24px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.verify dt{color:var(--ink);font-weight:600;margin-top:14px}
+.verify dt:first-child{margin-top:0}
+.verify dd{margin:4px 0 0}
+footer{border-top:1px solid var(--line);padding:36px 0 56px;font-size:13px;color:var(--muted)}
+footer p+p{margin-top:10px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <b>OPD Studio</b>
+    <nav><a href="#how">How it works</a><a href="https://github.com/VeigaPunk/opendesignapk">Source</a></nav>
+  </header>
+
+  <main>
+  <div class="hero">
+    <div>
+      <div class="eyebrow"><i></i>Android · open source · version 0.2.0</div>
+      <h1>Open Design models, <span>from your phone.</span></h1>
+      <p class="lede">OPD Studio makes images, video and audio with your own Open Design key. No computer has to be running, and you see the price before anything is sent.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.2.0-release.apk">Download the APK</a>
+        <a class="btn" href="https://go.open-design.ai/?utm_source=affiliate&amp;utm_medium=creator&amp;utm_campaign=affiliate_evergreen&amp;utm_content=aff_043&amp;ref=88c238593f8e430784a0777a6ea27868" rel="sponsored noopener" target="_blank">Get an Open Design account ↗</a>
+      </div>
+      <p class="meta"><span>8.8 MB</span><span>Android 10 or newer</span><span>signed</span><span>free</span></p>
+      <p class="meta">The account button is an affiliate link. <a href="#partner">What that means</a></p>
+    </div>
+
+    <div class="phone" id="demo" aria-roledescription="carousel" aria-label="OPD Studio walkthrough">
+      <div class="bezel"><div class="screen" id="screen"></div></div>
+      <p class="caption" id="cap" aria-live="polite"></p>
+      <div class="ctl">
+        <button id="prev" aria-label="Previous screen">←</button>
+        <div class="dots" id="dots" aria-hidden="true"></div>
+        <button id="next" aria-label="Next screen">→</button>
+      </div>
+    </div>
+  </div>
+
+  <section id="how">
+    <div>
+      <h2>From install to first image in three steps</h2>
+      <p class="sub">You bring an Open Design account. The app does the rest on the phone.</p>
+      <ol class="steps">
+        <li><h3>Install the APK</h3><p>Download it, open the file and allow your browser to install apps if Android asks. It updates over 0.1.5 and 0.1.6.</p></li>
+        <li><h3>Create a key</h3><p>Choose "Use an Open Design key". The app opens the Cloud Console in your browser, where you create a key under API keys. It never asks for your password.</p></li>
+        <li><h3>Paste and generate</h3><p>Paste the key. It is checked with a free call and stored encrypted on the phone. Pick a model, write a prompt, confirm the price.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <h2>Built to be careful with your money and your keys</h2>
+    <div class="feat">
+      <article class="card"><div class="txt"><h3>The price comes first</h3><p>Every paid call stops at a confirmation sheet with the model and its published price range. A price the catalogue does not state is shown as unavailable, never as zero.</p></div><div class="crop"><img loading="lazy" src="shots/05-confirm.png" alt="Confirm generation sheet showing the model, the kind and the published price range" style="object-position:0 78%"></div></article>
+      <article class="card"><div class="txt"><h3>Several accounts, one tap apart</h3><p>Save more than one key, and gateways too. The line under the title shows which account pays, and work that is running finishes under the one it started with.</p></div><div class="crop"><img loading="lazy" src="shots/08-switch.png" alt="Switch account sheet listing two saved Open Design keys" style="object-position:0 92%"></div></article>
+      <article class="card"><div class="txt"><h3>Forms that follow the model</h3><p>Options are built from each model's published schema, so image, video and audio models each show the settings they really take, with notes on what they are good at.</p></div><div class="crop"><img loading="lazy" src="shots/03-studio.png" alt="Studio form with a prompt, the chosen model and its published price range" style="object-position:0 34%"></div></article>
+      <article class="card"><div class="txt"><h3>A library that remembers</h3><p>Finished work lands in the Library with a record of where it came from. Keys are sealed one by one with the phone's keystore and only ever sent to Open Design.</p></div><div class="crop"><img loading="lazy" src="shots/07-library.png" alt="Library listing a generated image" style="object-position:0 14%"></div></article>
+    </div>
+  </section>
+
+  <section id="partner">
+    <div class="partner">
+      <div>
+        <h2>New to Open Design?</h2>
+        <p class="sub">The app needs an Open Design account for its models. If you do not have one yet, you can create it through my partner link.</p>
+        <p class="disclose">Disclosure: this is an affiliate link. If you subscribe or top up after using it, I earn a commission from Open Design. It costs you nothing extra, and the app works the same whichever way you sign up.</p>
+      </div>
+      <a class="btn primary" href="https://go.open-design.ai/?utm_source=affiliate&amp;utm_medium=creator&amp;utm_campaign=affiliate_evergreen&amp;utm_content=aff_043&amp;ref=88c238593f8e430784a0777a6ea27868" rel="sponsored noopener" target="_blank">Create an account ↗</a>
+    </div>
+  </section>
+
+  <section>
+    <h2>What is proven, and what is not</h2>
+    <p class="sub">The screens above are real captures of version 0.2.0, not mock-ups. Here is exactly how they were made.</p>
+    <div class="honest">
+      <div><h3>Checked</h3><ul>
+        <li>The whole path on an Android 14 emulator: add a key, load the models, confirm a price, run an image job to the end, find it in the Library, add a second key and switch.</li>
+        <li>878 unit tests pass and the release build is signed.</li>
+        <li>The model list and price ranges come from Open Design's public catalogue as it stood on 23 December 2026. Prices can change.</li>
+      </ul></div>
+      <div><h3>Not yet</h3><ul>
+        <li>The captures used a local test server standing in for Open Design Cloud, so nothing was charged and the picture shown is a test gradient, not a model's output.</li>
+        <li>No run with a real key on a physical phone is recorded here yet. Please <a href="https://github.com/VeigaPunk/opendesignapk/issues">open an issue</a> if something fails for you.</li>
+        <li>Design projects, Pipeline and publishing still need the gateway running on a computer.</li>
+      </ul></div>
+    </div>
+    <dl class="verify">
+      <dt>File</dt><dd>opd-studio-0.2.0-release.apk, 8,826,568 bytes</dd>
+      <dt>SHA-256</dt><dd>58aa4bf915ebf1e4ba2564a26ba69a5d081f745824098e38e5474074ec1cf36e</dd>
+      <dt>Signing certificate SHA-256</dt><dd>f04ff914a03dcb8da17715f2c0e22cb82f10f48b891d991d5da5639635448a3b</dd>
+    </dl>
+  </section>
+  </main>
+
+  <footer>
+    <p>OPD Studio is an independent open-source project by <a href="https://github.com/VeigaPunk">VeigaPunk</a>. It is not made, endorsed or supported by the Open Design team.</p>
+    <p><a href="https://github.com/VeigaPunk/opendesignapk">Source code</a> · <a href="https://github.com/VeigaPunk/opendesignapk/tree/downloads">All downloads and checksums</a> · Set in JetBrains Mono (OFL 1.1)</p>
+  </footer>
+</div>
+
+<script>
+const shots=[
+ ["01-start.png","Start without a computer","Choose “Use an Open Design key” on the first screen."],
+ ["02-key.png","Bring your own key","Create it in the Cloud Console, then paste it. No password is asked for."],
+ ["03-studio.png","Pick a model, write a prompt","Each model shows what it is good at and its published price range."],
+ ["04-models.png","Models with plain notes","The list and the price ranges come from Open Design's public catalogue."],
+ ["05-confirm.png","See the price first","Nothing is sent until you confirm."],
+ ["06-done.png","The job runs to the end","The result is saved with a record of where it came from."],
+ ["07-library.png","Everything in the Library","What you have made, in one place, marked as AI generated."],
+ ["09-video.png","Video and audio too","Each kind of model gets the options it really takes."],
+ ["08-switch.png","More than one account","Switch keys or gateways from the line under the title."]
+];
+const screen=document.getElementById("screen"),cap=document.getElementById("cap"),dots=document.getElementById("dots");
+shots.forEach(([f,t,d],i)=>{const im=new Image();im.src="shots/"+f;im.alt=t+". "+d;im.decoding="async";if(i)im.loading="lazy";screen.append(im);dots.append(document.createElement("i"))});
+let n=0,timer;
+function show(i){n=(i+shots.length)%shots.length;[...screen.children].forEach((e,k)=>e.classList.toggle("on",k===n));[...dots.children].forEach((e,k)=>e.classList.toggle("on",k===n));cap.innerHTML="<b></b>";cap.firstChild.textContent=shots[n][1];cap.append(shots[n][2])}
+function play(){clearInterval(timer);if(!matchMedia("(prefers-reduced-motion: reduce)").matches)timer=setInterval(()=>show(n+1),3600)}
+document.getElementById("prev").onclick=()=>{show(n-1);play()};
+document.getElementById("next").onclick=()=>{show(n+1);play()};
+show(0);play();
+</script>
+</body>
+</html>
