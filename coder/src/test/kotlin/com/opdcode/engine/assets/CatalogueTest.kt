@@ -36,12 +36,20 @@ class CatalogueTest {
         }
     }
 
-    @Test fun `every entry names an origin with a known licence and no picture is bundled`() {
+    @Test fun `every entry names an origin with a known licence and no picture is copied`() {
         (index.systems.map { it.origin } + index.templates.map { it.origin }).forEach {
             assertTrue(it, "(MIT)" in it || "(Apache-2.0)" in it)
         }
-        val kinds = folder.walkTopDown().filter { it.isFile }.map { it.extension }.toSet()
+        val covers = File(folder, "covers")
+        val kinds = folder.walkTopDown().onEnter { it != covers }.filter { it.isFile }.map { it.extension }.toSet()
         assertEquals(setOf("json", "md", "css", "html"), kinds)
+        // The only pictures are the ones tools/template-covers.cjs takes of the examples, one for each.
+        assertEquals(index.templates.map { "${it.id}.webp" }.toSet(), covers.list()!!.toSet())
+        // An example that showed someone's picture would put it into ours.
+        index.templates.forEach { template ->
+            val example = bundledCatalogue.templateFile(template.id, "example.html")!!
+            assertTrue(template.id, "<img" !in example && "data:image" !in example && "<video" !in example)
+        }
         assertTrue(Regex("[0-9a-f]{40}").matches(index.commit))
     }
 
@@ -49,5 +57,6 @@ class CatalogueTest {
         assertEquals(index.systems.map { it.id }.toSet(), File(folder, "systems").list()!!.toSet())
         assertEquals(index.templates.map { it.id }.toSet(), File(folder, "templates").list()!!.toSet())
         assertEquals(index.craft.map { "$it.md" }.toSet(), File(folder, "craft").list()!!.toSet())
+        assertEquals(setOf("catalogue.json", "systems", "templates", "craft", "covers"), folder.list()!!.toSet())
     }
 }

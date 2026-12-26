@@ -179,16 +179,16 @@ fun UsageStrip(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val entries by graph.ledger.entries.collectAsState()
     val shown = keys.filter { it.enabled }
     LaunchedEffect(shown.map { it.id }) { shown.forEach { graph.refreshUsage(it.id, STALE_MILLIS) } }
-    if (shown.isEmpty()) return
+    // A key nothing is known about yet has nothing to say here; it is still in Settings.
+    val told = shown.mapNotNull { key -> usageSummary(usage[key.id], remember(entries, key.id) { graph.ledger.today(key.id).sum() })?.let { key to it } }
+    if (told.isEmpty()) return
     val scroll = rememberScrollState()
     Row(
         modifier.fillMaxWidth().edgeFade(scroll, horizontal = true, color = MaterialTheme.colorScheme.surface).horizontalScroll(scroll),
         horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
     ) {
-        shown.forEach { key ->
+        told.forEach { (key, summary) ->
             val state = usage[key.id]
-            val today = remember(entries, key.id) { graph.ledger.today(key.id).sum() }
-            val summary = usageSummary(state, today) ?: if (state?.loading == true) "Asking" else "Nothing used today"
             Surface(
                 onClick = onOpen, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.semantics { contentDescription = "${key.label}. $summary. Open keys and usage" },

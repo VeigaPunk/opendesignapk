@@ -26,12 +26,17 @@ data class Project(
     /** Pages of this project may load anything over https, not only the short list of script hosts. */
     val allowNetwork: Boolean = false,
     val kind: ProjectKind = ProjectKind.WEB,
+    val pinned: Boolean = false,
+    /** When the picture of the project's page was taken, or null when there is none yet. */
+    val cover: Long? = null,
 )
 
 /** Everything one project keeps on disk. */
 class ProjectFolder(private val folder: File) {
     val files = ProjectFiles(File(folder, "files"))
     val versions = Versions(File(folder, "versions"), files)
+    /** A picture of the start page, taken from the preview. */
+    val cover = File(folder, "cover.jpg")
     private val images = File(folder, "images")
     private val chat = JsonFile(File(folder, "chat.json"), ChatLog.serializer()) { ChatLog() }
 
@@ -54,11 +59,11 @@ class ProjectFolder(private val folder: File) {
 
 class ProjectStore(private val root: File) {
     private val state = MutableStateFlow(
-        root.listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { read(it) }.sortedByDescending { it.updated },
+        root.listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { read(it) }.sortedWith(ORDER),
     )
     private val folders = HashMap<String, ProjectFolder>()
 
-    /** Most recently changed first. */
+    /** Pinned projects first, then the most recently changed. */
     val projects: StateFlow<List<Project>> = state.asStateFlow()
 
     fun get(id: String): Project? = state.value.firstOrNull { it.id == id }
@@ -74,6 +79,29 @@ class ProjectStore(private val root: File) {
         val project = Project(id, name.trim().take(80).ifEmpty { "New project" }, now, now, designSystem, template, model, kind = kind)
         store(project)
         return project
+    }
+
+    /** A copy with the same files and choices. The chat and the old versions stay with the original. */
+    @Synchronized
+    fun duplicate(id: String): Project? {
+        val old = get(id) ?: return null
+        val copy = create("${old.name.take(75)} copy", old.designSystem, old.template, old.model, old.kind)
+        val from = folder(id)
+        val to = folder(copy.id)
+        from.files.list().forEach { to.files.write(it.path, from.files.read(it.path)) }
+        to.versions.save("Copied from ${old.name}")
+        val pictured = old.cover != null && from.cover.isFile && runCatching { from.cover.copyTo(to.cover, overwrite = true) }.isSuccess
+        // Network access was allowed for one project, so its copy asks again.
+        update(copy.id) { it.copy(cover = old.cover.takeIf { pictured }) }
+        return get(copy.id)
+    }
+
+    /** Keeps [jpeg] as the project's picture. */
+    @Synchronized
+    fun setCover(id: String, jpeg: ByteArray) {
+        if (get(id) == null) return
+        folder(id).cover.writeBytes(jpeg)
+        update(id) { it.copy(cover = System.currentTimeMillis()) }
     }
 
     @Synchronized
@@ -94,13 +122,17 @@ class ProjectStore(private val root: File) {
 
     private fun store(project: Project) {
         file(File(root, project.id)).write(project)
-        state.value = (state.value.filter { it.id != project.id } + project).sortedByDescending { it.updated }
+        state.value = (state.value.filter { it.id != project.id } + project).sortedWith(ORDER)
     }
 
     private fun read(folder: File): Project? =
         file(folder).read()?.takeIf { it.id == folder.name }
 
     private fun file(folder: File) = JsonFile(File(folder, "project.json"), Project.serializer().nullable) { null }
+
+    private companion object {
+        val ORDER = compareByDescending<Project> { it.pinned }.thenByDescending { it.updated }
+    }
 }
 
 /** A project name from the first words of a request. */

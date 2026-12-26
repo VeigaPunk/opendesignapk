@@ -1,6 +1,8 @@
 package com.opdcode.ui.workspace
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.webkit.ConsoleMessage
 import android.webkit.RenderProcessGoneDetail
@@ -14,17 +16,24 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Refresh
@@ -34,6 +43,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
@@ -57,7 +67,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,7 +97,7 @@ import kotlinx.coroutines.withContext
 data class ConsoleEntry(val text: String, val error: Boolean, val count: Int = 1)
 
 /** The preview's one WebView. It outlives the tab, so going to Code and back keeps the page as it was. */
-class PreviewController(private val context: Context, private val server: PreviewServer) {
+class PreviewController(private val context: Context, private val server: PreviewServer, private val onPicture: (Bitmap) -> Unit = {}) {
     val console = mutableStateListOf<ConsoleEntry>()
     var page by mutableStateOf<String?>(null)
         private set
@@ -165,6 +174,25 @@ class PreviewController(private val context: Context, private val server: Previe
         if (console.size > 200) console.removeAt(0)
     }
 
+    /** Takes the project's picture once the start page has settled and is on screen. */
+    private val photograph = Runnable {
+        val web = view ?: return@Runnable
+        val shown = page ?: return@Runnable
+        if (Runner.showing(shown) != Showing.PAGE || '/' in shown || !drawn || loading || !web.isShown || web.scrollY != 0 || web.width == 0) return@Runnable
+        val scale = PICTURE_WIDTH / web.width.toFloat()
+        val picture = Bitmap.createBitmap(PICTURE_WIDTH, (web.height * scale).toInt().coerceIn(1, PICTURE_WIDTH), Bitmap.Config.ARGB_8888)
+        web.draw(Canvas(picture).apply { scale(scale, scale) })
+        // A page that paints with the graphics chip alone comes out as one flat colour, which says nothing.
+        if (isFlat(picture)) return@Runnable
+        onPicture(picture)
+    }
+
+    private fun isFlat(picture: Bitmap): Boolean {
+        val first = picture.getPixel(0, 0)
+        for (y in 0 until picture.height step 6) for (x in 0 until picture.width step 6) if (picture.getPixel(x, y) != first) return false
+        return true
+    }
+
     private fun create() = WebView(context).apply {
         secure(this)
         webViewClient = object : ProjectWebClient(server) {
@@ -182,6 +210,8 @@ class PreviewController(private val context: Context, private val server: Previe
             override fun onPageFinished(view: WebView, url: String) {
                 loading = false
                 page = server.pathOf(url)
+                view.removeCallbacks(photograph)
+                view.postDelayed(photograph, SETTLE_MILLIS)
             }
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 this@PreviewController.destroy()
@@ -199,8 +229,22 @@ class PreviewController(private val context: Context, private val server: Previe
     }
 }
 
+private const val PICTURE_WIDTH = 480
+private const val SETTLE_MILLIS = 900L
+
+/** The page alone, edge to edge, the way its visitors see it. */
 @Composable
-fun PreviewPane(controller: PreviewController, files: List<FileEntry>, revision: Int, running: Boolean, readText: (String) -> String, onFix: (String) -> Unit, modifier: Modifier = Modifier) {
+fun FullScreenPage(controller: PreviewController, onClose: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        ScaledPage(controller, null, Modifier.fillMaxSize())
+        FilledTonalIconButton(onClick = onClose, modifier = Modifier.align(Alignment.BottomEnd).padding(OpdSpacing.lg).size(OpdSpacing.touchTarget)) {
+            Icon(Icons.Outlined.FullscreenExit, contentDescription = "Leave full screen")
+        }
+    }
+}
+
+@Composable
+fun PreviewPane(controller: PreviewController, files: List<FileEntry>, revision: Int, running: Boolean, readText: (String) -> String, onFix: (String) -> Unit, onFull: () -> Unit, modifier: Modifier = Modifier) {
     val pages = remember(files) { Runner.offers(files.map { it.path }) }
     var width by rememberSaveable { mutableStateOf(PreviewWidth.PHONE) }
     var showConsole by rememberSaveable { mutableStateOf(false) }
@@ -233,7 +277,7 @@ fun PreviewPane(controller: PreviewController, files: List<FileEntry>, revision:
     }
 
     Column(modifier.fillMaxSize()) {
-        PreviewBar(controller, pages, width, { width = it }, showConsole, { showConsole = it }, onReload = { controller.load(revision) }) { controller.open(revision, it) }
+        PreviewBar(controller, pages, width, { width = it }, showConsole, { showConsole = it }, onReload = { controller.load(revision) }, onFull) { controller.open(revision, it) }
         Box(Modifier.fillMaxWidth().heightIn(min = 2.dp)) { if (controller.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) }
         val document = controller.document
         if (document != null) {
@@ -257,7 +301,7 @@ fun PreviewPane(controller: PreviewController, files: List<FileEntry>, revision:
 @Composable
 private fun PreviewBar(
     controller: PreviewController, pages: List<String>, width: PreviewWidth, onWidth: (PreviewWidth) -> Unit,
-    showConsole: Boolean, onConsole: (Boolean) -> Unit, onReload: () -> Unit, onPage: (String) -> Unit,
+    showConsole: Boolean, onConsole: (Boolean) -> Unit, onReload: () -> Unit, onFull: () -> Unit, onPage: (String) -> Unit,
 ) {
     var choosing by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = OpdSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -276,11 +320,10 @@ private fun PreviewBar(
         }
         val showing = (controller.shown ?: pages.first()).let(Runner::showing)
         if (showing == Showing.PAGE) {
-            WidthButton(Icons.Outlined.PhoneAndroid, PreviewWidth.PHONE, width, onWidth)
-            WidthButton(Icons.Outlined.TabletAndroid, PreviewWidth.TABLET, width, onWidth)
-            WidthButton(Icons.Outlined.Computer, PreviewWidth.DESKTOP, width, onWidth)
+            WidthMenu(width, onWidth)
         }
         if (showing != Showing.PAGE && showing != Showing.PICTURE) return@Row
+        IconButton(onClick = onFull) { Icon(Icons.Outlined.Fullscreen, contentDescription = "Full screen") }
         IconButton(onClick = onReload) { Icon(Icons.Outlined.Refresh, contentDescription = "Load the page again") }
         val errors = controller.errors.size
         IconToggleButton(checked = showConsole, onCheckedChange = onConsole) {
@@ -291,10 +334,25 @@ private fun PreviewBar(
     }
 }
 
+private val WIDTHS = listOf(PreviewWidth.PHONE to Icons.Outlined.PhoneAndroid, PreviewWidth.TABLET to Icons.Outlined.TabletAndroid, PreviewWidth.DESKTOP to Icons.Outlined.Computer)
+
 @Composable
-private fun WidthButton(icon: ImageVector, width: PreviewWidth, selected: PreviewWidth, onSelect: (PreviewWidth) -> Unit) {
-    IconToggleButton(checked = width == selected, onCheckedChange = { onSelect(width) }) {
-        Icon(icon, contentDescription = "Show at ${width.label} width", tint = if (width == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+private fun WidthMenu(width: PreviewWidth, onWidth: (PreviewWidth) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(WIDTHS.first { it.first == width }.second, contentDescription = "Shown at ${width.label} width. Change it") }
+        DropdownMenu(open, { open = false }) {
+            WIDTHS.forEach { (choice, icon) ->
+                DropdownMenuItem(
+                    text = { Text(choice.label.replaceFirstChar(Char::uppercase)) }, leadingIcon = { Icon(icon, contentDescription = null) },
+                    trailingIcon = if (choice == width) ({ Icon(Icons.Outlined.Check, contentDescription = "Chosen") }) else null,
+                    onClick = {
+                        open = false
+                        onWidth(choice)
+                    },
+                )
+            }
+        }
     }
 }
 

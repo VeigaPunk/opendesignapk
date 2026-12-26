@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,9 +20,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
@@ -41,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.opdapk.core.designsystem.components.OpdCard
@@ -57,6 +62,9 @@ import com.opdcode.ui.common.LocalGraph
 import com.opdcode.ui.common.OpdBar
 import com.opdcode.ui.common.Quiet
 import com.opdcode.ui.common.SearchField
+import com.opdcode.ui.common.Specimen
+import com.opdcode.ui.common.TemplateCover
+import com.opdcode.ui.common.lookOf
 import java.io.InputStream
 
 @Composable
@@ -97,7 +105,7 @@ private fun <T> PickerScreen(
     BackHandler(onBack = onBack)
     var query by rememberSaveable { mutableStateOf("") }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-    val list = rememberLazyListState()
+    val list = rememberLazyGridState()
     val categories = remember(entries) { entries.map(category).distinct().sorted() }
     val shown = entries.filter { entry ->
         (chosen == null || category(entry) == chosen) && query.lowercase().split(' ').all { it in text(entry).lowercase() }
@@ -108,14 +116,15 @@ private fun <T> PickerScreen(
                 SearchField(query, { query = it }, search)
                 CategoryRow(categories, chosen) { chosen = it }
             }
-            LazyColumn(
-                state = list, modifier = Modifier.fillMaxSize(),
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(156.dp), state = list, modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(OpdSpacing.lg, OpdSpacing.sm, OpdSpacing.lg, OpdSpacing.xxl),
-                verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.md), horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
-                item(key = "intro") { Quiet(intro) }
+                val wide: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+                item(key = "intro", span = wide) { Quiet(intro) }
                 if (query.isBlank() && chosen == null) {
-                    item(key = "none") {
+                    item(key = "none", span = wide) {
                         OpdCard(onClick = onNone, selected = noneSelected) {
                             Column(Modifier.padding(OpdSpacing.lg)) {
                                 Text(noneTitle, style = MaterialTheme.typography.titleSmall)
@@ -125,7 +134,7 @@ private fun <T> PickerScreen(
                     }
                 }
                 items(shown, key = { id(it) }) { card(it) }
-                if (shown.isEmpty()) item { Quiet("Nothing matches.", Modifier.padding(vertical = OpdSpacing.lg)) }
+                if (shown.isEmpty()) item(span = wide) { Quiet("Nothing matches.", Modifier.padding(vertical = OpdSpacing.lg)) }
             }
         }
     }
@@ -146,13 +155,10 @@ private fun CategoryRow(categories: List<String>, selected: String?, onSelect: (
 @Composable
 private fun SystemCard(system: DesignSystem, selected: Boolean, onPick: () -> Unit) {
     OpdCard(onClick = onPick, selected = selected) {
-        Column(Modifier.padding(OpdSpacing.lg), verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(system.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                Swatches(system.swatches, 20)
-            }
-            Text(system.description, style = MaterialTheme.typography.bodySmall)
-            Quiet(system.category)
+        Specimen(remember(system.id) { lookOf(system.swatches) }, Modifier.fillMaxWidth().aspectRatio(4f / 3f))
+        Column(Modifier.padding(OpdSpacing.md), verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
+            Text(system.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Quiet(system.description, maxLines = 3)
         }
     }
 }
@@ -173,14 +179,12 @@ fun Swatches(colors: List<String>, sizeDp: Int) {
 @Composable
 private fun TemplateCard(template: Template, selected: Boolean, onExample: () -> Unit, onPick: () -> Unit) {
     OpdCard(onClick = onPick, selected = selected) {
-        Column(Modifier.padding(start = OpdSpacing.lg, end = OpdSpacing.lg, top = OpdSpacing.lg), verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
-            Text(template.name, style = MaterialTheme.typography.titleSmall)
-            Text(template.description, style = MaterialTheme.typography.bodySmall)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Quiet(template.category, Modifier.weight(1f))
-                TextButton(onClick = onExample, modifier = Modifier.heightIn(min = OpdSpacing.touchTarget)) { Text("See an example") }
-            }
+        TemplateCover(template.id, Modifier.fillMaxWidth().aspectRatio(4f / 3f))
+        Column(Modifier.padding(start = OpdSpacing.md, end = OpdSpacing.md, top = OpdSpacing.md), verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
+            Text(template.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Quiet(template.description, maxLines = 3)
         }
+        TextButton(onClick = onExample, modifier = Modifier.heightIn(min = OpdSpacing.touchTarget), contentPadding = PaddingValues(horizontal = OpdSpacing.md)) { Text("See an example") }
     }
 }
 

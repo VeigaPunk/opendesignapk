@@ -58,6 +58,12 @@ fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onLicences: () -> Uni
                     { index -> graph.settings.update { it.copy(theme = THEMES[index].first) } }, Modifier.padding(horizontal = OpdSpacing.lg),
                 )
 
+                SectionTitle("Text", Modifier.padding(horizontal = OpdSpacing.lg))
+                OpdSegmentedChoice(
+                    listOf("Easy to read", "Code font"), if (settings.mono) 1 else 0,
+                    { index -> graph.settings.update { it.copy(mono = index == 1) } }, Modifier.padding(horizontal = OpdSpacing.lg),
+                )
+
                 SectionTitle("Privacy", Modifier.padding(horizontal = OpdSpacing.lg))
                 Paragraph(
                     "The app has no server, no account and no analytics. Your requests, attached pictures and the project's files go from this phone straight to the provider whose model you picked. " +

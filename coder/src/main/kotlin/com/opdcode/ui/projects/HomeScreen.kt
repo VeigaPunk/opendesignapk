@@ -1,87 +1,332 @@
 package com.opdcode.ui.projects
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.opdapk.core.designsystem.components.EmptyState
-import com.opdapk.core.designsystem.components.OpdCard
-import com.opdapk.core.designsystem.components.StatusPill
-import com.opdapk.core.designsystem.components.StatusTone
+import com.opdapk.core.designsystem.components.OpdSegmentedChoice
 import com.opdapk.core.designsystem.theme.OpdSpacing
-import com.opdcode.data.Project
+import com.opdcode.AppGraph
+import com.opdcode.data.ModelRef
+import com.opdcode.data.projectName
 import com.opdcode.engine.agent.ProjectKind
-import com.opdcode.run.ActiveRun
-import com.opdcode.ui.catalogue.Swatches
+import com.opdcode.engine.assets.Template
+import com.opdcode.engine.files.FileRuleException
+import com.opdcode.engine.files.ProjectZip
+import com.opdcode.ui.catalogue.DesignSystemPicker
+import com.opdcode.ui.catalogue.TemplatePicker
 import com.opdcode.ui.common.LocalGraph
+import com.opdcode.ui.common.LocalMessages
 import com.opdcode.ui.common.OpdBar
 import com.opdcode.ui.common.Quiet
-import com.opdcode.ui.common.timeAgo
+import com.opdcode.ui.common.SearchField
+import com.opdcode.ui.common.TemplateCover
+import com.opdcode.ui.models.ModelPicker
 import com.opdcode.ui.usage.UsageStrip
+import com.opdcode.ui.workspace.ChoiceChips
+import com.opdcode.ui.workspace.rememberNotificationRequest
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
+/** The choices a project starts with. */
+enum class Choosing { NOTHING, MODEL, SYSTEM, TEMPLATE }
+
+/** With fewer projects than this the list is short enough to look through. */
+private const val SEARCH_FROM = 7
+
+/** The grid keeps half of the side margin and every card the other half, so the gaps between cards come out even. */
+private val EDGE = OpdSpacing.sm
+private val SIDE = OpdSpacing.sm
+
+/**
+ * The first screen: say what to make, or start from a picture of something close to it, or go on with a
+ * project. Everything a new project needs has a sensible default, so one sentence is enough.
+ */
 @Composable
-fun ProjectsScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onSettings: () -> Unit, onKeys: () -> Unit) {
+fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> Unit, onAddKey: () -> Unit) {
     val graph = LocalGraph.current
+    val messages = LocalMessages.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val grid = rememberLazyGridState()
+    val askForNotifications = rememberNotificationRequest()
     val projects by graph.projects.projects.collectAsState()
     val active by graph.runs.active.collectAsState()
-    val grid = rememberLazyGridState()
+    val keys by graph.keys.keys.collectAsState()
+
+    var request by rememberSaveable { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf(ProjectKind.WEB) }
+    var system by rememberSaveable { mutableStateOf<String?>(null) }
+    var template by rememberSaveable { mutableStateOf<String?>(null) }
+    var keyId by rememberSaveable { mutableStateOf<String?>(null) }
+    var modelId by rememberSaveable { mutableStateOf<String?>(null) }
+    var choosing by rememberSaveable { mutableStateOf(Choosing.NOTHING) }
+    var startAfterModel by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf("") }
+    // Until one is picked here, the model used last; a key added a moment ago counts too.
+    val model = keyId?.takeIf { id -> keys.any { it.id == id && it.enabled } }?.let { key -> modelId?.let { ModelRef(key, it) } } ?: remember(keys) { usableModel(graph) }
+
+    fun start(with: ModelRef) {
+        val project = graph.projects.create(projectName(request), system.ifWeb(kind), template.ifWeb(kind), with, kind)
+        graph.settings.used(with)
+        graph.runs.session(project.id).send(request.trim())
+        request = ""
+        template = null
+        askForNotifications()
+        onOpen(project.id)
+    }
+
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val project = graph.projects.create(fileName(context, uri), system.ifWeb(kind), template.ifWeb(kind), model, kind)
+        scope.launch {
+            val problem = withContext(Dispatchers.IO) {
+                try {
+                    val input = context.contentResolver.openInputStream(uri) ?: throw IOException("the file could not be opened")
+                    val folder = graph.projects.folder(project.id)
+                    val result = input.use { ProjectZip.import(it, folder.files) }
+                    folder.versions.save("Imported")
+                    if (result.skipped.isEmpty()) null else "Imported ${result.imported} files. Skipped ${result.skipped.size} with unsafe names."
+                } catch (e: FileRuleException) {
+                    graph.deleteProject(project.id)
+                    e.message
+                } catch (e: IOException) {
+                    graph.deleteProject(project.id)
+                    "This file could not be read: ${e.message}"
+                }
+            }
+            problem?.let { messages(it) }
+            if (graph.projects.get(project.id) != null) onOpen(project.id)
+        }
+    }
+
+    when (choosing) {
+        Choosing.MODEL -> return ModelPicker(
+            model,
+            onPick = {
+                keyId = it.keyId
+                modelId = it.modelId
+                choosing = Choosing.NOTHING
+                if (startAfterModel) start(it)
+            },
+            onBack = { choosing = Choosing.NOTHING }, onAddKey = onAddKey,
+        )
+        Choosing.SYSTEM -> return DesignSystemPicker(
+            system,
+            onPick = {
+                system = it
+                choosing = Choosing.NOTHING
+            },
+            onBack = { choosing = Choosing.NOTHING },
+        )
+        Choosing.TEMPLATE -> return TemplatePicker(
+            template,
+            onPick = {
+                template = it
+                choosing = Choosing.NOTHING
+            },
+            onBack = { choosing = Choosing.NOTHING },
+        )
+        Choosing.NOTHING -> Unit
+    }
+
+    /** Takes a template with its example request, unless the person has already written their own. */
+    fun take(next: Template) {
+        val own = request.isNotBlank() && graph.catalogue.index.templates.none { it.starter == request }
+        if (template == next.id) {
+            template = null
+            if (!own) request = ""
+        } else {
+            template = next.id
+            if (!own) request = next.starter
+        }
+    }
+
+    val words = search.trim().lowercase().split(' ')
+    val shown = projects.filter { project -> words.all { it in project.name.lowercase() } }
     Scaffold(
         topBar = {
             OpdBar("OPD Code", grid.canScrollBackward, onBack = null) {
                 IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings and keys") }
-            }
-        },
-        floatingActionButton = {
-            if (projects.isNotEmpty()) {
-                ExtendedFloatingActionButton(onClick = onNew, icon = { Icon(Icons.Outlined.Add, contentDescription = "New project") }, text = { Text("New project") })
+                HomeMenu(
+                    onEmpty = { onOpen(graph.projects.create("New project", system.ifWeb(kind), template.ifWeb(kind), model, kind).id) },
+                    onImport = { import.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                )
             }
         },
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
-        if (projects.isEmpty()) {
-            Column(Modifier.padding(padding).fillMaxSize()) {
-                UsageStrip(onKeys, Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm))
-                EmptyState(
-                    "Nothing built yet", "Describe a website, a script, a game or an app in any language, and a model writes the files while you watch.",
-                    Icons.Outlined.Code, "New project", onNew, Modifier.weight(1f).fillMaxWidth(),
-                )
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(156.dp), state = grid, modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+            contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = OpdSpacing.xxl),
+        ) {
+            wide("compose") {
+                Centered {
+                    Text(
+                        "What should we make?", style = MaterialTheme.typography.headlineLarge,
+                        modifier = Modifier.padding(top = OpdSpacing.sm, bottom = OpdSpacing.lg).semantics { heading() },
+                    )
+                    Request(request, { request = it }, kind, { kind = it }, canStart = request.isNotBlank(), onStart = {
+                        if (model != null) {
+                            start(model)
+                        } else {
+                            startAfterModel = true
+                            choosing = Choosing.MODEL
+                        }
+                    }) {
+                        ChoiceChips(
+                            model = model, system = system, template = template, web = kind == ProjectKind.WEB,
+                            onModel = {
+                                startAfterModel = false
+                                choosing = Choosing.MODEL
+                            },
+                            onSystem = { choosing = Choosing.SYSTEM }, onTemplate = { choosing = Choosing.TEMPLATE },
+                            surface = MaterialTheme.colorScheme.surfaceContainer,
+                        )
+                    }
+                }
             }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(320.dp), state = grid, modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(OpdSpacing.lg, OpdSpacing.md, OpdSpacing.lg, OpdSpacing.xxl * 3),
-                verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm), horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+            if (kind == ProjectKind.WEB) {
+                wide("templates") {
+                    Column(Modifier.bleed(EDGE)) {
+                        ShelfTitle("Start from a template", "See all") { choosing = Choosing.TEMPLATE }
+                        TemplateShelf(graph.catalogue.index.templates, template, ::take)
+                    }
+                }
+            } else {
+                wide("ideas") {
+                    Centered {
+                        Text("Try one of these", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = OpdSpacing.xl, bottom = OpdSpacing.sm).semantics { heading() })
+                        Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) { IDEAS.forEach { idea -> Idea(idea) { request = idea } } }
+                    }
+                }
+            }
+            if (keys.any { it.enabled }) wide("usage") { UsageStrip(onKeys, Modifier.padding(start = SIDE, end = SIDE, top = OpdSpacing.xl)) }
+            if (projects.isNotEmpty()) {
+                wide("projects") {
+                    Column(Modifier.padding(horizontal = SIDE)) {
+                        Text("Your projects", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = OpdSpacing.xl, bottom = OpdSpacing.md).semantics { heading() })
+                        if (projects.size >= SEARCH_FROM) SearchField(search, { search = it }, "Search projects", Modifier.padding(bottom = OpdSpacing.md))
+                        if (shown.isEmpty()) Quiet("No project has that name.")
+                    }
+                }
+                items(shown, key = { it.id }) { project ->
+                    ProjectCard(project, active.firstOrNull { it.projectId == project.id }, Modifier.animateItem().padding(OpdSpacing.sm)) { onOpen(project.id) }
+                }
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.wide(key: String, content: @Composable () -> Unit) = item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+
+/** Lets a row that scrolls sideways reach the screen's edges in spite of the grid's margin. */
+private fun Modifier.bleed(by: Dp) = layout { measurable, constraints ->
+    val extra = by.roundToPx()
+    val wide = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + 2 * extra, maxWidth = constraints.maxWidth + 2 * extra))
+    layout(constraints.maxWidth, wide.height) { wide.place(-extra, 0) }
+}
+
+/** Keeps text and fields at a readable width on a tablet. */
+@Composable
+private fun Centered(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = SIDE)) { content() }
+    }
+}
+
+/** The one thing this screen is for: a sentence, the choices that shape it, and the button. */
+@Composable
+private fun Request(
+    text: String, onText: (String) -> Unit, kind: ProjectKind, onKind: (ProjectKind) -> Unit, canStart: Boolean, onStart: () -> Unit, chips: @Composable () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(color = scheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Column {
+            TextField(
+                value = text, onValueChange = onText, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 10,
+                placeholder = {
+                    Text(if (kind == ProjectKind.WEB) "Describe a page or an app: who it is for, what is on it, how it should feel" else "Describe a script, a game, a bot or a library, in any language")
+                },
+                textStyle = MaterialTheme.typography.bodyLarge,
+                keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                ),
+            )
+            Box(Modifier.padding(horizontal = OpdSpacing.md)) { chips() }
+            Row(
+                Modifier.fillMaxWidth().padding(OpdSpacing.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
-                item(key = "usage", span = { GridItemSpan(maxLineSpan) }) { UsageStrip(onKeys, Modifier.padding(bottom = OpdSpacing.sm)) }
-                items(projects, key = { it.id }) { project ->
-                    ProjectCard(project, active.firstOrNull { it.projectId == project.id }) { onOpen(project.id) }
+                OpdSegmentedChoice(KINDS.map { it.second }, KINDS.indexOfFirst { it.first == kind }, { onKind(KINDS[it].first) }, Modifier.weight(1f), track = scheme.surfaceContainerHigh)
+                Button(onClick = onStart, enabled = canStart, shape = MaterialTheme.shapes.medium, modifier = Modifier.heightIn(min = 56.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
+                    Text("Build it")
+                    Icon(Icons.Outlined.ArrowUpward, contentDescription = null, modifier = Modifier.padding(start = OpdSpacing.sm).size(18.dp))
                 }
             }
         }
@@ -89,18 +334,87 @@ fun ProjectsScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onSettings: () -
 }
 
 @Composable
-private fun ProjectCard(project: Project, run: ActiveRun?, onOpen: () -> Unit) {
-    val catalogue = LocalGraph.current.catalogue
-    val system = catalogue.system(project.designSystem)
-    OpdCard(onClick = onOpen) {
-        Column(Modifier.padding(OpdSpacing.lg), verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-            Text(project.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-                val facts = listOfNotNull(timeAgo(project.updated), "Code".takeIf { project.kind == ProjectKind.CODE }, system?.name, catalogue.template(project.template)?.name)
-                Quiet(facts.joinToString(" · "), Modifier.weight(1f))
-                if (system != null) Swatches(system.swatches, 16)
+private fun ShelfTitle(title: String, action: String, onAction: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = EDGE + SIDE, end = OpdSpacing.sm, top = OpdSpacing.lg), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+        TextButton(onClick = onAction) { Text(action) }
+    }
+}
+
+@Composable
+private fun TemplateShelf(templates: List<Template>, selected: String?, onPick: (Template) -> Unit) {
+    // The most telling pictures first; the full list keeps the catalogue's order.
+    val shelf = remember(templates) { templates.sortedBy { template -> SHELF.indexOf(template.id).let { if (it < 0) SHELF.size else it } } }
+    LazyRow(contentPadding = PaddingValues(horizontal = EDGE + SIDE, vertical = OpdSpacing.xs), horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md)) {
+        items(shelf, key = { it.id }) { template ->
+            val chosen = template.id == selected
+            Surface(
+                onClick = { onPick(template) }, color = Color.Transparent, shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.width(196.dp).semantics { this.selected = chosen },
+            ) {
+                Column {
+                    TemplateCover(
+                        template.id,
+                        Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(MaterialTheme.shapes.medium)
+                            .border(if (chosen) 3.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium),
+                    )
+                    Text(
+                        template.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = OpdSpacing.xs, vertical = OpdSpacing.sm),
+                    )
+                }
             }
-            if (run != null) StatusPill(run.doing, if (run.waiting) StatusTone.Success else StatusTone.Active)
         }
     }
+}
+
+@Composable
+private fun Idea(text: String, onUse: () -> Unit) {
+    Surface(onClick = onUse, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.heightIn(min = OpdSpacing.touchTarget).padding(OpdSpacing.lg))
+    }
+}
+
+@Composable
+private fun HomeMenu(onEmpty: () -> Unit, onImport: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More ways to start") }
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem({ Text("Start with an empty project") }, onClick = {
+                open = false
+                onEmpty()
+            })
+            DropdownMenuItem({ Text("Import a project from a zip file") }, onClick = {
+                open = false
+                onImport()
+            })
+        }
+    }
+}
+
+private val KINDS = listOf(ProjectKind.WEB to "Website", ProjectKind.CODE to "Any code")
+private val SHELF = listOf("gamified-app", "waitlist-page", "mobile-onboarding", "web-prototype-taste-brutalist", "mobile-app", "kami-landing", "dashboard", "contact-widget")
+private val IDEAS = listOf(
+    "A Python script that reads expenses from a CSV file, adds them up per month and draws a chart",
+    "A snake game in JavaScript that keeps the high score",
+    "A Kotlin Android app that reminds me to drink water",
+)
+
+/** Design choices belong to websites; a code project starts without them. */
+private fun String?.ifWeb(kind: ProjectKind): String? = takeIf { kind == ProjectKind.WEB }
+
+/** The model used last, unless its key is gone or off. */
+private fun usableModel(graph: AppGraph): ModelRef? {
+    val enabled = graph.keys.keys.value.filter { it.enabled }.map { it.id }.toSet()
+    return graph.settings.settings.value.recents.firstOrNull { it.keyId in enabled }
+}
+
+private fun fileName(context: android.content.Context, uri: Uri): String {
+    val columns = arrayOf(android.provider.OpenableColumns.DISPLAY_NAME)
+    val name = runCatching {
+        context.contentResolver.query(uri, columns, null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull()
+    return name?.substringBeforeLast('.')?.ifBlank { null } ?: "Imported project"
 }

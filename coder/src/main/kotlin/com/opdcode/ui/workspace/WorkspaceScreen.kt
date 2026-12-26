@@ -1,5 +1,6 @@
 package com.opdcode.ui.workspace
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,6 +48,7 @@ import com.opdcode.engine.agent.ImageRef
 import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.files.FileEntry
 import com.opdcode.engine.net.ErrorFix
+import com.opdcode.engine.preview.Runner
 import com.opdcode.run.Notices
 import com.opdcode.ui.Navigator
 import com.opdcode.ui.Screen
@@ -59,6 +61,7 @@ import com.opdcode.ui.common.OpdBar
 import com.opdcode.ui.common.TextDialog
 import com.opdcode.ui.models.ModelPicker
 import com.opdcode.ui.projects.Choosing
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,13 +88,26 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
     val lists by graph.models.lists.collectAsState()
     val files by produceState(emptyList<FileEntry>(), session, revision) { value = withContext(Dispatchers.IO) { session.files.list() } }
 
+    val offers = remember(files) { Runner.offers(files.map { it.path }) }
+
     var tab by rememberSaveable { mutableStateOf(Tab.CHAT) }
     var text by rememberSaveable { mutableStateOf("") }
     var imageNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var choosing by rememberSaveable { mutableStateOf(Choosing.NOTHING) }
+    var restyle by rememberSaveable { mutableStateOf<String?>(null) }
+    var full by rememberSaveable { mutableStateOf(false) }
     val images = imageNames.map { ImageRef(it, "image/jpeg") }
     val askForNotifications = rememberNotificationRequest()
-    val controller = remember(session) { PreviewController(context, session.server) }
+    val scope = graph.scope
+    val controller = remember(session) {
+        PreviewController(context, session.server) { picture ->
+            // Drawn on the main thread, as a view must be; packed and written off it.
+            scope.launch(Dispatchers.IO) {
+                val jpeg = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 86, it) }.toByteArray()
+                graph.projects.setCover(projectId, jpeg)
+            }
+        }
+    }
     DisposableEffect(controller) { onDispose { controller.destroy() } }
     LaunchedEffect(projectId, run.running) { Notices(context).clear(projectId) }
 
@@ -108,6 +124,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
         Choosing.SYSTEM -> return DesignSystemPicker(
             project.designSystem,
             onPick = { id ->
+                if (id != project.designSystem) restyle = graph.catalogue.system(id)?.name
                 graph.projects.update(projectId) { it.copy(designSystem = id) }
                 choosing = Choosing.NOTHING
             },
@@ -133,6 +150,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
         session.send(message.trim(), images)
         text = ""
         imageNames = emptyList()
+        restyle = null
         tab = Tab.CHAT
         askForNotifications()
     }
@@ -146,6 +164,12 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
 
     val sharing = rememberSharing(session, project.name)
     BackHandler(enabled = tab != Tab.CHAT) { if (tab != Tab.PREVIEW || !controller.goBack()) tab = Tab.CHAT }
+    BackHandler(enabled = full) { if (!controller.goBack()) full = false }
+
+    if (full && controller.page != null) {
+        FullScreenPage(controller) { full = false }
+        return
+    }
 
     Scaffold(
         topBar = {
@@ -173,10 +197,13 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                     session, log ?: ChatLog(), run, graph.catalogue.template(project.template)?.starter, Modifier.weight(1f),
                     onStarter = { text = it }, onFix = { fix(it) },
                     onUndo = { turn -> session.undo(turn) { messages(it) } },
+                    result = if (offers.isEmpty()) null else if (project.kind == ProjectKind.CODE) "Open it" else "See the page",
+                    onResult = { tab = Tab.PREVIEW },
                 )
                 val model = remember(project.model, lists) { project.model?.let(graph.models::find) }
                 Composer(
                     session, run, text, { text = it }, images, { added -> imageNames = added.map { it.name } }, canSee = model != null && model.vision != false,
+                    suggestions = if (run.running || run.pause != null || offers.isEmpty() || log?.turns.isNullOrEmpty()) emptyList() else suggestions(project.kind, restyle),
                     chips = {
                         ChoiceChips(
                             project.model, project.designSystem, project.template, enabled = !run.running, web = project.kind == ProjectKind.WEB,
@@ -193,7 +220,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                 }
             }
         }
-        val preview: @Composable (Modifier) -> Unit = { modifier -> PreviewPane(controller, files, revision, run.running, { path -> session.files.readText(path) }, ::send, modifier) }
+        val preview: @Composable (Modifier) -> Unit = { modifier -> PreviewPane(controller, files, revision, run.running, { path -> session.files.readText(path) }, ::send, onFull = { full = true }, modifier) }
         val code: @Composable (Modifier) -> Unit = { modifier -> CodePane(session, files, revision, run.running, sharing::shareFile, onShow = { path ->
             controller.open(revision, path)
             tab = Tab.PREVIEW

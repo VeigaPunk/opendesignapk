@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
                 val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            OpdTheme(darkTheme = dark) {
+            OpdTheme(darkTheme = dark, mono = settings.mono) {
                 CompositionLocalProvider(LocalGraph provides graph) {
                     val project by requested.collectAsState()
                     CoderApp(project, onRequestHandled = { requested.value = null })

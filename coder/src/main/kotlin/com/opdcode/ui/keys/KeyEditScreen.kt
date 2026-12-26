@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -45,9 +46,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -72,6 +75,7 @@ import com.opdcode.ui.common.LocalGraph
 import com.opdcode.ui.common.LocalMessages
 import com.opdcode.ui.common.OpdBar
 import com.opdcode.ui.common.Quiet
+import com.opdcode.ui.common.TemplateCover
 import com.opdcode.ui.common.openInBrowser
 import kotlinx.coroutines.launch
 
@@ -219,7 +223,10 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
                 modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
-                if (firstRun) Introduction()
+                if (firstRun) {
+                    Introduction()
+                    Gallery()
+                }
                 if (existing == null) {
                     FilledTonalButton(onClick = ::paste, enabled = !checking, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -322,12 +329,27 @@ private fun Introduction() {
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
         Text(
             "Describe it. Watch it get built on your phone.",
-            style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() },
         )
         Text(
             "A website, a script, an app: anything made of code. Bring your own key. Requests go straight from this phone to the provider, which bills you; there is no account and no server in between.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** What comes out of the app, before anything is asked of the person. */
+@Composable
+private fun Gallery() {
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "Examples: a habit app, a waitlist page, a conference page and a meditation app" },
+        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+    ) {
+        listOf("gamified-app", "waitlist-page", "web-prototype-taste-brutalist", "mobile-onboarding").chunked(2).forEachIndexed { index, column ->
+            Column(Modifier.weight(1f).padding(top = if (index == 0) 0.dp else OpdSpacing.xl), verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+                column.forEach { TemplateCover(it, Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(MaterialTheme.shapes.medium)) }
+            }
+        }
     }
 }
 

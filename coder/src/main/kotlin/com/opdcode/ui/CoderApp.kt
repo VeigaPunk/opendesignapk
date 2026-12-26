@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,8 +32,7 @@ import com.opdcode.ui.common.LocalMessages
 import com.opdcode.ui.common.Messages
 import com.opdcode.ui.keys.KeyEditScreen
 import com.opdcode.ui.keys.KeysScreen
-import com.opdcode.ui.projects.NewProjectScreen
-import com.opdcode.ui.projects.ProjectsScreen
+import com.opdcode.ui.projects.HomeScreen
 import com.opdcode.ui.settings.SettingsScreen
 import com.opdcode.ui.workspace.VersionsScreen
 import com.opdcode.ui.workspace.WorkspaceScreen
@@ -76,7 +77,12 @@ fun CoderApp(requestedProject: String?, onRequestHandled: () -> Unit) {
             Box {
                 AnimatedContent(
                     targetState = navigator.stack,
-                    transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(90)) },
+                    // A deeper screen comes in from the right and leaves the same way.
+                    transitionSpec = {
+                        val way = if (targetState.size >= initialState.size) 1 else -1
+                        (fadeIn(tween(220)) + slideInHorizontally(tween(280)) { way * it / 12 }) togetherWith
+                            (fadeOut(tween(120)) + slideOutHorizontally(tween(280)) { -way * it / 24 })
+                    },
                     contentKey = { it.last() },
                     label = "screen",
                 ) { stack ->
@@ -97,15 +103,11 @@ private fun Show(screen: Screen, navigator: Navigator) {
     when (screen) {
         Screen.Welcome -> KeyEditScreen(
             keyId = null, firstRun = true, onBack = null,
-            onSaved = { navigator.reset(Screen.Projects, Screen.NewProject) }, onSkip = { navigator.reset(Screen.Projects) },
+            onSaved = { navigator.reset(Screen.Projects) }, onSkip = { navigator.reset(Screen.Projects) },
         )
-        Screen.Projects -> ProjectsScreen(
-            onOpen = { navigator.open(Screen.Workspace(it)) }, onNew = { navigator.open(Screen.NewProject) },
-            onSettings = { navigator.open(Screen.Settings) }, onKeys = { navigator.open(Screen.Keys) },
-        )
-        Screen.NewProject -> NewProjectScreen(
-            onBack = back, onCreated = { navigator.reset(Screen.Projects, Screen.Workspace(it)) },
-            onAddKey = { navigator.open(Screen.EditKey(null)) },
+        Screen.Projects -> HomeScreen(
+            onOpen = { navigator.open(Screen.Workspace(it)) }, onSettings = { navigator.open(Screen.Settings) },
+            onKeys = { navigator.open(Screen.Keys) }, onAddKey = { navigator.open(Screen.EditKey(null)) },
         )
         is Screen.Workspace -> WorkspaceScreen(screen.projectId, navigator)
         is Screen.Versions -> VersionsScreen(screen.projectId, back)
