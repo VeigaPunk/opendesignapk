@@ -20,6 +20,8 @@
 
     <!-- Package visibility: without these, a share lookup sees no other app on Android 11 and later. -->
     <queries>
+        <!-- The sister app, so that Design can open it when it is installed. -->
+        <package android:name="com.opdcode" />
         <intent>
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="video/*" />

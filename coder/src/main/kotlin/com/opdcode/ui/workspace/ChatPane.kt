@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -84,6 +85,7 @@ private const val STEPS_SHOWN = 4
 fun ChatPane(
     session: ProjectSession, log: ChatLog, run: RunState, starter: String?, modifier: Modifier = Modifier,
     onStarter: (String) -> Unit, onFix: (ErrorFix) -> Unit, onUndo: (Long) -> Unit,
+    result: String? = null, onResult: () -> Unit = {},
 ) {
     val items = remember(log, run.running) { chatItems(log, run.running) }
     val list = rememberLazyListState()
@@ -119,7 +121,7 @@ fun ChatPane(
                     is ChatItem.Said -> SaidBubble(session, item)
                     is ChatItem.Answer -> AnswerText(item)
                     is ChatItem.Steps -> StepList(item.calls)
-                    is ChatItem.Summary -> SummaryRow(item, canUndo = item.undoable && !run.running) { onUndo(item.turnId) }
+                    is ChatItem.Summary -> SummaryRow(item, canUndo = item.undoable && !run.running, result.takeIf { item == items.last() && item.undoable }, onResult) { onUndo(item.turnId) }
                 }
             }
         }
@@ -222,16 +224,27 @@ private fun StepRow(call: CallRecord) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SummaryRow(item: ChatItem.Summary, canUndo: Boolean, onUndo: () -> Unit) {
+private fun SummaryRow(item: ChatItem.Summary, canUndo: Boolean, result: String?, onResult: () -> Unit, onUndo: () -> Unit) {
     val used = listOfNotNull(
         item.model.ifEmpty { null },
         if (item.input + item.output > 0) "${shortCount(item.input)} in, ${shortCount(item.output)} out" else null,
         item.costUsd?.let { "about ${dollars(it)}" },
     ).joinToString(" · ")
-    FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
         if (item.unchanged) Text("No files were changed", style = MaterialTheme.typography.bodySmall)
+        // The last answer leads to what it made; the earlier ones only offer the way back.
+        if (result != null || canUndo) {
+            FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+                if (result != null) {
+                    Button(onClick = onResult, modifier = Modifier.heightIn(min = OpdSpacing.touchTarget)) {
+                        Icon(Icons.Outlined.Visibility, contentDescription = null, modifier = Modifier.padding(end = OpdSpacing.sm).size(18.dp))
+                        Text(result)
+                    }
+                }
+                if (canUndo) TextButton(onClick = onUndo) { Text("Undo these changes") }
+            }
+        }
         if (used.isNotEmpty()) Quiet(used)
-        if (canUndo) TextButton(onClick = onUndo) { Text("Undo these changes") }
     }
 }
 

@@ -1,6 +1,7 @@
 package com.opdcode
 
 import android.content.Context
+import com.opdcode.data.Covers
 import com.opdcode.data.KeyRing
 import com.opdcode.data.KeystoreSecretCipher
 import com.opdcode.data.ModelLibrary
@@ -45,6 +46,7 @@ class AppGraph(
     val ledger = UsageLedger(root)
     val usage = UsageBoard(root, keys, client)
     val projects = ProjectStore(File(root, "projects"))
+    val covers = Covers({ context.assets.open("od/covers/$it.webp") }, projects)
     val runs = RunManager(context, this)
 
     fun previewChecker(server: PreviewServer): PreviewChecker = checker(server)

@@ -8,6 +8,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -18,7 +23,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.opdapk.core.designsystem.theme.OpdTheme
@@ -62,6 +69,9 @@ class ScreensTest {
         OpdTheme { CompositionLocalProvider(LocalGraph provides graph) { CoderApp(null) {} } }
     }
 
+    /** The field for the request on the home screen. */
+    private fun request() = compose.onNode(hasSetTextAction())
+
     private fun waitForText(text: String) = compose.waitUntil(10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun `from a fresh install to a built page with nothing but a key`() {
@@ -75,10 +85,10 @@ class ScreensTest {
         provider.answer(200, """{"data":[{"id":"maker-1"}]}""")
         compose.onNodeWithText("Check key and start").performScrollTo().performClick()
 
-        waitForText("What should it be?")
-        compose.onNodeWithText("Pick a model and build").assertIsNotEnabled()
-        compose.onNodeWithText("What should it be?").performTextInput("A bakery page")
-        compose.onNodeWithText("Pick a model and build").assertIsEnabled().performClick()
+        waitForText("What should we make?")
+        compose.onNodeWithText("Build it").assertIsNotEnabled()
+        request().performTextInput("A bakery page")
+        compose.onNodeWithText("Build it").assertIsEnabled().performClick()
         waitForText("maker-1")
         provider.stream(
             """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"write_file","arguments":${JsonPrimitive(json("path" to "index.html", "content" to "<h1>Bread</h1>"))}}}]},"finish_reason":"tool_calls"}]}""",
@@ -89,6 +99,9 @@ class ScreensTest {
         waitForText("Your bakery page is ready.")
         compose.onNodeWithText("Wrote index.html").assertIsDisplayed()
         compose.onNodeWithText("Undo these changes").assertIsDisplayed()
+        compose.onNodeWithText("See the page").assertIsDisplayed()
+        compose.onNodeWithText("Refine the design").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Look at the page the way a demanding designer would", substring = true)).assertExists()
         compose.onNodeWithText("Code").performClick()
         waitForText("index.html")
         compose.onNodeWithText("index.html").performClick()
@@ -130,8 +143,7 @@ class ScreensTest {
         graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
         val restoration = StateRestorationTester(compose)
         restoration.setContent { OpdTheme { CompositionLocalProvider(LocalGraph provides graph) { CoderApp(null) {} } } }
-        compose.onNodeWithText("New project").performClick()
-        compose.onNodeWithText("What should it be?").performTextInput("A tea shop")
+        request().performTextInput("A tea shop")
         compose.onNodeWithText("Design system").performClick()
         compose.onNodeWithText("Neutral Modern").performClick()
         restoration.emulateSavedInstanceStateRestore()
@@ -175,12 +187,47 @@ class ScreensTest {
     @Test fun `a code project has no design choices and a Run tab`() {
         graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
         show()
-        compose.onNodeWithText("New project").performClick()
         compose.onNodeWithText("Any code").performClick()
         compose.onNodeWithText("Design system").assertDoesNotExist()
-        compose.onNodeWithText("Start with an empty project").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("More ways to start").performClick()
+        compose.onNodeWithText("Start with an empty project").performClick()
         compose.onNodeWithText("Run").performClick()
         waitForText("Nothing to show yet")
         assertEquals(com.opdcode.engine.agent.ProjectKind.CODE, graph.projects.projects.value.single().kind)
+    }
+
+    @Test fun `a template brings its example but leaves the person's own words alone`() {
+        show()
+        compose.onNodeWithText("Look around first").performScrollTo().performClick()
+        val starter = graph.catalogue.template("waitlist-page")!!.starter
+        compose.onNodeWithText("Waitlist").performClick()
+        request().assertTextContains(starter)
+        compose.onNodeWithText("Gamified app").performClick()
+        request().assertTextContains(graph.catalogue.template("gamified-app")!!.starter)
+        request().performTextReplacement("Mine")
+        compose.onNodeWithText("Waitlist").performClick()
+        request().assertTextContains("Mine")
+    }
+
+    @Test fun `a project can be pinned, copied and deleted from the home screen`() {
+        graph.projects.create("Older", null, null, null).let { graph.projects.folder(it.id).files.write("index.html", "<h1>Old</h1>".toByteArray()) }
+        Thread.sleep(5)
+        graph.projects.create("Newer", null, null, null)
+        show()
+        fun choose(entry: String) {
+            compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What should we make?") or hasText("Your projects")))
+                .performScrollToNode(hasContentDescription("Options for Older"))
+            compose.onNodeWithContentDescription("Options for Older").performClick()
+            compose.onNodeWithText(entry).performClick()
+        }
+        choose("Pin to the top")
+        assertEquals(listOf("Older", "Newer"), graph.projects.projects.value.map { it.name })
+        choose("Duplicate")
+        compose.waitUntil(5_000) { graph.projects.projects.value.size == 3 }
+        val copy = graph.projects.projects.value.single { it.name == "Older copy" }
+        assertEquals("<h1>Old</h1>", graph.projects.folder(copy.id).files.readText("index.html"))
+        choose("Delete")
+        compose.onNode(hasText("Delete") and hasClickAction()).performClick()
+        assertEquals(setOf("Newer", "Older copy"), graph.projects.projects.value.map { it.name }.toSet())
     }
 }

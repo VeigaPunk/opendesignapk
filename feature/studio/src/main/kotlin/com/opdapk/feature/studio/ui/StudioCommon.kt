@@ -174,7 +174,7 @@ fun BudgetLine(budget: BudgetStatus?, modifier: Modifier = Modifier) {
     val allowance = budget?.paidPerDay
     val remaining = budget?.remaining
     val text = when {
-        LocalStandaloneMode.current != null -> "Charged to your Open Design account. You see the price before it is sent."
+        LocalStandaloneMode.current != null -> "Charged to your Open Design account. You see the price first."
         budget == null -> "Today's paid allowance is unknown."
         allowance == null -> "The gateway publishes no daily allowance."
         remaining == 0 -> "Today's $allowance paid generations are used up."
@@ -211,7 +211,7 @@ fun TagChip(text: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
         Text(

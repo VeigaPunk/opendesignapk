@@ -200,11 +200,17 @@ fun SettingsScreen(
                         scope.launch { graph.settings.setThemeMode(ThemeMode.entries[index]) }
                     },
                 )
+                Text("Text", style = MaterialTheme.typography.titleSmall)
+                OpdSegmentedChoice(
+                    options = listOf("Easy to read", "Code font"),
+                    selectedIndex = if (settings.codeFont) 1 else 0,
+                    onSelect = { index -> scope.launch { graph.settings.setCodeFont(index == 1) } },
+                )
                 val dynamicSupported = android.os.Build.VERSION.SDK_INT >= 31
                 OpdSwitchRow(
                     title = "Match the wallpaper",
                     subtitle = if (dynamicSupported) {
-                        "Use the system's material colours instead of the studio palette."
+                        "Take the colours of your wallpaper instead of the app's own."
                     } else {
                         "Available on Android 12 and later."
                     },

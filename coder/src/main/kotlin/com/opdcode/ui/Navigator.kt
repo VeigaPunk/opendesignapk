@@ -13,7 +13,6 @@ import kotlinx.serialization.Serializable
 sealed interface Screen {
     @Serializable data object Welcome : Screen
     @Serializable data object Projects : Screen
-    @Serializable data object NewProject : Screen
     @Serializable data class Workspace(val projectId: String) : Screen
     @Serializable data class Versions(val projectId: String) : Screen
     @Serializable data object Keys : Screen

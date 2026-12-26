@@ -89,7 +89,7 @@ internal fun StudioScreen(
         StudioTabs(selected = state.tab, onSelect = viewModel::selectTab)
         when (state.tab) {
             StudioTab.GENERATE -> CatalogueGate(state, ready = state.models.isNotEmpty(), onRetry = viewModel::refresh) {
-                GenerateTab(state = state, viewModel = viewModel)
+                GenerateTab(state = state, viewModel = viewModel, api = api)
             }
 
             StudioTab.JOBS -> JobsTab(

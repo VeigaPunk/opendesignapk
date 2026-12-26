@@ -36,6 +36,7 @@ import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.designsystem.theme.kindHue
 import com.opdapk.core.model.AssetKind
 
 /**
@@ -64,18 +65,19 @@ fun AssetThumbnail(
         model?.let { buildImageRequest(context, it, headers) }
     }
     var failed by remember(request) { mutableStateOf(false) }
+    val hue = kindHue(kind)
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            .background(if (request == null || failed) hue.container else MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
         if (request == null || failed) {
             Icon(
                 imageVector = fallbackGlyph(kind),
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = hue.content,
                 modifier = Modifier.size(32.dp),
             )
         } else {

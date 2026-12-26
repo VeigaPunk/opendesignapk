@@ -145,7 +145,10 @@ def main() -> None:
     commit = subprocess.run(
         ["git", "-C", str(source), "rev-parse", "HEAD"], capture_output=True, text=True, check=True,
     ).stdout.strip()
-    shutil.rmtree(OUT, ignore_errors=True)
+    # The template pictures are made by template-covers.cjs, which has to run again after this.
+    for old in OUT.iterdir() if OUT.is_dir() else []:
+        if old.name != "covers":
+            shutil.rmtree(old) if old.is_dir() else old.unlink()
 
     systems = []
     for origin, slugs in SYSTEMS.items():

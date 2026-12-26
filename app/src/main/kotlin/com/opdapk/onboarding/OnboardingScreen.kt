@@ -1,10 +1,11 @@
 package com.opdapk.onboarding
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,10 +17,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,22 +30,25 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.opdapk.R
+import com.opdapk.core.designsystem.components.ArtStyle
+import com.opdapk.core.designsystem.components.ArtStyleScene
 import com.opdapk.core.designsystem.theme.OpdSpacing
 
 /**
- * First run: what this app is, what it needs from the host, the two ways to pair with one, and the
- * two ways in that need no host at all: an Open Design key on this phone, or Open Design's own web app.
+ * First run: what this app makes, shown before it is explained, and the ways in. A person's own Open
+ * Design key needs nothing but this phone, so it comes first; pairing with a computer follows with what
+ * that takes, and Open Design's own web app is there for everyone else.
  *
- * The whole column scrolls, and no child claims the leftover height with `weight`, so a tall
- * headline at font scale 2.0 or a short landscape viewport still reaches both buttons. Insets are
- * applied before the scroll, so the scrollable area is the safe area.
+ * The whole column scrolls, and no child claims the leftover height with `weight`, so a tall headline
+ * at font scale 2.0 or a short landscape viewport still reaches every button. Insets are applied before
+ * the scroll, so the scrollable area is the safe area.
  */
 @Composable
 fun OnboardingScreen(
@@ -54,48 +58,23 @@ fun OnboardingScreen(
     onOpenCloud: () -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing),
             contentAlignment = Alignment.TopCenter,
         ) {
-            // On a tall phone the buttons sit at the bottom, near the thumb; on a tablet they stay with
-            // the text instead of drifting to the far edge.
-            val fillHeight = minOf(maxHeight, BUTTONS_AT_BOTTOM_MAX_HEIGHT)
             Column(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .heightIn(min = fillHeight)
-                    .padding(horizontal = OpdSpacing.xl)
-                    .padding(top = OpdSpacing.xxl, bottom = OpdSpacing.xl),
-                verticalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = OpdSpacing.xl, vertical = OpdSpacing.xl),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.xl),
             ) {
                 Introduction()
-                Column(
-                    modifier = Modifier.padding(top = OpdSpacing.xl),
-                    verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
-                ) {
-                    Button(
-                        onClick = onScan,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                    ) {
-                        Text("Scan the pairing code")
-                    }
-                    OutlinedButton(
-                        onClick = onManual,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                    ) {
-                        Text("Enter the address instead")
-                    }
-                    CloudOption(onUseKey, onOpenCloud)
-                }
+                KeyOption(onUseKey, onOpenCloud)
+                GatewayOption(onScan, onManual)
             }
         }
     }
@@ -108,49 +87,56 @@ private fun Introduction() {
             painter = painterResource(R.drawable.ic_open_design_mark),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(bottom = OpdSpacing.sm),
         )
         Text(
-            text = "Your studio, on your desk",
+            text = "Describe it. Get a picture, a clip or a sound.",
             style = MaterialTheme.typography.displaySmall,
             modifier = Modifier.semantics { heading() },
         )
-        Text(
-            text = "Make images and videos, run design projects and publish the results, all through " +
-                "a gateway on your own computer.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = "With a gateway your provider keys stay on that computer. This phone only sends it your requests.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        WhatYouNeed()
+        StyleWall()
     }
 }
 
-/** For someone with no gateway to pair with: their own key in this app, or Open Design in a browser tab. */
+/** One scene in every style the app offers: the quickest way to say what a prompt can change. */
 @Composable
-private fun CloudOption(onUseKey: () -> Unit, onOpenCloud: () -> Unit) {
+private fun StyleWall() {
+    Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+        ArtStyle.entries.chunked(ArtStyle.entries.size / 2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+                row.forEach { style ->
+                    ArtStyleScene(
+                        style = style,
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(0.92f)
+                            .clip(MaterialTheme.shapes.medium),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The way in that needs only this phone. */
+@Composable
+private fun KeyOption(onUseKey: () -> Unit, onOpenCloud: () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = OpdSpacing.sm),
-        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "No computer nearby? Make images, video and audio with your own Open Design account.",
-            style = MaterialTheme.typography.bodySmall,
+            text = "Works on this phone alone, with the key of your own Open Design account. You see the price of " +
+                "everything before you make it.",
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(bottom = OpdSpacing.xs),
         )
-        OutlinedButton(
+        Button(
             onClick = onUseKey,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp),
+                .heightIn(min = 56.dp),
         ) {
             Text("Use an Open Design key")
         }
@@ -165,14 +151,12 @@ private fun CloudOption(onUseKey: () -> Unit, onOpenCloud: () -> Unit) {
     }
 }
 
-private val BUTTONS_AT_BOTTOM_MAX_HEIGHT = 880.dp
-
-/** The three things that must be true before a pairing can succeed. */
+/** Pairing with a computer: what it adds, what must be true before it can succeed, and both ways to do it. */
 @Composable
-private fun WhatYouNeed() {
+private fun GatewayOption(onScan: () -> Unit, onManual: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(
@@ -182,13 +166,34 @@ private fun WhatYouNeed() {
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
         ) {
             Text(
-                text = "What a gateway needs",
+                text = "Have a gateway on your computer?",
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() },
             )
-            NeedRow(Icons.Outlined.Dns, "The gateway running on your computer.")
-            NeedRow(Icons.Outlined.Key, "A pairing code: run opdgw pair on that computer.")
-            NeedRow(Icons.Outlined.Usb, "This phone on the same network, or connected over USB.")
+            Text(
+                text = "Pair with it to run design projects, make covers and publish too. Your provider keys stay on " +
+                    "that computer.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            NeedRow(Icons.Outlined.Key, "Run opdgw pair on that computer to get a pairing code.")
+            NeedRow(Icons.Outlined.Usb, "Keep this phone on the same network, or connect it over USB.")
+            FilledTonalButton(
+                onClick = onScan,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp),
+            ) {
+                Text("Scan the pairing code")
+            }
+            OutlinedButton(
+                onClick = onManual,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp),
+            ) {
+                Text("Enter the address instead")
+            }
         }
     }
 }

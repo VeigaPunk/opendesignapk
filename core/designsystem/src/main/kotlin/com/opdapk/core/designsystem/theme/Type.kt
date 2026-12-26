@@ -1,17 +1,21 @@
 package com.opdapk.core.designsystem.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.opdapk.core.designsystem.R
 
 /**
- * The studio's signature family: JetBrains Mono Nerd Font Mono NL (no ligatures), bundled with
- * Regular, Medium, SemiBold and Bold upright and italic cuts.
+ * The family for code, file names, model names and prices: JetBrains Mono Nerd Font Mono NL (no
+ * ligatures), bundled with Regular, Medium, SemiBold and Bold upright and italic cuts. It is also
+ * the whole interface for people who choose the monospaced text style in Settings.
  */
 val OpdFontFamily = FontFamily(
     Font(R.font.jetbrains_mono_nl_regular, FontWeight.Normal, FontStyle.Normal),
@@ -24,15 +28,59 @@ val OpdFontFamily = FontFamily(
     Font(R.font.jetbrains_mono_nl_bold_italic, FontWeight.Bold, FontStyle.Italic),
 )
 
+/** Headlines and titles: Bricolage Grotesque, one variable file for every weight used here. */
+val OpdDisplayFamily = FontFamily(
+    variable(R.font.bricolage_grotesque, FontWeight.Medium),
+    variable(R.font.bricolage_grotesque, FontWeight.SemiBold),
+    variable(R.font.bricolage_grotesque, FontWeight.Bold),
+)
+
+/** Everything that is read or tapped: Instrument Sans. */
+val OpdTextFamily = FontFamily(
+    variable(R.font.instrument_sans, FontWeight.Normal),
+    variable(R.font.instrument_sans, FontWeight.Medium),
+    variable(R.font.instrument_sans, FontWeight.SemiBold),
+    variable(R.font.instrument_sans, FontWeight.Bold),
+    variable(R.font.instrument_sans_italic, FontWeight.Normal, FontStyle.Italic),
+    variable(R.font.instrument_sans_italic, FontWeight.Medium, FontStyle.Italic),
+    variable(R.font.instrument_sans_italic, FontWeight.Bold, FontStyle.Italic),
+)
+
+@OptIn(ExperimentalTextApi::class)
+private fun variable(resource: Int, weight: FontWeight, style: FontStyle = FontStyle.Normal) =
+    Font(resource, weight, style, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+
 /**
- * Editorial scale on [OpdFontFamily].
- *
- * Display and headline styles tighten tracking and open the leading so long titles read like a
- * magazine masthead; body styles loosen tracking for comfortable paragraphs; labels stay compact
- * with wide tracking so they read as metadata. Line height never drops below the font size, which
- * keeps the scale legible at font scale 2.0.
+ * The scale. Titles are set tight in the display family and reading text is open in the text
+ * family. Line height never drops below the font size, which keeps the scale legible at font scale
+ * 2.0.
  */
 val OpdTypography = Typography(
+    displayLarge = display(52.sp, 56.sp, (-1.4).sp),
+    displayMedium = display(44.sp, 48.sp, (-1.1).sp),
+    displaySmall = display(36.sp, 40.sp, (-0.9).sp),
+    headlineLarge = display(32.sp, 37.sp, (-0.7).sp),
+    headlineMedium = display(28.sp, 33.sp, (-0.55).sp),
+    headlineSmall = display(24.sp, 29.sp, (-0.4).sp),
+    titleLarge = display(21.sp, 27.sp, (-0.3).sp),
+    titleMedium = text(16.sp, 22.sp, FontWeight.SemiBold),
+    titleSmall = text(14.sp, 20.sp, FontWeight.SemiBold),
+    bodyLarge = text(16.sp, 24.sp),
+    bodyMedium = text(14.sp, 21.sp),
+    bodySmall = text(13.sp, 18.sp),
+    labelLarge = text(14.sp, 18.sp, FontWeight.Medium),
+    labelMedium = text(12.sp, 16.sp, FontWeight.Medium),
+    labelSmall = text(11.sp, 15.sp, FontWeight.Medium),
+)
+
+private fun display(size: TextUnit, line: TextUnit, tracking: TextUnit) =
+    TextStyle(fontFamily = OpdDisplayFamily, fontSize = size, lineHeight = line, fontWeight = FontWeight.SemiBold, letterSpacing = tracking)
+
+private fun text(size: TextUnit, line: TextUnit, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontFamily = OpdTextFamily, fontSize = size, lineHeight = line, fontWeight = weight, letterSpacing = 0.sp)
+
+/** The monospaced text style, for people who prefer the interface to look like their editor. */
+val OpdMonoTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = OpdFontFamily,
         fontSize = 57.sp,

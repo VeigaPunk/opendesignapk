@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,17 +77,22 @@ fun NeedsGatewayState(
     }
 }
 
-/** "Pair a gateway" and "Use Open Design on the web", for a place that has its own explanation. */
+/**
+ * "Pair a gateway" and "Use Open Design on the web", for a place that has its own explanation. With
+ * [quiet] neither is filled, for a place whose main action is something else.
+ */
 @Composable
-fun GatewayWaysForward(mode: StandaloneMode, modifier: Modifier = Modifier) {
+fun GatewayWaysForward(mode: StandaloneMode, modifier: Modifier = Modifier, quiet: Boolean = false) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-        Button(
-            onClick = mode.pairGateway,
-            modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
-        ) { Text("Pair a gateway") }
+        val full = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget)
+        if (quiet) {
+            FilledTonalButton(onClick = mode.pairGateway, modifier = full) { Text("Pair a gateway") }
+        } else {
+            Button(onClick = mode.pairGateway, modifier = full) { Text("Pair a gateway") }
+        }
         OutlinedButton(
             onClick = mode.openWeb,
-            modifier = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget),
+            modifier = full,
         ) { Text("Use Open Design on the web") }
     }
 }

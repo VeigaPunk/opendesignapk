@@ -1,37 +1,46 @@
 package com.opdapk.core.designsystem.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.theme.OpdSpacing
 
 /**
- * A single-choice segmented row that keeps every choice inside the screen.
+ * A single choice in a recessed track that keeps every option inside the screen.
  *
- * Material's row lays its children out at their intrinsic width. Three labels at font scale 2.0 can
- * be wider than the card that holds them, so the last option is cut where the row meets the screen
- * edge and cannot be read; forcing equal shares instead cuts a word such as "System" in half when
- * the selected check mark takes part of a narrow segment.
- *
- * This row measures its labels and picks the first layout that fits: equal shares when every label
- * fits its share, otherwise intrinsic widths when the whole row fits, and only then equal shares
- * with the selected check mark and extra padding dropped. A longer list keeps its intrinsic widths
- * and scrolls, because that is a list of values rather than a small choice.
+ * Labels are measured first, because three of them at font scale 2.0 can be wider than the card
+ * that holds them. The first layout that fits wins: equal shares, then shares in proportion to the
+ * labels, and only then equal shares in a smaller style. A longer list keeps its natural widths and
+ * scrolls, because that is a list of values rather than a small choice.
  */
 @Composable
 fun OpdSegmentedChoice(
@@ -40,6 +49,7 @@ fun OpdSegmentedChoice(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    track: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
     if (options.isEmpty()) return
     if (options.size > EQUAL_SHARE_LIMIT) {
@@ -49,6 +59,7 @@ fun OpdSegmentedChoice(
             onSelect = onSelect,
             modifier = modifier,
             enabled = enabled,
+            track = track,
         )
         return
     }
@@ -66,13 +77,13 @@ fun OpdSegmentedChoice(
                 ).size.width.toDp()
             }
         }
-        val required = labelWidths.mapIndexed { index, width ->
-            maxOf(SEGMENT_MIN_WIDTH, width + SEGMENT_SIDE_PADDING * 2 + if (index == selectedIndex) ICON_SPACE else 0.dp)
+        val required = labelWidths.map { width ->
+            maxOf(SEGMENT_MIN_WIDTH, width + SEGMENT_SIDE_PADDING * 2)
         }
         val layout = chooseSegmentedChoiceLayout(
             requiredWidthsDp = required.map { it.value },
-            slotWidthDp = (maxWidth / options.size).value,
-            rowWidthDp = maxWidth.value,
+            slotWidthDp = ((maxWidth - TRACK_PADDING * 2) / options.size).value,
+            rowWidthDp = (maxWidth - TRACK_PADDING * 2).value,
             spacingDp = SEGMENT_SPACING.value,
         )
         // A label that cannot fit a third of the row even at equal shares gets the compact style
@@ -82,41 +93,17 @@ fun OpdSegmentedChoice(
         } else {
             labelStyle
         }
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        Track(track, Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, label ->
-                val selected = index == selectedIndex
-                SegmentedButton(
-                    selected = selected,
-                    onClick = { onSelect(index) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                Segment(
+                    label = label,
+                    selected = index == selectedIndex,
                     enabled = enabled,
-                    modifier = (
-                        if (layout == SegmentedChoiceLayout.Equal || layout == SegmentedChoiceLayout.Compact) {
-                            Modifier.weight(1f)
-                        } else {
-                            Modifier
-                        }
-                    ).heightIn(min = OpdSpacing.touchTarget),
-                    contentPadding = if (layout == SegmentedChoiceLayout.Compact) {
-                        PaddingValues(horizontal = 0.dp, vertical = 8.dp)
-                    } else {
-                        SegmentedButtonDefaults.ContentPadding
-                    },
-                    icon = if (layout == SegmentedChoiceLayout.Compact) {
-                        {}
-                    } else {
-                        { SegmentedButtonDefaults.Icon(active = selected) }
-                    },
-                    label = {
-                        Text(
-                            text = label,
-                            style = renderedStyle,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
+                    style = renderedStyle,
+                    sidePadding = if (layout == SegmentedChoiceLayout.Compact) 2.dp else SEGMENT_SIDE_PADDING,
+                    maxLines = 2,
+                    modifier = Modifier.weight(if (layout == SegmentedChoiceLayout.Intrinsic) required[index].value else 1f),
+                ) { onSelect(index) }
             }
         }
     }
@@ -129,38 +116,78 @@ private fun ScrollingChoiceRow(
     onSelect: (Int) -> Unit,
     modifier: Modifier,
     enabled: Boolean,
+    track: Color,
 ) {
-    SingleChoiceSegmentedButtonRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-    ) {
-        options.forEachIndexed { index, label ->
-            SegmentedButton(
-                selected = index == selectedIndex,
-                onClick = { onSelect(index) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                enabled = enabled,
-                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                label = {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                    )
-                },
-            )
+    Row(modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        Track(track, Modifier) {
+            options.forEachIndexed { index, label ->
+                Segment(
+                    label = label,
+                    selected = index == selectedIndex,
+                    enabled = enabled,
+                    style = MaterialTheme.typography.labelLarge,
+                    sidePadding = OpdSpacing.lg,
+                    maxLines = 1,
+                ) { onSelect(index) }
+            }
         }
+    }
+}
+
+/** The recessed track the choices sit in; the chosen one is the raised piece. */
+@Composable
+private fun Track(color: Color, modifier: Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(color)
+            .padding(TRACK_PADDING)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(SEGMENT_SPACING),
+        content = content,
+    )
+}
+
+@Composable
+private fun Segment(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    style: TextStyle,
+    sidePadding: Dp,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+    onSelect: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val container by animateColorAsState(if (selected) scheme.surfaceBright else scheme.surfaceBright.copy(alpha = 0f), label = "segment")
+    val content by animateColorAsState(if (selected) scheme.onSurface else scheme.onSurfaceVariant, label = "segment-label")
+    Box(
+        modifier = modifier
+            .clip(SEGMENT_SHAPE)
+            .background(container)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
+            .heightIn(min = OpdSpacing.touchTarget)
+            .padding(horizontal = sidePadding, vertical = OpdSpacing.xs),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = if (selected) style.copy(fontWeight = FontWeight.SemiBold) else style,
+            color = if (enabled) content else content.copy(alpha = 0.5f),
+            textAlign = TextAlign.Center,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 /** How [OpdSegmentedChoice] lays out a short list of choices. */
 enum class SegmentedChoiceLayout {
-    /** Every label fits an equal share; buttons divide the row equally. */
+    /** Every label fits an equal share; options divide the row equally. */
     Equal,
 
-    /** Equal shares would cut a label; each button takes only the width its label needs. */
+    /** Equal shares would cut a label; each option gets a share in proportion to its label. */
     Intrinsic,
 
     /** Even the intrinsic widths overflow; equal shares without decoration are the last resort. */
@@ -193,4 +220,5 @@ private const val EQUAL_SHARE_LIMIT = 3
 private val SEGMENT_MIN_WIDTH = 48.dp
 private val SEGMENT_SIDE_PADDING = 12.dp
 private val SEGMENT_SPACING = 2.dp
-private val ICON_SPACE = 18.dp + 8.dp
+private val TRACK_PADDING = 4.dp
+private val SEGMENT_SHAPE = RoundedCornerShape(12.dp)

@@ -13,17 +13,17 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Memory
@@ -35,15 +35,21 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +59,7 @@ import com.opdcode.data.ModelRef
 import com.opdcode.engine.agent.ImageRef
 import com.opdcode.run.ProjectSession
 import com.opdcode.run.RunState
+import com.opdcode.ui.catalogue.Swatches
 import com.opdcode.ui.common.LocalGraph
 import com.opdcode.ui.common.LocalMessages
 import java.io.ByteArrayOutputStream
@@ -64,42 +71,52 @@ import kotlinx.coroutines.withContext
 const val MAX_IMAGES = 4
 private const val LONGEST_SIDE = 1_568
 
-/** The three choices that shape an answer, always one tap away. */
+/** The three choices that shape an answer, always one tap away. [surface] is what the row lies on. */
 @Composable
 fun ChoiceChips(
-    model: ModelRef?, system: String?, template: String?, enabled: Boolean = true, wrap: Boolean = false, web: Boolean = true,
-    onModel: () -> Unit, onSystem: () -> Unit, onTemplate: () -> Unit,
+    model: ModelRef?, system: String?, template: String?, enabled: Boolean = true, web: Boolean = true,
+    onModel: () -> Unit, onSystem: () -> Unit, onTemplate: () -> Unit, surface: Color = MaterialTheme.colorScheme.surface,
 ) {
     val graph = LocalGraph.current
-    val chips = @Composable {
-        Choice(Icons.Outlined.Memory, model?.let { graph.models.find(it).name } ?: "Pick a model", "Model", enabled, onModel)
-        if (web) Choice(Icons.Outlined.Palette, graph.catalogue.system(system)?.name ?: "Design system", "Design system", enabled, onSystem)
-        if (web) Choice(Icons.Outlined.Dashboard, graph.catalogue.template(template)?.name ?: "Template", "Template", enabled, onTemplate)
-    }
-    if (wrap) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) { chips() }
-    } else {
-        val scroll = rememberScrollState()
-        Row(
-            Modifier.fillMaxWidth().edgeFade(scroll, horizontal = true, color = MaterialTheme.colorScheme.surface).horizontalScroll(scroll),
-            horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-        ) { chips() }
+    val scroll = rememberScrollState()
+    val look = graph.catalogue.system(system)
+    Row(
+        Modifier.fillMaxWidth().edgeFade(scroll, horizontal = true, color = surface).horizontalScroll(scroll),
+        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+    ) {
+        Choice(model?.let { graph.models.find(it).name } ?: "Pick a model", "Model", model != null, enabled, onModel) { ChoiceIcon(Icons.Outlined.Memory) }
+        if (web) {
+            Choice(look?.name ?: "Design system", "Design system", look != null, enabled, onSystem) {
+                if (look == null) ChoiceIcon(Icons.Outlined.Palette) else Swatches(look.swatches.takeLast(3), 16)
+            }
+            Choice(graph.catalogue.template(template)?.name ?: "Template", "Template", template != null, enabled, onTemplate) { ChoiceIcon(Icons.Outlined.Dashboard) }
+        }
     }
 }
 
 @Composable
-private fun Choice(icon: ImageVector, text: String, what: String, enabled: Boolean, onClick: () -> Unit) {
+private fun ChoiceIcon(icon: ImageVector) = Icon(icon, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+
+/** A choice that has been made is filled in; one that is still open is an outline. */
+@Composable
+private fun Choice(text: String, what: String, made: Boolean, enabled: Boolean, onClick: () -> Unit, mark: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     AssistChip(
-        onClick = onClick, enabled = enabled,
+        onClick = onClick, enabled = enabled, shape = CircleShape,
         label = { Text(text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = 200.dp)) },
-        leadingIcon = { Icon(icon, contentDescription = what, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+        leadingIcon = { Box(Modifier.semantics { contentDescription = what }) { mark() } },
+        colors = AssistChipDefaults.assistChipColors(
+            containerColor = if (made) scheme.secondaryContainer else Color.Transparent, labelColor = if (made) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+            leadingIconContentColor = if (made) scheme.primary else scheme.onSurfaceVariant,
+        ),
+        border = if (made) null else AssistChipDefaults.assistChipBorder(enabled),
     )
 }
 
 @Composable
 fun Composer(
     session: ProjectSession, run: RunState, text: String, onText: (String) -> Unit, images: List<ImageRef>, onImages: (List<ImageRef>) -> Unit,
-    canSee: Boolean, chips: @Composable () -> Unit, onSend: () -> Unit,
+    canSee: Boolean, suggestions: List<Suggestion>, chips: @Composable () -> Unit, onSend: () -> Unit,
 ) {
     val context = LocalContext.current
     val messages = LocalMessages.current
@@ -116,6 +133,7 @@ fun Composer(
     Column(
         Modifier.fillMaxWidth().padding(horizontal = OpdSpacing.md, vertical = OpdSpacing.sm), verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
     ) {
+        if (text.isBlank() && images.isEmpty() && suggestions.isNotEmpty()) SuggestionRow(suggestions) { onText(it.request) }
         chips()
         if (images.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
@@ -128,18 +146,41 @@ fun Composer(
                     Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Attach pictures")
                 }
             }
-            OutlinedTextField(
-                value = text, onValueChange = onText, modifier = Modifier.weight(1f), maxLines = 6, shape = MaterialTheme.shapes.medium,
+            TextField(
+                value = text, onValueChange = onText, modifier = Modifier.weight(1f), maxLines = 6, shape = MaterialTheme.shapes.large,
                 placeholder = { Text(if (asking) "Your answer" else if (run.running) "Write the next message" else "What should change?") },
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                ),
             )
             if (run.running && !(asking && text.isNotBlank())) {
-                FilledIconButton(onClick = session::stop, modifier = Modifier.size(52.dp)) { Icon(Icons.Outlined.Stop, contentDescription = "Stop") }
+                FilledIconButton(onClick = session::stop, modifier = Modifier.size(56.dp)) { Icon(Icons.Outlined.Stop, contentDescription = "Stop") }
             } else {
-                FilledIconButton(onClick = onSend, enabled = text.isNotBlank() || images.isNotEmpty(), modifier = Modifier.size(52.dp)) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = if (asking) "Answer" else "Send")
+                FilledIconButton(onClick = onSend, enabled = text.isNotBlank() || images.isNotEmpty(), modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.Outlined.ArrowUpward, contentDescription = if (asking) "Answer" else "Send")
                 }
             }
+        }
+    }
+}
+
+/** Next steps the person may not have thought of. A tap writes the request, so it can still be changed before it is sent. */
+@Composable
+private fun SuggestionRow(suggestions: List<Suggestion>, onPick: (Suggestion) -> Unit) {
+    val scroll = rememberScrollState()
+    Row(
+        Modifier.fillMaxWidth().edgeFade(scroll, horizontal = true, color = MaterialTheme.colorScheme.surface).horizontalScroll(scroll),
+        horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
+    ) {
+        suggestions.forEach { suggestion ->
+            SuggestionChip(
+                onClick = { onPick(suggestion) }, label = { Text(suggestion.label) }, shape = CircleShape, border = null,
+                colors = SuggestionChipDefaults.suggestionChipColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer, labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            )
         }
     }
 }

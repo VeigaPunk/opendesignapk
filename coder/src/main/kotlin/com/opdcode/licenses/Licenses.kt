@@ -368,6 +368,16 @@ object Licenses {
             note = "eight weights",
         ),
         LicenseEntry(
+            LicenseGroup.OTHER, "Bricolage Grotesque", "1.001", "OFL-1.1", "https://github.com/ateliertriay/bricolage",
+            shipsIn = "res/font/bricolage_grotesque.ttf",
+            note = "one variable file",
+        ),
+        LicenseEntry(
+            LicenseGroup.OTHER, "Instrument Sans", "1.000", "OFL-1.1", "https://github.com/Instrument/instrument-sans",
+            shipsIn = "res/font/instrument_sans*.ttf",
+            note = "two variable files",
+        ),
+        LicenseEntry(
             LicenseGroup.OTHER, "Accompanist DrawablePainter", "0.37.3", "Apache-2.0", "https://github.com/google/accompanist",
             artifacts = listOf(
                 "com.google.accompanist:accompanist-drawablepainter",
@@ -419,6 +429,6 @@ object Licenses {
     val licenceTexts: List<LicenseText> = listOf(
         LicenseText("Apache License 2.0", "licenses/apache-2.0.txt"),
         LicenseText("MIT License: design content", "licenses/design-content-mit.txt"),
-        LicenseText("SIL Open Font License 1.1: JetBrains Mono Nerd Font", "licenses/ofl-1.1.txt"),
+        LicenseText("SIL Open Font License 1.1: bundled fonts", "licenses/ofl-1.1.txt"),
     )
 }

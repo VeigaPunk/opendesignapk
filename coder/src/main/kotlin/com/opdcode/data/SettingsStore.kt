@@ -16,6 +16,8 @@ data class ModelRef(val keyId: String, val modelId: String)
 @Serializable
 data class Settings(
     val theme: ThemeMode = ThemeMode.DARK,
+    /** The whole interface in the code font. */
+    val mono: Boolean = false,
     val favourites: List<ModelRef> = emptyList(),
     /** Newest first. The first one is what a new project starts with. */
     val recents: List<ModelRef> = emptyList(),
