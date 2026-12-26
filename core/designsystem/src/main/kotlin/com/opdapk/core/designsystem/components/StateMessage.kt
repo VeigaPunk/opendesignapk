@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,15 +48,15 @@ internal fun StateMessage(
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.md, Alignment.CenterVertically),
     ) {
         if (icon != null) {
-            Surface(shape = CircleShape, color = iconContainer, contentColor = iconColor) {
-                Box(modifier = Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                    Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(28.dp))
+            Surface(shape = MaterialTheme.shapes.large, color = iconContainer, contentColor = iconColor) {
+                Box(modifier = Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+                    Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(32.dp))
                 }
             }
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .widthIn(max = READABLE_WIDTH)

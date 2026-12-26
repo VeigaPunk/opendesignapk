@@ -213,7 +213,7 @@ class LicensesTest {
             "licenses/jakarta-inject-notice.md" to
                 "992ed62dd3ee17d73ce6a4a5e02dd0fed9eb326bf386aa5304e6a512214df540",
             "licenses/ofl-1.1.txt" to
-                "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad",
+                "f717c665bbd60d0d3067a776cd80041cbaf7ed22c522b0ded19a439818758bbb",
         )
     }
 }

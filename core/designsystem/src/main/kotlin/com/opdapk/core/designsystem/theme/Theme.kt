@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 
 /**
@@ -12,13 +13,14 @@ import androidx.compose.ui.platform.LocalContext
  *
  * Dark brand colours are the default. [dynamicColor] opts into the wallpaper-derived palette only
  * where the platform supports it (API 31+); older devices and opt-outs always get [OpdLightColors]
- * or [OpdDarkColors]. Typography and shape tokens come from the same module, so a feature cannot
+ * or [OpdDarkColors]. [mono] sets the whole interface in the code font. Typography and shape tokens come from the same module, so a feature cannot
  * drift from the scale by constructing its own [MaterialTheme].
  */
 @Composable
 fun OpdTheme(
     darkTheme: Boolean = true,
     dynamicColor: Boolean = false,
+    mono: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {
@@ -30,10 +32,12 @@ fun OpdTheme(
         darkTheme -> OpdDarkColors
         else -> OpdLightColors
     }
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = OpdTypography,
-        shapes = OpdShapes,
-        content = content,
-    )
+    CompositionLocalProvider(LocalKindHues provides if (darkTheme) DarkKindHues else LightKindHues) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = if (mono) OpdMonoTypography else OpdTypography,
+            shapes = OpdShapes,
+            content = content,
+        )
+    }
 }

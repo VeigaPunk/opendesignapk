@@ -44,10 +44,10 @@ data class LicenseText(val title: String, val assetPath: String)
 object Licenses {
     /**
      * Every component family the runtime classpath resolves to, verified against the artifacts of
-     * `:app` rather than against the declared dependencies. Three entries are not Apache-2.0: the
+     * `:app` rather than against the declared dependencies. A few entries are not Apache-2.0: the
      * Checker Framework qualifiers are MIT, the Protobuf runtime shaded into DataStore's
-     * preferences artifact is BSD-3-Clause, and the bundled JetBrains Mono Nerd Font Mono NL is
-     * OFL-1.1.
+     * preferences artifact is BSD-3-Clause, and the three bundled font
+     * families are OFL-1.1.
      */
     val entries: List<LicenseEntry> = listOf(
         LicenseEntry(LicenseGroup.KOTLIN, "Kotlin standard library", "2.4.21", "Apache-2.0",
@@ -443,6 +443,14 @@ object Licenses {
             "https://github.com/ryanoasis/nerd-fonts",
             shipsIn = "res/font/jetbrains_mono_nl_*.ttf",
             note = "eight weights"),
+        LicenseEntry(LicenseGroup.MEDIA, "Bricolage Grotesque", "1.001", "OFL-1.1",
+            "https://github.com/ateliertriay/bricolage",
+            shipsIn = "res/font/bricolage_grotesque.ttf",
+            note = "one variable file"),
+        LicenseEntry(LicenseGroup.MEDIA, "Instrument Sans", "1.000", "OFL-1.1",
+            "https://github.com/Instrument/instrument-sans",
+            shipsIn = "res/font/instrument_sans*.ttf",
+            note = "two variable files"),
         LicenseEntry(LicenseGroup.NETWORKING, "OkHttp and OkHttp SSE", "5.4.0", "Apache-2.0",
             "https://github.com/square/okhttp",
             artifacts = listOf(
@@ -533,14 +541,14 @@ object Licenses {
     /**
      * The licence texts bundled verbatim under `assets/licenses/`: Apache-2.0 as shipped by
      * androidx.activity, the Checker Framework MIT text, the BSD-3-Clause text of the Protobuf
-     * runtime, the Jakarta Dependency Injection NOTICE and the OFL-1.1 text of JetBrains Mono
-     * Nerd Font Mono NL. The screen renders these files as-is.
+     * runtime, the Jakarta Dependency Injection NOTICE and the OFL-1.1 text of the bundled
+     * fonts. The screen renders these files as-is.
      */
     val licenceTexts: List<LicenseText> = listOf(
         LicenseText("Apache-2.0", "licenses/apache-2.0.txt"),
         LicenseText("MIT — Checker Framework qualifiers", "licenses/checker-framework-mit.txt"),
         LicenseText("BSD-3-Clause — Protobuf runtime", "licenses/bsd-3-clause.txt"),
         LicenseText("Jakarta Dependency Injection NOTICE", "licenses/jakarta-inject-notice.md"),
-        LicenseText("SIL Open Font License 1.1 — JetBrains Mono Nerd Font", "licenses/ofl-1.1.txt"),
+        LicenseText("SIL Open Font License 1.1 — bundled fonts", "licenses/ofl-1.1.txt"),
     )
 }

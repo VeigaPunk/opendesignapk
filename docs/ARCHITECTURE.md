@@ -25,7 +25,7 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
 | `:core:model` | `@Serializable` DTOs named after the JSON (`Job`, `Asset`, `Platform`, `AmrModel`, AMR/compose/media request bodies, `ErrorBody`), JsonObject-backed Open Design wrappers (`OdProject`, `OdRun`, `OdDesignSystem`, `OdCatalog`), `GatewayEvent`, cross-feature route objects (`StudioRoute`, `DesignRoute`, `PipelineRoute`, `LibraryRoute`), and `OpdJson` | kotlinx-serialization only |
 | `:core:network` | `GatewayApi` (typed calls: one function per concrete route, generic helpers for the Open Design proxy), `GatewayClient` (pinned OkHttp, SSE with backoff), `GatewayException`, `UploadSource`; package `cloud`: `CloudGateway`, the same interface answered on the phone | `:core:model`, OkHttp |
 | `:core:data` | `PairingStore` (the saved connections in DataStore, each with its own Android Keystore-wrapped token or key), `GatewayRepository` (which connection is in use, and its state machine), `JobsRepository` (SSE-fed job/asset cache), `SettingsRepository`, `AppGraph` + `LocalAppGraph` | `:core:network`, DataStore, Compose runtime |
-| `:core:designsystem` | Default-dark brand theme (dark/light/system modes, dynamic color option), typography on the bundled JetBrains Mono Nerd Font Mono NL family, spacing, shapes, and the shared components (`JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `SchemaForm`, `ConfirmCostSheet`, `DisclosureAckSheet`, `NeedsGatewayState`, skeletons) | `:core:model`, Compose, Coil |
+| `:core:designsystem` | Default-dark brand theme (dark/light/system modes, dynamic color option), typography (Instrument Sans for text, Bricolage Grotesque for headings, JetBrains Mono for code, or for everything with `mono`), one hue per kind of media (`KindHues`), spacing, shapes, and the shared components (`JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `SchemaForm`, `ConfirmCostSheet`, `DisclosureAckSheet`, `NeedsGatewayState`, skeletons) | `:core:model`, Compose, Coil |
 | `:feature:studio` | AMR image, video and audio generation, schema-driven parameters, references, cost confirmation, cover composition | `:core:*` |
 | `:feature:design` | Open Design projects, runs, project media generation (`od.media` jobs over the daemon's media routes), sandboxed previews, exports, design systems (with import) / skills / plugins / templates / brands, clip, the Automations hub (routines, templates, proposals), and the Open Design service screens (service settings, integrations, memory, marketplace) | `:core:*` |
 | `:feature:pipeline` | Platform picker, probe → plan → render → verify → loudness → metadata → upload/share with the disclosure gate; a real upload needs a passing verify of the file being sent | `:core:*` |
@@ -81,7 +81,7 @@ registers them.
   Networking, and Google and other. The list is checked against the artifact list `:app` resolves
   rather than the declared dependencies. All entries are Apache-2.0 except the Checker Framework
   qualifiers (MIT), the Protocol Buffers runtime shaded into DataStore's preferences artifact
-  (BSD-3-Clause), and the bundled JetBrains Mono Nerd Font Mono NL family (OFL-1.1); those
+  (BSD-3-Clause), and the three bundled font families (OFL-1.1); those
   notices are carried in the app. Project links go through `openWebLink`.
 - **Shared helpers.** `Snackbar.kt` holds the one `showMessage` path: whitespace is collapsed, the
   text is capped at 160 characters, and an action is offered only when a handler exists.
@@ -213,7 +213,7 @@ Decisions worth knowing before changing something:
   dependencies, so a transitive component cannot ship without a row. The five texts a distribution
   must carry travel under `assets/licenses/` for the licence screen: Apache-2.0, the Checker
   Framework MIT text, the BSD-3-Clause protobuf text, the Jakarta `NOTICE`, and the OFL-1.1 text
-  for the bundled JetBrains Mono Nerd Font Mono NL fonts. Four of those dependency texts also
+  for the bundled fonts. Four of those dependency texts also
   travel under `META-INF/` — the MIT text as `META-INF/LICENSE.txt`, the Jakarta one as
   `META-INF/NOTICE.md`, and the Apache and BSD texts in each AndroidX artifact's own
   `META-INF/androidx/.../LICENSE.txt`; outside the APK all five are in `NOTICE`.

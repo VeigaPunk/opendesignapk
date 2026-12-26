@@ -103,6 +103,8 @@ against the resolved classpath, so a new dependency cannot ship without a row.
 | Coil image loading | 3.5.0 | Apache-2.0 | APK classes |
 | Media3 UI font resources | 1.11.1 | Apache-2.0 | `res/font/roboto_medium_numbers.ttf`; both builds |
 | JetBrains Mono Nerd Font Mono NL | 3.5.1 | OFL-1.1 | `res/font/jetbrains_mono_nl_*.ttf`; eight weights |
+| Bricolage Grotesque | 1.001 | OFL-1.1 | `res/font/bricolage_grotesque.ttf`; one variable file |
+| Instrument Sans | 1.000 | OFL-1.1 | `res/font/instrument_sans*.ttf`; two variable files |
 
 ### Networking
 
@@ -164,7 +166,7 @@ Open Design application artwork:
 
 The app bundles these five texts under `assets/licenses/` for the licence screen. Four are also
 carried under `META-INF/`, byte-identical, for the archive reader; the fifth is the OFL-1.1 text
-for the bundled JetBrains Mono Nerd Font Mono NL. Nothing is merged into a single
+for the bundled fonts, with the copyright line of each family. Nothing is merged into a single
 `META-INF/LICENSE.txt`. That file holds the Checker Framework MIT text and nothing else:
 AGP drops the path from every dependency jar, so the app contributes the same bytes itself as one
 of its own Java resources and lifts the path out of the packaging excludes. The Jakarta notice
@@ -461,10 +463,12 @@ None
 None
 ```
 
-### SIL Open Font License 1.1 (JetBrains Mono Nerd Font Mono NL)
+### SIL Open Font License 1.1 (bundled fonts)
 
 ```text
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
+Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
@@ -565,7 +569,9 @@ The second Android app of this repository (`:coder`, `com.opdcode`) has its own 
 rows below are that screen's list; `:coder`'s LicensesTest compares them with the modules the build
 resolves. The licence texts it carries are the Apache License 2.0 and the SIL Open Font License 1.1
 printed above, and the MIT texts of the design content in
-`coder/src/main/assets/licenses/design-content-mit.txt`.
+`coder/src/main/assets/licenses/design-content-mit.txt`. The pictures in
+`coder/src/main/assets/od/covers` are screenshots of the examples of that design content, made by
+`tools/template-covers.cjs`, and carry the same licences.
 
 Its launcher and notification icons are the Open Design mark described under "Open Design icon
 artwork" above, with the two colours switched (`#13120A` on white). Licence: Apache-2.0.
@@ -624,6 +630,8 @@ or affiliated, and no logo or picture of any company is included.
 | OkHttp public suffix database | 5.4.0 | Apache-2.0 | `assets/PublicSuffixDatabase.list` |
 | Coil image loading | 3.5.0 | Apache-2.0 | APK classes |
 | JetBrains Mono Nerd Font Mono NL | 3.5.1 | OFL-1.1 | `res/font/jetbrains_mono_nl_*.ttf`; eight weights |
+| Bricolage Grotesque | 1.001 | OFL-1.1 | `res/font/bricolage_grotesque.ttf`; one variable file |
+| Instrument Sans | 1.000 | OFL-1.1 | `res/font/instrument_sans*.ttf`; two variable files |
 | Accompanist DrawablePainter | 0.37.3 | Apache-2.0 | APK classes |
 | Guava listenablefuture | 1.0 | Apache-2.0 | APK classes |
 | JSpecify | 1.0.0 | Apache-2.0 | APK classes |
@@ -678,5 +686,5 @@ Design assets, fonts and templates taken from the Open Design catalogues are not
 research notes in `research/` record their own terms, including the CC-BY-4.0 prompt entries in
 `research/od-fixtures/README.md`. The adapted Open Design application icon and logo mark are the
 exception: their vector paths are bundled as the Android launcher and splash icon resources
-under Apache-2.0, with the attribution above. The bundled JetBrains Mono Nerd Font Mono NL family
-is Copyright 2020 The JetBrains Mono Project Authors and is licensed under OFL-1.1 (text above).
+under Apache-2.0, with the attribution above. The bundled fonts, JetBrains Mono Nerd Font Mono NL,
+Bricolage Grotesque and Instrument Sans, are licensed under OFL-1.1 (copyright lines and text above).

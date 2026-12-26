@@ -69,6 +69,9 @@ a checklist, not a policy: each item names the command that proves it.
   the README links to, and keep APKs off `main`; `adb install` it after uninstalling
   any differently signed copy.
 - The release build runs R8 and disables `vcsInfo`, so the APK does not embed the checkout's HEAD.
+- `bricolage_grotesque.ttf`, `instrument_sans.ttf` and `instrument_sans_italic.ttf` are the upstream
+  variable fonts with every axis but the weight pinned by `tools/instance-fonts.py`, which checks the
+  upstream files and always gives the same bytes.
 - The eight bundled `jetbrains_mono_nl_*.ttf` weights are deterministic subsets of the full
   upstream JetBrains Mono Nerd Font Mono NL 3.5.1 files: `tools/subset-fonts.py` keeps every
   non-PUA BMP codepoint (1,570 codepoints / 1,605 glyphs per weight), hinting, layout tables,
@@ -114,8 +117,8 @@ a checklist, not a policy: each item names the command that proves it.
   ```
 
   The release artifact must carry `assets/licenses/{apache-2.0,checker-framework-mit,bsd-3-clause}.txt`,
-  `assets/licenses/jakarta-inject-notice.md` and `assets/licenses/ofl-1.1.txt` (JetBrains Mono Nerd
-  Font Mono NL); `META-INF/LICENSE.txt` holding the Checker Framework MIT text alone, not a merge
+  `assets/licenses/jakarta-inject-notice.md` and `assets/licenses/ofl-1.1.txt` (the bundled
+  fonts); `META-INF/LICENSE.txt` holding the Checker Framework MIT text alone, not a merge
   of the Apache and BSD texts; `META-INF/NOTICE.md`; the per-artifact
   `META-INF/androidx/.../LICENSE.txt` files, eight in the artifact this checklist was written
   against (seven Apache-2.0 and the BSD-3-Clause protobuf text); and the Public Suffix List.
@@ -124,7 +127,7 @@ a checklist, not a policy: each item names the command that proves it.
   the screen. Media3 UI's font reaches the release artifact too, under an optimized name — `aapt2`,
   from the SDK's build-tools, resolves `font/roboto_medium_numbers` to `res/RV.ttf` with the debug
   build's bytes — so a `res/font` listing proves nothing either way. The eight bundled
-  `jetbrains_mono_nl_*.ttf` files are the app's signature family, committed as the deterministic
+  `jetbrains_mono_nl_*.ttf` files are the code font, committed as the deterministic
   subsets produced by `tools/subset-fonts.py`; after R8 resource optimization `aapt2 dump
   resources` resolves each weight to its `res/<name>.ttf` entry. Compose falls back to the system
   font for text outside the subset (for example Nerd Font PUA icons); spot-check

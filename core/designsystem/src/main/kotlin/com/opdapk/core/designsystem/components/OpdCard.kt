@@ -8,6 +8,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 /**
  * The studio's one card surface: the same shape, colour and selected look on every screen.
@@ -30,6 +31,8 @@ fun OpdCard(
         containerColor = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
         contentColor = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
     )
+    // The edge says "chosen" where a tint alone would be hard to see next to a picture.
+    val edge = border ?: if (selected) BorderStroke(2.dp, scheme.primary) else null
     val width = modifier.fillMaxWidth()
     if (onClick != null) {
         Card(
@@ -38,7 +41,7 @@ fun OpdCard(
             modifier = width,
             shape = MaterialTheme.shapes.medium,
             colors = colors,
-            border = border,
+            border = edge,
             content = content,
         )
     } else {
@@ -46,7 +49,7 @@ fun OpdCard(
             modifier = width,
             shape = MaterialTheme.shapes.medium,
             colors = colors,
-            border = border,
+            border = edge,
             content = content,
         )
     }
