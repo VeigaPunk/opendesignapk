@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
                     navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                 )
             }
-            OpdTheme(darkTheme = dark, dynamicColor = settings.dynamicColor) {
+            OpdTheme(darkTheme = dark, dynamicColor = settings.dynamicColor, mono = settings.codeFont) {
                 CompositionLocalProvider(LocalAppGraph provides graph) {
                     val request by launch.collectAsStateWithLifecycle()
                     AppNavHost(launch = request, onLaunchHandled = { launch.value = null })

@@ -5,6 +5,10 @@
 
 package com.opdapk.feature.studio.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,10 +26,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -35,16 +40,18 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,6 +62,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -64,31 +73,32 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.OpdCard
-import com.opdapk.core.designsystem.components.OpdSegmentedChoice
 import com.opdapk.core.designsystem.components.SchemaForm
 import com.opdapk.core.designsystem.components.connectionText
 import com.opdapk.core.designsystem.schema.SchemaFields
-import com.opdapk.core.designsystem.schema.SchemaValues
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.AmrModel
+import com.opdapk.core.model.Asset
 import com.opdapk.core.model.Platform
-import com.opdapk.core.model.obj
-import com.opdapk.core.model.string
+import com.opdapk.core.network.GatewayApi
 import com.opdapk.feature.studio.state.AudioKind
 import com.opdapk.feature.studio.state.GenerationKind
 import com.opdapk.feature.studio.state.ModelOption
+import com.opdapk.feature.studio.state.PromptHelp
 import com.opdapk.feature.studio.state.StudioModels
 import com.opdapk.feature.studio.state.StudioPlatforms
+import com.opdapk.feature.studio.state.StudioTab
 import com.opdapk.feature.studio.state.StudioUiState
 import com.opdapk.feature.studio.state.StudioViewModel
 import com.opdapk.feature.studio.state.promptLimitOf
 import com.opdapk.feature.studio.state.unsupportedFieldsOf
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
+import kotlin.math.roundToInt
 
 /**
  * The generate screen: one flow for images, video and audio, built only from what the catalogue
@@ -97,7 +107,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * form state.
  */
 @Composable
-fun GenerateTab(state: StudioUiState, viewModel: StudioViewModel) {
+fun GenerateTab(state: StudioUiState, viewModel: StudioViewModel, api: GatewayApi?) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // Landscape, an open keyboard and large text leave too little height for a fixed bar; the
         // button then takes its place at the end of the form.
@@ -106,6 +116,7 @@ fun GenerateTab(state: StudioUiState, viewModel: StudioViewModel) {
             GenerateForm(
                 state = state,
                 viewModel = viewModel,
+                api = api,
                 submitInForm = !pinned,
                 modifier = Modifier.weight(1f),
             )
@@ -131,14 +142,17 @@ private val PINNED_SUBMIT_MIN_HEIGHT = 420.dp
 private fun GenerateForm(
     state: StudioUiState,
     viewModel: StudioViewModel,
+    api: GatewayApi?,
     submitInForm: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val kind = state.form.kind
+    val model = state.model
+    val recent = remember(state.jobs, state.assets) { recentResults(state) }
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm),
-        verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
+        contentPadding = PaddingValues(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg),
     ) {
         if (state.loading) {
             item(key = "loading") {
@@ -151,33 +165,78 @@ private fun GenerateForm(
         }
 
         item(key = "kind") {
-            KindSelector(selected = kind, onSelect = viewModel::setKind)
+            KindTiles(selected = kind, onSelect = viewModel::setKind)
         }
 
         item(key = "prompt") {
             PromptSection(state = state, limit = promptLimitOf(state.form, state.model), viewModel = viewModel)
         }
 
+        if (kind != GenerationKind.AUDIO) {
+            item(key = "style") {
+                StylePicker(prompt = state.form.prompt, onPrompt = viewModel::setPrompt)
+            }
+        } else if (model?.let(StudioModels::audioKind) == AudioKind.MUSIC) {
+            item(key = "style") {
+                MusicStylePicker(prompt = state.form.prompt, onPrompt = viewModel::setPrompt)
+            }
+        }
+
+        if (kind == GenerationKind.IMAGE && model != null && showsOutputSize(state, model)) {
+            item(key = "shape") {
+                ShapePicker(
+                    model = model,
+                    params = state.form.params,
+                    withReferences = state.form.referenceIds.isNotEmpty(),
+                    notes = state.issues.notes,
+                    onChange = viewModel::setParams,
+                )
+            }
+        }
+
+        if (kind != GenerationKind.AUDIO) {
+            item(key = "references") {
+                ReferencesSection(state = state, viewModel = viewModel, api = api)
+            }
+        }
+
         item(key = "model") {
             ModelSection(state = state, onSelect = viewModel::setModel)
         }
 
-        // Platforms and their sizes are a gateway's list; the model's own sizes are under Options.
+        // Platforms and their sizes are a gateway's list; the model's own sizes are under Shape.
         if (!state.standalone) {
             item(key = "platform") {
                 PlatformSection(state = state, onSelect = viewModel::setPlatform)
             }
         }
 
-        if (hasParameters(state)) {
-            item(key = "parameters") {
-                ParametersSection(state = state, viewModel = viewModel)
+        if (kind == GenerationKind.VIDEO && model != null) {
+            item(key = "duration") {
+                DurationControl(
+                    model = model,
+                    platform = state.platform,
+                    selectedSeconds = state.form.durationSec,
+                    issue = state.shownIssues.duration,
+                    onSelect = { seconds -> viewModel.setDuration(seconds) },
+                )
             }
         }
 
-        if (kind != GenerationKind.AUDIO) {
-            item(key = "references") {
-                ReferencesSection(state = state, viewModel = viewModel)
+        if (kind == GenerationKind.AUDIO && model != null && StudioModels.audioKind(model) == AudioKind.SPEECH) {
+            item(key = "voice") {
+                VoiceControl(
+                    voices = StudioModels.voices(model),
+                    selected = state.form.voice,
+                    issue = state.shownIssues.voice,
+                    onSelect = viewModel::setVoice,
+                )
+            }
+        }
+
+        if (model != null && moreOptions(model).isNotEmpty()) {
+            item(key = "parameters") {
+                MoreOptionsSection(state = state, model = model, viewModel = viewModel)
             }
         }
 
@@ -186,18 +245,33 @@ private fun GenerateForm(
                 SubmitSection(state = state, viewModel = viewModel)
             }
         }
+
+        if (recent.isNotEmpty()) {
+            item(key = "recent") {
+                RecentStrip(
+                    results = recent,
+                    api = api,
+                    onOpen = { jobId ->
+                        viewModel.openJob(jobId)
+                        viewModel.selectTab(StudioTab.JOBS)
+                    },
+                )
+            }
+        }
     }
 }
 
-@Composable
-private fun KindSelector(selected: GenerationKind, onSelect: (GenerationKind) -> Unit) {
-    val kinds = GenerationKind.entries
-    OpdSegmentedChoice(
-        options = kinds.map { it.label },
-        selectedIndex = kinds.indexOf(selected),
-        onSelect = { index -> onSelect(kinds[index]) },
-    )
+/** The latest files Studio made, each with the job it came from. */
+private fun recentResults(state: StudioUiState): List<Pair<String, Asset>> {
+    val byId = state.assets.associateBy { it.id }
+    return state.studioJobs
+        .sortedByDescending { it.createdAt.orEmpty() }
+        .flatMap { job -> job.assetIds.mapNotNull { id -> byId[id]?.let { job.id to it } } }
+        .distinctBy { (_, asset) -> asset.id }
+        .take(RECENT_RESULTS)
 }
+
+private const val RECENT_RESULTS = 12
 
 /** The chosen model with everything needed to judge it, and the full list one tap away. */
 @Composable
@@ -451,50 +525,99 @@ private fun PromptSection(state: StudioUiState, limit: Int, viewModel: StudioVie
     // An over-limit message already gives both numbers.
     val support = issue ?: counter
 
-    Column(
+    val name = if (kind == GenerationKind.AUDIO) "Text" else "Prompt"
+    val scheme = MaterialTheme.colorScheme
+
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
+        shape = MaterialTheme.shapes.large,
+        color = scheme.surfaceContainer,
+        border = if (issue != null) BorderStroke(1.dp, scheme.error) else null,
     ) {
-        OutlinedTextField(
-            value = prompt,
-            onValueChange = viewModel::setPrompt,
-            label = { Text(if (kind == GenerationKind.AUDIO) "Text" else "Prompt") },
-            placeholder = { Text(promptHint(kind, state.model)) },
-            minLines = 4,
-            isError = issue != null,
-            supportingText = support?.let { text -> { Text(text) } },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        // Drafting text is the gateway's job; the key is only for media.
-        if (!state.standalone) TextButton(
-            onClick = viewModel::improvePrompt,
-            enabled = !state.drafting,
-            modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-        ) {
-            if (state.drafting) {
-                CircularProgressIndicator(
-                    modifier = Modifier
-                        .size(OpdSpacing.xl)
-                        .semantics {
-                            contentDescription = "Drafting a prompt"
-                            stateDescription = "In progress"
-                        },
-                    strokeWidth = 2.dp,
-                    color = LocalContentColor.current,
-                )
-            } else {
-                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(OpdSpacing.lg))
-            }
-            Spacer(Modifier.width(OpdSpacing.sm))
-            Text(if (prompt.isBlank()) "Suggest a prompt" else "Improve prompt")
-        }
-        state.draftNote?.let { note ->
-            Text(
-                text = note,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Column {
+            TextField(
+                value = prompt,
+                onValueChange = viewModel::setPrompt,
+                placeholder = { Text(promptHint(kind, state.model)) },
+                minLines = 3,
+                isError = issue != null,
+                textStyle = MaterialTheme.typography.bodyLarge,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    errorContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    errorIndicatorColor = Color.Transparent,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = name },
             )
+            if (support != null) {
+                Text(
+                    text = support,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (issue != null) scheme.error else scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = OpdSpacing.lg),
+                )
+            }
+            if (prompt.isBlank()) {
+                PromptIdeas(
+                    ideas = PromptHelp.ideas(kind, state.model?.let(StudioModels::audioKind)),
+                    onPick = viewModel::setPrompt,
+                    modifier = Modifier.padding(horizontal = OpdSpacing.lg),
+                )
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = OpdSpacing.sm, vertical = OpdSpacing.xs),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                // Drafting text is the gateway's job; the key is only for media.
+                if (!state.standalone) DraftButton(state, viewModel::improvePrompt)
+                if (prompt.isNotBlank()) {
+                    TextButton(
+                        onClick = { viewModel.setPrompt("") },
+                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                    ) { Text("Clear") }
+                }
+            }
+            state.draftNote?.let { note ->
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = OpdSpacing.lg, end = OpdSpacing.lg, bottom = OpdSpacing.md),
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun DraftButton(state: StudioUiState, onDraft: () -> Unit) {
+    TextButton(
+        onClick = onDraft,
+        enabled = !state.drafting,
+        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+    ) {
+        if (state.drafting) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .size(OpdSpacing.xl)
+                    .semantics {
+                        contentDescription = "Drafting a prompt"
+                        stateDescription = "In progress"
+                    },
+                strokeWidth = 2.dp,
+                color = LocalContentColor.current,
+            )
+        } else {
+            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(OpdSpacing.lg))
+        }
+        Spacer(Modifier.width(OpdSpacing.sm))
+        Text(if (state.form.prompt.isBlank()) "Suggest a prompt" else "Improve prompt")
     }
 }
 
@@ -509,16 +632,10 @@ private fun promptHint(kind: GenerationKind, model: AmrModel?): String = when (k
     }
 }
 
-/** False when the model leaves nothing to set, so no empty card is drawn. */
-private fun hasParameters(state: StudioUiState): Boolean {
-    val model = state.model ?: return false
-    val dedicated = when (state.form.kind) {
-        GenerationKind.IMAGE -> showsOutputSize(state, model)
-        GenerationKind.VIDEO -> true
-        GenerationKind.AUDIO -> StudioModels.audioKind(model) == AudioKind.SPEECH
-    }
-    return dedicated || StudioModels.supportsSeed(model) || StudioModels.formSchema(model)
-        ?.let { SchemaFields.extract(it, StudioModels.formExcluded(model)).isNotEmpty() } == true
+/** The names of the settings that only some people need, in the order of the form. */
+private fun moreOptions(model: AmrModel): List<String> {
+    val fields = StudioModels.formSchema(model)?.let { SchemaFields.extract(it, StudioModels.formExcluded(model)) }.orEmpty()
+    return fields.map { it.title } + listOfNotNull("Seed".takeIf { StudioModels.supportsSeed(model) })
 }
 
 /** A chosen platform sets the picture size, so the control would have no effect. */
@@ -526,131 +643,75 @@ private fun showsOutputSize(state: StudioUiState, model: AmrModel): Boolean =
     state.form.platformId == null &&
         StudioModels.outputPairs(model, state.form.referenceIds.isNotEmpty()).isNotEmpty()
 
+/**
+ * What the model can be told besides the prompt. It stays folded under one row that names what is in
+ * it, and opens by itself when a value in it stops the request.
+ */
 @Composable
-private fun ParametersSection(state: StudioUiState, viewModel: StudioViewModel) {
-    val model = state.model
-    val kind = state.form.kind
+private fun MoreOptionsSection(state: StudioUiState, model: AmrModel, viewModel: StudioViewModel) {
+    var opened by rememberSaveable(model.id) { mutableStateOf(false) }
+    val refused = state.shownIssues.params.isNotEmpty() || state.shownIssues.seed != null
+    val open = opened || refused
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "more options")
 
-    StudioSection(title = "Options") {
-        if (model != null) {
-            when (kind) {
-                GenerationKind.IMAGE -> if (showsOutputSize(state, model)) {
-                    OutputSizeControl(
-                        model = model,
-                        params = state.form.params,
-                        withReferences = state.form.referenceIds.isNotEmpty(),
-                        notes = state.issues.notes,
-                        onChange = viewModel::setParams,
-                    )
-                }
-
-                GenerationKind.VIDEO -> DurationControl(
-                    model = model,
-                    platform = state.platform,
-                    selectedSeconds = state.form.durationSec,
-                    issue = state.shownIssues.duration,
-                    onSelect = { seconds -> viewModel.setDuration(seconds) },
-                )
-
-                GenerationKind.AUDIO -> if (StudioModels.audioKind(model) == AudioKind.SPEECH) {
-                    VoiceControl(
-                        voices = StudioModels.voices(model),
-                        selected = state.form.voice,
-                        issue = state.shownIssues.voice,
-                        onSelect = viewModel::setVoice,
-                    )
-                }
-            }
-        }
-        val schema = model?.let(StudioModels::formSchema)
-        if (schema != null) {
-            SchemaForm(
-                schema = schema,
-                values = state.form.params,
-                onChange = viewModel::setParams,
-                excludedKeys = StudioModels.formExcluded(model),
-                unsupported = if (kind == GenerationKind.AUDIO) {
-                    emptyMap()
-                } else {
-                    unsupportedFieldsOf(state.form, model)
-                },
-                showMissing = state.attempted,
-            )
-        }
-        if (model != null && StudioModels.supportsSeed(model)) {
-            SeedControl(
-                seedText = state.form.seedText,
-                issue = state.shownIssues.seed,
-                onChange = viewModel::setSeed,
-            )
-        }
-    }
-}
-
-@Composable
-private fun OutputSizeControl(
-    model: AmrModel,
-    params: JsonObject,
-    withReferences: Boolean,
-    notes: List<String>,
-    onChange: (JsonObject) -> Unit,
-) {
-    val pairs = StudioModels.outputPairs(model, withReferences)
-    if (pairs.isEmpty()) return
-
-    val current = params.obj("output")
-    val currentAspect = current?.string("aspect_ratio")
-    val currentResolution = current?.string("resolution")
-    val selected = pairs.firstOrNull {
-        it.aspectRatio == currentAspect && it.resolution == currentResolution
-    }
-    var expanded by remember { mutableStateOf(false) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { expanded = it },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            OutlinedTextField(
-                value = selected?.label ?: "Model default",
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Output size") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+    OpdCard {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
                 modifier = Modifier
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
                     .fillMaxWidth()
-                    .heightIn(min = OpdSpacing.touchTarget),
-            )
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
+                    .clickable(role = Role.Button, enabled = !refused) { opened = !opened }
+                    .semantics { stateDescription = if (open) "Open" else "Closed" }
+                    .padding(OpdSpacing.lg),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                pairs.forEach { pair ->
-                    DropdownMenuItem(
-                        text = { Text(pair.label) },
-                        onClick = {
-                            expanded = false
-                            onChange(
-                                SchemaValues.setObject(
-                                    values = params,
-                                    key = "output",
-                                    nested = JsonObject(
-                                        mapOf(
-                                            "aspect_ratio" to JsonPrimitive(pair.aspectRatio),
-                                            "resolution" to JsonPrimitive(pair.resolution),
-                                        ),
-                                    ),
-                                ),
-                            )
-                        },
-                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                    )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("More options", style = MaterialTheme.typography.titleMedium)
+                    if (!open) {
+                        Text(
+                            text = moreOptions(model).joinToString(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.rotate(turn),
+                )
+            }
+            AnimatedVisibility(visible = open) {
+                Column(
+                    modifier = Modifier.padding(start = OpdSpacing.lg, end = OpdSpacing.lg, bottom = OpdSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(OpdSpacing.md),
+                ) {
+                    StudioModels.formSchema(model)?.let { schema ->
+                        SchemaForm(
+                            schema = schema,
+                            values = state.form.params,
+                            onChange = viewModel::setParams,
+                            excludedKeys = StudioModels.formExcluded(model),
+                            unsupported = if (state.form.kind == GenerationKind.AUDIO) {
+                                emptyMap()
+                            } else {
+                                unsupportedFieldsOf(state.form, model)
+                            },
+                            showMissing = state.attempted,
+                        )
+                    }
+                    if (StudioModels.supportsSeed(model)) {
+                        SeedControl(
+                            seedText = state.form.seedText,
+                            issue = state.shownIssues.seed,
+                            onChange = viewModel::setSeed,
+                        )
+                    }
                 }
             }
         }
-        NoteList(notes)
     }
 }
 
@@ -672,24 +733,10 @@ private fun DurationControl(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-        Text(text = "Clip length", style = MaterialTheme.typography.bodyLarge)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
-        ) {
-            durations.forEach { seconds ->
-                FilterChip(
-                    selected = selectedSeconds == seconds,
-                    onClick = { onSelect(seconds) },
-                    label = {
-                        Text(
-                            text = "$seconds s",
-                            modifier = Modifier.semantics { contentDescription = "$seconds seconds" },
-                        )
-                    },
-                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                )
-            }
+        if (durations.size > MAX_LENGTH_CHIPS) {
+            LengthSlider(durations, selectedSeconds, onSelect)
+        } else {
+            LengthChips(durations, selectedSeconds, onSelect)
         }
         issue?.let {
             Text(
@@ -699,6 +746,60 @@ private fun DurationControl(
             )
         }
     }
+}
+
+/** More lengths than fit in a glance are a scale; its stops are exactly the published lengths. */
+private const val MAX_LENGTH_CHIPS = 8
+
+@Composable
+private fun LengthChips(durations: List<Int>, selectedSeconds: Int?, onSelect: (Int) -> Unit) {
+    GroupTitle("Length")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+        durations.forEach { seconds ->
+            FilterChip(
+                selected = selectedSeconds == seconds,
+                onClick = { onSelect(seconds) },
+                label = {
+                    Text(
+                        text = "$seconds s",
+                        modifier = Modifier.semantics { contentDescription = "$seconds seconds" },
+                    )
+                },
+                shape = CircleShape,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LengthSlider(durations: List<Int>, selectedSeconds: Int?, onSelect: (Int) -> Unit) {
+    val index = durations.indexOf(selectedSeconds).coerceAtLeast(0)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        GroupTitle("Length", Modifier.weight(1f))
+        Text(
+            text = selectedSeconds?.let { "$it seconds" } ?: "Not chosen",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+    Slider(
+        value = index.toFloat(),
+        onValueChange = { value ->
+            val seconds = durations[value.roundToInt().coerceIn(durations.indices)]
+            if (seconds != selectedSeconds) onSelect(seconds)
+        },
+        valueRange = 0f..durations.lastIndex.toFloat(),
+        steps = durations.size - 2,
+        // Forty ticks are noise; the number above says where the thumb stands.
+        colors = SliderDefaults.colors(
+            activeTickColor = Color.Transparent,
+            inactiveTickColor = Color.Transparent,
+        ),
+        modifier = Modifier.semantics {
+            contentDescription = "Length"
+            stateDescription = selectedSeconds?.let { "$it seconds" } ?: "Not chosen"
+        },
+    )
 }
 
 @Composable
@@ -772,80 +873,45 @@ private fun SeedControl(seedText: String, issue: String?, onChange: (String) -> 
 }
 
 @Composable
-private fun ReferencesSection(state: StudioUiState, viewModel: StudioViewModel) {
+private fun ReferencesSection(state: StudioUiState, viewModel: StudioViewModel, api: GatewayApi?) {
     val model = state.model
-
+    val ids = state.form.referenceIds
     val max = model?.let(StudioModels::referenceMax)
     val accepts = model == null || StudioModels.acceptsReferences(model)
 
-    StudioSection(
-        title = "References",
-        subtitle = when {
-            !accepts -> "This model does not take reference images."
-            max == 1 -> "One image from Library for the model to follow."
-            max != null -> "Up to $max images from Library for the model to follow."
-            else -> "Images from Library for the model to follow."
-        },
-    ) {
-        if (accepts || state.form.referenceIds.isNotEmpty()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
-            ) {
-                if (accepts) {
-                    OutlinedButton(
-                        onClick = { viewModel.setReferencePicker(true) },
-                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                    ) {
-                        Text("Choose images")
-                    }
-                }
-                if (state.form.referenceIds.isNotEmpty()) {
-                    TextButton(
-                        onClick = viewModel::clearReferences,
-                        modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                    ) {
-                        Text("Clear")
-                    }
-                }
-            }
-        }
-        state.form.referenceIds.forEach { assetId ->
-            val asset = state.assets.firstOrNull { it.id == assetId }
-            val name = when {
-                asset == null -> "Missing image"
-                asset.name.isBlank() -> "Untitled image"
-                else -> asset.name
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = OpdSpacing.touchTarget),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+    Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                GroupTitle("Pictures to follow")
                 Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
+                    text = when {
+                        !accepts -> "This model does not take reference images."
+                        max == 1 -> "Optional. One image from Library."
+                        max != null -> "Optional. Up to $max images from Library."
+                        else -> "Optional. Images from Library."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                IconButton(
-                    onClick = { viewModel.toggleReference(assetId) },
+            }
+            if (ids.size > 1) {
+                TextButton(
+                    onClick = viewModel::clearReferences,
                     modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Remove $name",
-                    )
-                }
+                ) { Text("Clear") }
             }
         }
-        state.shownIssues.references?.let { issue ->
-            Text(
-                text = issue,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+        if (accepts || ids.isNotEmpty()) {
+            ReferenceStrip(
+                ids = ids,
+                assets = state.assets,
+                api = api,
+                canAdd = accepts,
+                onAdd = { viewModel.setReferencePicker(true) },
+                onRemove = viewModel::toggleReference,
             )
         }
+        state.shownIssues.references?.let { ModelProblem(it) }
     }
 }
 
@@ -883,7 +949,7 @@ private fun SubmitSection(
             enabled = !state.submitting && state.modelOptions.any { it.available },
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = OpdSpacing.touchTarget),
+                .heightIn(min = 52.dp),
         ) {
             if (state.submitting) {
                 CircularProgressIndicator(

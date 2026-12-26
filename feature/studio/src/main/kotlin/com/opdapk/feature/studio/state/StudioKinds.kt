@@ -51,6 +51,13 @@ enum class AudioKind(val promptField: String, val label: String) {
 /** One published `{aspect_ratio, resolution}` pair of an image model. */
 data class OutputPair(val aspectRatio: String, val resolution: String) {
     val label: String get() = "$aspectRatio · $resolution"
+
+    /** Width over height, or null when the model names the shape in another way than `16:9`. */
+    val ratio: Float?
+        get() {
+            val sides = aspectRatio.split(':').mapNotNull { it.trim().toFloatOrNull()?.takeIf { side -> side > 0 } }
+            return if (sides.size == 2) sides[0] / sides[1] else null
+        }
 }
 
 /** A model row of the picker: usable, or kept visible with the reason it cannot be used. */
@@ -304,6 +311,12 @@ object StudioModels {
             ?.toSet()
             ?: return published
         return published.filter { it in edits }
+    }
+
+    /** The pair for a shape: with the resolution that is already chosen where the model has it, else its first. */
+    fun pairFor(pairs: List<OutputPair>, aspectRatio: String, resolution: String?): OutputPair? {
+        val shaped = pairs.filter { it.aspectRatio == aspectRatio }
+        return shaped.firstOrNull { it.resolution == resolution } ?: shaped.firstOrNull()
     }
 
     fun sizeOptions(model: AmrModel): List<String> =

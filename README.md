@@ -1,6 +1,6 @@
 # OPD Studio
 
-**[Download the APK (0.2.0)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.2.0-release.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+**[Download the APK (0.3.0)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.3.0-release.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
 
 **[See it working on the showcase page](https://veigapunk.github.io/opendesignapk/)**
 
@@ -12,9 +12,9 @@ The walkthrough was captured on an Android emulator with `tools/mock-cloud.py` s
 
 OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and Pornhub — plus the small host-side gateway, `opdgw`, that does the work. For images, video and audio it also works [on its own, without a gateway](#standalone-an-open-design-key-instead-of-a-gateway).
 
-This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites, scripts and any other code on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.1.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
+This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites, scripts and any other code on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.3.0.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
 
-Paired with a gateway, OPD Studio never holds a provider secret: AMR keys, Open Design tokens and platform tokens stay on the host, and the phone holds one per-device token for each gateway you pair. In standalone mode it holds the Open Design keys you paste, [each encrypted on the phone](SECURITY.md#standalone-mode). It defaults to the dark studio palette and uses JetBrains Mono Nerd Font Mono NL throughout the Compose frontend (System and Light remain selectable in Settings).
+Paired with a gateway, OPD Studio never holds a provider secret: AMR keys, Open Design tokens and platform tokens stay on the host, and the phone holds one per-device token for each gateway you pair. In standalone mode it holds the Open Design keys you paste, [each encrypted on the phone](SECURITY.md#standalone-mode). It starts in the dark palette, with System and Light in Settings, and sets its text in Instrument Sans with headings in Bricolage Grotesque; Settings can switch every word back to the code font, JetBrains Mono.
 
 ```mermaid
 flowchart LR
@@ -108,7 +108,7 @@ Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` e
 
 ## OPD Code
 
-**[Download the APK (0.2.1)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.1.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+**[Download the APK (0.3.0)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.3.0.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
 
 Describe something on your phone and watch a model write it: a website with a live preview, a Python or JavaScript program that runs on the phone, or a project in any other language to take to a computer. You get the real files and a way back to every earlier version. The app talks straight to the model provider with your own key. There is no gateway, no account and no server of ours in between.
 
@@ -119,15 +119,16 @@ Describe something on your phone and watch a model write it: a website with a li
 - **Models.** The live list of every key, with context size, output limit, price and abilities where the provider publishes them. A name the list leaves out can be typed. On omp pass, Vercel, Open Design and OpenCode Go each model is asked in its own format, so Claude and GPT models keep their reasoning and caching.
 - **Building.** The model works with ten tools: list, read, write, edit, delete, rename and search files, check a page in a hidden browser, run a program, and ask you. A model that cannot call tools writes whole files instead. Work goes on when you leave the app, and a request that stopped can be continued.
 - **Running.** Python 3 (with numpy, pandas, matplotlib and many other packages) and JavaScript (with npm packages that work in a browser) run in a closed sandbox on the phone, for you in the Run tab and for the model while it works. Python is a download of about 12 MB the first time. Other languages are written and exported, not run.
-- **Design.** 29 design systems, 16 templates and 11 craft guides from [Open Design](https://github.com/nexu-io/open-design), chosen by licence. The ones named after a company are aesthetic inspiration, not official or affiliated.
-- **Yours.** Import a project as a zip; save or share it as a zip or one file at a time.
+- **Design.** 29 design systems, 16 templates and 11 craft guides from [Open Design](https://github.com/nexu-io/open-design), chosen by licence. Templates and projects are shown as pictures of the page, and design systems as a small specimen of their colours. The ones named after a company are aesthetic inspiration, not official or affiliated.
+- **Next steps.** After each answer the app offers a few requests in two words, such as "Refine the design" or "Perfect it on phones". A tap writes the request; you can change it before you send it.
+- **Yours.** Pin, rename and duplicate projects, and look at a page full screen. Import a project as a zip; save or share it as a zip or one file at a time.
 
 ```sh
 ./gradlew :coder:assembleDebug
 adb install -r coder/build/outputs/apk/debug/coder-debug.apk
 ```
 
-`tools/mock-provider.py` is a pretend provider for trying the whole app without a key, and `tools/sync-open-design.py` regenerates the bundled content from an Open Design checkout. How the app is built is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#opd-code-coder), what protects the keys in [SECURITY.md](SECURITY.md#opd-code).
+`tools/mock-provider.py` is a pretend provider for trying the whole app without a key, and `tools/sync-open-design.py` regenerates the bundled content from an Open Design checkout; run `tools/template-covers.cjs` after it to take the template pictures again. How the app is built is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#opd-code-coder), what protects the keys in [SECURITY.md](SECURITY.md#opd-code).
 
 ## Requirements
 
@@ -297,7 +298,7 @@ successful Open Design Cloud render (the account has no credits and no image ent
 
 ## Licences
 
-The app's **Settings → Licences** screen lists every bundled component family with its licence and project page. The app ships Apache-2.0 AndroidX, Compose, Media3, Coil, OkHttp, kotlinx and ZXing components, with three exceptions: the Checker Framework qualifiers are MIT, the Protocol Buffers runtime shaded into AndroidX DataStore is BSD-3-Clause, and the bundled JetBrains Mono Nerd Font Mono NL (eight weights) is OFL-1.1. One asset travels with it from a dependency — the Public Suffix List from OkHttp; both builds also carry Media3 UI's Roboto numerals, which the release build stores under an optimized resource name.
+The app's **Settings → Licences** screen lists every bundled component family with its licence and project page. The app ships Apache-2.0 AndroidX, Compose, Media3, Coil, OkHttp, kotlinx and ZXing components, with three exceptions: the Checker Framework qualifiers are MIT, the Protocol Buffers runtime shaded into AndroidX DataStore is BSD-3-Clause, and the bundled fonts (JetBrains Mono Nerd Font Mono NL, Bricolage Grotesque and Instrument Sans) are OFL-1.1. One asset travels with it from a dependency — the Public Suffix List from OkHttp; both builds also carry Media3 UI's Roboto numerals, which the release build stores under an optimized resource name.
 
 The gateway is a separate program and resolves Starlette, uvicorn, httpx, cryptography, segno and python-multipart with their transitive dependencies (BSD, MIT and Apache-2.0, plus `certifi` under MPL-2.0 and `cffi` under MIT-0), and the separate `trndsttr-media` checkout (MIT), which is not vendored. `NOTICE` lists every component, the gateway packages and the full licence texts. Open Design is Apache-2.0 and runs as a separate daemon; nothing from it is bundled in the APK. Generated media and third-party design assets carry their own terms.
 

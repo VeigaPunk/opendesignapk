@@ -21,6 +21,8 @@ enum class ThemeMode {
 data class Settings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val dynamicColor: Boolean = false,
+    /** Every word in the code font, as the app looked before it had a font for reading. */
+    val codeFont: Boolean = false,
     val confirmPaidByDefault: Boolean = true,
 )
 
@@ -37,6 +39,7 @@ class SettingsRepository(context: Context) {
             Settings(
                 themeMode = preferences[Keys.THEME_MODE]?.let(::themeModeOf) ?: ThemeMode.DARK,
                 dynamicColor = preferences[Keys.DYNAMIC_COLOR] ?: false,
+                codeFont = preferences[Keys.CODE_FONT] ?: false,
                 confirmPaidByDefault = preferences[Keys.CONFIRM_PAID] ?: true,
             )
         }
@@ -50,6 +53,10 @@ class SettingsRepository(context: Context) {
         store.edit { preferences -> preferences[Keys.DYNAMIC_COLOR] = enabled }
     }
 
+    suspend fun setCodeFont(enabled: Boolean) {
+        store.edit { preferences -> preferences[Keys.CODE_FONT] = enabled }
+    }
+
     suspend fun setConfirmPaidByDefault(enabled: Boolean) {
         store.edit { preferences -> preferences[Keys.CONFIRM_PAID] = enabled }
     }
@@ -60,6 +67,7 @@ class SettingsRepository(context: Context) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val CODE_FONT = booleanPreferencesKey("code_font")
         val CONFIRM_PAID = booleanPreferencesKey("confirm_paid_by_default")
     }
 }
