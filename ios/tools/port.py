@@ -8,16 +8,64 @@ import os, re, shutil, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CODER = "coder/src/main/kotlin/com/opdcode"
 
-# name: (source folder, [paths to take], [paths to leave], overrides folder, {path: [(old, new)]})
+# name: (source folder, [paths to take], [paths to leave], overrides folder, patches)
+# patches: {path: [(old, new) or (start, end, new)]}; the second replaces from start up to end, and "" is the end of the file.
 PORTS = {
     "code-core": ("coder/src/main/kotlin", ["com/opdcode/engine", "com/opdcode/data"], ["com/opdcode/data/Covers.kt", "com/opdcode/data/SecretCipher.kt"], "ios/code-core/overrides", {
         "com/opdcode/engine/preview/Runner.kt": [("Runner::class.java.getResourceAsStream(\"/opdrun/$name\")", "opd.jvm.resource(\"opdrun/$name\")")],
         # The compiler trusts a null check less when the class comes from another module.
-        "com/opdcode/engine/preview/PreviewServer.kt": [("!HostRule.isPrivateHost(target.host)", "!HostRule.isPrivateHost(target.host.orEmpty())")],
+        "com/opdcode/engine/preview/PreviewServer.kt": [
+            ("!HostRule.isPrivateHost(target.host)", "!HostRule.isPrivateHost(target.host.orEmpty())"),
+            ("val origin = \"https://$host\"", "val origin = \"$pageScheme://$host\""), ("it.scheme == \"https\" && it.host == host", "it.scheme == pageScheme && it.host == host"),
+        ],
         "com/opdcode/data/UsageLedger.kt": [("LocalDate::now", "LocalDate.Companion::now")],
     }),
     "code-core-test": ("coder/src/test/kotlin", ["com/opdcode/engine", "com/opdcode/data"], [], None, {
         "com/opdcode/data/KeyRingTest.kt": [("AesGcm(KeyGenerator.getInstance(\"AES\").apply { init(256) }.generateKey())", "SealingCipher(SealingCipher.newKey())"), ("import javax.crypto.KeyGenerator\n", ""), ("(bytes.last() + 1).toByte()", "(bytes[bytes.size - 1] + 1).toByte()")],
+    }),
+    "model": ("core/model/src/main/kotlin", ["com/opdapk/core/model"], [], None, {}),
+    "design": ("core/designsystem/src/main/kotlin", ["com/opdapk/core/designsystem"], ["com/opdapk/core/designsystem/components/AssetThumbnail.kt"], "ios/design/overrides", {
+        "com/opdapk/core/designsystem/theme/Type.kt": [("import androidx.compose.ui.text.font.Font\n", "import opd.phone.Font\n")],
+        "com/opdapk/core/designsystem/components/SchemaForm.kt": [("import androidx.compose.material3.ExposedDropdownMenuBox\n", "import androidx.compose.material3.ExposedDropdownMenu\nimport androidx.compose.material3.ExposedDropdownMenuBox\n")],
+        # The colours of the wallpaper are Android's own.
+        "com/opdapk/core/designsystem/theme/Theme.kt": [
+            ("        dynamicColor && Build", "        darkTheme ->", ""), ("import androidx.compose.material3.dynamicDarkColorScheme\nimport androidx.compose.material3.dynamicLightColorScheme\n", ""),
+        ],
+    }),
+    "code": ("coder/src/main/kotlin", ["com/opdcode"], [
+        "com/opdcode/engine", "com/opdcode/data/JsonFile.kt", "com/opdcode/data/KeyRing.kt", "com/opdcode/data/ModelLibrary.kt", "com/opdcode/data/ProjectStore.kt",
+        "com/opdcode/data/SecretCipher.kt", "com/opdcode/data/SettingsStore.kt", "com/opdcode/data/UsageBoard.kt", "com/opdcode/data/UsageLedger.kt",
+        "com/opdcode/MainActivity.kt", "com/opdcode/CoderApplication.kt", "com/opdcode/run/BuildService.kt", "com/opdcode/run/Notices.kt", "com/opdcode/run/RunManager.kt",
+        "com/opdcode/ui/workspace/Sharing.kt", "com/opdcode/licenses/Licenses.kt",
+    ], "ios/code/overrides", {
+        "com/opdcode/run/ProjectWebView.kt": [
+            # WKWebView has none of these doors; see android.webkit.WebView in ios/phone.
+            ("/**\n * The settings every WebView", "/** Answers a page's requests", "/** Nothing to close: see [WebView]. */\nfun secure(@Suppress(\"UNUSED_PARAMETER\") web: WebView) = Unit\n\n"),
+            ("import android.view.ViewGroup\n", ""), ("import android.webkit.CookieManager\n", ""), ("import android.webkit.ServiceWorkerClient\nimport android.webkit.ServiceWorkerController\n", ""),
+            ("import android.webkit.WebSettings\n", ""), ("import com.opdcode.BuildConfig\n", ""),
+        ],
+        "com/opdcode/run/WebViewChecker.kt": [("            val density = context", "            web.loadUrl(server.url(path))", "            web.hide(width.dp, HEIGHT_DP)\n"), ("decode(file.at(\"base64\").text)", "decode(file.at(\"base64\").text.orEmpty())"),
+            ("            crashed = false\n            web.loadUrl(", "            crashed = false\n            web.hide(360, HEIGHT_DP)\n            web.loadUrl(")],
+        "com/opdcode/run/ProjectSession.kt": [("Android paused this", "The iPhone paused this"),
+            ("Background work has a daily time limit. Everything so far is saved; continue while the app is open.", "An app gets about half a minute after you leave it. Everything so far is saved; keep the app open while it works.")],
+        "com/opdcode/ui/common/Common.kt": [("    return try {\n        context.startActivity", "/** 128000", "    return opd.phone.openUrl(url)\n}\n\n"),
+            ("import android.content.ActivityNotFoundException\n", ""), ("import android.content.Intent\n", "")],
+        "com/opdcode/licenses/LicensesScreen.kt": [(".bufferedReader().use { it.readText() }", ".use { it.readBytes().decodeToString() }")],
+        "com/opdcode/ui/usage/UsageViews.kt": [("state.usage.report.facts.first()", "state.usage.report!!.facts.first()")],
+        "com/opdcode/ui/keys/KeyImport.kt": [("/** The text on the clipboard.", "/** Checks every key", "/** The text on the clipboard. iOS asks the person first. */\ninternal fun clipboardText(@Suppress(\"UNUSED_PARAMETER\") context: Context): String = opd.phone.clipboardText()\n\n"),
+            ("import android.content.ClipboardManager\n", "")],
+        "com/opdcode/ui/workspace/Composer.kt": [("private fun smallJpeg(", "/** Asks once", "private fun smallJpeg(@Suppress(\"UNUSED_PARAMETER\") context: Context, uri: Uri): ByteArray? = opd.phone.smallJpeg(uri, LONGEST_SIDE)\n\n"),
+            ("import android.graphics.ImageDecoder\n", "")],
+        "com/opdcode/ui/projects/HomeScreen.kt": [("private fun fileName(", "", "private fun fileName(@Suppress(\"UNUSED_PARAMETER\") context: android.content.Context, uri: Uri): String =\n    uri.lastPathSegment?.substringBeforeLast('.')?.ifBlank { null } ?: \"Imported project\"\n")],
+        "com/opdcode/ui/workspace/WorkspaceScreen.kt": [("    val save = rememberLauncherForActivityResult", "    return sharing", "")],
+        "com/opdcode/ui/workspace/PreviewPane.kt": [
+            ("        val scale = PICTURE_WIDTH / web.width.toFloat()", "    }\n\n    private fun isFlat", "        web.picture(PICTURE_WIDTH) { picture -> if (!picture.isFlat()) onPicture(picture) }\n"),
+            ("    private fun isFlat(", "    private fun create()", ""),
+            ("import android.graphics.Canvas\n", ""),
+            # Compose moves a view of the system but does not shrink it.
+            ("        AndroidView(\n", "        if (!controller.drawn)", "        androidx.compose.ui.viewinterop.ScaledView({ controller.view() }, pageWidth.value, Modifier.fillMaxSize())\n"),
+            ("import androidx.compose.ui.viewinterop.AndroidView\n", ""),
+        ],
     }),
 }
 
@@ -111,13 +159,17 @@ def main(name, out):
         files = [top] if os.path.isfile(top) else [os.path.join(d, f) for d, _, fs in os.walk(top) for f in fs if f.endswith(".kt")]
         for file in files:
             path = os.path.relpath(file, os.path.join(ROOT, source))
-            if path in leave:
+            if any(path == out_ or path.startswith(out_ + "/") for out_ in leave):
                 continue
             text = open(file, encoding="utf-8").read()
-            for old, new in patches.get(path, []):
-                if text.count(old) != 1:
+            for old, *end, new in patches.get(path, []):
+                if text.count(old) != 1 or (end and end[0] not in text[text.index(old):]):
                     raise SystemExit(f"{path}: a patch no longer fits:\n{old}")
-                text = text.replace(old, new)
+                if end:
+                    start = text.index(old)
+                    text = text[:start] + new + (text[text.index(end[0], start):] if end[0] else "")
+                else:
+                    text = text.replace(old, new)
             wanted[path] = port(for_tests(text, path) if name.endswith("-test") else text, path)
     for path in patches:
         if path not in wanted:

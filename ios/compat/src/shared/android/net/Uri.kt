@@ -7,6 +7,7 @@ class Uri private constructor(private val text: String) {
 
     val scheme: String? get() = parts[1]?.value
     val encodedAuthority: String? get() = parts[2]?.value
+    val userInfo: String? get() = authority?.takeIf { '@' in it }?.substringBeforeLast('@')
     val authority: String? get() = encodedAuthority?.let(::unescape)
     val host: String? get() = authority?.substringAfterLast('@')?.let { if (it.startsWith('[')) it.substringBefore(']') + "]" else it.substringBefore(':') }
     val port: Int get() = encodedAuthority?.substringAfterLast(':', "")?.toIntOrNull() ?: -1

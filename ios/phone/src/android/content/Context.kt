@@ -1,0 +1,33 @@
+package android.content
+
+import android.net.Uri
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.InputStream
+import java.io.OutputStream
+import opd.phone.documents
+import opd.phone.caches
+
+/** The app's own folders and files. There is one. */
+class Context internal constructor() {
+    val filesDir: File by lazy { documents }
+    val cacheDir: File by lazy { caches }
+    val assets = AssetManager()
+    val contentResolver = ContentResolver()
+    val applicationContext: Context get() = this
+}
+
+class AssetManager internal constructor() {
+    private fun find(path: String) = File(checkNotNull(opd.jvm.resourceFolder) { "the app has not started" }, "assets/$path")
+
+    fun open(path: String): InputStream = find(path).also { if (!it.isFile) throw FileNotFoundException(path) }.inputStream()
+    fun list(path: String): Array<String>? = find(path).list()
+}
+
+/** Files that a picker handed over; the pickers copy them into the app first. */
+class ContentResolver internal constructor() {
+    fun openInputStream(uri: Uri): InputStream? = file(uri)?.inputStream()
+    fun openOutputStream(uri: Uri, @Suppress("UNUSED_PARAMETER") mode: String = "w"): OutputStream? = uri.path?.let { File(it).outputStream() }
+    fun getType(uri: Uri): String? = opd.phone.typeOf(uri.lastPathSegment.orEmpty())
+    private fun file(uri: Uri) = uri.takeIf { it.scheme == "file" }?.path?.let(::File)?.takeIf { it.isFile }
+}

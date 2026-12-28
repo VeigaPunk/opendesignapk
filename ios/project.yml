@@ -1,0 +1,70 @@
+# XcodeGen spec: `xcodegen generate` in this folder writes OpdCode.xcodeproj (not tracked). tools/build-kit.sh comes first.
+name: OpdCode
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ARCHS: arm64
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    # The Android versionName. Raise CURRENT_PROJECT_VERSION for every published build.
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # No team: CI builds for iPhone unsigned and the sideloading tool signs with the person's own Apple ID.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: ""
+    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+targets:
+  OpdCode:
+    type: application
+    platform: iOS
+    # Not the framework's name, which the module of the app would hide.
+    productName: OPDCode
+    sources:
+      - App/Sources
+      - App/Assets.xcassets
+      - path: App/skia-bsd.txt
+        buildPhase: resources
+      # What the APK carries.
+      - path: ../coder/src/main/assets
+        type: folder
+        buildPhase: resources
+      - path: ../coder/src/main/resources/opdrun
+        type: folder
+        buildPhase: resources
+      - path: ../core/designsystem/src/main/res/font
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - framework: build/OpdCode.xcframework
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_NAME: OPDCode
+        PRODUCT_MODULE_NAME: OpdCodeApp
+        PRODUCT_BUNDLE_IDENTIFIER: com.opdcode
+        INFOPLIST_FILE: App/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_IDENTITY: ""
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+  OpdCodeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: OpdCode
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.opdcode.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  OpdCode:
+    build:
+      targets:
+        OpdCode: all
+        OpdCodeUITests: [test]
+    test:
+      targets: [OpdCodeUITests]

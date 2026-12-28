@@ -10,3 +10,7 @@ var resourceFolder: File? = null
 
 /** The packaged file [name], or null when there is none. */
 fun resource(name: String): InputStream? = resourceFolder?.let { File(it, name) }?.takeIf { it.isFile }?.inputStream()
+
+/** The scheme of the addresses that the app itself answers for. On iPhone it is one of its own; only tests keep Android's. */
+@Volatile
+var pageScheme: String = "https"

@@ -107,3 +107,5 @@ fun String.byteInputStream(): java.io.InputStream = java.io.ByteArrayInputStream
 fun ByteArray.inputStream(): java.io.InputStream = java.io.ByteArrayInputStream(this)
 
 fun StringBuilder.delete(start: Int, end: Int): StringBuilder = deleteRange(start, minOf(end, length))
+
+fun Double.toBigDecimal(): java.math.BigDecimal = java.math.BigDecimal.of(this)

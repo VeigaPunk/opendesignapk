@@ -77,6 +77,7 @@ class ZonedDateTime internal constructor(private val at: kotlin.time.Instant, ov
     override val instant: Instant get() = Instant(at)
     fun toInstant() = instant
     fun toLocalDate() = LocalDate(at.toLocalDateTime(zone.zone).date)
+    val year: Int get() = at.toLocalDateTime(zone.zone).year
     fun format(formatter: DateTimeFormatter) = formatter.format(this)
 
     companion object {
