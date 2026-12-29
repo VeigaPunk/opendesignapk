@@ -6,7 +6,10 @@ package mockwebserver3
 import java.util.concurrent.TimeUnit
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CoroutineScope
@@ -67,6 +70,8 @@ class MockWebServer : AutoCloseable {
     private val answers = ArrayDeque<MockResponse>()
     private val seen = ArrayDeque<RecordedRequest>()
     private var listener = -1
+    @kotlin.concurrent.Volatile private var closed = false
+    @kotlin.concurrent.Volatile private var gone = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     var port = 0
         private set
@@ -88,12 +93,22 @@ class MockWebServer : AutoCloseable {
         platform.posix.listen(listener, 20)
         val listening = listener
         scope.launch {
-            while (true) {
+            // The listener belongs to this loop alone: closed from elsewhere, its number could already be the next server's.
+            while (!closed) {
+                if (!readable(listening)) continue
                 val socket = platform.posix.accept(listening, null, null)
-                if (socket < 0) break
-                launch { serve(socket) }
+                if (socket >= 0) launch { serve(socket) }
             }
+            platform.posix.close(listening)
+            gone = true
         }
+    }
+
+    private fun readable(socket: Int): Boolean = memScoped {
+        val asked = alloc<platform.posix.pollfd>()
+        asked.fd = socket
+        asked.events = platform.posix.POLLIN.convert()
+        platform.posix.poll(asked.ptr, 1.convert(), 50) > 0
     }
 
     fun url(path: String): HttpUrl = "http://localhost:$port$path".toHttpUrl()
@@ -109,8 +124,8 @@ class MockWebServer : AutoCloseable {
     fun takeRequest(): RecordedRequest = checkNotNull(takeRequest(5, TimeUnit.SECONDS))
 
     override fun close() {
-        platform.posix.shutdown(listener, platform.posix.SHUT_RDWR)
-        platform.posix.close(listener)
+        closed = true
+        while (listener >= 0 && !gone) opd.jvm.Thread.sleep(5)
     }
 
     private fun serve(socket: Int) {

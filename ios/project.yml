@@ -53,6 +53,8 @@ targets:
   OpdCodeUITests:
     type: bundle.ui-testing
     platform: iOS
+    # Opening a link in a test needs it.
+    deploymentTarget: "16.4"
     sources: [UITests/Code, UITests/Shared]
     dependencies:
       - target: OpdCode
@@ -93,6 +95,8 @@ targets:
   OpdStudioUITests:
     type: bundle.ui-testing
     platform: iOS
+    # Opening a link in a test needs it.
+    deploymentTarget: "16.4"
     sources: [UITests/Studio, UITests/Shared]
     dependencies:
       - target: OpdStudio
