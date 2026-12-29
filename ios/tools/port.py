@@ -32,6 +32,49 @@ PORTS = {
             ("        dynamicColor && Build", "        darkTheme ->", ""), ("import androidx.compose.material3.dynamicDarkColorScheme\nimport androidx.compose.material3.dynamicLightColorScheme\n", ""),
         ],
     }),
+    # What needs Android itself is in the port called "studio".
+    "network": ("core/network/src/main/kotlin", ["com/opdapk/core/network"], [], None, {
+        "com/opdapk/core/network/GatewayClient.kt": [("override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()", "override val acceptedIssuers: Array<X509Certificate> = emptyArray()")],
+        "com/opdapk/core/network/GatewayEndpoint.kt": [("require(uri.scheme.equals(", "require(uri.scheme.orEmpty().equals("), ("${uri.scheme.lowercase()}://${uri.host}:", "${uri.scheme.orEmpty().lowercase()}://${uri.host}:"), ("${uri.scheme.lowercase()}://${uri.host}\"", "${uri.scheme.orEmpty().lowercase()}://${uri.host}\"")],
+        "com/opdapk/core/network/cloud/CloudJobRunner.kt": [("Instant.parse(record.job.createdAt)", "Instant.parse(record.job.createdAt.orEmpty())")],
+        "com/opdapk/core/network/UploadSource.kt": [("import android.content.Context\nimport android.net.Uri\nimport android.provider.OpenableColumns\n", ""), ("/**\n * A `content://`", "", "")],
+        "com/opdapk/core/network/cloud/MediaInspector.kt": [("import android.graphics.Bitmap\nimport android.graphics.BitmapFactory\nimport android.media.MediaMetadataRetriever\n", ""), ("/** [MediaInspector] over", "", "")],
+    }),
+    "data": ("core/data/src/main/kotlin", ["com/opdapk/core/data"], ["com/opdapk/core/data/AppGraph.kt", "com/opdapk/core/data/settings"], None, {
+        "com/opdapk/core/data/token/TokenCipher.kt": [
+            ("import android.security.keystore.KeyGenParameterSpec", "/**\n * Seals the per-device", ""), ("/**\n * AES-256-GCM with a caller", "", "/** Seals with a [master] key, which the app keeps in the iPhone's Keychain. */\nclass SealingTokenCipher(master: ByteArray) : TokenCipher {\n    private val sealer = Sealer(master, \"opdapk\")\n    override fun encrypt(plain: String): String = sealer.seal(plain)\n    override fun decrypt(sealed: String): String? = sealer.open(sealed)\n}\n"),
+        ],
+        "com/opdapk/core/data/pairing/PairingStore.kt": [
+            ("import android.content.Context\n", ""), ("import androidx.datastore.preferences.preferencesDataStore\n", ""),
+            ("/** The one DataStore handle", "/**\n * [PairingStore] over", ""), ("class DataStorePairingStore internal constructor(", "class DataStorePairingStore("),
+            ("    constructor(context: Context", "    /** The last known rows", ""),
+        ],
+    }),
+    "model-test": ("core/model/src/test/kotlin", ["com"], [], None, {}),
+    # Left out: a test that starts a program.
+    "network-test": ("core/network/src/test/kotlin", ["com"], ["com/opdapk/core/network/cloud/MockCloudScriptTest.kt"], None, {
+        "com/opdapk/core/network/GatewayClientTest.kt": [
+            # The test server here speaks no TLS; the tests of the app itself pair with one that does.
+            ("    @Test\n    fun pinnedCertificateIsTheIdentity", "    @Test\n    fun redirectIsNeverFollowed", ""),
+            ("import okhttp3.tls.HandshakeCertificates\nimport okhttp3.tls.HeldCertificate\n", ""),
+        ],
+        "com/opdapk/core/network/OdRunEventsTest.kt": [("javaClass.getResource(\"/od-run-events.json\")", "opd.jvm.resource(\"core/network/src/test/resources/od-run-events.json\")"), ("resource.readText()", "resource.bufferedReader().readText()"), ("findAll(servedBody.get())", "findAll(servedBody.get().orEmpty())")],
+        "com/opdapk/core/network/cloud/CloudTestSupport.kt": [("CloudGateway::class.java.classLoader!!.getResource(\"catalog.json\")).readText()", "opd.jvm.resource(\"research/cloud-fixtures/catalog.json\")).bufferedReader().readText()")],
+        "com/opdapk/core/network/cloud/CloudGatewayTest.kt": [
+            ("        val root = Logger", "        val errors = ArrayList", ""), ("            root.removeHandler(handler)\n", ""),
+            ("import java.util.logging.Handler\n", ""), ("import java.util.logging.Level\n", ""), ("import java.util.logging.LogRecord\n", ""), ("import java.util.logging.Logger\n", ""),
+            ("import java.io.PrintWriter\nimport java.io.StringWriter\n", ""), ("StringWriter().also { e.printStackTrace(PrintWriter(it)) }.toString()", "e.stackTraceToString()"),
+        ],
+    }),
+    "data-test": ("core/data/src/test/kotlin", ["com"], ["com/opdapk/core/data/token/AesGcmTest.kt"], None, {
+        "com/opdapk/core/data/pairing/DataStorePairingStoreTest.kt": [
+            ("import com.opdapk.core.data.token.AesGcm\n", "import com.opdapk.core.data.token.SealingTokenCipher\n"), ("import javax.crypto.KeyGenerator\n", ""),
+            ("cipher = AesGcm(KeyGenerator.getInstance(\"AES\").apply { init(256) }.generateKey())", "cipher = SealingTokenCipher(Sealer.newKey())"),
+            ("foreign = AesGcm(KeyGenerator.getInstance(\"AES\").apply { init(256) }.generateKey())", "foreign = SealingTokenCipher(Sealer.newKey())"),
+            ("PreferenceDataStoreFactory.create(migrations = migrations, scope = CoroutineScope(Dispatchers.IO + job)) { file }", "PreferenceDataStoreFactory.createWithPath(migrations = migrations, scope = CoroutineScope(Dispatchers.IO + job)) { file.path.toPath() }"),
+            ("import kotlinx.coroutines.runBlocking\n", "import kotlinx.coroutines.runBlocking\nimport okio.Path.Companion.toPath\n"),
+        ],
+    }),
     "code": ("coder/src/main/kotlin", ["com/opdcode"], [
         "com/opdcode/engine", "com/opdcode/data/JsonFile.kt", "com/opdcode/data/KeyRing.kt", "com/opdcode/data/ModelLibrary.kt", "com/opdcode/data/ProjectStore.kt",
         "com/opdcode/data/SecretCipher.kt", "com/opdcode/data/SettingsStore.kt", "com/opdcode/data/UsageBoard.kt", "com/opdcode/data/UsageLedger.kt",

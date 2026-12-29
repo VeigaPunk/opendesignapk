@@ -143,6 +143,12 @@ class File(path: String) : Comparable<File> {
     }
 
     /** Never goes through a link, so nothing outside the folder is touched. */
+    /** This one and everything in it. */
+    fun walk(): Sequence<File> = sequence {
+        yield(this@File)
+        if (!isLink) listFiles().orEmpty().forEach { yieldAll(it.walk()) }
+    }
+
     fun deleteRecursively(): Boolean {
         var all = true
         if (isDirectory && !isLink) listFiles().orEmpty().forEach { all = it.deleteRecursively() && all }
@@ -267,4 +273,23 @@ class FileOutputStream(private val file: File, append: Boolean = false) : Output
         handle = null
         if (platform.posix.fclose(open) != 0) throw IOException(problem(file))
     }
+}
+
+/** For reading a part of a file. */
+class RandomAccessFile(file: File, mode: String) : Closeable {
+    init {
+        require(mode == "r") { mode }
+    }
+
+    private val input = FileInputStream(file)
+    fun seek(position: Long) = input.seek(position)
+    fun readFully(bytes: ByteArray) {
+        var at = 0
+        while (at < bytes.size) {
+            val count = input.read(bytes, at, bytes.size - at)
+            if (count < 0) throw IOException("the file ends early")
+            at += count
+        }
+    }
+    override fun close() = input.close()
 }

@@ -21,7 +21,7 @@ kotlin {
     val linux = linuxX64()
     (phone + linux).forEach { target ->
         target.compilations["main"].defaultSourceSet.kotlin.srcDir(main)
-        target.compilations["test"].defaultSourceSet.kotlin.srcDirs(test, "test", if (target == linux) "test-linux" else "test-ios")
+        target.compilations["test"].defaultSourceSet.kotlin.srcDirs(test, "test", "../testing/shared", if (target == linux) "../testing/linux" else "../testing/ios")
     }
     compilerOptions {
         optIn.addAll("kotlin.time.ExperimentalTime")

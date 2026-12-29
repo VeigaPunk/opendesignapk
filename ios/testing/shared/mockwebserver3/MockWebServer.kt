@@ -21,7 +21,7 @@ import okio.Buffer
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 
-class MockResponse internal constructor(internal val code: Int, internal val headers: List<Pair<String, String>>, internal val body: ByteString, internal val holdMillis: Long, internal val cut: Boolean, internal val pieces: Pair<Int, Long>?) {
+class MockResponse internal constructor(internal val code: Int, internal val headers: List<Pair<String, String>>, internal val body: ByteString, internal val holdMillis: Long, internal val cut: Boolean, internal val pieces: Pair<Int, Long>?, internal val silent: SocketEffect?) {
     class Builder {
         private var code = 200
         private val headers = mutableListOf<Pair<String, String>>()
@@ -29,6 +29,7 @@ class MockResponse internal constructor(internal val code: Int, internal val hea
         private var hold = 0L
         private var cut = false
         private var pieces: Pair<Int, Long>? = null
+        private var silent: SocketEffect? = null
         fun throttleBody(bytes: Long, period: Long, unit: TimeUnit) = apply { pieces = bytes.toInt() to unit.toMillis(period) }
         fun code(value: Int) = apply { code = value }
         fun addHeader(name: String, value: String) = apply { headers += name to value }
@@ -40,7 +41,9 @@ class MockResponse internal constructor(internal val code: Int, internal val hea
         fun body(value: Buffer) = apply { body = value.readByteString() }
         fun headersDelay(amount: Long, unit: TimeUnit) = apply { hold = unit.toMillis(amount) }
         fun onResponseBody(@Suppress("UNUSED_PARAMETER") effect: SocketEffect) = apply { cut = true }
-        fun build() = MockResponse(code, headers.toList(), body, hold, cut, pieces)
+        fun onResponseStart(effect: SocketEffect) = apply { silent = effect }
+        fun onRequestBody(effect: SocketEffect) = apply { silent = effect }
+        fun build() = MockResponse(code, headers.toList(), body, hold, cut, pieces, silent)
     }
 }
 
@@ -54,7 +57,13 @@ class RecordedRequest internal constructor(val method: String, val target: Strin
     val url: HttpUrl = server.url(target)
 }
 
+/** Answers each request itself, in the place of the answers in a row. */
+abstract class Dispatcher {
+    abstract fun dispatch(request: RecordedRequest): MockResponse
+}
+
 class MockWebServer : AutoCloseable {
+    var dispatcher: Dispatcher? = null
     private val answers = ArrayDeque<MockResponse>()
     private val seen = ArrayDeque<RecordedRequest>()
     private var listener = -1
@@ -129,12 +138,15 @@ class MockWebServer : AutoCloseable {
             seen += request
         }
         var answer: MockResponse? = null
-        for (wait in 0..500) {
+        dispatcher?.let { answer = it.dispatch(request) }
+        if (answer == null) for (wait in 0..500) {
             answer = opd.jvm.synchronized(this) { answers.removeFirstOrNull() }
             if (answer != null) break
             opd.jvm.Thread.sleep(10)
         }
-        if (answer != null) {
+        // Says nothing until the other side goes away.
+        if (answer?.silent == SocketEffect.Stall) while (fill()) Unit
+        if (answer != null && answer.silent == null) {
             opd.jvm.Thread.sleep(answer.holdMillis)
             val out = Buffer().writeUtf8("HTTP/1.1 ${answer.code} Mock Response\r\n")
             answer.headers.forEach { out.writeUtf8("${it.first}: ${it.second}\r\n") }

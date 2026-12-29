@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 
 class Path internal constructor(internal val file: File) {
+    fun toFile() = file
     override fun toString() = file.path
 }
 
@@ -22,6 +23,7 @@ object Files {
         return link
     }
 
+    fun createTempDirectory(name: String): Path = File.createTempFile(name, "").also { it.delete(); it.mkdirs() }.toPath()
     fun deleteIfExists(path: Path): Boolean = path.file.delete()
     fun size(path: Path): Long = path.file.length()
 }

@@ -41,6 +41,7 @@ object Base64 {
 
     fun getEncoder() = Encoder(Codec.Default)
     fun getDecoder() = Decoder(Codec.Default.withPadding(Codec.PaddingOption.PRESENT_OPTIONAL))
+    fun getMimeDecoder() = Decoder(Codec.Mime.withPadding(Codec.PaddingOption.PRESENT_OPTIONAL))
     fun getUrlEncoder() = Encoder(Codec.UrlSafe)
     fun getUrlDecoder() = Decoder(Codec.UrlSafe.withPadding(Codec.PaddingOption.PRESENT_OPTIONAL))
 }

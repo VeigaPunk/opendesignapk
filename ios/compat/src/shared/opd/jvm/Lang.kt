@@ -104,6 +104,7 @@ inline fun <T> synchronized(@Suppress("UNUSED_PARAMETER") lock: Any, block: () -
 fun <K : Comparable<K>, V> sortedMapOf(vararg pairs: Pair<K, V>): java.util.TreeMap<K, V> = java.util.TreeMap<K, V>().also { it.putAll(pairs) }
 
 fun String.byteInputStream(): java.io.InputStream = java.io.ByteArrayInputStream(encodeToByteArray())
+fun java.io.InputStream.bufferedReader(@Suppress("UNUSED_PARAMETER") charset: Charset = Charset): java.io.BufferedReader = java.io.BufferedReader(this)
 fun ByteArray.inputStream(): java.io.InputStream = java.io.ByteArrayInputStream(this)
 
 fun StringBuilder.delete(start: Int, end: Int): StringBuilder = deleteRange(start, minOf(end, length))

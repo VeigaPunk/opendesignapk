@@ -23,6 +23,8 @@ object Assert {
     fun assertNotNull(value: Any?) { kotlin.test.assertNotNull(value) }
     fun assertNotNull(message: String?, value: Any?) { kotlin.test.assertNotNull(value, message) }
     fun assertSame(expected: Any?, actual: Any?) = kotlin.test.assertSame(expected, actual)
+    fun assertNotSame(expected: Any?, actual: Any?) = kotlin.test.assertNotSame(expected, actual)
+    fun fail(message: String? = null): Nothing = kotlin.test.fail(message)
     fun assertArrayEquals(expected: ByteArray, actual: ByteArray) = kotlin.test.assertContentEquals(expected, actual)
 
     fun <T : Throwable> assertThrows(type: kotlin.reflect.KClass<T>, action: () -> Unit): T {

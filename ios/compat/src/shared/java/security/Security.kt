@@ -1,19 +1,22 @@
 package java.security
 
 import java.io.File
-import okio.ByteString.Companion.toByteString
+import okio.HashingSink
+import okio.blackholeSink
+import okio.buffer
 
 open class GeneralSecurityException(message: String? = null) : Exception(message)
 
 class MessageDigest private constructor(private val name: String) {
-    private val kept = okio.Buffer()
+    private var hash = start()
+    private var sink = hash.buffer()
 
-    fun update(bytes: ByteArray) {
-        kept.write(bytes)
-    }
+    private fun start() = if (name == "SHA-256") HashingSink.sha256(blackholeSink()) else HashingSink.md5(blackholeSink())
+
+    fun update(bytes: ByteArray) = update(bytes, 0, bytes.size)
 
     fun update(bytes: ByteArray, offset: Int, length: Int) {
-        kept.write(bytes, offset, length)
+        sink.write(bytes, offset, length)
     }
 
     fun digest(bytes: ByteArray): ByteArray {
@@ -22,9 +25,11 @@ class MessageDigest private constructor(private val name: String) {
     }
 
     fun digest(): ByteArray {
-        val hash = if (name == "SHA-256") kept.sha256() else kept.md5()
-        kept.clear()
-        return hash.toByteArray()
+        sink.flush()
+        val done = hash.hash.toByteArray()
+        hash = start()
+        sink = hash.buffer()
+        return done
     }
 
     companion object {

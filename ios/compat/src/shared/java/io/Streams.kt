@@ -126,3 +126,36 @@ open class BufferedInputStream(private val input: InputStream, size: Int = 32 * 
     override fun available(): Int = end - at + input.available()
     override fun close() = input.close()
 }
+
+/** Reads UTF-8 lines as soon as they are there. A line ends with a line feed, a carriage return or both. */
+class BufferedReader internal constructor(input: InputStream) : Closeable {
+    private val source = if (input is BufferedInputStream) input else BufferedInputStream(input)
+    private var returned = false
+
+    fun readLine(): String? {
+        val line = Buffer()
+        while (true) {
+            val next = source.read()
+            if (returned) {
+                returned = false
+                if (next == '\n'.code) continue
+            }
+            when (next) {
+                -1 -> return if (line.size == 0L) null else line.readUtf8()
+                '\r'.code -> returned = true
+                '\n'.code -> Unit
+                else -> {
+                    line.writeByte(next)
+                    continue
+                }
+            }
+            return line.readUtf8()
+        }
+    }
+
+    fun readText(): String = source.readBytes().decodeToString()
+    fun lineSequence(): Sequence<String> = generateSequence { readLine() }
+    override fun close() = source.close()
+}
+
+fun InputStream.buffered(): BufferedInputStream = this as? BufferedInputStream ?: BufferedInputStream(this)

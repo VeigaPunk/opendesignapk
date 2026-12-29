@@ -52,6 +52,13 @@ class ConnectionPool(@Suppress("UNUSED_PARAMETER") idle: Int = 5, @Suppress("UNU
 }
 
 class Dispatcher {
+    /** Nothing to shut down: the threads are the system's. */
+    val executorService = Threads
+
+    object Threads {
+        fun shutdown() = Unit
+    }
+
     internal val calls = mutableSetOf<RealCall>()
     fun cancelAll() = opd.jvm.synchronized(this) { calls.toList() }.forEach { it.cancel() }
 }
