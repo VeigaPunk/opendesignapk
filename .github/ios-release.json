@@ -1,0 +1,20 @@
+[
+  {
+    "tag": "v0.3.0",
+    "title": "OPD Code and OPD Studio 0.3.0",
+    "file": "opd-code-0.3.0.ipa",
+    "run": 52450193193,
+    "artifact": "opd-code-ipa",
+    "sha256": "10be4467001592307822b8018a88d00b00dbb2ccbd45b603e056f88f9765cd9c",
+    "notes": "## OPD Code for iPhone\n\n`opd-code-0.3.0.ipa` is the iPhone and iPad version of OPD Code, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256: `10be4467001592307822b8018a88d00b00dbb2ccbd45b603e056f88f9765cd9c`\n"
+  },
+  {
+    "tag": "v0.3.0",
+    "title": "OPD Code and OPD Studio 0.3.0",
+    "file": "opd-studio-0.3.0.ipa",
+    "run": 52450193193,
+    "artifact": "opd-studio-ipa",
+    "sha256": "6175717f90f9cb38489d5f8c5173bfb001b20fbeaaa4d1a491c7bf84e04c391d",
+    "notes": "## OPD Studio for iPhone\n\n`opd-studio-0.3.0.ipa` is the iPhone and iPad version of OPD Studio, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256: `6175717f90f9cb38489d5f8c5173bfb001b20fbeaaa4d1a491c7bf84e04c391d`\n"
+  }
+]

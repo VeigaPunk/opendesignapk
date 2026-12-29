@@ -1,0 +1,128 @@
+# Builds the sideloadable iOS apps on GitHub-hosted Macs, checks the IPAs, and uses the apps in an iPhone simulator.
+name: iOS
+
+on:
+  pull_request:
+    paths: &paths ["ios/**", ".github/workflows/ios.yml", "coder/src/**", "app/src/**", "core/*/src/**", "feature/*/src/**", "tools/mock-cloud.py"]
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: ${{ matrix.scheme }}
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { module: code, scheme: OpdCode, product: OPDCode, ipa: opd-code, tests: ":code-core:iosSimulatorArm64Test" }
+          - { module: studio, scheme: OpdStudio, product: OPDStudio, ipa: opd-studio, tests: ":studio-core:iosSimulatorArm64Test" }
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash # with pipefail
+        working-directory: ios
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      XCODEGEN_VERSION: "2.49.0"
+      XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.konan
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ios-kotlin-${{ matrix.module }}-${{ hashFiles('ios/build.gradle.kts', 'ios/*/build.gradle.kts') }}
+          restore-keys: |
+            ios-kotlin-${{ matrix.module }}-
+            ios-kotlin-
+
+      - name: Build the Kotlin side for the simulator
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_arm64"
+          bash tools/build-kit.sh ${{ matrix.module }} simulator
+
+      - name: Generate the Xcode project
+        run: |
+          zip="$RUNNER_TEMP/xcodegen.zip"
+          curl -fsSL --retry 3 -o "$zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $zip" | shasum -a 256 -c -
+          unzip -q -o "$zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+
+      - name: Use it in the simulator
+        env:
+          TEST_RUNNER_SHOTS_DIR: ${{ runner.temp }}/shots
+        run: |
+          mkdir -p "$TEST_RUNNER_SHOTS_DIR"
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          found = [(tuple(map(int, re.findall(r"\d+", runtime.split("iOS-")[-1]))), d["udid"])
+                   for runtime, devices in json.load(sys.stdin)["devices"].items() if "iOS-" in runtime
+                   for d in devices if re.fullmatch(r"iPhone \d+", d["name"])]
+          print(max(found)[1])')
+          xcrun simctl bootstatus "$udid" -b > /dev/null
+          # The lesson that covers the first keyboard of a new phone.
+          xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          if [ ${{ matrix.module }} = code ]; then
+            python3 tools/fixture.py 8791 2> "$RUNNER_TEMP/shots/fixture.log" &
+          else
+            python3 ../tools/mock-cloud.py --key pretend-key-1234 > "$RUNNER_TEMP/shots/cloud.log" 2>&1 &
+            python3 tools/gateway.py 8792 "$RUNNER_TEMP/shots" 2> "$RUNNER_TEMP/shots/fixture.log" &
+          fi
+          set +e
+          xcodebuild test -project Opd.xcodeproj -scheme ${{ matrix.scheme }} -destination "id=$udid" -derivedDataPath build/dd \
+            -collect-test-diagnostics never -parallel-testing-enabled NO > "$RUNNER_TEMP/shots/xcodebuild.log" 2>&1
+          code=$?
+          grep -E 'Test Case|error:|\*\* TEST|Executed' "$RUNNER_TEMP/shots/xcodebuild.log"
+          if [ $code != 0 ]; then
+            # Why the app ended, if it did: its last words and the crash reports.
+            xcrun simctl spawn "$udid" log show --last 20m --style compact --predicate 'eventMessage CONTAINS "The app ends:"' > "$RUNNER_TEMP/shots/ended.log" 2>&1
+            tail -n 20 "$RUNNER_TEMP/shots/ended.log"
+            cp "$HOME/Library/Logs/DiagnosticReports/"${{ matrix.product }}*.ips "$RUNNER_TEMP/shots/" 2> /dev/null
+          fi
+          if grep -q /private "$RUNNER_TEMP/shots/fixture.log"; then echo 'error: a page reached this device'; code=1; fi
+          exit $code
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: simulator-${{ matrix.module }}
+          path: ${{ runner.temp }}/shots
+
+      - name: Run the Android app's engine tests on the simulator
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_arm64"
+          ../gradlew -p . ${{ matrix.tests }} --console=plain 2>&1 | tail -n 60
+
+      - name: Build the Kotlin side for iPhones
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_arm64"
+          bash tools/build-kit.sh ${{ matrix.module }}
+
+      - name: Build the IPA
+        run: |
+          xcodebuild build -project Opd.xcodeproj -scheme ${{ matrix.scheme }} -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO -quiet
+          bash tools/package-ipa.sh build/dd/Build/Products/Release-iphoneos/${{ matrix.product }}.app build/${{ matrix.ipa }}.ipa
+          bash tools/check-ipa.sh build/${{ matrix.ipa }}.ipa
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.ipa }}-ipa
+          path: ios/build/${{ matrix.ipa }}.ipa
+          compression-level: 0
