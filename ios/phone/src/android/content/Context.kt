@@ -15,6 +15,9 @@ class Context internal constructor() {
     val assets = AssetManager()
     val contentResolver = ContentResolver()
     val applicationContext: Context get() = this
+    val packageName: String get() = platform.Foundation.NSBundle.mainBundle.bundleIdentifier.orEmpty()
+    val packageManager = android.content.pm.PackageManager()
+    fun startActivity(intent: Intent) = intent.start()
 }
 
 class AssetManager internal constructor() {
@@ -29,5 +32,10 @@ class ContentResolver internal constructor() {
     fun openInputStream(uri: Uri): InputStream? = file(uri)?.inputStream()
     fun openOutputStream(uri: Uri, @Suppress("UNUSED_PARAMETER") mode: String = "w"): OutputStream? = uri.path?.let { File(it).outputStream() }
     fun getType(uri: Uri): String? = opd.phone.typeOf(uri.lastPathSegment.orEmpty())
+    fun openAssetFileDescriptor(uri: Uri, @Suppress("UNUSED_PARAMETER") mode: String): AssetFileDescriptor? = file(uri)?.let { AssetFileDescriptor(it.length()) }
     private fun file(uri: Uri) = uri.takeIf { it.scheme == "file" }?.path?.let(::File)?.takeIf { it.isFile }
+}
+
+class AssetFileDescriptor internal constructor(val length: Long) : AutoCloseable {
+    override fun close() = Unit
 }

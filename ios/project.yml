@@ -1,5 +1,5 @@
-# XcodeGen spec: `xcodegen generate` in this folder writes OpdCode.xcodeproj (not tracked). tools/build-kit.sh comes first.
-name: OpdCode
+# XcodeGen spec of both apps: `xcodegen generate` in this folder writes Opd.xcodeproj (not tracked). tools/build-kit.sh comes first.
+name: Opd
 options:
   deploymentTarget:
     iOS: "16.0"
@@ -53,12 +53,52 @@ targets:
   OpdCodeUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [UITests]
+    sources: [UITests/Code, UITests/Shared]
     dependencies:
       - target: OpdCode
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.opdcode.uitests
+        GENERATE_INFOPLIST_FILE: YES
+  OpdStudio:
+    type: application
+    platform: iOS
+    # Not the framework's name, which the module of the app would hide.
+    productName: OPDStudio
+    sources:
+      - Studio/Sources
+      - Studio/Assets.xcassets
+      - path: App/skia-bsd.txt
+        buildPhase: resources
+      # What the APK carries.
+      - path: ../app/src/main/assets
+        type: folder
+        buildPhase: resources
+      - path: ../core/designsystem/src/main/res/font
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - framework: build/OpdStudio.xcframework
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_NAME: OPDStudio
+        PRODUCT_MODULE_NAME: OpdStudioApp
+        PRODUCT_BUNDLE_IDENTIFIER: com.opdapk
+        INFOPLIST_FILE: Studio/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_IDENTITY: ""
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+  OpdStudioUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests/Studio, UITests/Shared]
+    dependencies:
+      - target: OpdStudio
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.opdapk.uitests
         GENERATE_INFOPLIST_FILE: YES
 schemes:
   OpdCode:
@@ -68,3 +108,10 @@ schemes:
         OpdCodeUITests: [test]
     test:
       targets: [OpdCodeUITests]
+  OpdStudio:
+    build:
+      targets:
+        OpdStudio: all
+        OpdStudioUITests: [test]
+    test:
+      targets: [OpdStudioUITests]

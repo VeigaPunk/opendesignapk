@@ -11,7 +11,9 @@ interface WebResourceRequest {
     val isForMainFrame: Boolean
 }
 
-class WebResourceResponse(val mimeType: String, val encoding: String?, val statusCode: Int, val reasonPhrase: String, val responseHeaders: Map<String, String>, val data: InputStream?)
+class WebResourceResponse(mimeType: String?, val encoding: String?, val statusCode: Int, val reasonPhrase: String, val responseHeaders: Map<String, String>, val data: InputStream?) {
+    val mimeType: String = mimeType ?: "application/octet-stream"
+}
 
 class WebResourceError internal constructor(val description: String)
 class RenderProcessGoneDetail internal constructor()
@@ -39,4 +41,26 @@ open class WebViewClient {
 
 open class WebChromeClient {
     open fun onConsoleMessage(message: ConsoleMessage): Boolean = false
+}
+
+/** What the apps may switch at a page. Files and other apps' content are never open to one here. */
+class WebSettings internal constructor() {
+    var javaScriptEnabled = true
+    var domStorageEnabled = true
+    var allowFileAccess = false
+    var allowContentAccess = false
+    var allowFileAccessFromFileURLs = false
+    var allowUniversalAccessFromFileURLs = false
+    var javaScriptCanOpenWindowsAutomatically = false
+    var blockNetworkImage = false
+
+    /** Closes the whole network to the page. Set it before the first page. */
+    var blockNetworkLoads = false
+    var mediaPlaybackRequiresUserGesture = true
+    var cacheMode = LOAD_NO_CACHE
+    fun setSupportMultipleWindows(@Suppress("UNUSED_PARAMETER") value: Boolean) = Unit
+
+    companion object {
+        const val LOAD_NO_CACHE = 2
+    }
 }

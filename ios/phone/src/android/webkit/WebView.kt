@@ -65,6 +65,12 @@ import platform.darwin.NSObject
 class WebView(@Suppress("UNUSED_PARAMETER") context: Context) : View() {
     var webViewClient = WebViewClient()
     var webChromeClient: WebChromeClient? = null
+    val settings = WebSettings()
+    var isVerticalScrollBarEnabled: Boolean
+        get() = web.scrollView.showsVerticalScrollIndicator
+        set(value) {
+            web.scrollView.showsVerticalScrollIndicator = value
+        }
     private val bridge = Bridge(this)
     internal val web: WKWebView
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -95,11 +101,16 @@ class WebView(@Suppress("UNUSED_PARAMETER") context: Context) : View() {
         private { if (!gone) web.loadRequest(NSURLRequest.requestWithURL(url)) }
     }
 
+    /** A page of its own, without an address and without access to the app's scheme. */
+    @Suppress("UNUSED_PARAMETER")
+    fun loadDataWithBaseURL(base: String?, html: String, type: String?, charset: String?, history: String?) = private { if (!gone) web.loadHTMLString(html, null) }
+
     /** Calls [next] once the rules against private addresses are in place. */
     private fun private(next: () -> Unit) {
         if (ruled) return next()
         val store = WKContentRuleListStore.defaultStore() ?: return next()
-        store.compileContentRuleListForIdentifier("private-hosts", PRIVATE) { rules, _ ->
+        val (name, rules) = if (settings.blockNetworkLoads) "no-network" to CLOSED else "private-hosts" to PRIVATE
+        store.compileContentRuleListForIdentifier(name, rules) { rules, _ ->
             opd.phone.onMain {
                 rules?.let(web.configuration.userContentController::addContentRuleList)
                 ruled = true
@@ -290,6 +301,8 @@ class WebView(@Suppress("UNUSED_PARAMETER") context: Context) : View() {
             addEventListener('unhandledrejection', (e) => send('error', 'Uncaught (in promise) ' + word(e.reason)));
             addEventListener('securitypolicyviolation', (e) => { blocked.add(e.blockedURI); send('blocked', e.blockedURI); });
         })()"""
+
+        const val CLOSED = """[{"trigger":{"url-filter":"^(http|ws|ftp)"},"action":{"type":"block"}}]"""
 
         /** This device, the network it is in, and names that only exist there. */
         val PRIVATE = listOf(

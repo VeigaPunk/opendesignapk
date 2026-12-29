@@ -13,6 +13,7 @@ import kotlinx.cinterop.usePinned
 import platform.Foundation.NSBundle
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSData
+import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSURL
@@ -33,12 +34,18 @@ val app = Context()
 /** The fonts behind the numbers in `R.font`; the design system fills it in. */
 val fontNames = mutableListOf<String>()
 
+/** The same for `R.string` and `R.drawable`. */
+val strings = mutableListOf<String>()
+val drawings = mutableListOf<androidx.compose.ui.graphics.vector.ImageVector>()
+
 /** Call first: tells the ported code where its packaged files are. */
 fun start() {
     opd.jvm.resourceFolder = File(NSBundle.mainBundle.resourcePath!!)
 }
 
 private fun folder(kind: ULong): File = File(NSSearchPathForDirectoriesInDomains(kind, NSUserDomainMask, true).first() as String).also { it.mkdirs() }
+/** What the Files app shows under the app's name, when Info.plist allows that. */
+val shownFiles: File get() = folder(NSDocumentDirectory)
 internal val documents: File get() = folder(NSApplicationSupportDirectory)
 internal val caches: File get() = folder(NSCachesDirectory)
 
@@ -71,7 +78,10 @@ internal fun typeOf(name: String): String? = name.substringAfterLast('.', "").ta
 /** What was copied, which iOS shows or asks about. */
 fun clipboardText(): String = UIPasteboard.generalPasteboard.string.orEmpty()
 
-/** Hands a web address to the browser. */
+/** For the browser's schemes, and for those of other apps that Info.plist names. */
+fun canOpen(address: String): Boolean = NSURL.URLWithString(address)?.let(UIApplication.sharedApplication::canOpenURL) == true
+
+/** Hands an address to the browser or to the app it belongs to. */
 fun openUrl(address: String): Boolean {
     val url = NSURL.URLWithString(address) ?: return false
     if (!UIApplication.sharedApplication.canOpenURL(url)) return false

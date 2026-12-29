@@ -18,4 +18,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "opd-ios"
-include(":compat", ":phone", ":model", ":design", ":code-core", ":code", ":studio-core")
+include(":compat", ":phone", ":model", ":design", ":code-core", ":code", ":studio-core", ":studio")

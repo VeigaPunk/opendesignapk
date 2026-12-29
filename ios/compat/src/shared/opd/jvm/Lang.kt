@@ -110,3 +110,12 @@ fun ByteArray.inputStream(): java.io.InputStream = java.io.ByteArrayInputStream(
 fun StringBuilder.delete(start: Int, end: Int): StringBuilder = deleteRange(start, minOf(end, length))
 
 fun Double.toBigDecimal(): java.math.BigDecimal = java.math.BigDecimal.of(this)
+
+/** A pair of surrogates is one code point. */
+fun String.codePointCount(start: Int, end: Int): Int = end - start - (start + 1 until end).count { this[it].isLowSurrogate() && this[it - 1].isHighSurrogate() }
+
+fun String.offsetByCodePoints(start: Int, count: Int): Int {
+    var at = start
+    repeat(count) { at += if (this[at].isHighSurrogate() && at + 1 < length && this[at + 1].isLowSurrogate()) 2 else 1 }
+    return at
+}

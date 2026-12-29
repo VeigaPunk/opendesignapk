@@ -1,73 +1,8 @@
 import XCTest
 
 /// Uses the app the way a person does, against tools/fixture.py, a model server with prepared answers.
-/// Screenshots go to SHOTS_DIR.
-final class OpdCodeUITests: XCTestCase {
-    private let app = XCUIApplication()
+final class OpdCodeUITests: ScreenTests {
     private let server = "http://127.0.0.1:8791/v1"
-
-    override func setUp() { continueAfterFailure = false }
-
-    override func tearDown() {
-        if (testRun?.failureCount ?? 0) > 0 {
-            shot("FAIL-" + name.filter(\.isLetter))
-            if let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] {
-                try? app.debugDescription.write(toFile: dir + "/FAIL-" + name.filter(\.isLetter) + ".txt", atomically: true, encoding: .utf8)
-            }
-        }
-    }
-
-    private func shot(_ name: String) {
-        pause(1)
-        guard let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { return }
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
-    }
-
-    private func pause(_ seconds: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
-
-    /// Anything that says `part`: as its label, what is typed in it, or what stands there until then.
-    private func find(_ part: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@ OR placeholderValue CONTAINS %@", part, part, part)).firstMatch
-    }
-
-    private func see(_ part: String, _ wait: TimeInterval = 30, line: UInt = #line) {
-        XCTAssertTrue(find(part).waitForExistence(timeout: wait), "no “\(part)” on screen", line: line)
-    }
-
-    /// Scrolls until it can be touched, and touches it. A row and its text are two elements of the same name; either will do.
-    private func tap(_ part: String, _ wait: TimeInterval = 20, line: UInt = #line) {
-        see(part, wait, line: line)
-        let named = NSPredicate(format: "label == %@", part)
-        let screen = app.windows.firstMatch.frame
-        for turn in 0 ..< 14 {
-            let exact = app.descendants(matching: .any).matching(named)
-            let found = exact.firstMatch.exists ? exact.firstMatch : find(part)
-            let frame = found.frame
-            if frame.height > 0, frame.midY > 100, frame.midY < screen.height - 70 {
-                // The middle of the element: Compose draws the whole screen itself, and what lies on top of what is not known to XCTest.
-                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: min(max(frame.midX, 8), screen.width - 8), dy: frame.midY)).tap()
-                return
-            }
-            let up = frame.midY >= screen.height - 70 || (frame.height == 0 && turn < 8)
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: up ? 0.7 : 0.35))
-            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: up ? 0.35 : 0.7)))
-            pause(0.6)
-        }
-        XCTFail("“\(part)” cannot be reached", line: line)
-    }
-
-    private func type(_ text: String, into part: String, line: UInt = #line) {
-        tap(part, line: line)
-        let lesson = app.buttons["Continue"]
-        if app.keyboards.firstMatch.waitForExistence(timeout: 6), lesson.exists { lesson.tap() }
-        app.typeText(text)
-        pause(0.5)
-    }
-
-    private func launch(reset: Bool = true) {
-        app.launchArguments = reset ? ["-reset"] : []
-        app.launch()
-    }
 
     /// From a fresh install to the home screen with a key for the fixture.
     private func connect() {

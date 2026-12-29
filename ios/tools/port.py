@@ -50,6 +50,99 @@ PORTS = {
             ("    constructor(context: Context", "    /** The last known rows", ""),
         ],
     }),
+    "studio": ("app/src/main/kotlin", ["com/opdapk"], [
+        "com/opdapk/MainActivity.kt", "com/opdapk/OpdApplication.kt", "com/opdapk/work", "com/opdapk/onboarding/QrDecoder.kt", "com/opdapk/licenses/Licenses.kt",
+    ], "ios/studio/overrides", {
+        "com/opdapk/shell/ExternalLinks.kt": [
+            ("    val intent = CustomTabsIntent", "", "    return opd.phone.openUrl(uri.toString())\n}\n"),
+            ("import android.content.ActivityNotFoundException\n", ""), ("import android.content.Intent\n", ""), ("import androidx.browser.customtabs.CustomTabsIntent\n", ""),
+        ],
+        # The iPhone hands over an address or a file; there is no intent to take apart.
+        "com/opdapk/nav/LaunchRequest.kt": [
+            ("        private const val MAX_SHARED_ITEMS", "@Serializable\ndata object StartRoute",
+             "        /** What was opened with the app: a pairing link, or a file, which is a copy of the app's own. */\n"
+             "        fun from(uri: Uri): LaunchRequest? = when {\n"
+             "            uri.scheme == \"file\" -> SharedMedia(listOf(uri), null)\n"
+             "            uri.scheme.equals(\"opdapk\", ignoreCase = true) && uri.host.equals(\"pair\", ignoreCase = true) -> PairWith(PairingLink.fromUri(uri))\n"
+             "            else -> null\n        }\n    }\n}\n\n"),
+            ("import android.content.Intent\n", ""), ("import android.os.Build\nimport android.os.Bundle\nimport androidx.core.os.BundleCompat\n", ""),
+        ],
+        "com/opdapk/onboarding/CloudKeyScreen.kt": [
+            ("                        val clip = clipboard", "                    }\n                },\n                enabled = !model.checking", "                        model.paste(opd.phone.clipboardText().ifEmpty { null })\n"),
+            # iOS has no way for an app to keep a screen out of screenshots.
+            ("    val window = LocalActivity", "}\n\n/**\n * The typed key", ""),
+            ("import android.view.WindowManager\n", ""), ("import androidx.activity.compose.LocalActivity\n", ""),
+        ],
+        "com/opdapk/onboarding/PairingScreen.kt": [
+            ("    val context = LocalContext.current\n    val lifecycleOwner", "    // After a second refusal", "    var granted by remember { mutableStateOf(opd.phone.cameraAllowed) }\n"),
+            ("    // After a second refusal", "    LaunchedEffect(Unit) {\n        if (!granted) askForCamera()",
+             "    // iOS asks once. After that only its settings can change the answer.\n"
+             "    var blocked by remember { mutableStateOf(opd.phone.cameraRefused) }\n"
+             "    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { result ->\n"
+             "        granted = result\n        blocked = !result\n    }\n"
+             "    fun askForCamera() = permissionLauncher.launch(Manifest.permission.CAMERA)\n"
+             "    LifecycleResumeEffect(Unit) {\n        granted = opd.phone.cameraAllowed\n        blocked = opd.phone.cameraRefused\n        onPauseOrDispose { }\n    }\n\n"),
+            ("\"Android has blocked the camera for this app. Allow it in the app's settings, \"", "\"The camera is switched off for this app. Allow it in the iPhone's settings, \""),
+            ("context.openAppSettings()", "opd.phone.openAppSettings()"),
+            ("import java.util.concurrent.Executors\n", ""),
+            ("    val executor = remember { Executors", "/** Human-readable device name",
+             "    val link by rememberUpdatedState(onLink)\n    val unavailable by rememberUpdatedState(onUnavailable)\n"
+             "    val camera = remember { opd.phone.QrCamera({ text -> link(PairingLink.parse(text)) }, { unavailable(CAMERA_FAILED_NOTICE) }) }\n"
+             "    DisposableEffect(camera) {\n        camera.start()\n        onDispose { camera.stop() }\n    }\n"
+             "    AndroidView(\n        factory = { camera },\n"
+             "        modifier = modifier\n            .heightIn(min = 240.dp, max = previewMaxHeight)\n            .clip(MaterialTheme.shapes.large)\n"
+             "            .semantics { contentDescription = \"Camera preview for the pairing code\" },\n    )\n}\n\n"),
+            ("import android.app.Activity\nimport android.content.Context\nimport android.content.ContextWrapper\nimport android.content.Intent\n", ""),
+            ("import android.net.Uri\n", ""), ("import android.provider.Settings\n", ""), ("import android.view.ViewGroup\n", ""),
+            ("import androidx.camera.core.CameraSelector\nimport androidx.camera.core.ImageAnalysis\nimport androidx.camera.core.Preview\nimport androidx.camera.lifecycle.ProcessCameraProvider\nimport androidx.camera.view.PreviewView\n", ""),
+            ("import androidx.core.content.ContextCompat\n", ""), ("Android device", "iPhone"),
+        ],
+        "com/opdapk/shell/ContentScroll.kt": [
+            ("val root = LocalView.current as? RootForTest", "var top by remember { mutableStateOf<(() -> SemanticsNode)?>(null) }"), ("LaunchedEffect(scroll, root)", "LaunchedEffect(scroll, top)"),
+            ("root?.semanticsOwner?.unmergedRootSemanticsNode", "top?.invoke()"), ("modifier = modifier.semantics {", "modifier = modifier.semanticsRoot { top = it }.semantics {"),
+            ("import androidx.compose.ui.platform.LocalView\n", "import opd.phone.semanticsRoot\n"),
+        ],
+        "com/opdapk/licenses/LicensesScreen.kt": [
+            ("version; a row whose Android artifact carries no code says so, and a row that ships \" +\n                        \"as an asset or a resource names the APK entry it lands in.\"", "version; a row that is not code names the file in the app.\""),
+        ],
+        # The colours of the wallpaper are Android's own.
+        "com/opdapk/settings/SettingsScreen.kt": [("                val dynamicSupported", "            }\n", "")],
+    }),
+    "studio-library": ("feature/library/src/main/kotlin", ["com"], [], None, {
+        "com/opdapk/feature/library/AssetDetailScreen.kt": [("\"Save to Downloads\"", "\"Save to Files\"")],
+        "com/opdapk/feature/library/LibraryViewModel.kt": [("Saved to Downloads as", "Saved in Files, under OPD Studio, as")],
+        # The app's own folder, which the Files app shows, in the place of the collection of all downloads.
+        "com/opdapk/feature/library/AssetDownload.kt": [
+            ("could not be saved to Downloads", "could not be saved to Files"),
+            ("private fun downloadNameExists(", "", "@Suppress(\"UNUSED_PARAMETER\")\nprivate fun downloadNameExists(context: Context, displayName: String): Boolean = File(opd.phone.shownFiles, displayName).exists()\n\n"
+             "@Suppress(\"UNUSED_PARAMETER\")\nprivate fun publishToDownloads(context: Context, file: File, displayName: String, mime: String) {\n"
+             "    if (!file.renameTo(File(opd.phone.shownFiles, displayName))) throw IOException(\"The file could not be moved.\")\n}\n"),
+            ("import android.content.ContentValues\n", ""), ("import android.os.Environment\nimport android.provider.MediaStore\n", ""),
+        ],
+    }),
+    "studio-design": ("feature/design/src/main/kotlin", ["com"], [], None, {
+        "com/opdapk/feature/design/ProjectMediaScreen.kt": [("import androidx.compose.material3.ExposedDropdownMenuBox\n", "import androidx.compose.material3.ExposedDropdownMenu\nimport androidx.compose.material3.ExposedDropdownMenuBox\n")],
+        # WebKit lets no app answer for https, so the page lives under a scheme of the app's own with the same host.
+        "com/opdapk/feature/design/PreviewScreen.kt": [
+            ("url != null -> webView.loadUrl(url)", "url != null -> webView.loadUrl(pageAddress(url))"),
+            ("                    val target = request.url?.toString().orEmpty()", "                    val target = loader?.gatewayAddress(request.url.toString()) ?: request.url.toString()"),
+            ("        val target = request.url?.toString() ?: return null\n", "        val target = gatewayAddress(request.url.toString())\n"),
+            ("    private fun fetch(url: String)", "    /** The address on the gateway of a page's own one; any other stays as it is. */\n"
+             "    fun gatewayAddress(address: String): String =\n        if (address.startsWith(\"$pageScheme://\")) gatewayBaseUrl.substringBefore(\"://\") + address.removePrefix(pageScheme) else address\n\n    private fun fetch(url: String)"),
+            ("/**\n * Serves a preview capability", "private fun pageAddress(url: String) = pageScheme + \"://\" + url.substringAfter(\"://\")\n\n/**\n * Serves a preview capability"),
+            ("onPageStarted(view: WebView, requested: String?", "onPageStarted(view: WebView, requested: String"), ("onPageFinished(view: WebView, finished: String?)", "onPageFinished(view: WebView, finished: String)"),
+        ],
+    }),
+    "studio-pipeline": ("feature/pipeline/src/main/kotlin", ["com"], [], None, {
+        "com/opdapk/feature/pipeline/PipelinePublishStep.kt": [("has no Android share target", "has no share target")],
+    }),
+    "studio-studio": ("feature/studio/src/main/kotlin", ["com"], [], None, {
+        "com/opdapk/feature/studio/ui/GenerateTab.kt": [("import androidx.compose.material3.ExposedDropdownMenuBox\n", "import androidx.compose.material3.ExposedDropdownMenu\nimport androidx.compose.material3.ExposedDropdownMenuBox\n")],
+    }),
+    "studio-parts": ("core/designsystem/src/main/kotlin", ["com/opdapk/core/designsystem/components/AssetThumbnail.kt"], [], None, {
+        "com/opdapk/core/designsystem/components/AssetThumbnail.kt": [("import android.content.Context\n", "import coil3.PlatformContext\n"), ("    context: Context,", "    context: PlatformContext,")],
+    }),
+    "studio-data": ("core/data/src/main/kotlin", ["com/opdapk/core/data/AppGraph.kt", "com/opdapk/core/data/settings"], [], None, {}),
     "model-test": ("core/model/src/test/kotlin", ["com"], [], None, {}),
     # Left out: a test that starts a program.
     "network-test": ("core/network/src/test/kotlin", ["com"], ["com/opdapk/core/network/cloud/MockCloudScriptTest.kt"], None, {
@@ -114,6 +207,34 @@ PORTS = {
 
 # Tests of functions that live beside the screens.
 ELSEWHERE = {"com/opdcode/data/UsageTest.kt": ["words for the meters"]}
+
+
+# Android's string resources become numbers in an R of the same package; see ios/phone.
+STRINGS = {"studio-design": [("feature/design/src/main/res/values/strings.xml", "com.opdapk.feature.design")]}
+
+
+def words(file, package):
+    import xml.etree.ElementTree as tree
+    lines = []
+    for entry in tree.parse(file).getroot():
+        text = (entry.text or "").replace(r"\n", "\n")
+        text = re.sub(r"\\(['\"@?])", r"\1", text)
+        for old, new in ("\\", "\\\\"), ('"', '\\"'), ("$", "\\$"), ("\n", "\\n"):
+            text = text.replace(old, new)
+        lines.append(f'        val {entry.get("name")} = said("{text}")\n')
+    return f"""package {package}
+
+@Suppress("ClassName")
+internal object R {{
+    object string {{
+{"".join(lines)}
+        private fun said(text: String): Int {{
+            opd.phone.strings += text
+            return opd.phone.strings.lastIndex
+        }}
+    }}
+}}
+"""
 
 
 def close_of(text, start):
@@ -223,6 +344,8 @@ def main(name, out):
             for file in files:
                 path = os.path.relpath(os.path.join(folder, file), top)
                 wanted[path] = open(os.path.join(folder, file), encoding="utf-8").read()
+    for strings, package in STRINGS.get(name, []):
+        wanted[package.replace(".", "/") + "/R.kt"] = words(os.path.join(ROOT, strings), package)
     # Only what changed is written, so that Gradle compiles nothing twice.
     for folder, _, files in os.walk(out, topdown=False):
         for file in files:
