@@ -76,6 +76,8 @@ jobs:
                    for d in devices if re.fullmatch(r"iPhone \d+", d["name"])]
           print(max(found)[1])')
           xcrun simctl bootstatus "$udid" -b > /dev/null
+          # The lesson that covers the first keyboard of a new phone.
+          xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           if [ ${{ matrix.module }} = code ]; then
             python3 tools/fixture.py 8791 2> "$RUNNER_TEMP/shots/fixture.log" &
           else
@@ -89,11 +91,8 @@ jobs:
           grep -E 'Test Case|error:|\*\* TEST|Executed' "$RUNNER_TEMP/shots/xcodebuild.log"
           if [ $code != 0 ]; then
             # Why the app ended, if it did: its last words and the crash reports.
-            bundle=$(plutil -extract CFBundleIdentifier raw -o - build/dd/Build/Products/Debug-iphonesimulator/${{ matrix.product }}.app/Info.plist)
-            xcrun simctl launch --console "$udid" "$bundle" -reset > "$RUNNER_TEMP/shots/launch.log" 2>&1 &
-            sleep 75
-            xcrun simctl terminate "$udid" "$bundle" || true
-            tail -n 40 "$RUNNER_TEMP/shots/launch.log"
+            xcrun simctl spawn "$udid" log show --last 20m --style compact --predicate 'eventMessage CONTAINS "The app ends:"' > "$RUNNER_TEMP/shots/ended.log" 2>&1
+            tail -n 20 "$RUNNER_TEMP/shots/ended.log"
             cp "$HOME/Library/Logs/DiagnosticReports/"${{ matrix.product }}*.ips "$RUNNER_TEMP/shots/" 2> /dev/null
           fi
           if grep -q /private "$RUNNER_TEMP/shots/fixture.log"; then echo 'error: a page reached this device'; code=1; fi

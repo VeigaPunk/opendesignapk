@@ -46,7 +46,8 @@ val drawings = mutableListOf<androidx.compose.ui.graphics.vector.ImageVector>()
 fun start() {
     // The names of what went wrong, for the log: the stack that Kotlin prints takes long to come.
     setUnhandledExceptionHook { problem ->
-        println("The app ends: " + generateSequence(problem) { it.cause }.take(6).joinToString(" / caused by ") { "${it::class.qualifiedName}: ${it.message}" })
+        val names = generateSequence(problem) { it.cause }.take(6).joinToString(" / caused by ") { "${it::class.qualifiedName}: ${it.message}" }
+        platform.Foundation.NSLog("The app ends: " + names.replace("%", "%%"))
         terminateWithUnhandledException(problem)
     }
     opd.jvm.resourceFolder = File(NSBundle.mainBundle.resourcePath!!)

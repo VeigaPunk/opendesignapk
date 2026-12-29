@@ -29,8 +29,31 @@ class ScreenTests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@ OR placeholderValue CONTAINS %@", part, part, part)).firstMatch
     }
 
+    /// Compose names only what is in view, so what does not come by itself is looked for further down the page, then further up.
     func see(_ part: String, _ wait: TimeInterval = 30, line: UInt = #line) {
-        XCTAssertTrue(find(part).waitForExistence(timeout: wait), "no “\(part)” on screen", line: line)
+        let end = Date().addingTimeInterval(wait)
+        if find(part).waitForExistence(timeout: min(wait, 5)) { return }
+        repeat {
+            if looked(for: part) { return }
+        } while find(part).waitForExistence(timeout: max(1, min(10, end.timeIntervalSinceNow))) == false && Date() < end
+        XCTAssertTrue(find(part).exists, "no “\(part)” on screen", line: line)
+    }
+
+    private func looked(for part: String) -> Bool {
+        for turn in 0 ..< 15 {
+            scroll(down: turn < 6)
+            if find(part).exists { return true }
+        }
+        return false
+    }
+
+    /// Moves the page by about a third of the screen, above the keyboard if there is one.
+    private func scroll(down: Bool) {
+        let screen = app.windows.firstMatch.frame, keyboard = app.keyboards.firstMatch
+        let bottom = (keyboard.exists ? min(keyboard.frame.minY, screen.height) : screen.height) - 90, top = max(130, bottom - 300)
+        func at(_ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 16, dy: y)) }
+        at(down ? bottom : top).press(forDuration: 0.05, thenDragTo: at(down ? top : bottom))
+        pause(0.6)
     }
 
     /// Scrolls until it can be touched, and touches it. A row and its text are two elements of the same name; either will do.
@@ -41,16 +64,15 @@ class ScreenTests: XCTestCase {
         for turn in 0 ..< 14 {
             let exact = app.descendants(matching: .any).matching(named)
             let found = exact.firstMatch.exists ? exact.firstMatch : find(part)
-            let frame = found.frame
-            if frame.height > 0, frame.midY > 100, frame.midY < screen.height - 70 {
+            let frame = found.exists ? found.frame : .zero
+            let keyboard = app.keyboards.firstMatch
+            let bottom = (keyboard.exists ? min(keyboard.frame.minY, screen.height) : screen.height) - 70
+            if frame.height > 0, frame.midY > 100, frame.midY < bottom {
                 // The middle of the element: Compose draws the whole screen itself, and what lies on top of what is not known to XCTest.
                 app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: min(max(frame.midX, 8), screen.width - 8), dy: frame.midY)).tap()
                 return
             }
-            let up = frame.midY >= screen.height - 70 || (frame.height == 0 && turn < 8)
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: up ? 0.7 : 0.35))
-            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: up ? 0.35 : 0.7)))
-            pause(0.6)
+            scroll(down: frame.midY >= bottom || (frame.height == 0 && turn < 8))
         }
         XCTFail("“\(part)” cannot be reached", line: line)
     }
@@ -58,7 +80,7 @@ class ScreenTests: XCTestCase {
     func type(_ text: String, into part: String, line: UInt = #line) {
         tap(part, line: line)
         let lesson = app.buttons["Continue"]
-        if app.keyboards.firstMatch.waitForExistence(timeout: 6), lesson.exists { lesson.tap() }
+        if app.keyboards.firstMatch.waitForExistence(timeout: 6), lesson.waitForExistence(timeout: 1) { lesson.tap() }
         app.typeText(text)
         pause(0.5)
     }
