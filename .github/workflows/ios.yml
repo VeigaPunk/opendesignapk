@@ -105,6 +105,15 @@ jobs:
             -collect-test-diagnostics never -parallel-testing-enabled NO > "$RUNNER_TEMP/shots/xcodebuild.log" 2>&1
           code=$?
           grep -E 'Test Case|error:|\*\* TEST|Executed' "$RUNNER_TEMP/shots/xcodebuild.log"
+          if [ $code != 0 ]; then
+            # Why the app ended, if it did: its last words and the crash reports.
+            bundle=$(plutil -extract CFBundleIdentifier raw -o - build/dd/Build/Products/Debug-iphonesimulator/${{ matrix.product }}.app/Info.plist)
+            xcrun simctl launch --console "$udid" "$bundle" -reset > "$RUNNER_TEMP/shots/launch.log" 2>&1 &
+            sleep 25
+            xcrun simctl terminate "$udid" "$bundle" || true
+            tail -n 40 "$RUNNER_TEMP/shots/launch.log"
+            cp "$HOME/Library/Logs/DiagnosticReports/"${{ matrix.product }}*.ips "$RUNNER_TEMP/shots/" 2> /dev/null
+          fi
           if grep -q /private "$RUNNER_TEMP/shots/fixture.log"; then echo 'error: a page reached this device'; code=1; fi
           exit $code
 
