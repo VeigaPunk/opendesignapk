@@ -101,9 +101,14 @@ internal class CloudHttp(
 
     private class Received(val contentType: String?)
 
+    /**
+     * Safe on the main thread, where a key is checked and an account is dropped. Closing a pooled
+     * TLS connection writes its goodbye to the socket, and Android ends the app when that happens on
+     * the main thread, so the pool is emptied on one of the client's own threads.
+     */
     override fun close() {
         client.dispatcher.cancelAll()
-        client.connectionPool.evictAll()
+        client.dispatcher.executorService.execute { client.connectionPool.evictAll() }
     }
 
     private fun signed(address: String): HttpUrl =

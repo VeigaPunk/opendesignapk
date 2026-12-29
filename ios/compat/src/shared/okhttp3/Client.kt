@@ -57,6 +57,9 @@ class Dispatcher {
 
     object Threads {
         fun shutdown() = Unit
+
+        /** Done on the spot: no thread here is barred from closing a connection. */
+        fun execute(task: () -> Unit) = task()
     }
 
     internal val calls = mutableSetOf<RealCall>()
