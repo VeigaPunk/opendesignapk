@@ -109,7 +109,7 @@ jobs:
             # Why the app ended, if it did: its last words and the crash reports.
             bundle=$(plutil -extract CFBundleIdentifier raw -o - build/dd/Build/Products/Debug-iphonesimulator/${{ matrix.product }}.app/Info.plist)
             xcrun simctl launch --console "$udid" "$bundle" -reset > "$RUNNER_TEMP/shots/launch.log" 2>&1 &
-            sleep 25
+            sleep 75
             xcrun simctl terminate "$udid" "$bundle" || true
             tail -n 40 "$RUNNER_TEMP/shots/launch.log"
             cp "$HOME/Library/Logs/DiagnosticReports/"${{ matrix.product }}*.ips "$RUNNER_TEMP/shots/" 2> /dev/null
