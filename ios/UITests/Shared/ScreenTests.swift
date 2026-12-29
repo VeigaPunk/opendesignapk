@@ -61,7 +61,7 @@ class ScreenTests: XCTestCase {
     }
 
     /// Moves the page by about a third of the screen, above the keyboard if there is one.
-    private func scroll(down: Bool) {
+    func scroll(down: Bool) {
         let screen = app.windows.firstMatch.frame, keyboard = app.keyboards.firstMatch
         let bottom = (keyboard.exists ? min(keyboard.frame.minY, screen.height) : screen.height) - 90, top = max(130, bottom - 300)
         func at(_ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 16, dy: y)) }
@@ -90,6 +90,24 @@ class ScreenTests: XCTestCase {
             scroll(down: frame.midY >= bottom || (frame.height == 0 && turn < 8))
         }
         XCTFail("“\(part)” cannot be reached", line: line)
+    }
+
+    /// Touches the first thing named `part` under the one that says `title`, where every card has a button of the same name.
+    func tap(_ part: String, under title: String, line: UInt = #line) {
+        see(title, line: line)
+        for _ in 0 ..< 8 {
+            let above = stillFrame(of: find(title))
+            if above.height > 0 {
+                let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", part)).allElementsBoundByIndex
+                let frame = all.map(\.frame).filter { $0.height > 0 && $0.midY > above.maxY }.min { $0.midY < $1.midY }
+                if let frame, frame.midY < app.windows.firstMatch.frame.height - 70 {
+                    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+                    return
+                }
+            }
+            scroll(down: above.height > 0)
+        }
+        XCTFail("no “\(part)” under “\(title)”", line: line)
     }
 
     func type(_ text: String, into part: String, line: UInt = #line) {

@@ -129,7 +129,7 @@ final class OpdCodeUITests: ScreenTests {
         tap("Open-source licences")
         see("Compose Multiplatform")
         shot("43-licences")
-        tap("BSD 3-Clause License: Skia")
+        tap("Show full text", under: "BSD 3-Clause License: Skia")
         see("Google Inc")
         tap("Back")
         tap("Keys and usage")
