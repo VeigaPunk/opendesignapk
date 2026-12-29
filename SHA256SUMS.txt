@@ -5,3 +5,4 @@
 31f0ddc61cf3bec1de81a70654bce8fef11579d8044458f1456b183c82baaaef  opd-studio-0.1.6-release.apk
 58aa4bf915ebf1e4ba2564a26ba69a5d081f745824098e38e5474074ec1cf36e  opd-studio-0.2.0-release.apk
 89ea9e4286b43feb81524434162c0fca68e85250998c1b7939575ec5e715a8c4  opd-studio-0.3.0-release.apk
+67e49989e85061418e669eac4284eb4592cddbea45ddee4d1be53ab74fb1369f  opd-studio-0.3.1-release.apk

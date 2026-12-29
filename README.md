@@ -19,15 +19,16 @@ Both apps can run on an Open Design key; OPD Code also takes keys from many othe
 
 ## OPD Studio: with your Open Design key, or with your gateway
 
-**[Download OPD Studio 0.3.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.3.0-release.apk)** (9.1 MB, Android 10 or newer)
+**[Download OPD Studio 0.3.1](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.3.1-release.apk)** (9.1 MB, Android 10 or newer)
 
 - Open the file on your phone and allow your browser to install apps if Android asks.
-- It installs over 0.1.5, 0.1.6 and 0.2.0 and keeps your keys and paired gateways. Coming from 0.1.4 or older: uninstall it first, because the signing key is new, then pair again.
+- It installs over 0.1.5, 0.1.6, 0.2.0 and 0.3.0 and keeps your keys and paired gateways. Coming from 0.1.4 or older: uninstall it first, because the signing key is new, then pair again.
+- New in 0.3.1: a crash is fixed. 0.3.0 closed when **Connect** was pressed with a real Open Design key. If you have 0.3.0, install this one over it.
 - New in 0.3.0: the first screen shows what the app makes and offers **Use an Open Design key** first. Generate has example prompts, styles as small drawings that write themselves into your prompt, the model's sizes as shapes, reference pictures as pictures and your latest results. Library is a grid of pictures. Text is set in a font for reading; Settings has "Code font" for the old look.
 - New in 0.2.0: it works without a computer. Choose **Use an Open Design key**, create a key in the Open Design Cloud Console and paste it. Images, video and audio are then made on your Open Design account. You can save several keys and gateways and switch between them.
 - Design projects, Pipeline and publishing still need the gateway from `main` running on your computer.
-- 0.3.0 passes its automated tests, and installs over 0.2.0 and opens on an Android emulator. Not yet tried with a real key or on a physical phone.
+- Tested on an Android 14 emulator with a local stand-in for Open Design behind real TLS, so nothing was charged. The signed 0.3.0 build closed with `NetworkOnMainThreadException` when **Connect** was pressed. The signed 0.3.1 build installed over it, accepted the key on **Connect**, and opened the Studio screen with no crash. A debug build of the same fix was checked with a real key on Android 14, 15 and 16 emulators. This signed build has not been tried with a live key or on a physical phone.
 - Signing certificate SHA-256: `f04ff914a03dcb8da17715f2c0e22cb82f10f48b891d991d5da5639635448a3b`
-- Earlier versions are still here: [0.2.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.2.0-release.apk), [0.1.6](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.1.6-release.apk).
+- Earlier versions are still here: [0.3.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.3.0-release.apk), [0.2.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.2.0-release.apk), [0.1.6](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.1.6-release.apk).
 
 File checksums: see `SHA256SUMS.txt`
