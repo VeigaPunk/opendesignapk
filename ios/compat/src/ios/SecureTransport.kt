@@ -7,7 +7,6 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.security.GeneralSecurityException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.X509TrustManager
@@ -249,6 +248,10 @@ private class Pipe(private val body: File?) : Source {
 private class Delegate(private val trust: X509TrustManager?) : NSObject(), NSURLSessionDataDelegateProtocol {
     private val pipes = mutableMapOf<ULong, Pipe>()
 
+    /** Why the last certificate was refused. */
+    @kotlin.concurrent.Volatile
+    private var refusal: Exception? = null
+
     fun add(task: NSURLSessionTask, pipe: Pipe) = opd.jvm.synchronized(this) { pipes[task.taskIdentifier] = pipe }
     private fun pipe(task: NSURLSessionTask) = opd.jvm.synchronized(this) { pipes[task.taskIdentifier] }
 
@@ -281,12 +284,15 @@ private class Delegate(private val trust: X509TrustManager?) : NSObject(), NSURL
         if (trust == null || space.authenticationMethod != NSURLAuthenticationMethodServerTrust || server == null) {
             return completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, null)
         }
-        try {
+        // Whatever it throws means no. Nothing may leave this function: the session's queue has nobody to catch it, and the app would end.
+        refusal = try {
             trust.checkServerTrusted(chain(server), "UNKNOWN")
-            completionHandler(NSURLSessionAuthChallengeUseCredential, NSURLCredential.credentialForTrust(server))
-        } catch (e: GeneralSecurityException) {
-            completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge, null)
+            null
+        } catch (e: Exception) {
+            e
         }
+        if (refusal == null) completionHandler(NSURLSessionAuthChallengeUseCredential, NSURLCredential.credentialForTrust(server))
+        else completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge, null)
     }
 
     private fun chain(server: SecTrustRef): Array<X509Certificate> {
@@ -308,7 +314,7 @@ private class Delegate(private val trust: X509TrustManager?) : NSObject(), NSURL
             NSURLErrorTimedOut -> SocketTimeoutException(text)
             in -1206L..-1200L -> SSLHandshakeException(text)
             // Refusing a certificate ends the task as if the app had cancelled it.
-            -999L -> if (trust != null) SSLHandshakeException("the server's certificate is not the pinned one") else IOException("Canceled")
+            -999L -> refusal?.let { it as? IOException ?: SSLHandshakeException(it.message ?: "the server's certificate is not the pinned one") } ?: IOException("Canceled")
             else -> IOException(text)
         }
     }

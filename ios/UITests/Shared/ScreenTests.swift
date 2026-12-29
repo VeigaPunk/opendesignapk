@@ -80,7 +80,7 @@ class ScreenTests: XCTestCase {
             let found = exact.firstMatch.exists ? exact.firstMatch : find(part)
             let frame = stillFrame(of: found)
             let keyboard = app.keyboards.firstMatch
-            let bottom = (keyboard.exists ? min(keyboard.frame.minY, screen.height) : screen.height) - 70
+            let bottom = (keyboard.exists ? min(keyboard.frame.minY, screen.height) : screen.height) - (turn > 1 ? 40 : 70)
             // What stays right under the clock is in the bar at the top; anything else there can be scrolled away from under it.
             if frame.height > 0, frame.midY > (turn > 1 ? 60 : 110), frame.midY < bottom {
                 // The middle of the element: Compose draws the whole screen itself, and what lies on top of what is not known to XCTest.

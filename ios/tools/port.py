@@ -192,7 +192,15 @@ PORTS = {
             ("import android.content.ClipboardManager\n", "")],
         "com/opdcode/ui/workspace/Composer.kt": [("private fun smallJpeg(", "/** Asks once", "private fun smallJpeg(@Suppress(\"UNUSED_PARAMETER\") context: Context, uri: Uri): ByteArray? = opd.phone.smallJpeg(uri, LONGEST_SIDE)\n\n"),
             ("import android.graphics.ImageDecoder\n", "")],
-        "com/opdcode/ui/projects/HomeScreen.kt": [("private fun fileName(", "", "private fun fileName(@Suppress(\"UNUSED_PARAMETER\") context: android.content.Context, uri: Uri): String =\n    uri.lastPathSegment?.substringBeforeLast('.')?.ifBlank { null } ?: \"Imported project\"\n")],
+        # The space of the keyboard is in the padding already; without this it would be left free twice.
+        "com/opdcode/ui/keys/KeyEditScreen.kt": [
+            ("import androidx.compose.foundation.layout.imePadding\n", "import androidx.compose.foundation.layout.consumeWindowInsets\nimport androidx.compose.foundation.layout.imePadding\n"),
+            (".padding(padding).imePadding()", ".padding(padding).consumeWindowInsets(padding).imePadding()"),
+        ],
+        "com/opdcode/ui/projects/HomeScreen.kt": [
+            ("import androidx.compose.foundation.layout.imePadding\n", "import androidx.compose.foundation.layout.consumeWindowInsets\nimport androidx.compose.foundation.layout.imePadding\n"),
+            (".padding(padding).imePadding()", ".padding(padding).consumeWindowInsets(padding).imePadding()"),
+            ("private fun fileName(", "", "private fun fileName(@Suppress(\"UNUSED_PARAMETER\") context: android.content.Context, uri: Uri): String =\n    uri.lastPathSegment?.substringBeforeLast('.')?.ifBlank { null } ?: \"Imported project\"\n")],
         "com/opdcode/ui/workspace/WorkspaceScreen.kt": [("    val save = rememberLauncherForActivityResult", "    return sharing", "")],
         "com/opdcode/ui/workspace/PreviewPane.kt": [
             ("        val scale = PICTURE_WIDTH / web.width.toFloat()", "    }\n\n    private fun isFlat", "        web.picture(PICTURE_WIDTH) { picture -> if (!picture.isFlat()) onPicture(picture) }\n"),
