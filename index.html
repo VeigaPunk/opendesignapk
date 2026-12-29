@@ -6,7 +6,7 @@
 <title>OPD Code and OPD Studio: Open Design from your Android phone</title>
 <meta name="description" content="Two independent, open-source Android apps. OPD Code builds websites and apps on your phone with your own model key. OPD Studio makes images, video and audio with your Open Design key.">
 <meta property="og:title" content="OPD Code and OPD Studio: Open Design from your Android phone">
-<meta property="og:description" content="Build pages and apps, and make images, video and audio, with your own keys. Free, open source, signed APKs. Version 0.3.0.">
+<meta property="og:description" content="Build pages and apps, and make images, video and audio, with your own keys. Free, open source, signed APKs. OPD Studio 0.3.1 and OPD Code 0.3.0.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://veigapunk.github.io/opendesignapk/shots/card.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -122,11 +122,11 @@ footer p+p{margin-top:10px}
   <main>
   <div class="hero">
     <div>
-      <p class="version">Version 0.3.0 for Android, free and open source</p>
+      <p class="version">OPD Studio 0.3.1 and OPD Code 0.3.0 for Android, free and open source</p>
       <h1>Open Design, from your phone.</h1>
       <p class="lede">Two small apps. OPD Code builds pages and apps from a sentence. OPD Studio makes images, video and audio. Both run on the phone with your own key, and neither needs a computer.</p>
       <div class="cta">
-        <a class="btn primary" href="https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.3.0-release.apk">Download OPD Studio</a>
+        <a class="btn primary" href="https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.3.1-release.apk">Download OPD Studio</a>
         <a class="btn primary" href="https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.3.0.apk">Download OPD Code</a>
       </div>
       <p class="meta">Signed APKs for Android 10 or newer. No Open Design account yet? <a href="#partner">Create one through my partner link</a>, which is an affiliate link.</p>
@@ -145,7 +145,7 @@ footer p+p{margin-top:10px}
 
   <section id="apps">
     <h2>What each app does</h2>
-    <p class="sub">They share one look and install side by side. Version 0.3.0 gave both a new first screen, pictures in place of lists, and a font made for reading.</p>
+    <p class="sub">They share one look and install side by side. Version 0.3.0 gave both a new first screen, pictures in place of lists, and a font made for reading. OPD Studio 0.3.1 fixes a crash: 0.3.0 closed when Connect was pressed with a real Open Design key.</p>
     <div class="apps">
       <article class="app code">
         <div class="shot"><img src="shots/code-banner.webp" alt="Three OPD Code screens: the request field, the template picker and a live preview of a built page" loading="lazy"></div>
@@ -175,8 +175,8 @@ footer p+p{margin-top:10px}
             <li>A Library of pictures. <span>Images, videos, audio and documents, one tap apart.</span></li>
             <li>Several accounts. <span>Save more than one key and switch between them.</span></li>
           </ul>
-          <p class="file">opd-studio-0.3.0-release.apk, 9.1 MB. Installs over 0.2.0 and keeps your keys and gateways.</p>
-          <a class="btn primary" href="https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.3.0-release.apk">Download OPD Studio</a>
+          <p class="file">opd-studio-0.3.1-release.apk, 9.1 MB. Fixes the crash on Connect in 0.3.0. Installs over 0.3.0 and earlier and keeps your keys and gateways.</p>
+          <a class="btn primary" href="https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.3.1-release.apk">Download OPD Studio</a>
         </div>
       </article>
     </div>
@@ -210,17 +210,18 @@ footer p+p{margin-top:10px}
       <div><h3>Checked</h3><ul>
         <li>On an Android 14 emulator, OPD Code 0.3.0 installed over 0.2.1, took a key, built a page, showed it in the preview and used it as the project's picture.</li>
         <li>On the same emulator, OPD Studio 0.3.0 installed over 0.2.0 and opened. A test build accepted a key, showed the price sheet, made a picture and listed it in the Library.</li>
+        <li>On the same kind of emulator, with a local stand-in for Open Design behind real TLS, the signed OPD Studio 0.3.0 closed when Connect was pressed. The signed 0.3.1 installed over it, accepted the key on Connect and opened the Studio screen with no crash.</li>
         <li>The unit tests and lint pass for both apps, and both release builds are signed.</li>
       </ul></div>
       <div><h3>Not yet</h3><ul>
         <li>The captures used local test servers standing in for the paid services, so nothing was charged. The gradient picture is a test image, not a model's output, and four screens (templates, chat, projects and video) are rendered from the app's code with sample content.</li>
-        <li>No run of 0.3.0 with a live key on a physical phone is recorded here yet. Please <a href="https://github.com/VeigaPunk/opendesignapk/issues">open an issue</a> if something fails for you.</li>
+        <li>A debug build of the 0.3.1 fix was checked with a real key on Android 14, 15 and 16 emulators. No run of the signed builds with a live key on a physical phone is recorded here yet. Please <a href="https://github.com/VeigaPunk/opendesignapk/issues">open an issue</a> if something fails for you.</li>
         <li>In OPD Studio, design projects, Pipeline and publishing still need the gateway running on a computer.</li>
       </ul></div>
     </div>
     <dl class="verify">
-      <dt>opd-studio-0.3.0-release.apk, 9,097,072 bytes</dt>
-      <dd>SHA-256 89ea9e4286b43feb81524434162c0fca68e85250998c1b7939575ec5e715a8c4</dd>
+      <dt>opd-studio-0.3.1-release.apk, 9,097,072 bytes</dt>
+      <dd>SHA-256 67e49989e85061418e669eac4284eb4592cddbea45ddee4d1be53ab74fb1369f</dd>
       <dd>Signing certificate SHA-256 f04ff914a03dcb8da17715f2c0e22cb82f10f48b891d991d5da5639635448a3b</dd>
       <dt>opd-code-0.3.0.apk, 5,022,434 bytes</dt>
       <dd>SHA-256 877f4d4e4fef76055ddc9960396212cf18256b20e235ed7343de3a2c05e8ac83</dd>
