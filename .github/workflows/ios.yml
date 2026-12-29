@@ -51,15 +51,10 @@ jobs:
             ios-kotlin-${{ matrix.module }}-
             ios-kotlin-
 
-      - name: Build the Kotlin side
+      - name: Build the Kotlin side for the simulator
         run: |
           export JAVA_HOME="$JAVA_HOME_21_arm64"
-          bash tools/build-kit.sh ${{ matrix.module }}
-
-      - name: Run the Android app's engine tests on the simulator
-        run: |
-          export JAVA_HOME="$JAVA_HOME_21_arm64"
-          ../gradlew -p . ${{ matrix.tests }} --console=plain 2>&1 | tail -n 60
+          bash tools/build-kit.sh ${{ matrix.module }} simulator
 
       - name: Generate the Xcode project
         run: |
@@ -68,19 +63,6 @@ jobs:
           echo "$XCODEGEN_SHA256  $zip" | shasum -a 256 -c -
           unzip -q -o "$zip" -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-
-      - name: Build the IPA
-        run: |
-          xcodebuild build -project Opd.xcodeproj -scheme ${{ matrix.scheme }} -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO -quiet
-          bash tools/package-ipa.sh build/dd/Build/Products/Release-iphoneos/${{ matrix.product }}.app build/${{ matrix.ipa }}.ipa
-          bash tools/check-ipa.sh build/${{ matrix.ipa }}.ipa
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.ipa }}-ipa
-          path: ios/build/${{ matrix.ipa }}.ipa
-          compression-level: 0
 
       - name: Use it in the simulator
         env:
@@ -122,3 +104,26 @@ jobs:
         with:
           name: simulator-${{ matrix.module }}
           path: ${{ runner.temp }}/shots
+
+      - name: Run the Android app's engine tests on the simulator
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_arm64"
+          ../gradlew -p . ${{ matrix.tests }} --console=plain 2>&1 | tail -n 60
+
+      - name: Build the Kotlin side for iPhones
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_arm64"
+          bash tools/build-kit.sh ${{ matrix.module }}
+
+      - name: Build the IPA
+        run: |
+          xcodebuild build -project Opd.xcodeproj -scheme ${{ matrix.scheme }} -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO -quiet
+          bash tools/package-ipa.sh build/dd/Build/Products/Release-iphoneos/${{ matrix.product }}.app build/${{ matrix.ipa }}.ipa
+          bash tools/check-ipa.sh build/${{ matrix.ipa }}.ipa
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.ipa }}-ipa
+          path: ios/build/${{ matrix.ipa }}.ipa
+          compression-level: 0

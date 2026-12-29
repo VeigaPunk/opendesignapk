@@ -5,6 +5,9 @@ package opd.phone
 import android.content.Context
 import android.net.Uri
 import java.io.File
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.setUnhandledExceptionHook
+import kotlin.native.terminateWithUnhandledException
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -39,7 +42,13 @@ val strings = mutableListOf<String>()
 val drawings = mutableListOf<androidx.compose.ui.graphics.vector.ImageVector>()
 
 /** Call first: tells the ported code where its packaged files are. */
+@OptIn(ExperimentalNativeApi::class)
 fun start() {
+    // The names of what went wrong, for the log: the stack that Kotlin prints takes long to come.
+    setUnhandledExceptionHook { problem ->
+        println("The app ends: " + generateSequence(problem) { it.cause }.take(6).joinToString(" / caused by ") { "${it::class.qualifiedName}: ${it.message}" })
+        terminateWithUnhandledException(problem)
+    }
     opd.jvm.resourceFolder = File(NSBundle.mainBundle.resourcePath!!)
 }
 
