@@ -47,13 +47,27 @@ class ScreenTests: XCTestCase {
         return false
     }
 
+    /// Where it is once it has stopped moving.
+    private func stillFrame(of element: XCUIElement) -> CGRect {
+        var last = CGRect.zero
+        for _ in 0 ..< 10 {
+            guard element.exists else { return .zero }
+            let now = element.frame
+            if now == last { return now }
+            last = now
+            pause(0.2)
+        }
+        return last
+    }
+
     /// Moves the page by about a third of the screen, above the keyboard if there is one.
     private func scroll(down: Bool) {
         let screen = app.windows.firstMatch.frame, keyboard = app.keyboards.firstMatch
         let bottom = (keyboard.exists ? min(keyboard.frame.minY, screen.height) : screen.height) - 90, top = max(130, bottom - 300)
         func at(_ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 16, dy: y)) }
-        at(down ? bottom : top).press(forDuration: 0.05, thenDragTo: at(down ? top : bottom))
-        pause(0.6)
+        // Held at the end, so that the page stands still there and does not run on past what is looked for.
+        at(down ? bottom : top).press(forDuration: 0.05, thenDragTo: at(down ? top : bottom), withVelocity: .default, thenHoldForDuration: 0.2)
+        pause(0.4)
     }
 
     /// Scrolls until it can be touched, and touches it. A row and its text are two elements of the same name; either will do.
@@ -64,10 +78,11 @@ class ScreenTests: XCTestCase {
         for turn in 0 ..< 14 {
             let exact = app.descendants(matching: .any).matching(named)
             let found = exact.firstMatch.exists ? exact.firstMatch : find(part)
-            let frame = found.exists ? found.frame : .zero
+            let frame = stillFrame(of: found)
             let keyboard = app.keyboards.firstMatch
             let bottom = (keyboard.exists ? min(keyboard.frame.minY, screen.height) : screen.height) - 70
-            if frame.height > 0, frame.midY > 100, frame.midY < bottom {
+            // What stays right under the clock is in the bar at the top; anything else there can be scrolled away from under it.
+            if frame.height > 0, frame.midY > (turn > 1 ? 60 : 110), frame.midY < bottom {
                 // The middle of the element: Compose draws the whole screen itself, and what lies on top of what is not known to XCTest.
                 app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: min(max(frame.midX, 8), screen.width - 8), dy: frame.midY)).tap()
                 return

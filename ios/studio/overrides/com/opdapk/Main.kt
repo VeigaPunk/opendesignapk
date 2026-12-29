@@ -47,6 +47,7 @@ object Main {
     fun start(pretendCloud: String?) {
         opd.jvm.pageScheme = "opdstudio"
         opd.phone.start()
+        drawings()
         val context = opd.phone.app
         graph = AppGraph(context, createApi = { endpoint, token -> GatewayClient(endpoint, token) }, cloud = cloud(File(context.filesDir, "cloud"), pretendCloud))
         SingletonImageLoader.setSafe { pictures(it) { graph.currentClient } }
