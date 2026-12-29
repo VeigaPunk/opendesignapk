@@ -11,7 +11,7 @@ final class OpdCodeUITests: ScreenTests {
         tap("18 more")
         tap("Other (OpenAI-compatible)")
         type("127.0.0.1:8791", into: "Server address")
-        type("sk-0123456789abWXYZ", into: "Other (OpenAI-compatible) key")
+        type("sk-0123456789abWXYZ", into: "Key, if it needs one")
         tap("Check key and start")
         see("What should we make?", 40)
     }
@@ -37,7 +37,7 @@ final class OpdCodeUITests: ScreenTests {
         tap("18 more")
         tap("Other (OpenAI-compatible)")
         type("127.0.0.1:8791", into: "Server address")
-        type("wrong-0123456789", into: "Other (OpenAI-compatible) key")
+        type("wrong-0123456789", into: "Key, if it needs one")
         tap("Check key and start")
         see("Key rejected", 40)
         shot("02-key-rejected")
@@ -158,6 +158,7 @@ final class OpdCodeUITests: ScreenTests {
         tap("Neutral Modern")
         tap("More ways to start")
         tap("Import a project from a zip file")
+        pause(4)
         pause(4)
         shot("54-files")
     }
