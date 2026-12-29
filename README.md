@@ -1,6 +1,6 @@
 # OPD Studio
 
-**[Download the APK (0.3.0)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.3.0-release.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+**[Download the APK (0.3.1)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.3.1-release.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
 
 **[See it working on the showcase page](https://veigapunk.github.io/opendesignapk/)**
 
