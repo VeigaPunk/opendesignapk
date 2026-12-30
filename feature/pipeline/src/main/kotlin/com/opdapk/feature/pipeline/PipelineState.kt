@@ -34,12 +34,12 @@ data class PipelineSelection(
         if (!clipEnabled) return null
         val start = clipStart.trim().toDoubleOrNull() ?: return null
         val duration = clipDuration.trim().toDoubleOrNull() ?: return null
-        if (start < 0 || duration <= 0) return null
+        if (!start.isFinite() || !duration.isFinite() || start < 0 || duration <= 0) return null
         return start to duration
     }
 
     fun posterAtSeconds(): Double? =
-        if (posterEnabled) posterAt.trim().toDoubleOrNull()?.takeIf { it >= 0 } else null
+        if (posterEnabled) posterAt.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } else null
 
     fun tagList(): List<String> =
         tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }

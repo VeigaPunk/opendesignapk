@@ -45,6 +45,7 @@ export function rmSync(path) {
   under(target).forEach((name) => project.remove(name));
 }
 export function renameSync(from, to) {
+  if (place(from) === place(to)) return;
   const bytes = readFileSync(from);
   project.write(place(to), bytes);
   unlinkSync(from);

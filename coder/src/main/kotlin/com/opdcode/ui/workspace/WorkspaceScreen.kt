@@ -38,6 +38,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -96,6 +97,8 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
     var choosing by rememberSaveable { mutableStateOf(Choosing.NOTHING) }
     var restyle by rememberSaveable { mutableStateOf<String?>(null) }
     var full by rememberSaveable { mutableStateOf(false) }
+    var confirmingNewChat by rememberSaveable { mutableStateOf(false) }
+    val tabStates = rememberSaveableStateHolder()
     val images = imageNames.map { ImageRef(it, "image/jpeg") }
     val askForNotifications = rememberNotificationRequest()
     val scope = graph.scope
@@ -120,6 +123,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                 choosing = Choosing.NOTHING
             },
             onBack = { choosing = Choosing.NOTHING }, onAddKey = { navigator.open(Screen.EditKey(null)) },
+            onOpenKeys = { navigator.open(Screen.Keys) },
         )
         Choosing.SYSTEM -> return DesignSystemPicker(
             project.designSystem,
@@ -159,7 +163,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
         ErrorFix.RETRY -> if (project.model == null) choosing = Choosing.MODEL else session.resume()
         ErrorFix.PICK_MODEL -> choosing = Choosing.MODEL
         ErrorFix.OPEN_KEYS -> navigator.open(project.model?.let { Screen.EditKey(it.keyId) }?.takeIf { key -> graph.keys.keys.value.any { it.id == key.keyId } } ?: Screen.Keys)
-        ErrorFix.NEW_CHAT -> session.newChat()
+        ErrorFix.NEW_CHAT -> confirmingNewChat = true
     }
 
     val sharing = rememberSharing(session, project.name)
@@ -181,7 +185,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                         graph.projects.update(projectId) { it.copy(allowNetwork = allowed) }
                         controller.load(revision)
                     },
-                    onNewChat = session::newChat,
+                    onNewChat = { confirmingNewChat = true },
                     onDelete = {
                         navigator.reset(Screen.Projects)
                         graph.deleteProject(projectId)
@@ -221,10 +225,12 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
             }
         }
         val preview: @Composable (Modifier) -> Unit = { modifier -> PreviewPane(controller, files, revision, run.running, { path -> session.files.readText(path) }, ::send, onFull = { full = true }, modifier) }
-        val code: @Composable (Modifier) -> Unit = { modifier -> CodePane(session, files, revision, run.running, sharing::shareFile, onShow = { path ->
-            controller.open(revision, path)
-            tab = Tab.PREVIEW
-        }, modifier) }
+        val code: @Composable (Modifier) -> Unit = { modifier ->
+            CodePane(session, files, revision, run.running, sharing::shareFile, onShow = { path ->
+                controller.open(revision, path)
+                tab = Tab.PREVIEW
+            }, modifier)
+        }
 
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             if (maxWidth >= WIDE) {
@@ -234,7 +240,8 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                     Column(Modifier.weight(1f)) {
                         val side = if (tab == Tab.CODE) Tab.CODE else Tab.PREVIEW
                         Tabs(listOf(Tab.PREVIEW, Tab.CODE), side, project.kind) { tab = it }
-                        if (side == Tab.CODE) code(Modifier) else preview(Modifier)
+                        if (side == Tab.CODE) tabStates.SaveableStateProvider(side.name) { code(Modifier) }
+                        else tabStates.SaveableStateProvider(side.name) { preview(Modifier) }
                     }
                 }
             } else {
@@ -242,15 +249,16 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                     Tabs(Tab.entries, tab, project.kind) { tab = it }
                     Box(Modifier.weight(1f)) {
                         when (tab) {
-                            Tab.CHAT -> chat(Modifier.fillMaxSize())
-                            Tab.PREVIEW -> preview(Modifier)
-                            Tab.CODE -> code(Modifier)
+                            Tab.CHAT -> tabStates.SaveableStateProvider(tab.name) { chat(Modifier.fillMaxSize()) }
+                            Tab.PREVIEW -> tabStates.SaveableStateProvider(tab.name) { preview(Modifier) }
+                            Tab.CODE -> tabStates.SaveableStateProvider(tab.name) { code(Modifier) }
                         }
                     }
                 }
             }
         }
     }
+    if (confirmingNewChat) ConfirmDialog("Start a new chat?", "The messages are cleared. Files and versions stay.", "Start new", { session.newChat() }, { confirmingNewChat = false })
 }
 
 @Composable
@@ -279,7 +287,6 @@ private fun ProjectMenu(
     var open by remember { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
-    var clearing by rememberSaveable { mutableStateOf(false) }
     var allowing by rememberSaveable { mutableStateOf(false) }
 
     @Composable
@@ -290,18 +297,17 @@ private fun ProjectMenu(
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Project menu") }
         DropdownMenu(open, { open = false }) {
-            entry("Save as zip", hasFiles) { sharing.pickPlace(sharing.zipName) }
-            entry("Share as zip", hasFiles) { sharing.shareZip() }
+            entry("Save as zip", hasFiles && !busy) { sharing.pickPlace(sharing.zipName) }
+            entry("Share as zip", hasFiles && !busy) { sharing.shareZip() }
             entry("Versions") { onVersions() }
             entry(if (allowNetwork) "Block network access" else "Allow network access", !busy) { if (allowNetwork) onNetwork(false) else allowing = true }
             HorizontalDivider()
-            entry("New chat", !busy) { clearing = true }
+            entry("New chat", !busy) { onNewChat() }
             entry("Rename") { renaming = true }
             entry("Delete project") { deleting = true }
         }
     }
     if (renaming) TextDialog("Rename project", "Name", name, "Rename", { renaming = false }, onConfirm = onRename)
-    if (clearing) ConfirmDialog("Start a new chat?", "The messages are cleared. Files and versions stay.", "Start new", onNewChat, { clearing = false })
     if (allowing) {
         ConfirmDialog(
             "Allow network access?",

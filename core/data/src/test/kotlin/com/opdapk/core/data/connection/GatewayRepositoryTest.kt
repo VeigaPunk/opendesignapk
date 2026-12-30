@@ -16,8 +16,10 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -262,6 +264,76 @@ class GatewayRepositoryTest {
         assertEquals(ConnectionState.ONLINE, repository.state.value.state)
         assertNotNull(repository.api)
         assertEquals("secret-token", store.tokenValue)
+    }
+
+    @Test
+    fun aFailedPairClosesItsCandidateAndKeepsTheCurrentClientUntilClose() = runTest {
+        val store = FakePairingStore(pairing(), "tok")
+        val current = CloseableApi()
+        val candidate = CloseableApi(pairFails = true)
+        val clients = ArrayDeque(listOf(current, candidate))
+        val repository = GatewayRepository(store, { _, _ -> clients.removeFirst() }, repositoryScope())
+        advanceUntilIdle()
+
+        val result = repository.pair("https://gateway.test:8790", "bad-code", "Pixel 9")
+
+        assertTrue(result.isFailure)
+        assertEquals(1, candidate.closeCount)
+        assertEquals(0, current.closeCount)
+        assertSame(current, repository.api)
+
+        repository.close()
+        assertEquals(1, current.closeCount)
+    }
+
+    @Test
+    fun aSuccessfulPairClosesTheReplacedClientAndUnpairClosesTheAdoptedOneOnce() = runTest {
+        val store = FakePairingStore(pairing("https://old.test:8790"), "old-token")
+        val previous = CloseableApi()
+        val candidate = CloseableApi()
+        val again = CloseableApi()
+        val clients = ArrayDeque(listOf(previous, candidate, again))
+        val repository = GatewayRepository(store, { _, _ -> clients.removeFirst() }, repositoryScope())
+        advanceUntilIdle()
+
+        val result = repository.pair("https://new.test:8790", "12345678", "Pixel 9")
+        advanceUntilIdle()
+
+        assertTrue(result.isSuccess)
+        assertSame(candidate, repository.api)
+        assertFalse(candidate.closed)
+        assertEquals(1, previous.closeCount)
+
+        repository.unpair()
+        advanceUntilIdle()
+
+        assertEquals(1, candidate.closeCount)
+        assertSame(again, repository.api)
+        repository.close()
+        assertEquals(1, candidate.closeCount)
+    }
+
+    private class CloseableApi(private val pairFails: Boolean = false) : FakeGatewayApi(), java.io.Closeable {
+        var closeCount = 0
+            private set
+        val closed: Boolean get() = closeCount > 0
+
+        override suspend fun health(): Health = Health(ok = true)
+
+        override suspend fun status(): Status = Status()
+
+        override suspend fun pair(code: String, deviceName: String): PairResponse {
+            if (pairFails) throw GatewayException.http(401, "Unauthorized")
+            return PairResponse(
+                token = "secret-token",
+                deviceId = "device-9",
+                gateway = GatewayInfo(name = "opdgw", version = "1.0.0"),
+            )
+        }
+
+        override fun close() {
+            closeCount++
+        }
     }
 
     private class HealthyApi : FakeGatewayApi() {

@@ -9,6 +9,7 @@ import com.opdcode.engine.usage.UsageReader
 import com.opdcode.engine.usage.UsageReport
 import com.opdcode.engine.usage.UsageWindow
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -90,7 +91,13 @@ class UsageBoard(
         if (new.usage != old.usage) save()
     }
 
-    private fun save() = file.write(state.value.mapValues { it.value.usage })
+    private fun save() {
+        try {
+            file.write(state.value.mapValues { it.value.usage })
+        } catch (e: IOException) {
+            // Keeping the meters up to date on screen matters more than a failed cache write.
+        }
+    }
 
     private companion object {
         /** Providers ask apps not to poll more often than this. */

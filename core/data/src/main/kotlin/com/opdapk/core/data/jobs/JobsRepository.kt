@@ -2,6 +2,7 @@ package com.opdapk.core.data.jobs
 
 import com.opdapk.core.data.connection.GatewayRepository
 import com.opdapk.core.model.Asset
+import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.GatewayEvent
 import com.opdapk.core.model.Job
 import com.opdapk.core.network.GatewayApi
@@ -73,8 +74,11 @@ class JobsRepository(private val gateway: GatewayRepository) {
                             snapshot.pairing == null || api == null -> unsubscribe()
                             api !== subscribedApi -> {
                                 unsubscribe()
-                                subscribedApi = api
-                                listener = launch { listen(api) }
+                                // A 401 from the stream flips the gateway to UNAUTHORIZED; do not reopen it in a loop.
+                                if (snapshot.state != ConnectionState.UNAUTHORIZED) {
+                                    subscribedApi = api
+                                    listener = launch { listen(api) }
+                                }
                             }
                         }
                     }
@@ -223,6 +227,10 @@ class JobsRepository(private val gateway: GatewayRepository) {
             onFailure(api, e)
         } catch (e: Exception) {
             // A dead stream is not a lost cache; the next Connected refetches.
+        } finally {
+            synchronized(lock) {
+                if (subscribedApi === api) subscribedApi = null
+            }
         }
     }
 

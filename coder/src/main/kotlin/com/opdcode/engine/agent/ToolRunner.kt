@@ -61,7 +61,13 @@ fun interface CodeRunner {
     suspend fun run(path: String, input: String, arguments: String): RunReport
 }
 
-class RunReport(val succeeded: Boolean, val output: String, val message: String, val files: List<MadeFile> = emptyList()) {
+class RunReport(
+    val succeeded: Boolean,
+    val output: String,
+    val message: String,
+    val files: List<MadeFile> = emptyList(),
+    val removed: List<String> = emptyList(),
+) {
     class MadeFile(val path: String, val content: ByteArray)
 }
 
@@ -207,6 +213,18 @@ class ToolRunner(
         if (!files.exists(path)) throw FileRuleException("There is no file $path to run.")
         if (!Runner.canRun(path)) throw FileRuleException("$path cannot run on this phone; only .py, .js, .mjs and .cjs files can. Check the code by reading it, and tell the person how to run it on a computer.")
         val report = runner.run(path, arguments["input"].text.orEmpty(), arguments["arguments"].text.orEmpty())
+        val removed = report.removed.mapNotNull { entry ->
+            val safe = runCatching { ProjectPath.normalise(entry) }.getOrNull() ?: return@mapNotNull null
+            if (!files.exists(safe)) return@mapNotNull null
+            try {
+                files.delete(safe)
+                safe
+            } catch (e: FileRuleException) {
+                null
+            } catch (e: IOException) {
+                null
+            }
+        }
         val kept = report.files.mapNotNull { made ->
             runCatching { ProjectPath.normalise(made.path).also { files.write(it, made.content) } }.getOrNull()
         }
@@ -217,9 +235,13 @@ class ToolRunner(
                 appendLine("Output:")
                 appendLine(if (output.length <= OUTPUT_LIMIT) output else output.take(OUTPUT_LIMIT / 2) + "\n[… ${output.length - OUTPUT_LIMIT} characters left out …]\n" + output.takeLast(OUTPUT_LIMIT / 2))
             }
+            if (removed.isNotEmpty()) appendLine("Files it deleted, now removed from the project: ${removed.joinToString()}")
             if (kept.isNotEmpty()) appendLine("Files it wrote, now in the project: ${kept.joinToString()}")
         }
-        return ToolOutcome(text.trim(), !report.succeeded, "Ran $path: ${if (report.succeeded) "it worked" else "it did not work"}", kept.isNotEmpty())
+        return ToolOutcome(
+            text.trim(), !report.succeeded, "Ran $path: ${if (report.succeeded) "it worked" else "it did not work"}",
+            kept.isNotEmpty() || removed.isNotEmpty(),
+        )
     }
 
     private suspend fun askUser(arguments: JsonObject): ToolOutcome {

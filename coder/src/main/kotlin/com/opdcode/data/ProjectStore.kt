@@ -3,9 +3,11 @@ package com.opdcode.data
 import com.opdcode.engine.agent.ChatLog
 import com.opdcode.engine.agent.ImageRef
 import com.opdcode.engine.agent.ProjectKind
+import com.opdcode.engine.files.FileRuleException
 import com.opdcode.engine.files.ProjectFiles
 import com.opdcode.engine.files.Versions
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,7 +61,7 @@ class ProjectFolder(private val folder: File) {
 
 class ProjectStore(private val root: File) {
     private val state = MutableStateFlow(
-        root.listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { read(it) }.sortedWith(ORDER),
+        root.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(TRASH_PREFIX) }.mapNotNull { read(it) }.sortedWith(ORDER),
     )
     private val folders = HashMap<String, ProjectFolder>()
 
@@ -89,7 +91,13 @@ class ProjectStore(private val root: File) {
         val from = folder(id)
         val to = folder(copy.id)
         from.files.list().forEach { to.files.write(it.path, from.files.read(it.path)) }
-        to.versions.save("Copied from ${old.name}")
+        try {
+            to.versions.save("Copied from ${old.name}")
+        } catch (e: FileRuleException) {
+            // The copied files stand on their own if the first version could not be kept.
+        } catch (e: IOException) {
+            // Same when the phone is full.
+        }
         val pictured = old.cover != null && from.cover.isFile && runCatching { from.cover.copyTo(to.cover, overwrite = true) }.isSuccess
         // Network access was allowed for one project, so its copy asks again.
         update(copy.id) { it.copy(cover = old.cover.takeIf { pictured }) }
@@ -120,6 +128,23 @@ class ProjectStore(private val root: File) {
         File(root, id).deleteRecursively()
     }
 
+    /** Takes [id] out of the list at once and moves its folder aside, so its files can be deleted off the main thread. */
+    @Synchronized
+    fun forget(id: String): File? {
+        folders.remove(id)
+        state.value = state.value.filter { it.id != id }
+        val folder = File(root, id)
+        if (!folder.exists()) return null
+        val trash = File(root, "$TRASH_PREFIX$id")
+        if (trash.exists()) trash.deleteRecursively()
+        return if (folder.renameTo(trash)) trash else folder
+    }
+
+    /** Removes folders moved aside by [forget] that the app did not live to delete. */
+    fun removeTrash() {
+        root.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith(TRASH_PREFIX) }.forEach { it.deleteRecursively() }
+    }
+
     private fun store(project: Project) {
         file(File(root, project.id)).write(project)
         state.value = (state.value.filter { it.id != project.id } + project).sortedWith(ORDER)
@@ -131,6 +156,7 @@ class ProjectStore(private val root: File) {
     private fun file(folder: File) = JsonFile(File(folder, "project.json"), Project.serializer().nullable) { null }
 
     private companion object {
+        const val TRASH_PREFIX = ".trash-"
         val ORDER = compareByDescending<Project> { it.pinned }.thenByDescending { it.updated }
     }
 }

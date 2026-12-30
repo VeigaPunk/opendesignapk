@@ -131,6 +131,7 @@ fun ChatPane(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SaidBubble(session: ProjectSession, item: ChatItem.Said) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -140,7 +141,7 @@ private fun SaidBubble(session: ProjectSession, item: ChatItem.Said) {
         ) {
             Column(Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md), verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
                 if (item.images.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) { item.images.take(4).forEach { Picture(session, it, 72) } }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) { item.images.take(4).forEach { Picture(session, it, 72) } }
                 }
                 if (item.text.isNotEmpty()) SelectionContainer { Text(item.text, style = MaterialTheme.typography.bodyMedium) }
             }

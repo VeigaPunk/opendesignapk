@@ -4,7 +4,7 @@
   const file = new URLSearchParams(location.search).get('file') || '';
   const find = (id) => document.getElementById(id);
   const button = find('go'), status = find('state'), out = find('out'), made = find('files');
-  let worker = null, state = 'ready', text = '', length = 0, files = [], started = 0, urls = [];
+  let worker = null, state = 'ready', text = '', length = 0, files = [], deleted = [], started = 0, urls = [];
 
   document.title = file;
   status.textContent = 'Ready';
@@ -70,6 +70,7 @@
     urls.forEach((url) => URL.revokeObjectURL(url));
     urls = [];
     files = [];
+    deleted = [];
     text = '';
     length = 0;
     out.textContent = '';
@@ -92,7 +93,8 @@
         started = performance.now();
         say('Running');
       } else if (data.type === 'files') {
-        files = data.value;
+        files = data.value.files;
+        deleted = data.value.removed || [];
         files.forEach(show);
       } else if (data.type === 'done') {
         const seconds = started ? ((performance.now() - started) / 1000).toFixed(1) : '0';
@@ -113,5 +115,6 @@
     start,
     state: () => ({ state, output: text, message: status.textContent }),
     files: () => files,
+    deleted: () => deleted,
   };
 })();

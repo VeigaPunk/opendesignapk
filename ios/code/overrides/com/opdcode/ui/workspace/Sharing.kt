@@ -6,10 +6,13 @@ import com.opdcode.engine.files.ProjectZip
 import com.opdcode.run.ProjectSession
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import opd.jvm.*
 import opd.phone.Pickers
@@ -30,23 +33,39 @@ class Sharing(
     private fun zip(file: File) = file.outputStream().use { ProjectZip.export(session.files, it) }
 
     private fun make(name: String, then: (File) -> Unit, write: (File) -> Unit) {
-        val folder = File(context.cacheDir, "shared")
-        val file = File(folder, name)
         scope.launch {
-            val problem = withContext(Dispatchers.IO) {
-                try {
-                    // Copies of earlier shares are not needed again.
-                    folder.deleteRecursively()
-                    folder.mkdirs()
-                    write(file)
-                    null
-                } catch (e: IOException) {
-                    "That did not work: ${e.message}"
-                } catch (e: FileRuleException) {
-                    e.message
+            val (problem, file) = withContext(Dispatchers.IO) {
+                mutex.withLock {
+                    val folder = File(context.cacheDir, "shared/${UUID.randomUUID()}")
+                    try {
+                        // Each share gets its own folder so an earlier share still open is not pulled away.
+                        forgetOldShared()
+                        folder.mkdirs()
+                        val target = File(folder, name)
+                        write(target)
+                        null to target
+                    } catch (e: IOException) {
+                        folder.deleteRecursively()
+                        "That did not work: ${e.message}" to null
+                    } catch (e: FileRuleException) {
+                        folder.deleteRecursively()
+                        (e.message ?: "That did not work.") to null
+                    }
                 }
             }
-            if (problem == null) then(file) else say(problem)
+            if (file != null) then(file) else say(problem ?: "That did not work.")
         }
+    }
+
+    private fun forgetOldShared() {
+        val oldest = System.currentTimeMillis() - SHARE_KEEP_MS
+        File(context.cacheDir, "shared").listFiles().orEmpty()
+            .filter { it.isDirectory && it.lastModified() < oldest }
+            .forEach { it.deleteRecursively() }
+    }
+
+    private companion object {
+        const val SHARE_KEEP_MS = 10 * 60 * 1000L
+        val mutex = Mutex()
     }
 }

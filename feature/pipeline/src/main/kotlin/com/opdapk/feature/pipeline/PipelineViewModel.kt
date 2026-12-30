@@ -370,11 +370,29 @@ class PipelineViewModel(
 
     fun runPlan() {
         if (isBusy(PipelineStep.PLAN) || refuseNonVideo(PipelineStep.PLAN)) return
+        val selection = _state.value.selection
+        if (selection.clipEnabled && selection.clip() == null) {
+            setStep(PipelineStep.PLAN, StepState(message = "A clip needs a start of 0 or more and a duration above 0."))
+            return
+        }
+        if (selection.posterEnabled && selection.posterAtSeconds() == null) {
+            setStep(PipelineStep.PLAN, StepState(message = "A poster frame needs a time of 0 or more seconds."))
+            return
+        }
         submit(PipelineStep.PLAN) { gateway, assetId -> gateway.mediaPlan(planRequest(assetId)) }
     }
 
     fun runRender() {
         if (isBusy(PipelineStep.RENDER) || refuseNonVideo(PipelineStep.RENDER)) return
+        val selection = _state.value.selection
+        if (selection.clipEnabled && selection.clip() == null) {
+            setStep(PipelineStep.RENDER, StepState(message = "A clip needs a start of 0 or more and a duration above 0."))
+            return
+        }
+        if (selection.posterEnabled && selection.posterAtSeconds() == null) {
+            setStep(PipelineStep.RENDER, StepState(message = "A poster frame needs a time of 0 or more seconds."))
+            return
+        }
         submit(PipelineStep.RENDER) { gateway, assetId -> gateway.mediaRender(planRequest(assetId)) }
     }
 
@@ -463,8 +481,7 @@ class PipelineViewModel(
             )
             return
         }
-        // A dry run checks what would be sent, so it trims the title to the platform's limit first.
-        val title = if (execute) typedTitle else typedTitle?.let(::titleWithinLimit)
+        // A dry run checks what would be sent, so an over-limit title reaches the gateway unchanged.
         // A document written for an earlier render describes another file; the upload goes without it.
         val metadataAssetId = _state.value.attachedMetadataAssetId
         submit(PipelineStep.PUBLISH, assetIdOverride = assetId) { gateway, id ->
@@ -478,18 +495,11 @@ class PipelineViewModel(
                     execute = execute,
                     ackDisclosure = _state.value.acknowledged,
                     privacy = selection.privacy.takeIf { surface == UploadSurface.API.wire },
-                    title = title,
+                    title = typedTitle,
                     description = selection.description.takeIf { it.isNotBlank() },
                 ),
             )
         }
-    }
-
-    /** Cuts [title] to the platform's limit as the gateway counts it (Unicode code points). */
-    private fun titleWithinLimit(title: String): String {
-        val limit = _state.value.platform?.limits?.titleMaxChars?.takeIf { it > 0 } ?: return title
-        if (title.codePointCount(0, title.length) <= limit) return title
-        return title.substring(0, title.offsetByCodePoints(0, limit))
     }
 
     /** The user acknowledged the platform's disclosure step for this asset. */
@@ -832,9 +842,20 @@ class PipelineViewModel(
     private fun parseChapters(lines: List<String>): List<JsonObject>? {
         if (lines.isEmpty()) return emptyList()
         val chapters = mutableListOf<JsonObject>()
+        var previousSeconds: Int? = null
         for (line in lines) {
             val parts = line.split(WHITESPACE_RUN, limit = 2)
             if (parts.size < 2 || !CHAPTER_TIME.matches(parts[0]) || parts[1].isBlank()) return null
+            val fields = parts[0].split(':')
+            if (fields.size !in 2..3 || fields.any { it.isEmpty() || !it.all(Char::isDigit) }) return null
+            val values = fields.map { it.toIntOrNull() ?: return null }
+            val minutes = values[values.lastIndex - 1]
+            val seconds = values.last()
+            if (values.size == 3 && minutes !in 0..59 || seconds !in 0..59) return null
+            val totalSeconds = (if (values.size == 3) values[0] * 3600 else 0) + minutes * 60 + seconds
+            val previous = previousSeconds
+            if (previous == null && totalSeconds != 0 || previous != null && totalSeconds <= previous) return null
+            previousSeconds = totalSeconds
             chapters += buildJsonObject {
                 put("time", JsonPrimitive(parts[0]))
                 put("title", JsonPrimitive(parts[1].trim()))

@@ -130,6 +130,8 @@ class GatewayClient(
 
     private val sseFactory = EventSources.createFactory(sseClient)
 
+    private val closed = AtomicBoolean(false)
+
     /** Request bodies spell out every field the contract lists, including `false` and `[]`. */
     private val requestJson: Json = Json(OpdJson) { encodeDefaults = true }
 
@@ -373,14 +375,24 @@ class GatewayClient(
                     val result = outcome.await()
                     current.getAndSet(null)?.cancel()
                     trySend(GatewayEvent.Disconnected(result.reason))
-                    if (result.unauthorized) break
+                    if (result.unauthorized) {
+                        this@callbackFlow.close(
+                            GatewayException(
+                                code = GatewayException.STREAM_ENDED,
+                                message = "The gateway rejected this device's token. Pair it again.",
+                                retryable = false,
+                                httpStatus = 401,
+                            ),
+                        )
+                        return@launch
+                    }
                     delay(reconnectDelayMs(attempt.get()))
                     attempt.incrementAndGet()
                 }
             } finally {
                 current.getAndSet(null)?.cancel()
             }
-            // A finished stream (401 or a closed collector) ends the flow; reconnects happen above.
+            // A finished loop (a closed collector) ends the flow; reconnects and the 401 exit happen above.
             this@callbackFlow.close()
         }
         awaitClose {
@@ -698,10 +710,18 @@ class GatewayClient(
 
     // --- lifecycle -------------------------------------------------------------------------------
 
-    /** Stops the shared dispatcher and drops pooled connections; in-flight calls fail. */
+    /**
+     * Stops the shared dispatcher and drops pooled connections; in-flight calls fail. The pool is
+     * emptied on a client thread so closing from the main thread never writes a TLS goodbye there.
+     */
     override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        client.dispatcher.cancelAll()
+        client.dispatcher.executorService.execute {
+            client.connectionPool.evictAll()
+            sseClient.connectionPool.evictAll()
+        }
         client.dispatcher.executorService.shutdown()
-        client.connectionPool.evictAll()
     }
 
     // --- client construction ---------------------------------------------------------------------

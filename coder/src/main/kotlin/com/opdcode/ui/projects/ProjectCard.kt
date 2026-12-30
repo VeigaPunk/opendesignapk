@@ -32,6 +32,7 @@ import com.opdapk.core.designsystem.components.StatusPill
 import com.opdapk.core.designsystem.components.StatusTone
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdcode.data.Project
+import com.opdcode.engine.files.FileRuleException
 import com.opdcode.run.ActiveRun
 import com.opdcode.ui.common.ConfirmDialog
 import com.opdcode.ui.common.LocalGraph
@@ -91,6 +92,8 @@ private fun CardMenu(project: Project) {
                         try {
                             graph.projects.duplicate(project.id) != null
                         } catch (e: IOException) {
+                            false
+                        } catch (e: FileRuleException) {
                             false
                         }
                     }

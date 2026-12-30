@@ -117,14 +117,14 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
     }
 
     /** Puts the files back to how they were before the answer [turnId] changed them. */
-    fun undo(turnId: Long, onDone: (String) -> Unit) = whenIdle {
+    fun undo(turnId: Long, onDone: (String) -> Unit) = whenIdle(onDone) {
         val turn = log.value?.turns?.firstOrNull { it.id == turnId } as? Turn.Assistant ?: return@whenIdle
         val version = turn.version ?: return@whenIdle
         goBack(folder.versions.before(version), "Undone. Versions still has these changes.", onDone)
         write(current().let { chat -> chat.copy(turns = chat.turns.map { if (it.id == turnId && it is Turn.Assistant) it.copy(version = null) else it }) })
     }
 
-    fun restore(versionId: Long, onDone: (String) -> Unit) = whenIdle { goBack(versionId, "The files are back to that version", onDone) }
+    fun restore(versionId: Long, onDone: (String) -> Unit) = whenIdle(onDone) { goBack(versionId, "The files are back to that version", onDone) }
 
     private suspend fun goBack(versionId: Long, done: String, onDone: (String) -> Unit) {
         val message = try {
@@ -133,6 +133,8 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
             done
         } catch (e: FileRuleException) {
             e.message.orEmpty()
+        } catch (e: IOException) {
+            "The phone could not save this: ${e.message}"
         }
         filesChanged()
         withContext(Dispatchers.Main) { onDone(message) }
@@ -156,7 +158,11 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
 
     private fun filesChanged() {
         revision.update { it + 1 }
-        graph.projects.touch(projectId)
+        try {
+            graph.projects.touch(projectId)
+        } catch (e: IOException) {
+            // A full phone must not stop undo or a finished run from updating what is on screen.
+        }
     }
 
     private fun project(): Project? = graph.projects.get(projectId)
@@ -312,11 +318,28 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         log.value = chat
     }
 
-    private fun whenIdle(action: suspend () -> Unit) {
+    private fun whenIdle(onDone: ((String) -> Unit)? = null, action: suspend () -> Unit) {
         if (job?.isActive == true) return
         graph.scope.launch {
-            log.filterNotNull().first()
-            action()
+            try {
+                log.filterNotNull().first()
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                idleFailed(e.message, onDone)
+            } catch (e: FileRuleException) {
+                idleFailed(e.message, onDone)
+            }
+        }
+    }
+
+    private suspend fun idleFailed(detail: String?, onDone: ((String) -> Unit)?) {
+        val message = detail.orEmpty().ifBlank { "The phone could not make this change." }
+        if (onDone != null) {
+            withContext(Dispatchers.Main) { onDone(message) }
+        } else {
+            state.update { it.copy(pause = Pause("Something went wrong", message, ErrorFix.RETRY)) }
         }
     }
 

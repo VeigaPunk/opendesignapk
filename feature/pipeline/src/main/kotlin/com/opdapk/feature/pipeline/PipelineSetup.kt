@@ -523,6 +523,13 @@ private fun ClipEditor(
                 onChange = { onPoster(true, it) },
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (selection.posterAtSeconds() == null) {
+                Text(
+                    text = "A poster frame needs a time of 0 or more seconds.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     }
 }

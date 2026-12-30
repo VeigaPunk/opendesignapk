@@ -141,6 +141,7 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
 
     fun save() = attempt {
         val key = graph.keys.save(draft())
+        if (existing != null && (existing.baseUrl != key.baseUrl || existing.protocol != key.protocol)) graph.settings.retryTools(key.id)
         graph.refreshModels(key.id)
         graph.refreshUsage(key.id)
         messages("${key.label} saved")

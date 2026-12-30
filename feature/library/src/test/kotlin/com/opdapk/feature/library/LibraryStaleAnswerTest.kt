@@ -13,6 +13,7 @@ import com.opdapk.core.network.GatewayException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
@@ -134,7 +135,7 @@ class LibraryStaleAnswerTest {
         assertEquals(listOf("a1"), gateway.deletedAssetIds)
         assertNull("the viewer of a deleted asset closes", vm.openAssetId.value)
         assertNull(vm.assetDetail.value.error)
-        assertEquals("Deleted from the gateway.", vm.notice.value?.text)
+        assertEquals("Deleted from the gateway.", vm.notice.first().text)
     }
 
     @Test
@@ -312,7 +313,7 @@ class LibraryStaleAnswerTest {
 
         finish.complete(Unit)
         advanceUntilIdle()
-        assertEquals("Saved to Downloads as a1.png", vm.notice.value?.text)
+        assertEquals("Saved to Downloads as a1.png", vm.notice.first().text)
         assertFalse(vm.assetDetail.value.downloading)
     }
 
@@ -329,7 +330,7 @@ class LibraryStaleAnswerTest {
         vm.downloadOpenAsset { _, _, _ -> Result.failure(IllegalStateException("The download stopped before the file was complete.")) }
         advanceUntilIdle()
 
-        assertEquals("The download stopped before the file was complete.", vm.notice.value?.text)
+        assertEquals("The download stopped before the file was complete.", vm.notice.first().text)
         assertFalse(vm.assetDetail.value.downloading)
     }
 

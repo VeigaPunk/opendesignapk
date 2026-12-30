@@ -149,6 +149,7 @@ internal fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = false,
+    dismissLabel: String = "Cancel",
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -164,7 +165,7 @@ internal fun ConfirmDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = OpdSpacing.touchTarget)) {
-                Text("Keep")
+                Text(dismissLabel)
             }
         },
     )

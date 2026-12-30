@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -496,8 +497,9 @@ private const val MAX_BITMAP_PIXELS = 24_000_000L
 @Composable
 private fun ImagePreview(asset: Asset, api: GatewayApi?) {
     var load by remember(asset.id) { mutableStateOf<ImageLoad>(ImageLoad.Loading) }
+    var attempt by remember(asset.id) { mutableIntStateOf(0) }
 
-    LaunchedEffect(asset.id, api) {
+    LaunchedEffect(asset.id, api, attempt) {
         val client = api
         if (client == null) {
             load = ImageLoad.Failed("Connect to the gateway to see this image.")
@@ -544,10 +546,9 @@ private fun ImagePreview(asset: Asset, api: GatewayApi?) {
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 160.dp)
-                .padding(OpdSpacing.lg)
-                .semantics(mergeDescendants = true) { contentDescription = state.message },
+                .padding(OpdSpacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm, Alignment.CenterVertically),
         ) {
             Text(
                 text = state.message,
@@ -555,6 +556,12 @@ private fun ImagePreview(asset: Asset, api: GatewayApi?) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+            TextButton(
+                onClick = { attempt += 1 },
+                modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+            ) {
+                Text("Try again")
+            }
         }
 
         is ImageLoad.Ready -> ZoomableImage(asset = asset, bitmap = state.bitmap)
@@ -657,10 +664,11 @@ private fun ZoomableImage(asset: Asset, bitmap: Bitmap) {
 @Composable
 private fun JsonDocumentSection(asset: Asset, api: GatewayApi?) {
     var load by remember(asset.id) { mutableStateOf<DocumentLoad>(DocumentLoad.Loading) }
+    var attempt by remember(asset.id) { mutableIntStateOf(0) }
     val verticalState = rememberScrollState()
     val horizontalState = rememberScrollState()
 
-    LaunchedEffect(asset.id, api) {
+    LaunchedEffect(asset.id, api, attempt) {
         val client = api
         if (client == null) {
             load = DocumentLoad.Failed("Connect to the gateway to read this document.")
@@ -701,14 +709,21 @@ private fun JsonDocumentSection(asset: Asset, api: GatewayApi?) {
                 Text("Loading document…", style = MaterialTheme.typography.bodyMedium)
             }
 
-            is DocumentLoad.Failed -> Box(
+            is DocumentLoad.Failed -> Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs),
             ) {
                 Text(
                     text = state.message,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
+                TextButton(
+                    onClick = { attempt += 1 },
+                    modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
+                ) {
+                    Text("Try again")
+                }
             }
 
             is DocumentLoad.Ready -> Column(

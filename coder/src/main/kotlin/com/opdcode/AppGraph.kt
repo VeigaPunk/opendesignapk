@@ -1,6 +1,7 @@
 package com.opdcode
 
 import android.content.Context
+import android.util.Log
 import com.opdcode.data.Covers
 import com.opdcode.data.KeyRing
 import com.opdcode.data.KeystoreSecretCipher
@@ -18,6 +19,7 @@ import com.opdcode.run.RunManager
 import com.opdcode.run.WebViewChecker
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,7 +31,12 @@ class AppGraph(
     cipher: SecretCipher = KeystoreSecretCipher(),
     val client: ProviderClient = ProviderClient(),
     private val checker: (PreviewServer) -> PreviewChecker = { WebViewChecker(context, it) },
-    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    val scope: CoroutineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
+            // A storage failure in one task must not reach Android's uncaught handler and kill every run.
+            Log.w("AppGraph", "Background work failed: ${error.message}")
+        },
+    ),
 ) {
     private val root: File = context.filesDir
 
@@ -48,6 +55,10 @@ class AppGraph(
     val projects = ProjectStore(File(root, "projects"))
     val covers = Covers({ context.assets.open("od/covers/$it.webp") }, projects)
     val runs = RunManager(context, this)
+
+    init {
+        scope.launch(Dispatchers.IO) { projects.removeTrash() }
+    }
 
     fun previewChecker(server: PreviewServer): PreviewChecker = checker(server)
 
@@ -70,6 +81,7 @@ class AppGraph(
 
     fun deleteProject(projectId: String) {
         runs.forget(projectId)
-        projects.delete(projectId)
+        val gone = projects.forget(projectId)
+        scope.launch(Dispatchers.IO) { gone?.deleteRecursively() }
     }
 }

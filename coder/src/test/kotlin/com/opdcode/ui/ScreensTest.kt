@@ -31,6 +31,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.opdapk.core.designsystem.theme.OpdTheme
 import com.opdcode.AppGraph
 import com.opdcode.data.KeyDraft
+import com.opdcode.data.ModelRef
 import com.opdcode.data.testCipher
 import com.opdcode.engine.ProviderServer
 import com.opdcode.engine.agent.PreviewChecker
@@ -229,5 +230,113 @@ class ScreensTest {
         choose("Delete")
         compose.onNode(hasText("Delete") and hasClickAction()).performClick()
         assertEquals(setOf("Newer", "Older copy"), graph.projects.projects.value.map { it.name }.toSet())
+    }
+
+    @Test fun `an unsaved edit survives switching tabs and discard returns to the file`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        val project = graph.projects.create("Bakery", null, null, null)
+        val files = graph.projects.folder(project.id).files
+        files.write("index.html", "<h1>Bread</h1>".toByteArray())
+        files.write("about.html", "<p>About</p>".toByteArray())
+        show()
+
+        waitForText("Bakery")
+        compose.onNodeWithText("Bakery").performClick()
+        compose.onNodeWithText("Code").performClick()
+        waitForText("index.html")
+        compose.onNodeWithText("index.html").performClick()
+        waitForText("<h1>Bread</h1>")
+        compose.onNodeWithContentDescription("Edit").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("<h1>New</h1>")
+
+        compose.onNodeWithText("Chat").performClick()
+        compose.onNodeWithText("Code").performClick()
+        compose.onNode(hasSetTextAction()).assertTextContains("<h1>New</h1>")
+
+        val backs = compose.onAllNodesWithContentDescription("Back")
+        val tops = backs.fetchSemanticsNodes().map { it.boundsInRoot.top }
+        backs[tops.indices.maxBy { tops[it] }].performClick()
+        compose.onNodeWithText("Discard your changes?").assertIsDisplayed()
+        compose.onNodeWithText("Discard").performClick()
+
+        compose.onNodeWithText("<h1>Bread</h1>").assertIsDisplayed()
+        compose.onNodeWithText("about.html").assertDoesNotExist()
+        assertEquals("<h1>Bread</h1>", files.readText("index.html"))
+    }
+
+    // At the size above, Robolectric lays out any text field in a dialog again and again and never goes idle.
+    @Config(qualifiers = "w320dp-h470dp-mdpi")
+    @Test fun `renaming a file onto an existing name is refused in the dialog`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        val project = graph.projects.create("Bakery", null, null, null)
+        val files = graph.projects.folder(project.id).files
+        files.write("index.html", "<h1>Bread</h1>".toByteArray())
+        files.write("about.html", "<p>About</p>".toByteArray())
+        show()
+
+        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What should we make?") or hasText("Your projects")))
+            .performScrollToNode(hasText("Bakery"))
+        compose.onNodeWithText("Bakery").performClick()
+        compose.onNodeWithText("Code").performClick()
+        waitForText("index.html")
+        compose.onNodeWithText("index.html").performClick()
+        waitForText("<h1>Bread</h1>")
+
+        compose.onNodeWithContentDescription("More for this file").performClick()
+        compose.onNodeWithText("Rename or move").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("about.html")
+
+        compose.onNodeWithText("There already is a file with this name.").assertIsDisplayed()
+        compose.onNodeWithText("Rename").assertIsNotEnabled()
+        compose.onNodeWithText("Rename or move").assertIsDisplayed()
+        assertEquals("<h1>Bread</h1>", files.readText("index.html"))
+        assertEquals("<p>About</p>", files.readText("about.html"))
+    }
+
+    @Test fun `new chat from a pause card asks first`() {
+        val key = graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, provider.server.url("/v1").toString(), "sk-0123456789abWXYZ"))
+        val project = graph.projects.create("Bakery", null, null, ModelRef(key.id, "maker-1"))
+        val session = graph.runs.session(project.id)
+        repeat(2) { provider.answer(413, """{"error":{"message":"context length exceeded"}}""") }
+        show()
+
+        waitForText("Bakery")
+        compose.onNodeWithText("Bakery").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Build a page")
+        compose.onNodeWithContentDescription("Send").performClick()
+        waitForText("This chat no longer fits in maker-1")
+
+        compose.onNodeWithText("New chat").performClick()
+        compose.onNodeWithText("Start a new chat?").assertIsDisplayed()
+        compose.onNodeWithText("Build a page").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Start a new chat?").assertDoesNotExist()
+        compose.onNodeWithText("Build a page").assertIsDisplayed()
+
+        compose.onNodeWithText("New chat").performClick()
+        compose.onNodeWithText("Start new").performClick()
+        compose.waitUntil(10_000) { session.chat.value?.turns.isNullOrEmpty() }
+        compose.onNodeWithText("Build a page").assertDoesNotExist()
+    }
+
+    @Test fun `a picker with all keys off leads to keys`() {
+        val key = graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, provider.server.url("/v1").toString(), "sk-0123456789abWXYZ"))
+        graph.keys.setEnabled(key.id, false)
+        provider.answer(200, """{"data":[{"id":"maker-1"}]}""")
+        show()
+
+        compose.onNodeWithText("Pick a model").performClick()
+        compose.onNodeWithText("All keys are off").assertIsDisplayed()
+        compose.onNodeWithText("Turn a key on in Keys, or add another one.").assertIsDisplayed()
+        compose.onNodeWithText("Add a key").assertDoesNotExist()
+
+        compose.onNodeWithText("Open Keys").performClick()
+        compose.onNodeWithText("Keys and usage").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Use Desk").performClick()
+        compose.waitUntil(10_000) { graph.keys.keys.value.single().enabled }
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        compose.onNodeWithText("Search models").assertIsDisplayed()
+        compose.onNodeWithText("All keys are off").assertDoesNotExist()
     }
 }

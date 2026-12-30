@@ -101,6 +101,42 @@ class ProjectFilesTest {
         assertEquals(2, File(temp.root, "few/content").list()!!.size)
     }
 
+    @Test fun `a missing version index reads as empty`() {
+        assertTrue(versions.list().isEmpty())
+        assertFalse(File(temp.root, "versions/versions.json.unreadable").exists())
+    }
+
+    @Test fun `an unreadable version index is kept and copied while saving goes on`() {
+        files.write("a.txt", "one")
+        versions.save("First")
+        files.write("a.txt", "two")
+        versions.save("Second")
+
+        val index = File(temp.root, "versions/versions.json")
+        val whole = index.readText()
+        index.writeText("[{\"id\":")
+        assertTrue("versions.json.unreadable" in refused { versions.list() })
+        assertEquals("left in place", "[{\"id\":", index.readText())
+        assertEquals("copied aside", "[{\"id\":", File(temp.root, "versions/versions.json.unreadable").readText())
+
+        files.write("a.txt", "three")
+        assertEquals("Third", versions.save("Third")?.label)
+        assertEquals(listOf("Third"), versions.list().map { it.label })
+        assertEquals("three", files.readText("a.txt"))
+        assertEquals("old blobs kept on the healing save", 3, File(temp.root, "versions/content").list()!!.size)
+        assertTrue("the chat's old versions are not mixed up", "no longer stored" in refused { versions.before(2) })
+        assertTrue("no longer stored" in refused { versions.before(versions.list().single().id) })
+
+        // A list cut off at its end still names the content of its versions, and later saves keep it.
+        index.writeText(whole.dropLast(2))
+        files.write("a.txt", "four")
+        versions.save("Fourth")
+        files.write("a.txt", "five")
+        versions.save("Fifth")
+        val kept = File(temp.root, "versions/content").list()!!.toSet()
+        assertTrue(Regex("[0-9a-f]{64}").findAll(whole).all { it.value in kept })
+    }
+
     @Test fun `a project survives export and import`() {
         val picture = ByteArray(5_000) { it.toByte() }
         files.write("index.html", "<h1>Grüße</h1>")
@@ -143,5 +179,17 @@ class ProjectFilesTest {
         refused { ProjectZip.import(zip(*Array(6) { "f$it" to ByteArray(1) }), small) }
         refused { ProjectZip.import(ByteArrayInputStream("not a zip".toByteArray()), small) }
         assertTrue(small.list().isEmpty())
+        assertTrue("no temporary unpack folder is left behind", temp.root.list()!!.none { it.startsWith(".opd-import-") })
+    }
+
+    @Test fun `large entries stream into the project without leaving a temporary folder`() {
+        val small = ProjectFiles(temp.newFolder("stream"), FileLimits(file = 200_000, project = 500_000, count = 10))
+        val result = ProjectZip.import(
+            zip("top/a.bin" to ByteArray(150_000) { 1 }, "top/sub/b.bin" to ByteArray(150_000) { 2 }), small,
+        )
+        assertEquals(2, result.imported)
+        assertEquals(150_000L, small.find("a.bin")!!.length())
+        assertEquals(150_000L, small.find("sub/b.bin")!!.length())
+        assertTrue(temp.root.list()!!.none { it.startsWith(".opd-import-") })
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdcode.engine.files.FileRuleException
 import com.opdcode.engine.files.Version
 import com.opdcode.engine.files.VersionChange
 import com.opdcode.ui.common.ConfirmDialog
@@ -39,6 +41,7 @@ import com.opdcode.ui.common.LocalMessages
 import com.opdcode.ui.common.OpdBar
 import com.opdcode.ui.common.Quiet
 import com.opdcode.ui.common.timeAgo
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -49,13 +52,30 @@ fun VersionsScreen(projectId: String, onBack: () -> Unit) {
     val session = remember(projectId) { graph.runs.session(projectId) }
     val run by session.run.collectAsState()
     val revision by session.filesRevision.collectAsState()
+    var problem by remember { mutableStateOf<String?>(null) }
     val versions by produceState<List<Pair<Version, VersionChange>>?>(null, revision) {
-        value = withContext(Dispatchers.IO) { session.versions.list().reversed().map { it to session.versions.changes(it) } }
+        val loaded: Result<List<Pair<Version, VersionChange>>> = withContext(Dispatchers.IO) {
+            try {
+                Result.success(session.versions.list().reversed().map { it to session.versions.changes(it) })
+            } catch (e: FileRuleException) {
+                Result.failure(e)
+            } catch (e: IOException) {
+                Result.failure(e)
+            }
+        }
+        problem = loaded.exceptionOrNull()?.let { it.message.orEmpty().ifBlank { "The versions could not be read." } }
+        value = loaded.getOrNull()
     }
+    LaunchedEffect(problem) { problem?.let { messages(it) } }
     var going by remember { mutableStateOf<Version?>(null) }
     val list = rememberLazyListState()
 
     Scaffold(topBar = { OpdBar("Versions", list.canScrollBackward, onBack) }, contentWindowInsets = WindowInsets.safeDrawing) { padding ->
+        val failed = problem
+        if (failed != null) {
+            EmptyState("Versions could not be read", failed, Icons.Outlined.History, modifier = Modifier.padding(padding).fillMaxSize())
+            return@Scaffold
+        }
         val shown = versions ?: return@Scaffold
         if (shown.isEmpty()) {
             EmptyState(

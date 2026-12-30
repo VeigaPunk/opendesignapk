@@ -25,11 +25,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +43,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -56,7 +58,10 @@ import coil3.request.ImageRequest
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.Locale
 
@@ -242,6 +247,7 @@ private fun VideoPlayer(
     DisposableEffect(player) {
         onDispose { player.release() }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { player.pause() }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -296,31 +302,62 @@ private fun AudioPlayer(
     var positionMs by remember(player) { mutableFloatStateOf(0f) }
     var durationMs by remember(player) { mutableFloatStateOf(((durationSec ?: 0.0) * 1000.0).toFloat()) }
     var failed by remember(player) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var tickerJob by remember(player) { mutableStateOf<Job?>(null) }
+
+    fun updatePosition() {
+        positionMs = player.currentPosition.toFloat()
+        val known = player.duration
+        if (known > 0) durationMs = known.toFloat()
+    }
+
+    fun startTicker() {
+        updatePosition()
+        if (tickerJob?.isActive == true) return
+        tickerJob = scope.launch {
+            while (isActive && player.isPlaying) {
+                delay(POSITION_POLL_MILLIS)
+                if (!isActive || !player.isPlaying) break
+                updatePosition()
+            }
+        }
+    }
+
+    fun stopTicker() {
+        tickerJob?.cancel()
+        tickerJob = null
+    }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+                if (isPlaying) startTicker() else {
+                    stopTicker()
+                    updatePosition()
+                }
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 failed = true
+                stopTicker()
             }
         }
         player.addListener(listener)
+        playing = player.isPlaying
+        updatePosition()
+        if (player.isPlaying) startTicker()
         onDispose {
+            stopTicker()
             player.removeListener(listener)
             player.release()
         }
     }
 
-    LaunchedEffect(player) {
-        while (true) {
-            positionMs = player.currentPosition.toFloat()
-            val known = player.duration
-            if (known > 0) durationMs = known.toFloat()
-            delay(POSITION_POLL_MILLIS)
-        }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { player.pause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        updatePosition()
+        if (player.isPlaying) startTicker()
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
@@ -349,7 +386,10 @@ private fun AudioPlayer(
             }
             Slider(
                 value = positionMs.coerceIn(0f, durationMs.coerceAtLeast(1f)),
-                onValueChange = { value -> player.seekTo(value.toLong()) },
+                onValueChange = { value ->
+                    positionMs = value
+                    player.seekTo(value.toLong())
+                },
                 valueRange = 0f..durationMs.coerceAtLeast(1f),
                 modifier = Modifier
                     .weight(1f)

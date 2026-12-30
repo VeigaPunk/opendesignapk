@@ -32,12 +32,15 @@ class PublishUploadGateComposeTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun show(verify: StepState) {
+    private fun show(
+        verify: StepState,
+        selection: PipelineSelection = PipelineSelection(assetId = "src-1", platformId = "vimeo"),
+    ) {
         val state = PipelineUiState(
             loadingPlatforms = false,
             platforms = listOf(vimeo()),
             assets = listOf(sourceVideo()),
-            selection = PipelineSelection(assetId = "src-1", platformId = "vimeo"),
+            selection = selection,
             verify = verify,
         )
         compose.setContent {
@@ -78,5 +81,21 @@ class PublishUploadGateComposeTest {
         compose.waitForIdle()
 
         compose.onNodeWithText("Upload for real?").assertIsDisplayed()
+    }
+
+    @Test
+    fun `without an attached metadata document the note names typed title and description`() {
+        show(
+            verify = StepState(),
+            selection = PipelineSelection(
+                assetId = "src-1",
+                platformId = "vimeo",
+                title = "Harbour",
+                description = "A dusk sail",
+            ),
+        )
+
+        compose.onNodeWithText("from the Metadata fields", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("carries no description", substring = true).assertDoesNotExist()
     }
 }

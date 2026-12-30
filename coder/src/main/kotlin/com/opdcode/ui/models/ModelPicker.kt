@@ -75,8 +75,8 @@ import com.opdcode.ui.usage.usageSummary
 
 /** One line of the picker's list. */
 sealed interface PickerRow {
-    data class Title(val text: String, val keyId: String? = null) : PickerRow
-    data class Model(val ref: ModelRef, val model: ModelInfo, val keyLabel: String, val section: String) : PickerRow
+    data class Title(val text: String, val keyId: String? = null, val sectionKey: String = "") : PickerRow
+    data class Model(val ref: ModelRef, val model: ModelInfo, val keyLabel: String, val section: String, val sectionKey: String = "") : PickerRow
 }
 
 /** Puts favourites and recent models first, then every key's list, all narrowed by [query] and [keyId]. */
@@ -87,20 +87,25 @@ fun pickerRows(keys: List<ApiKey>, lists: Map<String, ModelList>, settings: Sett
         val text = "${model.id} ${model.name} ${key.label} ${key.preset.name}".lowercase()
         return words.all { it in text }
     }
-    fun section(title: String, refs: List<ModelRef>, ofKey: String? = null): List<PickerRow> {
+    fun section(title: String, id: String, refs: List<ModelRef>, ofKey: String? = null): List<PickerRow> {
         val rows = refs.mapNotNull { ref ->
             val key = enabled.firstOrNull { it.id == ref.keyId } ?: return@mapNotNull null
             val model = lists[key.id]?.models?.firstOrNull { it.id == ref.modelId } ?: ModelInfo(ref.modelId, unconfirmed = true)
-            if (matches(model, key)) PickerRow.Model(ref, model, key.label, title) else null
+            if (matches(model, key)) PickerRow.Model(ref, model, key.label, title, id) else null
         }
-        return if (rows.isEmpty()) emptyList() else listOf(PickerRow.Title(title, ofKey)) + rows
+        return if (rows.isEmpty()) emptyList() else listOf(PickerRow.Title(title, ofKey, id)) + rows
     }
-    val top = section("Favourites", settings.favourites) + section("Recent", settings.recents.filter { it !in settings.favourites }.take(3))
-    return top + enabled.flatMap { key -> section(key.label, lists[key.id]?.models.orEmpty().map { ModelRef(key.id, it.id) }, key.id) }
+    val top = section("Favourites", "favourites", settings.favourites) +
+        section("Recent", "recent", settings.recents.filter { it !in settings.favourites }.take(3))
+    return top + enabled.flatMap { key -> section(key.label, "key:${key.id}", lists[key.id]?.models.orEmpty().map { ModelRef(key.id, it.id) }, key.id) }
 }
 
+/** LazyColumn keys follow the section's id, not its title, so keys with the same name never collide. */
+fun pickerRowKey(row: PickerRow): String =
+    if (row is PickerRow.Model) "${row.sectionKey}|${row.ref.keyId}|${row.ref.modelId}" else "title|${(row as PickerRow.Title).sectionKey}"
+
 @Composable
-fun ModelPicker(selected: ModelRef?, onPick: (ModelRef) -> Unit, onBack: () -> Unit, onAddKey: () -> Unit) {
+fun ModelPicker(selected: ModelRef?, onPick: (ModelRef) -> Unit, onBack: () -> Unit, onAddKey: () -> Unit, onOpenKeys: () -> Unit = onAddKey) {
     BackHandler(onBack = onBack)
     val graph = LocalGraph.current
     val keys by graph.keys.keys.collectAsState()
@@ -132,8 +137,9 @@ fun ModelPicker(selected: ModelRef?, onPick: (ModelRef) -> Unit, onBack: () -> U
         if (enabled.isEmpty()) {
             EmptyState(
                 if (keys.isEmpty()) "No keys yet" else "All keys are off",
-                if (keys.isEmpty()) "Models come from your own keys. Add one to see what it offers." else "Turn a key on in Settings, or add another one.",
-                Icons.Outlined.Key, "Add a key", onAddKey, Modifier.padding(padding).fillMaxSize(),
+                if (keys.isEmpty()) "Models come from your own keys. Add one to see what it offers." else "Turn a key on in Keys, or add another one.",
+                Icons.Outlined.Key, if (keys.isEmpty()) "Add a key" else "Open Keys",
+                if (keys.isEmpty()) onAddKey else onOpenKeys, Modifier.padding(padding).fillMaxSize(),
             )
             return@Scaffold
         }
@@ -154,7 +160,7 @@ fun ModelPicker(selected: ModelRef?, onPick: (ModelRef) -> Unit, onBack: () -> U
                         }
                     }
                 }
-                items(rows, key = { row -> if (row is PickerRow.Model) "${row.section}|${row.ref.keyId}|${row.ref.modelId}" else "title|${(row as PickerRow.Title).text}" }) { row ->
+                items(rows, key = ::pickerRowKey) { row ->
                     when (row) {
                         is PickerRow.Title -> Column(Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.xs)) {
                             SectionTitle(row.text)
@@ -168,6 +174,14 @@ fun ModelPicker(selected: ModelRef?, onPick: (ModelRef) -> Unit, onBack: () -> U
                 }
                 if (rows.isEmpty() && query.isNotBlank()) {
                     item { Quiet("No model matches “$query”.", Modifier.padding(OpdSpacing.lg)) }
+                }
+                val withoutTools = settings.withoutTools.filter { ref -> enabled.any { it.id == ref.keyId } && (keyId == null || ref.keyId == keyId) }
+                if (withoutTools.isNotEmpty()) {
+                    item(key = "retry-tools") {
+                        ActionRow(Icons.Outlined.Refresh, "Try tools again", "Models that said they cannot use tools will try using them again") {
+                            graph.settings.update { it.copy(withoutTools = it.withoutTools - withoutTools.toSet()) }
+                        }
+                    }
                 }
                 item(key = "typed") {
                     HorizontalDivider(Modifier.padding(vertical = OpdSpacing.sm))

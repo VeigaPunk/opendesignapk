@@ -174,6 +174,23 @@ class GatewayClientTest {
     }
 
     @Test
+    fun eventsRejectedTokenEndsWithUnauthorizedInsteadOfCompleting() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(401).build())
+
+        val error = runCatching {
+            withTimeout(10_000) { gateway().events().toList() }
+        }.exceptionOrNull()
+
+        val gatewayError = error as? GatewayException
+            ?: throw AssertionError("expected GatewayException, got $error")
+        assertEquals(GatewayException.STREAM_ENDED, gatewayError.code)
+        assertTrue(gatewayError.isUnauthorized)
+        assertEquals(401, gatewayError.httpStatus)
+        assertFalse(gatewayError.retryable)
+        assertEquals("a rejected token must not reconnect", 1, server.requestCount)
+    }
+
+    @Test
     fun assetContentAsksForARange() = runBlocking {
         server.enqueue(
             MockResponse.Builder()

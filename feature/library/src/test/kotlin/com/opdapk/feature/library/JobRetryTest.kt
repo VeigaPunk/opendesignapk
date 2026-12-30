@@ -294,4 +294,12 @@ class JobRetryTest {
             assertFalse("the explanation must not claim the provider was cancelled: $text", text.contains("provider task is cancelled"))
         }
     }
+
+    @Test
+    fun resultLinksUseNamesAndFallBackToTheirPosition() {
+        assertEquals("sunset.png", resultAssetLabel("sunset.png", 0))
+        assertEquals("Open asset 1", resultAssetLabel(null, 0))
+        assertEquals("Open asset 2", resultAssetLabel("", 1))
+        assertEquals("Open asset 3", resultAssetLabel("   ", 2))
+    }
 }

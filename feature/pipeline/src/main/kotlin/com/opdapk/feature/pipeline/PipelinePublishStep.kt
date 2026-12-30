@@ -86,9 +86,10 @@ internal fun PublishStep(
                             "Run the Metadata step again for this file.",
                         Tone.INFO,
                     )
-                    // The title still travels from the Metadata step's field; only the document is missing.
+                    // The typed title and description still travel from the Metadata fields; only the document is missing.
                     else -> MessageRow(
-                        "No metadata document is attached, so the upload carries no description, tags or declared disclosure.",
+                        "No metadata document is attached, so the upload uses the typed title and description " +
+                            "from the Metadata fields, but carries no tags or declared disclosure.",
                         Tone.INFO,
                     )
                 }
