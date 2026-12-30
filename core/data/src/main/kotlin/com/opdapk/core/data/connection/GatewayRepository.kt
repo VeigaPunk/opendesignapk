@@ -216,6 +216,7 @@ class GatewayRepository(
         // A throwaway client: nothing is remembered unless the gateway accepts the code.
         val owner = AtomicReference<String?>()
         val candidate = createApi(endpoint) { owner.get()?.let(::tokenFor) }
+        var adopted = false
         _state.update { it.copy(state = ConnectionState.CONNECTING, error = null) }
         return try {
             val response = candidate.pair(code, deviceName)
@@ -230,6 +231,7 @@ class GatewayRepository(
                 val connection = pairingStore.save(pairing, response.token).connection
                 owner.set(connection.id)
                 use(connection, response.token, candidate)
+                adopted = true
                 settle()
             }
             refresh()
@@ -243,6 +245,8 @@ class GatewayRepository(
         } catch (e: Exception) {
             if (epoch.get() == startedAt) _state.value = previous.copy(error = e.message ?: "The pairing could not be completed.")
             Result.failure(e)
+        } finally {
+            if (!adopted) (candidate as? java.io.Closeable)?.close()
         }
     }
 
@@ -421,6 +425,9 @@ class GatewayRepository(
     /** Stops the watcher and the clients. The injected scope itself is owned by the caller. */
     fun close() {
         watcher.cancel()
+        val current = cachedApi
+        cachedApi = null
+        closeRetiredApi(current)
         synchronized(cloudClients) { cloudClients.keys.toList() }.forEach(::dropCloudClient)
     }
 
@@ -472,6 +479,7 @@ class GatewayRepository(
 
     /** Puts [connection] in use. The state starts over: what was known belonged to another one. */
     private fun use(connection: SavedConnection, secret: String, api: GatewayApi?) {
+        val previous = cachedApi
         epoch.incrementAndGet()
         active = Active(connection.id, secret.takeIf { api != null })
         refused.update { it - connection.id }
@@ -488,9 +496,11 @@ class GatewayRepository(
             loaded = true,
             connectionId = connection.id,
         )
+        if (previous !== api) closeRetiredApi(previous)
     }
 
     private fun forget() {
+        val previous = cachedApi
         epoch.incrementAndGet()
         active = null
         cachedApi = null
@@ -503,6 +513,7 @@ class GatewayRepository(
             checkedAt = now(),
             loaded = true,
         )
+        closeRetiredApi(previous)
     }
 
     /** The current connection in another state. */
@@ -555,6 +566,15 @@ class GatewayRepository(
         val client = synchronized(cloudClients) { cloudClients.remove(id) } ?: return
         client.listener?.cancel()
         (client.api as? java.io.Closeable)?.close()
+    }
+
+    /** A cached cloud client may still belong to [cloudClients], which closes it in [dropCloudClient]. */
+    private fun closeRetiredApi(client: GatewayApi?) {
+        if (client == null) return
+        val sharedWithCloud = synchronized(cloudClients) {
+            cloudClients.values.any { it.api === client }
+        }
+        if (!sharedWithCloud) (client as? java.io.Closeable)?.close()
     }
 
     /** A refused key only concerns the banner when it is the one in use. */

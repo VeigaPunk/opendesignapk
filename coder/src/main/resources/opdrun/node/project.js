@@ -2,6 +2,7 @@
 const LARGEST = 30000000;
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const changed = new Set();
+const removed = new Set();
 
 export const lines = [];
 export const exitCode = { value: null };
@@ -21,15 +22,18 @@ export const project = {
   text: (path) => (project.files.has(path) ? decoder.decode(project.files.get(path)) : undefined),
   write(path, data) {
     project.files.set(path, typeof data === 'string' ? encoder.encode(data) : new Uint8Array(data));
+    removed.delete(path);
     changed.add(path);
   },
   remove(path) {
     changed.delete(path);
+    removed.add(path);
     return project.files.delete(path);
   },
 };
 
 export const changedFiles = () => [...changed].map((path) => [path, project.files.get(path)]);
+export const deletedFiles = () => [...removed];
 
 let out = () => {}, err = () => {};
 export function setOutput(toOut, toErr) {

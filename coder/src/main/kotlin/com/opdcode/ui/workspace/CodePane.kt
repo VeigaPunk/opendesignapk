@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,6 +81,7 @@ import com.opdcode.ui.common.codeColors
 import com.opdcode.ui.common.highlightedLines
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The text field lays out the whole text at once, which gets slow beyond this. */
@@ -90,7 +92,7 @@ fun CodePane(session: ProjectSession, files: List<FileEntry>, revision: Int, run
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val path = open
     if (path != null && files.any { it.path == path }) {
-        FilePane(session, path, revision, running, onShare = { onShare(path) }, onShow = { onShow(path) }, onOpen = { open = it }, onClose = { open = null }, modifier)
+        FilePane(session, files, path, revision, running, onShare = { onShare(path) }, onShow = { onShow(path) }, onOpen = { open = it }, onClose = { open = null }, modifier)
     } else {
         FileList(session, files, running, { open = it }, modifier)
     }
@@ -184,12 +186,15 @@ internal fun fileSize(bytes: Long): String = when {
 
 @Composable
 private fun FilePane(
-    session: ProjectSession, path: String, revision: Int, running: Boolean, onShare: () -> Unit, onShow: () -> Unit, onOpen: (String) -> Unit, onClose: () -> Unit, modifier: Modifier,
+    session: ProjectSession, files: List<FileEntry>, path: String, revision: Int, running: Boolean, onShare: () -> Unit, onShow: () -> Unit, onOpen: (String) -> Unit, onClose: () -> Unit, modifier: Modifier,
 ) {
     val messages = LocalMessages.current
     val isText = ProjectPath.isText(path)
     var draft by rememberSaveable(path) { mutableStateOf<String?>(null) }
+    var base by rememberSaveable(path) { mutableStateOf<String?>(null) }
     var leaving by rememberSaveable { mutableStateOf(false) }
+    var overwrite by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val content by produceState<Result<String>?>(null, path, revision) {
         value = if (!isText) null else withContext(Dispatchers.IO) {
             try {
@@ -205,20 +210,31 @@ private fun FilePane(
     val dirty = draft != null && draft != stored
 
     fun close() {
-        if (dirty) leaving = true else if (draft != null) draft = null else onClose()
+        if (dirty) leaving = true else if (draft != null) { draft = null; base = null } else onClose()
+    }
+    fun writeDraft(text: String) {
+        session.editFiles({ session.files.write(path, text) }) { problem ->
+            if (problem == null) {
+                draft = null
+                base = null
+            }
+            messages(problem ?: "$path saved")
+        }
     }
     fun save() {
         val text = draft ?: return
-        session.editFiles({ session.files.write(path, text) }) { problem ->
-            if (problem == null) draft = null
-            messages(problem ?: "$path saved")
+        val startedFrom = base
+        scope.launch {
+            // Compare with what is on the phone now, since the model may have edited the file during a run.
+            val onDisk = withContext(Dispatchers.IO) { runCatching { session.files.readText(path) }.getOrNull() }
+            if (onDisk != startedFrom) overwrite = text else writeDraft(text)
         }
     }
     BackHandler(onBack = ::close)
 
     Column(modifier.fillMaxSize().imePadding()) {
-        FileBar(session, path, running, editing = draft != null, canEdit = stored != null && stored.length <= EDIT_LIMIT, dirty = dirty,
-            onBack = ::close, onEdit = { draft = stored }, onSave = ::save, onShare = onShare, onShow = onShow, onRenamed = onOpen, onDeleted = onClose)
+        FileBar(session, files, path, running, editing = draft != null, canEdit = stored != null && stored.length <= EDIT_LIMIT, dirty = dirty,
+            onBack = ::close, onEdit = { base = stored; draft = stored }, onSave = ::save, onShare = onShare, onShow = onShow, onRenamed = onOpen, onDeleted = onClose)
         HorizontalDivider()
         val editing = draft
         when {
@@ -231,16 +247,24 @@ private fun FilePane(
     if (leaving) {
         ConfirmDialog("Discard your changes?", "$path keeps the text it had before.", "Discard", destructive = true, onDismiss = { leaving = false }, onConfirm = {
             draft = null
-            onClose()
+            base = null
         })
     }
-    // The model works on the same files, so an unfinished edit is closed rather than saved over its work.
-    LaunchedEffect(running) { if (running && draft != null && !dirty) draft = null }
+    overwrite?.let { text ->
+        ConfirmDialog(
+            "This file changed since you started editing", "Saving replaces what is in $path now with your version.", "Overwrite",
+            onDismiss = { overwrite = null },
+            onConfirm = {
+                overwrite = null
+                writeDraft(text)
+            },
+        )
+    }
 }
 
 @Composable
 private fun FileBar(
-    session: ProjectSession, path: String, running: Boolean, editing: Boolean, canEdit: Boolean, dirty: Boolean, onBack: () -> Unit,
+    session: ProjectSession, files: List<FileEntry>, path: String, running: Boolean, editing: Boolean, canEdit: Boolean, dirty: Boolean, onBack: () -> Unit,
     onEdit: () -> Unit, onSave: () -> Unit, onShare: () -> Unit, onShow: () -> Unit, onRenamed: (String) -> Unit, onDeleted: () -> Unit,
 ) {
     val messages = LocalMessages.current
@@ -279,7 +303,7 @@ private fun FileBar(
         }
     }
     if (renaming) {
-        TextDialog("Rename or move", "Name with folder", path, "Rename", { renaming = false }, problem = { pathProblem(it, emptyList()) }) { name ->
+        TextDialog("Rename or move", "Name with folder", path, "Rename", { renaming = false }, problem = { pathProblem(it, files.filter { f -> f.path != path }) }) { name ->
             val target = ProjectPath.normalise(name)
             session.editFiles({ if (target != path) session.files.rename(path, target) }) { problem -> if (problem == null) onRenamed(target) else messages(problem) }
         }

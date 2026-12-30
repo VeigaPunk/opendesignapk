@@ -74,8 +74,8 @@ class WebViewChecker(private val context: Context, private val server: PreviewSe
                 val state = parseJson(withTimeoutOrNull(5_000) { web.evaluate("window.opd.state()") }.orEmpty())
                 val output = state.at("output").text.orEmpty()
                 when (state.at("state").text) {
-                    "done" -> return RunReport(true, output, "finished without errors", madeFiles(web))
-                    "failed" -> return RunReport(false, output, state.at("message").text.orEmpty().replaceFirstChar(Char::lowercase), madeFiles(web))
+                    "done" -> return RunReport(true, output, "finished without errors", madeFiles(web), deletedFiles(web))
+                    "failed" -> return RunReport(false, output, state.at("message").text.orEmpty().replaceFirstChar(Char::lowercase), madeFiles(web), deletedFiles(web))
                     "running" -> running += POLL_MILLIS
                     else -> preparing += POLL_MILLIS
                 }
@@ -95,6 +95,9 @@ class WebViewChecker(private val context: Context, private val server: PreviewSe
             val content = runCatching { Base64.getDecoder().decode(file.at("base64").text) }.getOrNull() ?: return@mapNotNull null
             RunReport.MadeFile(file.at("path").text ?: return@mapNotNull null, content)
         }
+
+    private suspend fun deletedFiles(web: WebView): List<String> =
+        parseJson(withTimeoutOrNull(10_000) { web.evaluate("window.opd.deleted()") }.orEmpty()).arr.orEmpty().mapNotNull { it.text }
 
     /** Set on the main thread, where the only reader is too. */
     private var crashed = false

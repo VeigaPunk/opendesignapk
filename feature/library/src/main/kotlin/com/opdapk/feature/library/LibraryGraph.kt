@@ -19,6 +19,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -32,7 +35,6 @@ import com.opdapk.core.model.Asset
 import com.opdapk.core.model.LibraryRoute
 import com.opdapk.core.model.PipelineRoute
 import com.opdapk.core.model.StudioRoute
-import kotlinx.coroutines.flow.filterNotNull
 
 /** Everything the gateway holds, and where any of it can go next. */
 fun NavGraphBuilder.libraryGraph(nav: NavHostController) {
@@ -75,12 +77,10 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
         }
     }
 
-    // Collected, not keyed on the notice: clearing it would restart a keyed effect and cancel the
-    // snackbar before it shows.
+    // Collected once: snackbar.showSnackbar suspends while a snackbar is up, and the notices sent
+    // after it wait in the view model's queue instead of overwriting it.
     LaunchedEffect(vm) {
-        vm.notice.filterNotNull().collect { current ->
-            // Cleared first, so a notice is never shown again when the Library is reopened later.
-            vm.dismissNotice()
+        vm.notice.collect { current ->
             snackbar.showSnackbar(current.text)
         }
     }
@@ -94,7 +94,18 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
     BackHandler(enabled = openAssetId != null || openJobId != null) { closeViewer() }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        // Under an open viewer the list is invisible, so a screen reader must not reach it either.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (openAssetId != null || openJobId != null) {
+                        Modifier.clearAndSetSemantics {}
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
             PrimaryTabRow(selectedTabIndex = tab.ordinal) {
                 LibraryTab.entries.forEach { candidate ->
                     OpdTab(
@@ -128,7 +139,12 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
 
         val currentAssetId = openAssetId
         if (currentAssetId != null) {
-            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            val assetPaneTitle = assetDetail.asset?.takeIf { it.id == currentAssetId }
+                ?.name?.takeIf { it.isNotBlank() } ?: "Asset details"
+            Surface(
+                modifier = Modifier.fillMaxSize().semantics { paneTitle = assetPaneTitle },
+                color = MaterialTheme.colorScheme.background,
+            ) {
                 AssetDetailScreen(
                     vm = vm,
                     assetId = currentAssetId,
@@ -140,7 +156,10 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
 
         val currentJobId = openJobId
         if (currentJobId != null) {
-            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Surface(
+                modifier = Modifier.fillMaxSize().semantics { paneTitle = "Job details" },
+                color = MaterialTheme.colorScheme.background,
+            ) {
                 JobDetailScreen(
                     vm = vm,
                     jobId = currentJobId,

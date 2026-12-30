@@ -91,22 +91,75 @@ object Runner {
         }
     }.toString()
 
-    private val IMPORT = Regex("""(\bfrom\s*|\bimport\s*\(\s*|^\s*import\s*)(["'])([^"'\n]+)\2""", RegexOption.MULTILINE)
+    private val FROM = Regex("""(?:^|[;{}])\s*(?:import|export)\s[^'";]*?\bfrom\s*(['"])([^'"\n]*)\1""", RegexOption.MULTILINE)
+    private val SIDE = Regex("""(?:^|[;{}])\s*import\s*(['"])([^'"\n]*)\1""", RegexOption.MULTILINE)
+    private val DYNAMIC = Regex("""\bimport\s*\(\s*(['"])([^'"\n]*)\1""")
     private val HERE = setOf("fs", "fs/promises", "process", "readline", "readline/promises")
 
     /**
      * Browsers only import addresses. Node's own modules get the app's stand-ins and packages come from a
-     * script host, so ordinary `import x from 'package'` lines work.
+     * script host, so ordinary `import x from 'package'` lines work. Only import statements are touched;
+     * the same words inside strings, comments or template literals stay as written.
      */
-    internal fun withPackages(source: String): String = IMPORT.replace(source) { match ->
-        val (start, quote, name) = match.destructured
-        val plain = name.removePrefix("node:")
-        val address = when {
-            plain in HERE -> "/${ROOT}node/${plain.replace('/', '-')}.js"
-            name.startsWith(".") || name.startsWith("/") || "://" in name -> name
-            else -> "https://esm.sh/$plain"
+    internal fun withPackages(source: String): String = rewrite(rewrite(rewrite(source, FROM), SIDE), DYNAMIC)
+
+    private fun rewrite(source: String, pattern: Regex): String {
+        val masked = mask(source)
+        var result = source
+        for (match in pattern.findAll(masked).toList().asReversed()) {
+            val name = source.substring(match.groups[2]!!.range)
+            val plain = name.removePrefix("node:")
+            val address = when {
+                plain in HERE -> "/${ROOT}node/${plain.replace('/', '-')}.js"
+                name.startsWith(".") || name.startsWith("/") || "://" in name -> name
+                else -> "https://esm.sh/$plain"
+            }
+            val quote = source[match.groups[1]!!.range.first]
+            result = result.replaceRange(match.groups[1]!!.range.first, match.range.last + 1, "$quote$address$quote")
         }
-        "$start$quote$address$quote"
+        return result
+    }
+
+    /** Comments and the inside of strings and template literals blanked, with every quote and offset kept. */
+    private fun mask(source: String): String {
+        val chars = source.toCharArray()
+        fun blank(from: Int, until: Int) {
+            for (at in from until until.coerceAtMost(chars.size)) if (chars[at] != '\n') chars[at] = ' '
+        }
+        var at = 0
+        while (at < source.length) {
+            val c = source[at]
+            if (c == '/' && at + 1 < source.length && source[at + 1] == '/') {
+                val end = source.indexOf('\n', at + 2).let { if (it < 0) source.length else it }
+                blank(at, end)
+                at = end
+            } else if (c == '/' && at + 1 < source.length && source[at + 1] == '*') {
+                val close = source.indexOf("*/", at + 2)
+                val end = if (close < 0) source.length else close + 2
+                blank(at, end)
+                at = end
+            } else if (c == '\'' || c == '"') {
+                var next = at + 1
+                while (next < source.length && source[next] != c && source[next] != '\n') {
+                    if (source[next] == '\\') {
+                        blank(next, next + 2)
+                        next += 2
+                    } else {
+                        chars[next] = ' '
+                        next++
+                    }
+                }
+                at = if (next < source.length && source[next] == c) next + 1 else next
+            } else if (c == '`') {
+                var next = at + 1
+                while (next < source.length && source[next] != '`') next += if (source[next] == '\\') 2 else 1
+                blank(at, next + 1)
+                at = next + 1
+            } else {
+                at++
+            }
+        }
+        return chars.concatToString()
     }
 
     /** What the app's own page may load. */

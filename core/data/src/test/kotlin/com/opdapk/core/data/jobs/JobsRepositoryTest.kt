@@ -24,6 +24,7 @@ import com.opdapk.core.network.UploadSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -233,6 +234,31 @@ class JobsRepositoryTest {
         assertTrue(jobs.state.value.jobs.isEmpty())
     }
 
+    @Test
+    fun a401OnTheEventStreamMarksTheGatewayUnauthorizedWithoutLoopingAndResubscribesAfterRetry() = runTest {
+        val api = LibraryApi().apply {
+            eventFailure = GatewayException(
+                code = GatewayException.STREAM_ENDED,
+                message = "The gateway rejected this device's token.",
+                httpStatus = 401,
+            )
+        }
+        val (gateway, jobs) = connectedSession(api)
+
+        assertEquals(ConnectionState.UNAUTHORIZED, gateway.state.value.state)
+        assertEquals(1, api.eventCalls)
+
+        api.eventFailure = null
+        gateway.refresh()
+        advanceUntilIdle()
+
+        assertEquals(ConnectionState.ONLINE, gateway.state.value.state)
+        assertEquals(2, api.eventCalls)
+        api.eventStream.tryEmit(GatewayEvent.AssetChanged(asset("a1", "2026-12-11T10:00:00Z")))
+        advanceUntilIdle()
+        assertEquals(listOf("a1"), jobs.state.value.assets.map { it.id })
+    }
+
     /** A paired gateway whose API is the given fake, already subscribed and idle. */
     private fun TestScope.connectedJobs(api: LibraryApi): JobsRepository = connectedSession(api).second
 
@@ -253,6 +279,8 @@ class JobsRepositoryTest {
     private class LibraryApi : FakeGatewayApi() {
 
         val eventStream = MutableSharedFlow<GatewayEvent>(extraBufferCapacity = 64)
+        var eventFailure: GatewayException? = null
+        var eventCalls = 0
 
         var jobsCalls = 0
         var assetCalls = 0
@@ -275,7 +303,11 @@ class JobsRepositoryTest {
             deleteFailure?.let { throw it }
         }
 
-        override fun events(): Flow<GatewayEvent> = eventStream
+        override fun events(): Flow<GatewayEvent> = flow {
+            eventCalls++
+            eventFailure?.let { throw it }
+            eventStream.collect { emit(it) }
+        }
 
         override suspend fun health(): Health = Health(ok = true, name = "opdgw", version = "1.0.0")
 

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Policy
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -63,6 +64,13 @@ fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onLicences: () -> Uni
                     listOf("Easy to read", "Code font"), if (settings.mono) 1 else 0,
                     { index -> graph.settings.update { it.copy(mono = index == 1) } }, Modifier.padding(horizontal = OpdSpacing.lg),
                 )
+
+                if (settings.withoutTools.isNotEmpty()) {
+                    ActionRow(
+                        Icons.Outlined.Refresh, "Try tools again",
+                        "Models that said they cannot use tools will try using them again",
+                    ) { graph.settings.retryTools() }
+                }
 
                 SectionTitle("Privacy", Modifier.padding(horizontal = OpdSpacing.lg))
                 Paragraph(

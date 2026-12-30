@@ -6,6 +6,7 @@ import com.opdcode.engine.net.ErrorKind
 import com.opdcode.engine.net.ProviderClient
 import com.opdcode.engine.provider.ModelInfo
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,8 +43,8 @@ class ModelLibrary(private val folder: File, private val keys: KeyRing, private 
     /** Fetches the list of [keyId] now. Problems end up in the list's state, not in an exception. */
     suspend fun refresh(keyId: String) {
         val key = keys.keys.value.firstOrNull { it.id == keyId } ?: return
-        change(key) { it.copy(loading = true, error = null) }
         try {
+            change(key) { it.copy(loading = true, error = null) }
             val target = when (val opened = keys.open(keyId)) {
                 is OpenedKey.Ready -> opened.target
                 OpenedKey.Unreadable -> throw ApiException(ApiError(ErrorKind.KEY_REJECTED, "The saved key can no longer be read on this phone. Enter it again."))
@@ -51,7 +52,8 @@ class ModelLibrary(private val folder: File, private val keys: KeyRing, private 
             }
             val fetched = client.models(target).sortedWith(NEWEST_FIRST)
             change(key) { list ->
-                val stored = list.stored.copy(baseUrl = key.baseUrl, fetchedAt = System.currentTimeMillis(), fetched = fetched)
+                val typed = list.stored.typed.filter { typed -> fetched.none { it.id == typed.id } }
+                val stored = list.stored.copy(baseUrl = key.baseUrl, fetchedAt = System.currentTimeMillis(), fetched = fetched, typed = typed)
                 file(keyId).write(stored)
                 list.copy(stored = stored, loading = false)
             }
@@ -60,6 +62,8 @@ class ModelLibrary(private val folder: File, private val keys: KeyRing, private 
             throw e
         } catch (e: ApiException) {
             change(key) { it.copy(loading = false, error = e.error) }
+        } catch (e: IOException) {
+            change(key) { it.copy(loading = false) }
         }
     }
 
@@ -72,17 +76,24 @@ class ModelLibrary(private val folder: File, private val keys: KeyRing, private 
     /** Remembers a name the provider's list does not have. */
     fun addTyped(keyId: String, modelId: String) {
         val key = keys.keys.value.firstOrNull { it.id == keyId } ?: return
-        change(key) { list ->
-            if (list.models.any { it.id == modelId }) return@change list
-            val stored = list.stored.copy(typed = list.stored.typed + ModelInfo(modelId, unconfirmed = true))
-            file(keyId).write(stored)
-            list.copy(stored = stored)
+        try {
+            change(key) { list ->
+                if (list.models.any { it.id == modelId }) return@change list
+                val stored = list.stored.copy(typed = list.stored.typed + ModelInfo(modelId, unconfirmed = true))
+                file(keyId).write(stored)
+                list.copy(stored = stored)
+            }
+        } catch (e: IOException) {
+            change(key) { it.copy(loading = false) }
         }
     }
 
     /** What is known about [ref]; a name nobody listed is still usable. */
-    fun find(ref: ModelRef): ModelInfo =
-        state.value[ref.keyId]?.models?.firstOrNull { it.id == ref.modelId } ?: ModelInfo(ref.modelId, unconfirmed = true)
+    fun find(ref: ModelRef): ModelInfo {
+        val key = keys.keys.value.firstOrNull { it.id == ref.keyId }
+        val models = if (key != null) current(key).models else state.value[ref.keyId]?.models.orEmpty()
+        return models.firstOrNull { it.id == ref.modelId } ?: ModelInfo(ref.modelId, unconfirmed = true)
+    }
 
     fun forget(keyId: String) {
         File(folder, "$keyId.json").delete()
@@ -91,13 +102,18 @@ class ModelLibrary(private val folder: File, private val keys: KeyRing, private 
 
     private fun load(key: ApiKey): ModelList {
         val stored = file(key.id).read()
-        val current = if (stored.baseUrl == key.baseUrl) stored else StoredModels(typed = stored.typed)
+        val current = if (stored.baseUrl == key.baseUrl) stored else StoredModels(baseUrl = key.baseUrl, typed = stored.typed)
         return ModelList(current, fallback = key.preset.fallbackModels.map { ModelInfo(it, unconfirmed = true) })
     }
 
     private fun change(key: ApiKey, change: (ModelList) -> ModelList) = synchronized(this) {
-        val current = state.value[key.id] ?: load(key)
-        state.value += key.id to change(current)
+        state.value += key.id to change(current(key))
+    }
+
+    /** A list saved for another address of the key is never offered, even before a refresh of the new one finishes. */
+    private fun current(key: ApiKey): ModelList {
+        val cached = state.value[key.id]
+        return if (cached == null || cached.stored.baseUrl != key.baseUrl) load(key) else cached
     }
 
     private fun file(keyId: String) = JsonFile(File(folder, "$keyId.json"), StoredModels.serializer()) { StoredModels() }

@@ -18,7 +18,7 @@ data class FileLimits(
  * The files of one project, below [root]. Every read and write goes through [ProjectPath] and then
  * checks the real location, so neither `..` nor a symbolic link can reach the app's other data.
  */
-class ProjectFiles(private val root: File, val limits: FileLimits = FileLimits()) {
+class ProjectFiles(internal val root: File, val limits: FileLimits = FileLimits()) {
     init {
         root.mkdirs()
     }

@@ -87,4 +87,33 @@ class RunnerTest {
         assertEquals(expected, body("/.opd/src/app.js"))
         assertFalse("the page itself still gets the file as written", "esm.sh" in body("/app.js"))
     }
+
+    @Test fun `from in strings comments and template literals is left alone`() {
+        val source = """
+            const row = { "from": "alice", from: 'bob', "to": "carol" };
+            const json = '{"from":"dan","from":"' + "'eve'" + '}';
+            const note = "received from 'server'";
+            const single = 'borrowed from "library"';
+            const dynamic = "import('not-a-package') and import('other')";
+            // import fake from 'commented-out'
+            // from 'comment-prose'
+            /* export * from 'block-comment' */
+            const template = `received from 'server' and import('tpl-pkg')`;
+            const multi = `
+            import nope from 'inside-template'
+            import 'inside-template-side'
+            `;
+            import {
+              a,
+              b
+            } from "multi-line-pkg";
+            export { a } from 're-export';
+        """.trimIndent()
+        val result = Runner.withPackages(source)
+        val expected = source
+            .replace("\"multi-line-pkg\"", "\"https://esm.sh/multi-line-pkg\"")
+            .replace("'re-export'", "'https://esm.sh/re-export'")
+        assertEquals(expected, result)
+        assertFalse("esm.sh" in result.substringBefore("import {\n"))
+    }
 }

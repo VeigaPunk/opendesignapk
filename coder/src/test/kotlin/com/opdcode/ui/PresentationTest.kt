@@ -22,6 +22,7 @@ import com.opdcode.ui.common.highlightedLines
 import com.opdcode.ui.common.shortCount
 import com.opdcode.ui.models.PickerRow
 import com.opdcode.ui.models.facts
+import com.opdcode.ui.models.pickerRowKey
 import com.opdcode.ui.models.pickerRows
 import com.opdcode.ui.workspace.ChatItem
 import com.opdcode.ui.workspace.chatItems
@@ -84,6 +85,17 @@ class PresentationTest {
         val found = pickerRows(keys, lists, settings, "big WORK", null).filterIsInstance<PickerRow.Model>()
         assertEquals(listOf(ModelRef("1", "gpt-big")), found.map { it.ref })
         assertEquals(setOf("2"), pickerRows(keys, lists, settings, "", "2").filterIsInstance<PickerRow.Model>().map { it.ref.keyId }.toSet())
+    }
+
+    @Test fun `picker rows have unique keys even when key names repeat or name a built-in section`() {
+        fun key(id: String, label: String) = ApiKey(id, "openai", label, Protocol.RESPONSES, "https://a.example")
+        fun list(vararg ids: String) = ModelList(StoredModels(fetched = ids.map { ModelInfo(it) }))
+        val keys = listOf(key("1", "Work"), key("2", "Work"), key("3", "Favourites"))
+        val lists = mapOf("1" to list("m1"), "2" to list("m1"), "3" to list("m3"))
+        val settings = Settings(favourites = listOf(ModelRef("1", "m1")), recents = listOf(ModelRef("2", "m1")))
+        val rows = pickerRows(keys, lists, settings, "", null)
+        assertEquals(rows.size, rows.map { pickerRowKey(it) }.toSet().size)
+        assertTrue(rows.filterIsInstance<PickerRow.Title>().map { it.text }.containsAll(listOf("Favourites", "Work")))
     }
 
     @Test fun `numbers are short and honest`() {

@@ -1,5 +1,5 @@
 // Runs one file of the project, Python or JavaScript, away from the page so that an endless loop can be stopped.
-import { project, lines, exitCode, setOutput, changedFiles } from '/.opd/node/project.js';
+import { project, lines, exitCode, setOutput, changedFiles, deletedFiles } from '/.opd/node/project.js';
 
 const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
 const post = (type, value) => self.postMessage({ type, value });
@@ -62,7 +62,8 @@ async function python(file, args) {
   post('running');
   const code = await py.runPythonAsync(RUN_PYTHON);
   const made = JSON.parse(py.globals.get('_opd_made'));
-  send(made.map((path) => [path, py.FS.readFile('/project/' + path)]));
+  const removed = JSON.parse(py.globals.get('_opd_removed'));
+  send(made.map((path) => [path, py.FS.readFile('/project/' + path)]), removed);
   return code;
 }
 
@@ -110,7 +111,9 @@ def _opd_run():
 
 _opd_before = _opd_files()
 _opd_code = _opd_run()
-_opd_made = json.dumps([path for path, state in _opd_files().items() if _opd_before.get(path) != state])
+_opd_after = _opd_files()
+_opd_made = json.dumps([path for path, state in _opd_after.items() if _opd_before.get(path) != state])
+_opd_removed = json.dumps([path for path in _opd_before if path not in _opd_after])
 _opd_code
 `;
 
@@ -147,7 +150,7 @@ async function javascript(file, args) {
     await new Promise((resolve) => wait(resolve, 15));
     quiet = pending > 0 ? 0 : quiet + 1;
   }
-  send(changedFiles());
+  send(changedFiles(), deletedFiles());
   return exitCode.value ?? failed;
 }
 
@@ -224,8 +227,8 @@ function common(packages) {
   return load;
 }
 
-/** Hands the files a program wrote to the app, as long as they fit. */
-function send(files) {
+/** Hands the files a program wrote to the app, as long as they fit, and the names it deleted. */
+function send(files, removed = []) {
   let room = 3000000;
   const list = [];
   for (const [path, bytes] of files) {
@@ -238,5 +241,5 @@ function send(files) {
     for (let start = 0; start < bytes.length; start += 32768) text += String.fromCharCode(...bytes.subarray(start, start + 32768));
     list.push({ path, base64: btoa(text) });
   }
-  post('files', list);
+  post('files', { files: list, removed });
 }

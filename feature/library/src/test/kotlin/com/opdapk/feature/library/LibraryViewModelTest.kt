@@ -12,10 +12,14 @@ import com.opdapk.core.network.GatewayException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -393,7 +397,7 @@ class LibraryViewModelTest {
         vm.deleteOpenAsset()
         advanceUntilIdle()
 
-        assertEquals("Deleted from this phone.", vm.notice.value?.text)
+        assertEquals("Deleted from this phone.", vm.notice.first().text)
     }
 
     @Test
@@ -420,7 +424,47 @@ class LibraryViewModelTest {
         answer.complete("No app on this phone can take this file.")
         advanceUntilIdle()
         assertFalse(vm.assetDetail.value.sharing)
-        assertEquals("No app on this phone can take this file.", vm.notice.value?.text)
+        assertEquals("No app on this phone can take this file.", vm.notice.first().text)
+    }
+
+    @Test
+    fun noticesSentBeforeTheScreenCollectsAreAllKept() = libraryTest {
+        val vm = LibraryViewModel(FakeLibraryEnvironment(TestGateway()), SavedStateHandle())
+        vm.notify("First")
+        vm.notify("Second")
+        vm.notify("Third")
+
+        val received = mutableListOf<String>()
+        vm.notice.take(3).collect { received += it.text }
+
+        assertEquals(listOf("First", "Second", "Third"), received)
+    }
+
+    @Test
+    fun noticesArrivingWhileOneIsOnScreenAreShownInOrder() = libraryTest {
+        val vm = LibraryViewModel(FakeLibraryEnvironment(TestGateway()), SavedStateHandle())
+        val shown = mutableListOf<String>()
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.notice.collect { current ->
+                shown += current.text
+                delay(4_000)
+            }
+        }
+
+        vm.notify("First")
+        runCurrent()
+        assertEquals(listOf("First"), shown)
+
+        // Sent while the first snackbar's four seconds are still running: none may replace it.
+        vm.notify("Second")
+        vm.notify("Third")
+        runCurrent()
+        assertEquals(listOf("First"), shown)
+
+        advanceTimeBy(8_000)
+        runCurrent()
+        assertEquals(listOf("First", "Second", "Third"), shown)
+        collector.cancel()
     }
 
     @Test

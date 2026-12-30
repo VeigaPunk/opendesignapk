@@ -157,6 +157,9 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> U
                 } catch (e: IOException) {
                     graph.deleteProject(project.id)
                     "This file could not be read: ${e.message}"
+                } catch (e: RuntimeException) {
+                    graph.deleteProject(project.id)
+                    "This file could not be imported: ${e.message.orEmpty()}"
                 }
             }
             problem?.let { messages(it) }
@@ -173,7 +176,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> U
                 choosing = Choosing.NOTHING
                 if (startAfterModel) start(it)
             },
-            onBack = { choosing = Choosing.NOTHING }, onAddKey = onAddKey,
+            onBack = { choosing = Choosing.NOTHING }, onAddKey = onAddKey, onOpenKeys = onKeys,
         )
         Choosing.SYSTEM -> return DesignSystemPicker(
             system,

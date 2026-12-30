@@ -42,6 +42,45 @@ class StoresTest {
             keys.save(KeyDraft(key.id, "custom-openai", "", Protocol.CHAT, "$address/other", ""))
             assertEquals(listOf("secret-preview"), ModelLibrary(folder, keys, provider.client).lists.value.getValue(key.id).models.map { it.id })
             assertEquals(ModelInfo("anything", unconfirmed = true), library.find(ModelRef(key.id, "anything")))
+
+            // Editing the address on a live library drops the old server's models at once, even when the new list fails.
+            val liveKey = keys.keys.value.single()
+            provider.answer(200, """{"data":[{"id":"from-old-server","context_length":64000}]}""")
+            runBlocking { library.refresh(liveKey.id) }
+            assertTrue(library.find(ModelRef(liveKey.id, "from-old-server")).contextTokens != null)
+            val edited = keys.save(KeyDraft(liveKey.id, "custom-openai", "", Protocol.CHAT, "$address/third", ""))
+            provider.answer(404, "{}")
+            runBlocking { library.refresh(edited.id) }
+            assertNull(library.find(ModelRef(edited.id, "from-old-server")).contextTokens)
+            assertTrue("from-old-server" !in library.lists.value.getValue(edited.id).models.map { it.id })
+        }
+    }
+
+    @Test fun `a fetched model replaces a typed name of the same id and tools can be retried`() {
+        ProviderServer().use { provider ->
+            val keys = KeyRing(temp.root, testCipher())
+            val address = provider.server.url("/v1").toString()
+            val key = keys.save(KeyDraft(null, "custom-openai", "", Protocol.CHAT, address, "sk-0123456789ab"))
+            val library = ModelLibrary(File(temp.root, "models"), keys, provider.client)
+            library.addTyped(key.id, "new-model")
+            library.addTyped(key.id, "typed-only")
+            assertTrue(library.find(ModelRef(key.id, "new-model")).unconfirmed)
+
+            provider.answer(200, """{"data":[{"id":"new-model","context_length":200000,"max_completion_tokens":32000}]}""")
+            runBlocking { library.refresh(key.id) }
+            val found = library.find(ModelRef(key.id, "new-model"))
+            assertEquals(200_000L, found.contextTokens)
+            assertFalse(found.unconfirmed)
+            assertEquals(listOf("typed-only", "new-model"), library.lists.value.getValue(key.id).models.map { it.id })
+
+            val store = SettingsStore(temp.root)
+            val a = ModelRef(key.id, "a")
+            val b = ModelRef("other", "b")
+            store.update { it.copy(withoutTools = setOf(a, b)) }
+            store.retryTools(key.id)
+            assertEquals(setOf(b), store.settings.value.withoutTools)
+            store.retryTools()
+            assertTrue(store.settings.value.withoutTools.isEmpty())
         }
     }
 
@@ -79,6 +118,52 @@ class StoresTest {
         again.delete(project.id)
         assertTrue(root.list()!!.isEmpty())
         assertNull(again.get(project.id))
+    }
+
+    @Test fun `forget takes a project out of the list at once and moves its folder aside`() {
+        val root = File(temp.root, "projects")
+        val store = ProjectStore(root)
+        val keep = store.create("Keep", "default", null, null)
+        val gone = store.create("Gone", "default", null, null)
+        store.folder(gone.id).files.write("a/b.txt", "many bytes")
+
+        val moved = store.forget(gone.id)
+        assertNull(store.get(gone.id))
+        assertEquals(listOf(keep.id), store.projects.value.map { it.id })
+        assertTrue(moved != null && moved.isDirectory)
+        assertFalse(File(root, gone.id).exists())
+        assertTrue(ProjectStore(root).projects.value.none { it.id == gone.id })
+
+        store.removeTrash()
+        assertFalse(moved!!.exists())
+        assertTrue(File(root, keep.id).exists())
+
+        // delete itself stays synchronous for callers that already run off the main thread.
+        store.delete(keep.id)
+        assertFalse(File(root, keep.id).exists())
+        assertTrue(root.list()!!.isEmpty())
+    }
+
+    @Test fun `storage write failures in usage and model caches do not escape`() = runBlocking {
+        val keys = KeyRing(temp.root, testCipher())
+        val key = keys.save(KeyDraft(null, "zai", "", Protocol.CHAT, "https://api.z.ai/api/paas/v4", "0123456789abcdef"))
+        val blocker = File(temp.root, "not-a-folder").apply { writeText("file") }
+
+        val board = UsageBoard(File(blocker, "usage"), keys, com.opdcode.engine.net.ProviderClient())
+        board.forget(key.id)
+        assertTrue(key.id !in board.usage.value)
+
+        ProviderServer().use { provider ->
+            val address = provider.server.url("/v1").toString()
+            val modelsKey = keys.save(KeyDraft(null, "custom-openai", "", Protocol.CHAT, address, "sk-0123456789ab"))
+            val library = ModelLibrary(File(blocker, "models"), keys, provider.client)
+            library.addTyped(modelsKey.id, "typed")
+            assertFalse(library.lists.value.getValue(modelsKey.id).loading)
+            provider.answer(200, """{"data":[{"id":"from-server","created":1}]}""")
+            library.refresh(modelsKey.id)
+            assertFalse(library.lists.value.getValue(modelsKey.id).loading)
+            assertFalse(library.lists.value.getValue(modelsKey.id).models.any { it.id == "from-server" })
+        }
     }
 
     @Test fun `a project is named after its request`() {

@@ -13,6 +13,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -113,6 +115,7 @@ private fun Choice(text: String, what: String, made: Boolean, enabled: Boolean, 
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Composer(
     session: ProjectSession, run: RunState, text: String, onText: (String) -> Unit, images: List<ImageRef>, onImages: (List<ImageRef>) -> Unit,
@@ -136,7 +139,7 @@ fun Composer(
         if (text.isBlank() && images.isEmpty() && suggestions.isNotEmpty()) SuggestionRow(suggestions) { onText(it.request) }
         chips()
         if (images.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
                 images.forEach { ref -> Attached(session, ref) { onImages(images - ref) } }
             }
         }

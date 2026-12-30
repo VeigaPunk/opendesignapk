@@ -22,6 +22,9 @@ class JsonFile<T>(private val file: File, private val serializer: KSerializer<T>
             setAside()
         } catch (e: IllegalArgumentException) {
             setAside()
+        } catch (e: IOException) {
+            // A failed read is not a damaged file: leave it alone and use the default.
+            empty()
         }
     }
 

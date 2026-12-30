@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,13 +41,16 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.network.streamingClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.io.InputStream
 
 /** Registers the two preview destinations: a project's scoped files and a fetched HTML body. */
 fun androidx.navigation.NavGraphBuilder.previewDestinations(nav: NavHostController) {
@@ -125,7 +129,10 @@ internal fun ProjectPreviewScreen(projectId: String, entry: String?, nav: NavHos
     // the gateway: the pin (or the loopback cleartext rule) decides, and a self-signed LAN gateway
     // renders instead of failing closed.
     val loader = remember(api) {
-        api?.let { CapabilityLoader(it.httpClient(), it.odUrl("")) }
+        api?.let { CapabilityLoader(it.streamingClient(), it.odUrl("")) }
+    }
+    DisposableEffect(loader) {
+        onDispose { loader?.close() }
     }
 
     // Re-mint just before the capability's lifetime ends, so a long look at a preview never blanks.
@@ -212,7 +219,8 @@ internal fun HtmlPreviewScreen(title: String, path: String, nav: NavHostControll
     // path segment, so the query has to be split off and attached to the URL instead.
     val route = remember(path) { path.substringBefore('?') }
     val query = remember(path) { path.substringAfter('?', missingDelimiterValue = "") }
-    val load = rememberOdCachedLoad("html:$path", path) { api ->
+    // Fetched per visit rather than kept in OdScreenCache, which would retain every HTML body.
+    val load = rememberOdLoad(path) { api ->
         if (query.isBlank()) {
             OdHttp.getText(api, route)
         } else {
@@ -283,8 +291,10 @@ private fun ScopedWebView(
         }
     }
 
+    val currentLoader by rememberUpdatedState(loader)
     DisposableEffect(webView) {
         onDispose {
+            currentLoader?.close()
             webView.stopLoading()
             webView.loadUrl("about:blank")
             webView.destroy()
@@ -385,6 +395,12 @@ private class CapabilityLoader(
     private val client: OkHttpClient,
     private val gatewayBaseUrl: String,
 ) {
+    private val lock = Any()
+    private val calls = mutableSetOf<Call>()
+
+    /** Counts closes, so a load that started before a close cannot begin after it. */
+    private var generation = 0L
+
     fun intercept(request: WebResourceRequest): WebResourceResponse? {
         val target = request.url?.toString() ?: return null
         if (!isOnGatewayOrigin(target, gatewayBaseUrl)) return null
@@ -400,33 +416,103 @@ private class CapabilityLoader(
         }
     }
 
-    private fun fetch(url: String): WebResourceResponse {
-        val call = Request.Builder().url(url).header("Accept", "*/*").build()
-        val response = client.newCall(call).execute()
-        // A WebResourceResponse cannot express a redirect — it would make the WebView follow the
-        // location over its own stack — so an unexpected one is reported instead of followed.
-        if (response.code in 300..399) {
-            response.close()
-            return failure(502, "The preview could not be loaded.")
+    /** Cancels every load in flight; loads started afterwards still run. */
+    fun close() {
+        val toCancel: List<Call>
+        synchronized(lock) {
+            generation++
+            toCancel = calls.toList()
+            calls.clear()
         }
-        val headers = buildMap {
-            for (index in 0 until response.headers.size) {
-                val name = response.headers.name(index)
-                if (name.lowercase() in RESOLVED_HEADERS) continue
-                put(name, response.headers.value(index))
+        toCancel.forEach { it.cancel() }
+    }
+
+    private fun fetch(url: String): WebResourceResponse {
+        val startedIn = synchronized(lock) { generation }
+        val call = client.newCall(Request.Builder().url(url).header("Accept", "*/*").build())
+        val registered = synchronized(lock) {
+            if (generation == startedIn) {
+                calls += call
+                true
+            } else {
+                false
             }
         }
-        val contentType = response.header("Content-Type")
-        val mime = contentType?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() }
-        val charset = contentType?.let(::charsetOf) ?: if (mime != null && isTextual(mime)) "utf-8" else null
-        return WebResourceResponse(
-            mime,
-            charset,
-            response.code,
-            statusPhrase(response.code),
-            headers,
-            response.body.byteStream(),
-        )
+        if (!registered) {
+            call.cancel()
+            throw IOException("The preview was closed.")
+        }
+        var handedOff = false
+        try {
+            val response = call.execute()
+            try {
+                // A WebResourceResponse cannot express a redirect — it would make the WebView follow the
+                // location over its own stack — so an unexpected one is reported instead of followed.
+                if (response.code in 300..399) {
+                    return failure(502, "The preview could not be loaded.")
+                }
+                if (!synchronized(lock) { calls.contains(call) }) {
+                    throw IOException("The preview request was cancelled.")
+                }
+                val headers = buildMap {
+                    for (index in 0 until response.headers.size) {
+                        val name = response.headers.name(index)
+                        if (name.lowercase() in RESOLVED_HEADERS) continue
+                        put(name, response.headers.value(index))
+                    }
+                }
+                val contentType = response.header("Content-Type")
+                val mime = contentType?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() }
+                val charset = contentType?.let(::charsetOf) ?: if (mime != null && isTextual(mime)) "utf-8" else null
+                val body = response.body.byteStream()
+                val stream = object : InputStream() {
+                    private var closed = false
+
+                    override fun read(): Int = body.read()
+
+                    override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                        body.read(buffer, offset, length)
+
+                    override fun available(): Int = body.available()
+
+                    override fun close() {
+                        val first = synchronized(lock) {
+                            if (closed) {
+                                false
+                            } else {
+                                closed = true
+                                calls.remove(call)
+                                true
+                            }
+                        }
+                        if (first) {
+                            try {
+                                response.close()
+                            } finally {
+                                call.cancel()
+                            }
+                        }
+                    }
+                }
+                val result = WebResourceResponse(
+                    mime,
+                    charset,
+                    response.code,
+                    statusPhrase(response.code),
+                    headers,
+                    stream,
+                )
+                handedOff = true
+                return result
+            } finally {
+                if (!handedOff) response.close()
+            }
+        } finally {
+            if (!handedOff) {
+                synchronized(lock) { calls.remove(call) }
+                call.cancel()
+            }
+        }
     }
 
     /** An answer the WebView renders itself; [message] is what a person would see. */

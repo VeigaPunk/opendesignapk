@@ -27,18 +27,36 @@ data class VersionChange(val added: List<String>, val changed: List<String>, val
 class Versions(private val folder: File, private val files: ProjectFiles, private val keep: Int = 60) {
     private val blobs = File(folder, "content")
     private val index = File(folder, "versions.json")
+    private val unreadable = File(folder, "versions.json.unreadable")
 
     @Synchronized
-    fun list(): List<Version> = runCatching { AppJson.decodeFromString<List<Version>>(index.readText()) }.getOrDefault(emptyList())
+    fun list(): List<Version> {
+        if (!index.exists()) return emptyList()
+        return try {
+            AppJson.decodeFromString<List<Version>>(index.readText())
+        } catch (e: Exception) {
+            // Kept in place and copied, never renamed away: a missing index would look empty to the next save.
+            runCatching { index.copyTo(unreadable, overwrite = true) }
+            throw FileRuleException("The saved versions could not be read. A copy is in versions.json.unreadable, and new versions still save.")
+        }
+    }
 
     /** Saves the current files under [label], or returns null when nothing changed since the last time. */
     @Synchronized
     fun save(label: String, time: Long = System.currentTimeMillis()): Version? {
-        val all = list()
+        var readable = true
+        val all = try {
+            list()
+        } catch (e: FileRuleException) {
+            readable = false
+            emptyList()
+        }
         val now = files.list().associate { it.path to store(files.read(it.path)) }
-        if (now == (all.lastOrNull()?.files ?: emptyMap<String, String>())) return null
-        val version = Version((all.lastOrNull()?.id ?: 0) + 1, time, label, now)
-        write((all + version).takeLast(keep))
+        if (readable && now == (all.lastOrNull()?.files ?: emptyMap<String, String>())) return null
+        // The chat still names versions of an unreadable list, so the new ones never take their numbers.
+        val last = all.lastOrNull()?.id ?: if (readable) 0 else time
+        val version = Version(last + 1, time, label, now)
+        write((all + version).takeLast(keep), prune = readable)
         return version
     }
 
@@ -66,7 +84,13 @@ class Versions(private val folder: File, private val files: ProjectFiles, privat
     }
 
     /** The version to go back to when the change that made [id] is undone. */
-    fun before(id: Long): Long = list().lastOrNull { it.id < id }?.id ?: EMPTY
+    fun before(id: Long): Long {
+        val all = list()
+        val at = all.indexOfFirst { it.id == id }
+        if (at > 0) return all[at - 1].id
+        if (at == 0 && id == 1L) return EMPTY
+        throw FileRuleException("The version before that is no longer stored.")
+    }
 
     private fun store(bytes: ByteArray): String {
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
@@ -80,16 +104,23 @@ class Versions(private val folder: File, private val files: ProjectFiles, privat
         return hash
     }
 
-    private fun write(versions: List<Version>) {
+    private fun write(versions: List<Version>, prune: Boolean = true) {
         folder.mkdirs()
         val temp = File(folder, "versions.json.part")
         temp.writeText(AppJson.encodeToString(versions))
-        temp.renameTo(index)
-        val used = versions.flatMap { it.files.values }.toSet()
+        if (!temp.renameTo(index)) {
+            temp.delete()
+            throw FileRuleException("The versions index could not be saved.")
+        }
+        if (!prune) return
+        val used = versions.flatMap { it.files.values }.toMutableSet()
+        // What an unreadable list pointed at stays, so its copy can still bring the old versions back.
+        if (unreadable.isFile) HASH.findAll(unreadable.readText()).mapTo(used) { it.value }
         blobs.listFiles()?.filter { it.name !in used }?.forEach { it.delete() }
     }
 
     private companion object {
         const val EMPTY = 0L
+        val HASH = Regex("[0-9a-f]{64}")
     }
 }

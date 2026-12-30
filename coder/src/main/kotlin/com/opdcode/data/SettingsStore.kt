@@ -47,6 +47,11 @@ class SettingsStore(folder: File) {
 
     fun used(model: ModelRef) = update { it.copy(recents = (listOf(model) + (it.recents - model)).take(8)) }
 
+    /** Lets models that once said they cannot call tools try again: all of them, or those of one key. */
+    fun retryTools(keyId: String? = null) = update {
+        it.copy(withoutTools = if (keyId == null) emptySet() else it.withoutTools.filterNot { ref -> ref.keyId == keyId }.toSet())
+    }
+
     fun forgetKey(keyId: String) = update {
         it.copy(
             favourites = it.favourites.filter { ref -> ref.keyId != keyId },

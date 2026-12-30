@@ -116,6 +116,26 @@ class ToolsTest {
         assertTrue("a program that stops with an error is a failed step", broken.failed && "NameError" in broken.text)
     }
 
+    @Test fun `a program that deletes or renames files removes the old ones from the project`() {
+        agent.files.write("main.py", "pass")
+        agent.files.write("a.json", "{}")
+        agent.files.write("keep.txt", "keep")
+        agent.run = { _, _, _ ->
+            RunReport(
+                true, "", "finished without errors",
+                files = listOf(RunReport.MadeFile("b.json", "{\"new\":1}".toByteArray())),
+                removed = listOf("a.json", "../outside.txt", "missing.txt"),
+            )
+        }
+        val outcome = run("run_code", "path" to "main.py")
+        assertFalse(outcome.failed)
+        assertTrue(outcome.changedFiles)
+        assertFalse(agent.files.exists("a.json"))
+        assertTrue(agent.files.exists("keep.txt"))
+        assertEquals("{\"new\":1}", agent.files.readText("b.json"))
+        assertTrue("a.json" in outcome.text && "removed from the project" in outcome.text)
+    }
+
     @Test fun `only what the phone can run is run`() {
         agent.files.write("Main.kt", "fun main() {}")
         assertTrue("cannot run on this phone" in run("run_code", "path" to "Main.kt").text)

@@ -30,11 +30,14 @@ import com.opdapk.core.network.UriUploadSource
 import com.opdapk.core.network.UploadSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job as CoroutineJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -129,8 +132,10 @@ internal class LibraryViewModel(
     private val _projectsLoading = MutableStateFlow(false)
     val projectsLoading: StateFlow<Boolean> = _projectsLoading.asStateFlow()
 
-    private val _notice = MutableStateFlow<Notice?>(null)
-    val notice: StateFlow<Notice?> = _notice.asStateFlow()
+    private val noticeQueue = Channel<Notice>(Channel.BUFFERED)
+
+    /** One notice per action, in the order they finished; none replaces one still on screen. */
+    val notice: Flow<Notice> = noticeQueue.receiveAsFlow()
 
     private val _actionBusy = MutableStateFlow(false)
     val actionBusy: StateFlow<Boolean> = _actionBusy.asStateFlow()
@@ -778,12 +783,8 @@ internal class LibraryViewModel(
         }
     }
 
-    fun dismissNotice() {
-        _notice.value = null
-    }
-
     fun notify(text: String) {
-        _notice.value = Notice(id = ++noticeCounter, text = text)
+        noticeQueue.trySend(Notice(id = ++noticeCounter, text = text))
     }
 
     private fun runAction(block: suspend () -> String) {

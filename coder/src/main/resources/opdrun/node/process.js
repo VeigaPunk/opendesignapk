@@ -2,7 +2,9 @@ import { exitCode, lines, writeErr, writeOut } from '/.opd/node/project.js';
 
 const started = performance.now();
 const process = {
-  argv: ['node', 'program'], env: {}, platform: 'browser', pid: 1, version: 'v22.0.0', versions: { node: '22.0.0' }, exitCode: undefined,
+  argv: ['node', 'program'], env: {}, platform: 'browser', pid: 1, version: 'v22.0.0', versions: { node: '22.0.0' },
+  get exitCode() { return exitCode.value ?? undefined; },
+  set exitCode(value) { exitCode.value = Number(value) || 0; },
   cwd: () => '/project',
   exit(code = process.exitCode ?? 0) {
     exitCode.value = Number(code) || 0;

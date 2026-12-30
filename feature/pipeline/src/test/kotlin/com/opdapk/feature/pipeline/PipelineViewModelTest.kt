@@ -5,11 +5,13 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
+import com.opdapk.core.model.ClipRange
 import com.opdapk.core.model.DraftFields
 import com.opdapk.core.model.DraftResponse
 import com.opdapk.core.model.ErrorCodes
 import com.opdapk.core.model.Job
 import com.opdapk.core.model.MetadataRequest
+import com.opdapk.core.model.PlanRequest
 import com.opdapk.core.model.Platform
 import com.opdapk.core.model.UploadRequest
 import com.opdapk.core.model.UploadSurface
@@ -180,6 +182,51 @@ class PipelineViewModelTest {
         vm.runUpload(execute = true)
         advanceUntilIdle()
         assertEquals(listOf("src-1", "src-1"), gateway.uploads.map { it.assetId })
+    }
+
+    @Test
+    fun aDryRunSendsAnOverLimitTitleUnchangedSoTheGatewayCanRefuseIt() = pipelineTest {
+        val limit = 128
+        val longTitle = "a".repeat(limit + 1)
+        val refusal = "title is ${longTitle.length} characters; Vimeo allows $limit"
+        val gateway = PipelineGateway(
+            onStart = { sent ->
+                val upload = sent.body as? UploadRequest
+                if (upload != null && (upload.title?.length ?: 0) > limit) {
+                    throw GatewayException(code = "invalid_request", message = refusal, httpStatus = 400)
+                }
+                succeeded(sent.route)
+            },
+        )
+        val vm = pipeline(gateway)
+        verify(vm, gateway)
+        vm.setTitle(longTitle)
+
+        vm.runUpload(execute = false)
+        advanceUntilIdle()
+
+        assertEquals(listOf(longTitle to false), gateway.uploads.map { it.title to it.execute })
+        assertEquals(refusal, vm.state.value.upload.message)
+        assertTrue(vm.state.value.upload.failed)
+
+        vm.runUpload(execute = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf(longTitle to false, longTitle to true), gateway.uploads.map { it.title to it.execute })
+    }
+
+    @Test
+    fun anUploadWithoutAMetadataDocumentStillSendsTheTypedDescription() = pipelineTest {
+        val gateway = PipelineGateway()
+        val vm = pipeline(gateway)
+        vm.setDescription("A dusk sail past the harbour")
+
+        vm.runUpload(execute = false)
+        advanceUntilIdle()
+
+        assertNull(gateway.uploads.single().metadataAssetId)
+        assertEquals("Harbour at dusk", gateway.uploads.single().title)
+        assertEquals("A dusk sail past the harbour", gateway.uploads.single().description)
     }
 
     @Test
@@ -580,17 +627,77 @@ class PipelineViewModelTest {
     }
 
     @Test
+    fun invalidClipOrPosterValuesAreRefusedBeforePlanOrRenderReachesTheGateway() = pipelineTest {
+        val gateway = PipelineGateway()
+        val vm = pipeline(gateway)
+
+        for (duration in listOf("", "0", "-2", "abc", "NaN", "Infinity")) {
+            vm.setClip(enabled = true, start = "0", duration = duration)
+            vm.runPlan()
+            vm.runRender()
+            advanceUntilIdle()
+            assertEquals("duration '$duration' must not reach the gateway", emptyList<String>(), gateway.routes())
+            assertEquals("A clip needs a start of 0 or more and a duration above 0.", vm.state.value.plan.message)
+            assertEquals("A clip needs a start of 0 or more and a duration above 0.", vm.state.value.render.message)
+            assertTrue(vm.state.value.plan.failed)
+            assertTrue(vm.state.value.render.failed)
+        }
+
+        vm.setClip(enabled = true, start = "1.5", duration = "5")
+        for (at in listOf("", "-1", "abc", "NaN", "Infinity")) {
+            vm.setPoster(enabled = true, at = at)
+            vm.runPlan()
+            vm.runRender()
+            advanceUntilIdle()
+            assertEquals("poster time '$at' must not reach the gateway", emptyList<String>(), gateway.routes())
+            assertEquals("A poster frame needs a time of 0 or more seconds.", vm.state.value.plan.message)
+            assertEquals("A poster frame needs a time of 0 or more seconds.", vm.state.value.render.message)
+        }
+
+        // Switched-off fields are not sent, so their text cannot block a valid whole-asset render.
+        vm.setClip(enabled = false, start = "0", duration = "")
+        vm.setPoster(enabled = false, at = "")
+        vm.runPlan()
+        vm.runRender()
+        advanceUntilIdle()
+        assertEquals(listOf("plan", "render"), gateway.routes())
+        val wholeAsset = gateway.sent.first { it.route == "plan" }.body as PlanRequest
+        assertNull(wholeAsset.clip)
+        assertNull(wholeAsset.posterAt)
+
+        // Switched on with valid values, both reach the gateway unchanged.
+        vm.setClip(enabled = true, start = "1.5", duration = "5")
+        vm.setPoster(enabled = true, at = "0")
+        vm.runPlan()
+        vm.runRender()
+        advanceUntilIdle()
+        assertEquals(listOf("plan", "render", "plan", "render"), gateway.routes())
+        val clipped = gateway.sent.last { it.route == "plan" }.body as PlanRequest
+        assertEquals(ClipRange(start = 1.5, duration = 5.0), clipped.clip)
+        assertEquals(0.0, clipped.posterAt ?: -1.0, 0.0)
+    }
+
+    @Test
     fun metadataIsSentOnlyWithATitleAndWellFormedChapters() = pipelineTest {
         val gateway = PipelineGateway()
         val vm = pipeline(gateway, title = "  ")
 
         vm.runMetadata()
         vm.setTitle("Harbour")
-        vm.setChapters("00:00 Intro\nlater Outro")
-        vm.runMetadata()
-        advanceUntilIdle()
-        assertEquals(emptyList<String>(), gateway.routes())
-        assertTrue(vm.state.value.metadata.failed)
+        for (chapters in listOf(
+            "00:00 Intro\nlater Outro",
+            "05:00 Late start",
+            "01:00 First\n00:30 Second",
+            "00:00 First\n00:00 Second",
+            "00:99 Bad seconds",
+            "00:00 Intro\n01:60 Bad minutes",
+        )) {
+            vm.setChapters(chapters)
+            vm.runMetadata()
+            advanceUntilIdle()
+            assertEquals(emptyList<String>(), gateway.routes())
+            assertTrue(vm.state.value.metadata.failed)
+        }
 
         vm.setChapters("00:00 Intro\n01:30 Outro")
         vm.setTags("sea, dusk,")

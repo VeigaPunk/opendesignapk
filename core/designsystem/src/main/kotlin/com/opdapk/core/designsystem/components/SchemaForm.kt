@@ -386,7 +386,8 @@ private fun SliderRow(
             enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = OpdSpacing.touchTarget),
+                .heightIn(min = OpdSpacing.touchTarget)
+                .semantics { contentDescription = field.title },
         )
         FieldSupport(error, field.description)
     }

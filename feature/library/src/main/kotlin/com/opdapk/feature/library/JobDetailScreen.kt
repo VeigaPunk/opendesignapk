@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +71,7 @@ internal fun JobDetailScreen(
 ) {
     val detail by vm.jobDetail.collectAsStateWithLifecycle()
     val actionBusy by vm.actionBusy.collectAsStateWithLifecycle()
+    val assets by vm.assets.collectAsStateWithLifecycle()
     var showCancel by rememberSaveable(jobId) { mutableStateOf(false) }
     var showRetry by rememberSaveable(jobId) { mutableStateOf(false) }
 
@@ -82,6 +84,7 @@ internal fun JobDetailScreen(
     val job = detail.job?.takeIf { it.id == jobId }
     val plan = job?.let { retryPlan(it) }
     val busy = actionBusy || detail.acting
+    val assetNames = remember(assets) { assets.associate { it.id to it.name } }
 
     Column(
         modifier = Modifier
@@ -94,6 +97,7 @@ internal fun JobDetailScreen(
                 job != null -> JobDetailContent(
                     job = job,
                     detail = detail,
+                    assetNames = assetNames,
                     busy = busy,
                     onOpenAsset = onOpenAsset,
                     onCancel = { showCancel = true },
@@ -135,6 +139,7 @@ internal fun JobDetailScreen(
             title = connectionText("Stop waiting for this job?", "Cancel this job?"),
             message = connectionText(cancelExplanation(job), STANDALONE_CANCEL),
             confirmLabel = connectionText("Stop waiting", "Cancel job"),
+            dismissLabel = connectionText("Keep waiting", "Keep running"),
             onConfirm = {
                 vm.cancelOpenJob()
                 showCancel = false
@@ -203,6 +208,7 @@ private fun JobDetailTopBar(job: Job?, onBack: () -> Unit) {
 private fun JobDetailContent(
     job: Job,
     detail: JobDetailState,
+    assetNames: Map<String, String>,
     busy: Boolean,
     onOpenAsset: (String) -> Unit,
     onCancel: () -> Unit,
@@ -286,21 +292,20 @@ private fun JobDetailContent(
 
         if (job.assetIds.isNotEmpty()) {
             SectionCard("Result") {
-                job.assetIds.forEach { assetId ->
+                job.assetIds.forEachIndexed { index, assetId ->
+                    val label = resultAssetLabel(assetNames[assetId], index)
+                    val description = if (label.startsWith("Open asset ")) label else "Open asset $label"
                     TextButton(
                         onClick = { onOpenAsset(assetId) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = OpdSpacing.touchTarget)
-                            .semantics {
-                                contentDescription = "Open asset ${assetId.ifBlank { "asset" }}"
-                            },
+                            .semantics { contentDescription = description },
                         contentPadding = PaddingValues(horizontal = OpdSpacing.sm),
                     ) {
                         Text(
-                            text = assetId.ifBlank { "Open asset" },
+                            text = label,
                             style = MaterialTheme.typography.bodyMedium,
-                            fontFamily = OpdFontFamily,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.fillMaxWidth(),
@@ -366,7 +371,7 @@ private fun JobDetailContent(
                     .fillMaxWidth()
                     .heightIn(min = OpdSpacing.touchTarget),
             ) {
-                Text("Stop waiting for this job")
+                Text(connectionText("Stop waiting for this job", "Cancel job"))
             }
         }
 
@@ -408,6 +413,10 @@ private fun JobDetailContent(
         }
     }
 }
+
+/** A result link's text: the file's name when it is loaded, otherwise its place in the list. */
+internal fun resultAssetLabel(name: String?, index: Int): String =
+    name?.takeIf { it.isNotBlank() } ?: "Open asset ${index + 1}"
 
 /** What a successful send-again does, in the same words the confirmation uses. */
 private fun sendAgainMessage(plan: RetryPlan.Available): String = when {
