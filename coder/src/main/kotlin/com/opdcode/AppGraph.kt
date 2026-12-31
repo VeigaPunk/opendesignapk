@@ -6,6 +6,8 @@ import com.opdapk.core.connect.Connections
 import com.opdapk.core.connect.Sealer
 import com.opdapk.core.connect.SignInDesk
 import com.opdapk.core.connect.android.GhCli
+import com.opdapk.core.connect.Transfers
+import com.opdapk.core.connect.android.TransferService
 import com.opdapk.core.connect.android.builtInClients
 import com.opdapk.core.connect.serviceClient
 import com.opdcode.connect.Cloud
@@ -69,7 +71,7 @@ class AppGraph(
     val covers = Covers({ context.assets.open("od/covers/$it.webp") }, projects)
     val connections = Connections("OPD Code", File(root, "connections"), cipher.sealer(), GhCli.find(context), builtInClients(), serviceHttp)
     val signIn = SignInDesk(connections, scope)
-    val cloud = Cloud(connections, projects, cache, scope)
+    val cloud = Cloud(connections, projects, cache, Transfers(scope) { TransferService.show(context, it) })
     val runs = RunManager(context, this)
 
     init {

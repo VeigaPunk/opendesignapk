@@ -23,6 +23,7 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * GitHub and Google Drive for the model, as far as the person has connected them. Looking around on
@@ -141,7 +142,7 @@ class ConnectTools(
     }
 
     private suspend fun find(words: String): ToolOutcome {
-        val arguments = JsonObject(mapOf("words" to kotlinx.serialization.json.JsonPrimitive(words)))
+        val arguments = JsonObject(mapOf("words" to JsonPrimitive(words)))
         look(if (words.isBlank()) "see what is there" else "search for “${words.take(80)}”")?.let { return it }
         val page = connections.drive.list(words)
         page.files.forEach { found[it.id] = it }

@@ -4,10 +4,12 @@ import com.opdapk.core.connect.Connections
 import com.opdapk.core.connect.DriveFile
 import com.opdapk.core.connect.GitHub
 import com.opdapk.core.connect.Media
+import com.opdapk.core.connect.Outcome
 import com.opdapk.core.connect.Problem
 import com.opdapk.core.connect.PushTarget
 import com.opdapk.core.connect.Repository
 import com.opdapk.core.connect.ServiceException
+import com.opdapk.core.connect.Transfers
 import com.opdapk.core.connect.Upload
 import com.opdcode.data.ProjectLinks
 import com.opdcode.data.ProjectStore
@@ -17,16 +19,8 @@ import com.opdcode.engine.files.ProjectPath
 import com.opdcode.engine.files.ProjectZip
 import com.opdcode.engine.preview.PreviewServer
 import java.io.File
-import java.io.IOException
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** What the person chose for a push. */
@@ -42,46 +36,17 @@ data class PushPlan(
     val overwrite: Boolean = false,
 )
 
-/** What came of a transfer. */
-class Outcome(val text: String, val link: String? = null, val projectId: String? = null)
-
-/** A transfer as the screens show it. */
-sealed interface Transfer {
-    class Running(val what: String, val share: Float? = null) : Transfer
-    class Done(val outcome: Outcome) : Transfer
-
-    /** [replaceable] when the only thing in the way is something newer or different on the other side. */
-    class Failed(val message: String, val replaceable: Boolean) : Transfer
-}
-
 /** Moves projects between this phone, GitHub and Google Drive. The screens and the model's tools both work through it. */
-class Cloud(private val connections: Connections, private val projects: ProjectStore, private val cache: File, private val scope: CoroutineScope) {
-    private val states = MutableStateFlow<Map<String, Transfer>>(emptyMap())
+class Cloud(private val connections: Connections, private val projects: ProjectStore, private val cache: File, val transfers: Transfers) {
 
-    /** By the name a screen gave its transfer. */
-    val transfers: StateFlow<Map<String, Transfer>> = states.asStateFlow()
-
-    /** Does [work] for as long as the app lives, also when the screen is closed. One at a time per [name]. */
-    fun start(name: String, what: String, work: suspend (progress: (Float) -> Unit) -> Outcome) {
-        if (states.value[name] is Transfer.Running) return
-        states.update { it + (name to Transfer.Running(what)) }
-        scope.launch(Dispatchers.IO) {
-            val end = try {
-                Transfer.Done(work { share -> states.update { it + (name to Transfer.Running(what, share)) } })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ServiceException) {
-                Transfer.Failed(e.message, e.problem == Problem.CONFLICT)
-            } catch (e: FileRuleException) {
-                Transfer.Failed(e.message.orEmpty(), false)
-            } catch (e: IOException) {
-                Transfer.Failed("The phone could not read or save the files: ${e.message}", false)
-            }
-            states.update { it + (name to end) }
+    /** Does [work] for as long as the app lives, also when the screen is closed. */
+    fun start(name: String, what: String, work: suspend (progress: (Float) -> Unit) -> Outcome) = transfers.start(name, what) { progress ->
+        try {
+            work(progress)
+        } catch (e: FileRuleException) {
+            throw ServiceException(Problem.INVALID, e.message.orEmpty(), sent = false)
         }
     }
-
-    fun forget(name: String) = states.update { it - name }
 
     fun links(projectId: String): ProjectLinks = projects.folder(projectId).links.read()
 
@@ -145,7 +110,7 @@ class Cloud(private val connections: Connections, private val projects: ProjectS
             folder.versions.save(version)
             then(project.id)
             val skipped = if (result.skipped.isEmpty()) "" else " ${result.skipped.size} with names this app cannot use were left out."
-            return Outcome("Brought in ${result.imported} files.$skipped", projectId = project.id)
+            return Outcome("Brought in ${result.imported} files.$skipped", opens = project.id)
         } catch (e: Exception) {
             projects.delete(project.id)
             throw e
@@ -159,7 +124,7 @@ class Cloud(private val connections: Connections, private val projects: ProjectS
         val name = connections.drive.download(file, copy, files.limits.file) { progress(share(it, file.size)) }
         val target = ProjectPath.normalise(path?.takeIf { it.isNotBlank() } ?: name.replace(Regex("[\\u0000-\\u001f\\u007f<>:\"|?*\\\\/]"), "-").trim(' ', '.').takeLast(100))
         copy.inputStream().use { files.write(target, it) }
-        Outcome("$target is in the project.", projectId = projectId)
+        Outcome("$target is in the project.", opens = projectId)
     }
 
     /** Saves the project as a zip in the app's own folder in Drive; the next time as a new version of it. */

@@ -16,8 +16,10 @@ class Media(
     val width: Int? = null,
     val height: Int? = null,
     val seconds: Double? = null,
+    /** For a file that is not on this phone yet. */
+    private val expected: Long? = null,
 ) {
-    val size: Long get() = file.length()
+    val size: Long get() = expected ?: file.length()
 }
 
 /** [length] bytes of [file] from [offset] on, streamed. [progress] hears how many bytes of the file are out. */

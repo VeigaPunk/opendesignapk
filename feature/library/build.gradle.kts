@@ -10,6 +10,12 @@ android {
         compose = true
         buildConfig = false
     }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        // Robolectric draws the pages for other services.
+        unitTests.isIncludeAndroidResources = true
+    }
+    sourceSets.getByName("test").kotlin.srcDir("../../core/connect/src/testShared/kotlin")
 }
 
 dependencies {
@@ -38,4 +44,11 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

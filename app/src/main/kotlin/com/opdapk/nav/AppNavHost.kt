@@ -30,6 +30,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.opdapk.accounts.AccountsViewModel
 import com.opdapk.accounts.RemoveOutcome
+import com.opdapk.core.connect.Service
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.components.LocalAccountNames
 import com.opdapk.core.designsystem.components.LocalStandaloneMode
@@ -53,6 +54,8 @@ import com.opdapk.onboarding.CloudKeyScreen
 import com.opdapk.onboarding.OnboardingScreen
 import com.opdapk.onboarding.PairingScreen
 import com.opdapk.settings.DevicesScreen
+import com.opdapk.settings.ConnectionScreen
+import com.opdapk.settings.ConnectionsScreen
 import com.opdapk.settings.SettingsScreen
 import com.opdapk.shell.OpdShell
 import com.opdapk.shell.openWebLink
@@ -328,6 +331,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                         onOpenDesignService = { nav.navigate(OpenDesignRoute) { launchSingleTop = true } },
                         onOpenIntegrations = { nav.navigate(IntegrationsRoute) { launchSingleTop = true } },
                         onOpenMemory = { nav.navigate(MemoryRoute) { launchSingleTop = true } },
+                        onOpenConnections = { nav.navigate(ConnectionsRoute) { launchSingleTop = true } },
                         onOpenMarketplace = { nav.navigate(MarketplaceRoute) { launchSingleTop = true } },
                     )
                 }
@@ -340,6 +344,19 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                         },
                         onMessage = { message -> snackbar.showMessage(message) },
                     )
+                }
+
+                composable<ConnectionsRoute> {
+                    ConnectionsScreen(
+                        onBack = dropUnlessResumed { nav.popBackStack() },
+                        onOpen = { service -> nav.navigate(ConnectionRoute(service.id)) { launchSingleTop = true } },
+                    )
+                }
+
+                composable<ConnectionRoute> { entry ->
+                    val back = dropUnlessResumed { nav.popBackStack() }
+                    val service = Service.of(entry.toRoute<ConnectionRoute>().service)
+                    if (service != null) ConnectionScreen(service, back) else LaunchedEffect(Unit) { back() }
                 }
 
                 composable<LicensesRoute> {

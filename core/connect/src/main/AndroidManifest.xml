@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- An upload or download the person started goes on while they look at another app. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application>
         <!-- Keeps the app listening for the end of a sign-in while the browser is in front. A sign-in
@@ -11,5 +14,9 @@
             android:name=".android.SignInService"
             android:exported="false"
             android:foregroundServiceType="shortService" />
+        <service
+            android:name=".android.TransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

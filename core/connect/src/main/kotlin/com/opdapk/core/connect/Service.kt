@@ -66,7 +66,7 @@ enum class Service(
 ) {
     GITHUB(
         "github", "GitHub", false, true, null, emptyList(),
-        "Push projects to your repositories, bring repositories in, and open pull requests.", "https://github.com/settings/tokens",
+        "Push files to your repositories under your own name.", "https://github.com/settings/tokens",
     ),
     DRIVE(
         "drive", "Google Drive", false, true, Registration.GOOGLE, emptyList(),

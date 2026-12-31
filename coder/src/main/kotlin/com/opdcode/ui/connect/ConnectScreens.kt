@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -24,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,25 +35,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.connect.GitHub
+import com.opdapk.core.connect.Outcome
+import com.opdapk.core.connect.Problem
 import com.opdapk.core.connect.Service
+import com.opdapk.core.connect.Transfer
 import com.opdapk.core.connect.ui.ConnectionList
 import com.opdapk.core.connect.ui.DrivePicker
 import com.opdapk.core.connect.ui.RepositoryPicker
 import com.opdapk.core.connect.ui.ServicePage
+import com.opdapk.core.connect.ui.SwitchRow
+import com.opdapk.core.connect.ui.TransferProgress
+import com.opdapk.core.connect.ui.isConnected
 import com.opdapk.core.connect.ui.rememberPhone
-import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.OpdSegmentedChoice
 import com.opdapk.core.designsystem.theme.OpdSpacing
-import com.opdcode.connect.Outcome
 import com.opdcode.connect.PushPlan
-import com.opdcode.connect.Transfer
 import com.opdcode.data.ProjectLinks
 import com.opdcode.ui.common.LocalGraph
 import com.opdcode.ui.common.LocalMessages
@@ -104,47 +100,7 @@ fun ConnectionScreen(service: Service, onBack: () -> Unit) {
 @Composable
 private fun Connected(service: Service, title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     val graph = LocalGraph.current
-    val connected by graph.connections.state.collectAsState()
-    LaunchedEffect(Unit) { graph.connections.load() }
-    if (connected?.account(service) != null) content() else Page(title, onBack) { ServicePage(service, graph.connections, graph.signIn, rememberPhone()) }
-}
-
-/** How a transfer goes, and what came of it. */
-@Composable
-private fun Progress(transfer: Transfer?) {
-    val phone = rememberPhone()
-    when (transfer) {
-        null -> Unit
-        is Transfer.Running -> Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-            Text(transfer.what, style = MaterialTheme.typography.titleMedium)
-            val share = transfer.share
-            if (share == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ share }, Modifier.fillMaxWidth())
-        }
-        is Transfer.Failed -> Text(
-            transfer.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-        is Transfer.Done -> OpdCard {
-            Column(Modifier.padding(OpdSpacing.lg).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(OpdSpacing.md)) {
-                Text(transfer.outcome.text, style = MaterialTheme.typography.titleMedium)
-                transfer.outcome.link?.let { link -> OutlinedButton(onClick = { phone.open(link) }, modifier = Modifier.heightIn(min = OpdSpacing.touchTarget)) { Text("Open it in the browser") } }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Choice(title: String, about: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.lg),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Quiet(about)
-        }
-        Switch(on, onCheckedChange = null, enabled = enabled)
-    }
+    if (isConnected(graph.connections, service) == true) content() else Page(title, onBack) { ServicePage(service, graph.connections, graph.signIn, rememberPhone()) }
 }
 
 @Composable
@@ -159,7 +115,7 @@ fun PushScreen(projectId: String, onBack: () -> Unit) = Connected(Service.GITHUB
     val graph = LocalGraph.current
     val project = remember(projectId) { graph.projects.get(projectId) } ?: return@Connected
     val name = "push $projectId"
-    val transfers by graph.cloud.transfers.collectAsState()
+    val transfers by graph.cloud.transfers.state.collectAsState()
     val transfer = transfers[name]
     val busy = transfer is Transfer.Running
     // Null until the last target was read from the disk; then the fields start with it.
@@ -205,23 +161,23 @@ fun PushScreen(projectId: String, onBack: () -> Unit) = Connected(Service.GITHUB
         OpdSegmentedChoice(listOf("New repository", "Existing one"), if (create) 0 else 1, { new = it == 0 })
         if (create) {
             Line("Name", newName, !busy, "It becomes ${GitHub.repositoryName(newName)} in your account") { newName = it }
-            Choice("Private", "Only you and people you invite can see it", private, !busy) { private = it }
+            SwitchRow("Private", "Only you and people you invite can see it", private, !busy) { private = it }
         } else {
             OutlinedButton(onClick = { picking = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(target ?: "Pick a repository") }
             if (target != null) {
                 Line("Branch", into, !busy, "A branch that does not exist yet is made. Leave it empty for the main one.") { branch = it.filterNot(Char::isWhitespace) }
-                Choice("Open a pull request", "When the branch is not the repository's main one", pullRequest, !busy) { pullRequest = it }
+                SwitchRow("Open a pull request", "When the branch is not the repository's main one", pullRequest, !busy) { pullRequest = it }
             }
         }
         OutlinedTextField(
             value = message, onValueChange = { message = it }, enabled = !busy, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6,
             label = { Text("What changed") }, placeholder = { Text("Update from OPD Code") }, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
         )
-        Progress(transfer)
+        TransferProgress(transfer, rememberPhone(), onCancel = null)
         Button(
             onClick = { push(overwrite = false) }, enabled = !busy && (if (create) newName.isNotBlank() else target != null), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         ) { Text(if (create) "Create it and push" else "Push") }
-        if (transfer is Transfer.Failed && transfer.replaceable && !create) {
+        if (transfer is Transfer.Failed && transfer.problem == Problem.CONFLICT && !create) {
             TextButton(onClick = { push(overwrite = true) }, modifier = Modifier.heightIn(min = OpdSpacing.touchTarget)) { Text("Replace them with the files on this phone") }
         }
         Quiet("Only files that changed are sent. Files that are in the repository but were never in this project stay as they are.")
@@ -234,12 +190,12 @@ fun SaveToDriveScreen(projectId: String, onBack: () -> Unit) = Connected(Service
     val graph = LocalGraph.current
     val project = remember(projectId) { graph.projects.get(projectId) } ?: return@Connected
     val name = "save $projectId"
-    val transfers by graph.cloud.transfers.collectAsState()
+    val transfers by graph.cloud.transfers.state.collectAsState()
     val transfer = transfers[name]
     Page("Save to Google Drive", onBack) {
         Text("${project.name}.zip", style = MaterialTheme.typography.titleMedium)
         Quiet("All files of the project go as one zip into the folder ${graph.connections.appName} in your Drive. The next time replaces it, and Drive keeps the older versions for 30 days.")
-        Progress(transfer)
+        TransferProgress(transfer, rememberPhone()) { graph.cloud.transfers.forget(name) }
         Button(
             onClick = { graph.cloud.start(name, "Saving to Google Drive") { progress -> graph.cloud.saveToDrive(projectId, progress) } },
             enabled = transfer !is Transfer.Running, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
@@ -280,20 +236,20 @@ fun FromDriveScreen(projectId: String?, onOpen: (String) -> Unit, onBack: () -> 
 private fun Import(name: String, title: String, onOpen: (String) -> Unit, onBack: () -> Unit, picker: @Composable (Modifier) -> Unit) {
     val graph = LocalGraph.current
     val messages = LocalMessages.current
-    val transfers by graph.cloud.transfers.collectAsState()
+    val transfers by graph.cloud.transfers.state.collectAsState()
     val transfer = transfers[name]
     fun leave(outcome: Outcome) {
-        graph.cloud.forget(name)
+        graph.cloud.transfers.forget(name)
         messages(outcome.text)
-        outcome.projectId?.let(onOpen) ?: onBack()
+        outcome.opens?.let(onOpen) ?: onBack()
     }
     LaunchedEffect(transfer) { if (transfer is Transfer.Done) leave(transfer.outcome) }
     if (transfer == null) {
         Scaffold(topBar = { OpdBar(title, scrolled = false, onBack) }, contentWindowInsets = WindowInsets.safeDrawing) { padding -> picker(Modifier.padding(padding).imePadding()) }
     } else {
         Page(title, onBack) {
-            Progress(transfer)
-            if (transfer is Transfer.Failed) Button(onClick = { graph.cloud.forget(name) }, modifier = Modifier.heightIn(min = 52.dp)) { Text("Pick again") }
+            TransferProgress(transfer, rememberPhone()) { graph.cloud.transfers.forget(name) }
+            if (transfer is Transfer.Failed) Button(onClick = { graph.cloud.transfers.forget(name) }, modifier = Modifier.heightIn(min = 52.dp)) { Text("Pick again") }
         }
     }
 }

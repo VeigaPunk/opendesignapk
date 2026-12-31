@@ -15,7 +15,10 @@ import com.opdapk.core.connect.ServiceException
 import com.opdapk.core.connect.Services
 import com.opdapk.core.connect.Services.Companion.answer
 import com.opdapk.core.connect.NoSteps
+import com.opdapk.core.connect.Outcome
 import com.opdapk.core.connect.TestSealer
+import com.opdapk.core.connect.Transfer
+import com.opdapk.core.connect.Transfers
 import com.opdcode.data.ProjectStore
 import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.agent.ToolRunner
@@ -67,7 +70,7 @@ class CloudTest {
     private val connections by lazy {
         Connections("OPD Code", File(temp.root, "connections"), TestSealer, tool, mapOf(Registration.GOOGLE to AppClient("id", "secret")), services.http)
     }
-    private val cloud by lazy { Cloud(connections, projects, File(temp.root, "cache"), CoroutineScope(Dispatchers.Default)) }
+    private val cloud by lazy { Cloud(connections, projects, File(temp.root, "cache"), Transfers(CoroutineScope(Dispatchers.Default))) }
     private val project by lazy { projects.create("My site", null, null, null, ProjectKind.WEB).id }
     private val files get() = projects.folder(project).files
     private val repo = "api.github.com/repos/me/site"
@@ -147,7 +150,7 @@ class CloudTest {
         repository { remote }
         services.on("GET $repo/zipball/main") { zip("me-site-c1/site/index.html" to "<p>page</p>", "me-site-c1/site/old.js" to "old", "me-site-c1/.gitignore" to "node_modules") }
         val outcome = cloud.bringIn(Repository("me/site", true, "main", "", true))
-        val id = outcome.projectId!!
+        val id = outcome.opens!!
         val inside = projects.folder(id).files
         val paths = inside.list().map { it.path }
         assertEquals(remote.keys, paths.toSet())
@@ -195,13 +198,13 @@ class CloudTest {
 
     @Test fun `a transfer runs once, reports its end and says when it can be forced`() = runBlocking {
         cloud.start("a", "Working") { throw ServiceException(Problem.CONFLICT, "changed there") }
-        val end = withTimeout(5_000) { cloud.transfers.map { it["a"] }.first { it is Transfer.Failed } } as Transfer.Failed
+        val end = withTimeout(5_000) { cloud.transfers.state.map { it["a"] }.first { it is Transfer.Failed } } as Transfer.Failed
         assertEquals("changed there", end.message)
-        assertTrue(end.replaceable)
+        assertEquals(Problem.CONFLICT, end.problem)
         cloud.start("a", "Working") { Outcome("done") }
-        assertEquals("done", (withTimeout(5_000) { cloud.transfers.map { it["a"] }.first { it is Transfer.Done } } as Transfer.Done).outcome.text)
-        cloud.forget("a")
-        assertNull(cloud.transfers.value["a"])
+        assertEquals("done", (withTimeout(5_000) { cloud.transfers.state.map { it["a"] }.first { it is Transfer.Done } } as Transfer.Done).outcome.text)
+        cloud.transfers.forget("a")
+        assertNull(cloud.transfers.state.value["a"])
     }
 
     // The model's side.
