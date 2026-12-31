@@ -373,9 +373,10 @@ class CloudGatewayTest {
         cloud.on("POST /api/v1/media/images/generations", { MockResponse.Builder().onResponseStart(SocketEffect.Stall).build() })
         suspend fun interrupted(): String {
             val api = gateway()
+            val before = cloud.sent("POST /api/v1/media/images/generations").size
             val id = api.amrImage(image).id
-            val sent = cloud.sent("POST /api/v1/media/images/generations").size
-            withTimeout(5_000) { while (cloud.sent("POST /api/v1/media/images/generations").size == sent && sent == 0) kotlinx.coroutines.delay(5) }
+            // It has to have arrived, or it would be counted as sent again later.
+            withTimeout(5_000) { while (cloud.sent("POST /api/v1/media/images/generations").size == before) kotlinx.coroutines.delay(5) }
             withTimeout(5_000) { while (CloudStore(folder).job(id)?.sentAt == null) kotlinx.coroutines.delay(5) }
             api.close()
             return id
@@ -393,7 +394,7 @@ class CloudGatewayTest {
         val sentAgain = cloud.sent("POST /api/v1/media/images/generations").size
         key = "another-key-entirely"
         assertEquals(JobStatus.FAILED, resumed(gateway(), moved).status)
-        assertTrue(sentAgain in sent..sent + 1)
+        assertEquals(sent + 1, sentAgain)
         assertEquals(sentAgain, cloud.sent("POST /api/v1/media/images/generations").size)
     }
 
