@@ -280,7 +280,7 @@ private fun SignInForm(service: Service, connections: Connections, typed: Mutabl
     }
     val page = if (service == Service.GITHUB) NEW_TOKEN.takeIf { byHand || !withTool } else service.address.takeIf { fields.any { it.secret } }
     if (page != null) TextButton(onClick = { phone.open(page) }) { Text(if (service == Service.PEERTUBE) "Find a server" else "Get it at ${host(page)}") }
-    Quiet("What you enter is encrypted on this phone and goes only to ${registration?.label ?: service.label}.")
+    Quiet("Your sign-in is encrypted on this phone and goes only to ${registration?.label ?: service.label}.")
 }
 
 private const val CLIENT = "registration id"

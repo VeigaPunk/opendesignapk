@@ -76,6 +76,7 @@ class GhCliTest {
         }
         assertEquals("GitHub was not connected, because access was not allowed.", reason("failed to authenticate via web browser: This user has denied the request. (access_denied)").second)
         assertTrue(reason("""Post "https://github.com/login/device/code": dial tcp: lookup github.com: no such host""").second.startsWith("GitHub could not be reached"))
+        assertTrue(reason("""Post "https://github.com/login/device/code": net/http: TLS handshake timeout""").second.startsWith("GitHub could not be reached"))
         assertEquals("GitHub's tool says: something else", reason("X something else").second)
     }
 

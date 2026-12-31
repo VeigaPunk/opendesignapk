@@ -185,7 +185,7 @@ class GhCli(private val tool: File, private val home: File, private val limitMil
         private const val TEXT_LIMIT = 200_000
         private val CODE = Regex("\\b[A-Z0-9]{4}-[A-Z0-9]{4}\\b")
         private val PAGE = Regex("https://github\\.com/login/device\\S*")
-        private val OFFLINE = Regex("dial tcp|no such host|network is unreachable|connection refused|connection reset|i/o timeout|lookup ")
+        private val OFFLINE = Regex("dial tcp|no such host|network is unreachable|connection refused|connection reset|i/o timeout|handshake timeout|deadline exceeded|unexpected EOF|lookup ")
         private val EXPIRES = Regex("""^\s*expires_at:\s*"?([^"\s]+)""", RegexOption.MULTILINE)
 
         internal fun expiry(hosts: String): Long? = EXPIRES.find(hosts)?.groupValues?.get(1)?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
