@@ -96,7 +96,6 @@ class GhCliTest {
         val job = async { tool(hang).signIn { _, _ -> } }
         delay(700)
         withTimeout(5_000) { job.cancelAndJoin() }
-        delay(100)
         assertFalse(alive())
     }
 

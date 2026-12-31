@@ -11,8 +11,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.time.OffsetDateTime
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -141,6 +143,8 @@ class GhCli(private val tool: File, private val home: File, private val limitMil
             throw ServiceException(Problem.OFFLINE, "GitHub's tool did not finish in time. Check the connection and try again.")
         } finally {
             process.destroyForcibly()
+            // Its folder goes next, so it has to be gone and not only told to go.
+            withContext(NonCancellable + Dispatchers.IO) { process.waitFor(5, TimeUnit.SECONDS) }
         }
     }
 
