@@ -44,6 +44,9 @@ App:
 ./gradlew :app:assembleDebug testDebugUnitTest lintDebug
 ```
 
+This needs no `gh`: without `tools/gh/build.sh` a debug build signs in to GitHub with a token instead. Release builds
+need it, see `docs/RELEASING.md`.
+
 `lintDebug` runs on every module because `:app` depends on all of them; `abortOnError` is on, so a
 new lint error fails the build. `assembleRelease` additionally runs R8 and needs a
 `keystore.properties` at the repository root to sign (gitignored; see `README.md`).

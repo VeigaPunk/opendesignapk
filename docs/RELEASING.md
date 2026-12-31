@@ -56,8 +56,13 @@ a checklist, not a policy: each item names the command that proves it.
 ## Cutting an APK
 
 ```sh
+tools/gh/build.sh      # GitHub's command line tool for phones; needs Go and an Android NDK
 ./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug
 ```
+
+- `tools/gh/build.sh` puts `libgh.so` for arm64 and its licences into `core/connect/gh`, which is ignored by git. A release
+  build stops without them. To take a newer version, change `VERSION` and `SUM` there, the rows in both `Licenses.kt` and in
+  `NOTICE`; the licence tests compare them.
 
 - `keystore.properties` stays local (gitignored). Without it the release artifact is
   `app-release-unsigned.apk`; with it the file is `app-release.apk`, so change the paths below to
