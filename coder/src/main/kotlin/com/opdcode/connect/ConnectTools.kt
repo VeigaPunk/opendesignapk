@@ -105,7 +105,7 @@ class ConnectTools(
         val words = arguments["arguments"].arr?.mapNotNull { it.text }.orEmpty().let { if (it.firstOrNull() == "gh") it.drop(1) else it }
         when (val verdict = GhRules.verdict(words)) {
             is GhVerdict.Refused -> return ToolOutcome("Not run. ${verdict.reason}", true, ToolRunner.summaryOf("gh", arguments, failed = true))
-            GhVerdict.Writes -> refusal("gh ${words.take(2).joinToString(" ")}", "Run this on GitHub as you?\n\ngh ${words.joinToString(" ", transform = ::quoted).take(1_500)}")?.let { return it }
+            GhVerdict.Writes -> refusal("gh ${words.take(2).joinToString(" ")}", "Run this on GitHub as you?\n\n${shown("gh ${words.joinToString(" ", transform = ::quoted)}")}")?.let { return it }
             GhVerdict.Reads -> Unit
         }
         val token = connections.fresh(Service.GITHUB).secret("token")
@@ -121,6 +121,9 @@ class ConnectTools(
         val text = if (output.length <= OUTPUT_LIMIT) output else output.take(OUTPUT_LIMIT) + "\n[… ${output.length - OUTPUT_LIMIT} characters left out. Ask for less with --limit, --json or --jq.]"
         return ToolOutcome(text.ifEmpty { if (result.worked) "Done, without any output." else "It failed without a reason (${result.code})." }, !result.worked, ToolRunner.summaryOf("gh", arguments, failed = !result.worked))
     }
+
+    /** Says how much is missing, so that nobody agrees to an end they did not see without knowing. */
+    private fun shown(command: String): String = if (command.length <= COMMAND_LIMIT) command else "${command.take(COMMAND_LIMIT)}\n[… and ${command.length - COMMAND_LIMIT} more characters]"
 
     private fun quoted(word: String): String = if (word.isNotEmpty() && word.all { it.isLetterOrDigit() || it in "-_./=:@#" }) word else "\"" + word.replace("\"", "\\\"") + "\""
 
@@ -173,5 +176,6 @@ class ConnectTools(
         const val YES = "Allow"
         const val NO = "Don't allow"
         const val OUTPUT_LIMIT = 24_000
+        const val COMMAND_LIMIT = 4_000
     }
 }
