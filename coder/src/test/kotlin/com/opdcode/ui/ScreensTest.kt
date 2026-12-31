@@ -216,6 +216,20 @@ class ScreensTest {
         assertEquals(Effort.MAX, graph.settings.settings.value.effort(model))
     }
 
+    @Test fun `Claude and GPT offer their effort too, with the steps the model has`() {
+        val claude = graph.keys.save(KeyDraft(null, "anthropic", "", Protocol.ANTHROPIC, provider.server.url("/").toString(), "sk-ant-0123456789abcdef"))
+        val gpt = graph.keys.save(KeyDraft(null, "openai", "", Protocol.RESPONSES, provider.server.url("/v1").toString(), "sk-proj-0123456789abcdef"))
+        assertEquals(Effort.entries.toList(), graph.efforts(ModelRef(claude.id, "claude-sonnet-5-6")))
+        assertEquals(emptyList<Effort>(), graph.efforts(ModelRef(gpt.id, "gpt-4.1")))
+        graph.settings.used(ModelRef(gpt.id, "gpt-5.1"))
+        show()
+        compose.onNodeWithText("Effort").performClick()
+        compose.onNodeWithText("Low").assertIsDisplayed()
+        compose.onNodeWithText("Max").assertDoesNotExist()
+        compose.onNodeWithText("High").performClick()
+        compose.onNodeWithText("High effort").assertIsDisplayed()
+    }
+
     private fun copy(text: String) {
         val context: Context = ApplicationProvider.getApplicationContext()
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", text))

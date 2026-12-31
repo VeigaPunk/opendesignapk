@@ -98,7 +98,8 @@ fun ChoiceChips(
         horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
     ) {
         Choice(model?.let { graph.models.find(it).name } ?: "Pick a model", "Model", model != null, enabled, onModel) { ChoiceIcon(Icons.Outlined.Memory) }
-        if (model != null && graph.takesEffort(model)) EffortChoice(model, enabled)
+        val efforts = model?.let(graph::efforts).orEmpty()
+        if (model != null && efforts.isNotEmpty()) EffortChoice(model, efforts, enabled)
         if (web) {
             Choice(look?.name ?: "Design system", "Design system", look != null, enabled, onSystem) {
                 if (look == null) ChoiceIcon(Icons.Outlined.Palette) else Swatches(look.swatches.takeLast(3), 16)
@@ -110,15 +111,15 @@ fun ChoiceChips(
 
 /** How long the model thinks. The menu names what each step is for, and Automatic sends nothing. */
 @Composable
-private fun EffortChoice(model: ModelRef, enabled: Boolean) {
+private fun EffortChoice(model: ModelRef, efforts: List<Effort>, enabled: Boolean) {
     val store = LocalGraph.current.settings
     val settings by store.settings.collectAsState()
-    val picked = settings.effort(model)
+    val picked = settings.effort(model)?.takeIf { it in efforts }
     var open by remember { mutableStateOf(false) }
     Box {
         Choice(picked?.let { "${it.label} effort" } ?: "Effort", "Effort", picked != null, enabled, { open = true }) { ChoiceIcon(Icons.Outlined.Psychology) }
         DropdownMenu(open, { open = false }) {
-            (listOf(null) + Effort.entries).forEach { effort ->
+            (listOf(null) + efforts).forEach { effort ->
                 DropdownMenuItem(
                     text = {
                         Column(Modifier.padding(vertical = OpdSpacing.xs)) {

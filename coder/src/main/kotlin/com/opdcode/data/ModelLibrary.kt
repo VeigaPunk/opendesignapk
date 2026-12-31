@@ -22,6 +22,8 @@ data class StoredModels(
     val fetched: List<ModelInfo> = emptyList(),
     /** Names the person typed themselves. */
     val typed: List<ModelInfo> = emptyList(),
+    /** What the app that saved the list could read from it. */
+    val format: Int = 0,
 )
 
 data class ModelList(
@@ -53,7 +55,7 @@ class ModelLibrary(private val folder: File, private val keys: KeyRing, private 
             val fetched = client.models(target).sortedWith(NEWEST_FIRST)
             change(key) { list ->
                 val typed = list.stored.typed.filter { typed -> fetched.none { it.id == typed.id } }
-                val stored = list.stored.copy(baseUrl = key.baseUrl, fetchedAt = System.currentTimeMillis(), fetched = fetched, typed = typed)
+                val stored = list.stored.copy(baseUrl = key.baseUrl, fetchedAt = System.currentTimeMillis(), fetched = fetched, typed = typed, format = FORMAT)
                 file(keyId).write(stored)
                 list.copy(stored = stored, loading = false)
             }
@@ -70,7 +72,7 @@ class ModelLibrary(private val folder: File, private val keys: KeyRing, private 
     fun isStale(keyId: String, now: Long = System.currentTimeMillis()): Boolean {
         val list = state.value[keyId] ?: return true
         val key = keys.keys.value.firstOrNull { it.id == keyId } ?: return false
-        return !list.loading && (list.stored.baseUrl != key.baseUrl || now - list.stored.fetchedAt > MAX_AGE_MILLIS)
+        return !list.loading && (list.stored.baseUrl != key.baseUrl || list.stored.format != FORMAT || now - list.stored.fetchedAt > MAX_AGE_MILLIS)
     }
 
     /** Remembers a name the provider's list does not have. */
@@ -119,6 +121,8 @@ class ModelLibrary(private val folder: File, private val keys: KeyRing, private 
     private fun file(keyId: String) = JsonFile(File(folder, "$keyId.json"), StoredModels.serializer()) { StoredModels() }
 
     private companion object {
+        /** Counts up when more is read from the lists, so that one saved by an older version is fetched again. 1 added the effort levels. */
+        const val FORMAT = 1
         const val MAX_AGE_MILLIS = 24L * 60 * 60 * 1000
         val NEWEST_FIRST = compareByDescending<ModelInfo> { it.created ?: 0 }.thenBy { it.name.lowercase() }
     }

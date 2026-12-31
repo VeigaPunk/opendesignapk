@@ -13,6 +13,7 @@ import com.opdcode.engine.net.text
 import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.provider.ModelPage
 import com.opdcode.engine.provider.Target
+import com.opdcode.engine.provider.effort
 import java.util.TreeMap
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
@@ -56,6 +57,7 @@ object AnthropicProtocol : ChatProtocol {
                     put("display", "summarized")
                 }
             }
+            target.effort(request.model, request.effort)?.let { putJsonObject("output_config") { put("effort", it) } }
             if (request.tools.isNotEmpty()) {
                 putJsonArray("tools") {
                     request.tools.forEach { tool ->
@@ -158,6 +160,7 @@ object AnthropicProtocol : ChatProtocol {
         val models = body.at("data").arr.orEmpty().mapNotNull { item ->
             val id = item.at("id").text ?: return@mapNotNull null
             val abilities = item.at("capabilities")
+            val effort = abilities.at("effort").obj
             ModelInfo(
                 id = id,
                 name = item.at("display_name").text ?: id,
@@ -167,6 +170,7 @@ object AnthropicProtocol : ChatProtocol {
                 vision = abilities.at("image_input", "supported").flag,
                 reasoning = abilities.at("thinking", "supported").flag,
                 adaptiveThinking = abilities.at("thinking", "types", "adaptive", "supported").flag == true,
+                efforts = effort?.filterValues { it.at("supported").flag == true }?.keys?.toList(),
             )
         }
         val more = body.at("has_more").flag == true

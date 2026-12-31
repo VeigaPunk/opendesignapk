@@ -15,6 +15,8 @@ import com.opdcode.engine.net.text
 import com.opdcode.engine.reasoning
 import com.opdcode.engine.text
 import com.opdcode.engine.usage
+import com.opdcode.engine.provider.Effort
+import com.opdcode.engine.provider.ModelInfo
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -102,5 +104,18 @@ class ResponsesProtocolTest {
         assertEquals(ErrorKind.RATE_LIMITED, provider.chat(target).error().kind)
         provider.stream("""{"type":"response.output_text.delta","output_index":0,"delta":"Hal"}""")
         assertTrue(provider.chat(target).error().transient)
+    }
+
+    @Test fun `an effort is sent to the models that take it`() {
+        fun sent(id: String, effort: Effort?): String? {
+            provider.stream("""{"type":"response.completed","response":{"status":"completed"}}""")
+            provider.chat(target, ask("hi", ModelInfo(id)).copy(effort = effort))
+            return provider.next().json().at("reasoning", "effort").text
+        }
+        assertEquals("max", sent("gpt-6.3-astra", Effort.MAX))
+        assertEquals("xhigh", sent("gpt-5.4", Effort.MAX))
+        assertNull(sent("gpt-5.4-pro", Effort.LOW))
+        assertNull(sent("gpt-4.1", Effort.HIGH))
+        assertNull(sent("gpt-6.3-astra", null))
     }
 }

@@ -14,7 +14,7 @@ import com.opdcode.engine.net.text
 import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.provider.Presets
-import com.opdcode.engine.provider.takesEffort
+import com.opdcode.engine.provider.efforts
 import com.opdcode.engine.reasoning
 import com.opdcode.engine.text
 import com.opdcode.engine.usage
@@ -68,13 +68,32 @@ class CompletionsProtocolTest {
         assertNull(effort("open-design", thinks, null))
         assertNull(effort("open-design", ModelInfo("plain"), Effort.MAX))
         assertNull(effort("mistral", thinks, Effort.MAX))
-        assertFalse("Claude goes through its own format", Presets.of("open-design").takesEffort(ModelInfo("claude-opus-5.6", reasoning = true)))
+        assertNull("not every model takes low", effort("zai", ModelInfo("glm-5.2"), Effort.LOW))
+        assertEquals("the highest level has two names", "xhigh", effort("xai", ModelInfo("grok-4.7"), Effort.MAX))
+        assertNull("a model the list says takes none", effort("open-design", thinks.copy(efforts = emptyList()), Effort.HIGH))
     }
 
     @Test fun `DeepSeek's list says which models take an effort`() {
         provider.answer(200, """{"data":[{"id":"deepseek-flash","effort":{"supported_levels":["low","high","max"],"default_level":"high"}},{"id":"plain"}]}""")
         val models = kotlinx.coroutines.runBlocking { provider.client.models(provider.target("deepseek")) }
         assertEquals(listOf(true, null), models.map { it.reasoning })
+    }
+
+    @Test fun `each list names its levels in its own way`() {
+        fun levels(preset: String, item: String): List<Effort> {
+            provider.answer(200, """{"data":[$item]}""")
+            val model = kotlinx.coroutines.runBlocking { provider.client.models(provider.target(preset)) }.single()
+            return Presets.of(preset).efforts(model)
+        }
+        val all = Effort.entries.toList()
+        assertEquals(all, levels("openrouter", """{"id":"a/b","reasoning":{"supported_efforts":["max","high","low","none"]}}"""))
+        assertEquals(all, levels("openrouter", """{"id":"a/b","reasoning":{"supported_efforts":null}}"""))
+        assertEquals(emptyList<Effort>(), levels("openrouter", """{"id":"openai/gpt-6.2-cyber","reasoning":{"mandatory":false}}"""))
+        assertEquals(all, levels("vercel", """{"id":"a/b","type":"language","reasoning_options":[{"type":"toggle"},{"type":"effort","values":["low","high","xhigh"]}]}"""))
+        assertEquals(emptyList<Effort>(), levels("vercel", """{"id":"a/b","type":"language","reasoning_options":[{"type":"budget_tokens"}]}"""))
+        assertEquals(listOf(Effort.HIGH, Effort.MAX), levels("opencode-go", """{"id":"b","capabilities":{"reasoning":{"supported":true,"effort":["high","max"]}}}"""))
+        assertEquals("omp pass names no levels", all, levels("omp-pass", """{"id":"anthropic/claude-opus-5.6","capabilities":["streaming","reasoning"]}"""))
+        assertEquals(emptyList<Effort>(), levels("custom-openai", """{"id":"claude-opus-5.6"}"""))
     }
 
     @Test fun `parallel calls are joined by index and echoed with DeepSeek's reasoning`() {

@@ -14,6 +14,7 @@ import com.opdcode.engine.provider.ModelFilter
 import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.provider.ModelPage
 import com.opdcode.engine.provider.Target
+import com.opdcode.engine.provider.effort
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonElement
@@ -53,9 +54,13 @@ object GeminiProtocol : ChatProtocol {
                     }
                 }
             }
-            if (request.model.reasoning == true) {
+            val effort = target.effort(request.model, request.effort)
+            if (request.model.reasoning == true || effort != null) {
                 putJsonObject("generationConfig") {
-                    putJsonObject("thinkingConfig") { put("includeThoughts", true) }
+                    putJsonObject("thinkingConfig") {
+                        put("includeThoughts", true)
+                        effort?.let { put("thinkingLevel", it) }
+                    }
                 }
             }
             putJsonArray("contents") { request.messages.forEach { content(it) } }

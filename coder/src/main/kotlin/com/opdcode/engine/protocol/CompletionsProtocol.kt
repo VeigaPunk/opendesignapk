@@ -13,10 +13,11 @@ import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.provider.ModelPage
 import com.opdcode.engine.provider.Protocol
 import com.opdcode.engine.provider.Target
-import com.opdcode.engine.provider.takesEffort
+import com.opdcode.engine.provider.effort
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -35,7 +36,7 @@ object CompletionsProtocol : ChatProtocol {
             put("model", request.model.id)
             put("stream", true)
             if (quirks.streamUsage) putJsonObject("stream_options") { put("include_usage", true) }
-            if (target.preset.takesEffort(request.model)) request.effort?.let { put("reasoning_effort", it.wire) }
+            target.effort(request.model, request.effort)?.let { put("reasoning_effort", it) }
             val limit = request.model.maxOutputTokens
             if (quirks.outputLimitField != null && limit != null) put(quirks.outputLimitField, minOf(limit, LARGEST_OUTPUT))
             putJsonArray("messages") {
@@ -160,7 +161,24 @@ object CompletionsProtocol : ChatProtocol {
             adaptiveThinking = ADAPTIVE_CLAUDE.containsMatchIn(id),
             protocol = if (presetId == "opencode-go") OPENCODE_FORMATS[item["recommended_api"].text] else null,
             created = item["created"].long,
+            efforts = efforts(item, presetId),
         )
+    }
+
+    /** The levels a list names for a model: none when it describes the reasoning without them, null when it says nothing. */
+    private fun efforts(item: JsonObject, presetId: String): List<String>? {
+        val reasoning = item["reasoning"].obj
+        val options = item["reasoning_options"].arr
+        val able = item.at("capabilities", "reasoning").obj
+        val listed = item.at("effort", "supported_levels") ?: able?.get("effort")
+            ?: options?.firstOrNull { it.at("type").text == "effort" }.at("values") ?: reasoning?.get("supported_efforts")
+        return when {
+            listed is JsonArray -> listed.mapNotNull { it.text }
+            // OpenRouter: null means that every level is accepted.
+            listed is JsonNull -> listOf("low", "high", "max")
+            reasoning != null || options != null || able != null || presetId == "openrouter" -> emptyList()
+            else -> null
+        }
     }
 
     /** Dollars per million tokens. Providers whose price unit is not documented get no price at all. */
