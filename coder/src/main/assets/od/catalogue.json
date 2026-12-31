@@ -579,6 +579,70 @@
    "origin": "Open Design (Apache-2.0)"
   },
   {
+   "id": "simple-deck",
+   "name": "Slide deck",
+   "category": "Slides and posters",
+   "description": "Full-screen slides to swipe through, with figures, quotes and a page counter. Opens in any browser.",
+   "starter": "Build an eight-slide pitch deck for an app that helps neighbours share tools: problem, idea, how it works, next step.",
+   "craft": [
+    "anti-ai-slop"
+   ],
+   "files": [
+    "assets/template.html",
+    "references/checklist.md",
+    "references/layouts.md"
+   ],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "kami-deck",
+   "name": "Paper slides",
+   "category": "Slides and posters",
+   "description": "Slides that look printed: parchment background, ink-blue accent and one serif weight. Good for a talk.",
+   "starter": "Build a ten-slide talk about how sourdough bread rises, for people who have never baked.",
+   "craft": [
+    "anti-ai-slop"
+   ],
+   "files": [],
+   "origin": "tw93/kami (MIT) via Open Design"
+  },
+  {
+   "id": "magazine-poster",
+   "name": "Magazine poster",
+   "category": "Slides and posters",
+   "description": "A page torn from a Sunday paper: an oversized headline, two columns and six numbered sections.",
+   "starter": "Design a newspaper-style poster that argues for walking to work, in six numbered sections.",
+   "craft": [
+    "anti-ai-slop"
+   ],
+   "files": [],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "motion-frames",
+   "name": "Motion title",
+   "category": "Motion and 3D",
+   "description": "One full-screen animated scene that loops: turning type, a drawn globe and drifting labels.",
+   "starter": "Design a looping animated title for a travel podcast, with type that turns around a drawn globe.",
+   "craft": [
+    "anti-ai-slop"
+   ],
+   "files": [],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
+   "id": "webgl-experience",
+   "name": "Live 3D scene",
+   "category": "Motion and 3D",
+   "description": "A full-screen scene drawn live by the graphics chip, with a title on top. It reacts to touch.",
+   "starter": "Build a full-screen WebGL scene of slow ocean waves at dusk that follow my finger, with a short title.",
+   "craft": [
+    "animation-discipline"
+   ],
+   "files": [],
+   "origin": "Open Design (Apache-2.0)"
+  },
+  {
    "id": "web-prototype-taste-editorial",
    "name": "Editorial page",
    "category": "Styles",

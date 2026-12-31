@@ -21,6 +21,7 @@ const CROPS = {
   'mobile-onboarding': [60, 30, 1080],
   'saas-landing': [0, 0, 1000],
   'pricing-page': [40, 60, 1020],
+  'motion-frames': [100, 130, 900],
 };
 
 (async () => {
