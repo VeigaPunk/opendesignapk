@@ -1,7 +1,7 @@
 {
-  "tag": "v0.3.2",
-  "title": "OPD Code 0.3.1 and OPD Studio 0.3.2",
-  "notes": "Both apps install over the versions you have and keep your keys, projects and pairing.\n\n## OPD Code 0.3.1\n\n- Switching between Chat, Preview and Code keeps the open file and unsaved edits, and saving asks first when the model changed the same file.\n- Files that a program deletes or renames are deleted in the project too.\n- Large zips are unpacked without filling the memory, and a failed import leaves nothing behind.\n- A damaged version history is kept as a copy instead of being wiped.\n- Deleting a project no longer freezes the screen.\n- JavaScript that has the word \"from\" in a text runs, and a program that sets an exit code is reported as failed.\n- After you change a key's address, models of the old server are no longer offered. **Try tools again** brings tools back for a model that refused them once.\n- The model picker no longer closes the app when two keys share a name.\n- New chat on an error card asks before it clears the conversation.\n\n## OPD Studio 0.3.2\n\n- Library previews that fail have **Try again**, and messages wait for each other instead of replacing one another.\n- Results of a job show their file names.\n- Chapter times, clips and poster frames are checked on screen before they are sent, and a dry run checks the title exactly as you typed it.\n- Previews of long videos are no longer cut off after two minutes, and video and sound pause when you leave the app.\n- The app notices when the gateway no longer accepts this device, and goes live again when it can.\n- Screen readers read only the page that is open.\n\n## iPhone\n\n`opd-code-0.3.1.ipa` and `opd-studio-0.3.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-studio-0.3.2-release.apk`: `0f2a0de85a53669598abac5f8a9ce4c63067418350d6f682e0bc355ec31b40d2`\n- `opd-code-0.3.1.apk`: `f8e63969aa9c2f52c519ebf97fd9b0085a8518c0f263cccf4c1dbc4c7c1ed1e4`\n- `opd-code-0.3.1.ipa`: `b73c0acd70b3d5a8cb5ee1cf2ffdfa6cf3fc7292a011ae431c958d0a2d8c25af`\n- `opd-studio-0.3.1.ipa`: `275c3cbde95de289b1d29da619af6081f8b9e823f70cfd2cad22a0168fc71507`\n",
+  "tag": "v0.4.0",
+  "title": "OPD Code 0.4.0 and OPD Studio 0.3.2",
+  "notes": "OPD Code installs over the version you have and keeps your keys, projects and chats.\n\n## OPD Code 0.4.0\n\n- **Effort.** A new chip next to the model sets how long it thinks: Low, High or Max, or the model's own default. Max lets the model think for as long as it wants, which can use more tokens. Some models, such as Kimi K3.2 Flash, already work close to that when nothing is set.\n- It appears for the reasoning models of Open Design and for DeepSeek, and is remembered for each model.\n- Nothing changes until you choose a level: requests then stay exactly as they were in 0.3.1.\n\n## OPD Studio\n\nOPD Studio stays at 0.3.2 for Android and 0.3.1 for iPhone. The files are here again so that this page has every download.\n\n## iPhone\n\n`opd-code-0.4.0.ipa` and `opd-studio-0.3.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.4.0.apk`: `485db2981af9a81c595a58f6f805346620b6b220b77c71f97cac06f0bbf5456f`\n- `opd-studio-0.3.2-release.apk`: `0f2a0de85a53669598abac5f8a9ce4c63067418350d6f682e0bc355ec31b40d2`\n- `opd-code-0.4.0.ipa`: `59784af91c82f44a9d5d429d4988b6d41e014b15f425541fa26f9cf09c9bdb4e`\n- `opd-studio-0.3.1.ipa`: `275c3cbde95de289b1d29da619af6081f8b9e823f70cfd2cad22a0168fc71507`\n",
   "files": [
     {
       "name": "opd-studio-0.3.2-release.apk",
@@ -10,18 +10,18 @@
       "sha256": "0f2a0de85a53669598abac5f8a9ce4c63067418350d6f682e0bc355ec31b40d2"
     },
     {
-      "name": "opd-code-0.3.1.apk",
+      "name": "opd-code-0.4.0.apk",
       "branch": "downloads",
-      "path": "opd-code-0.3.1.apk",
-      "sha256": "f8e63969aa9c2f52c519ebf97fd9b0085a8518c0f263cccf4c1dbc4c7c1ed1e4"
+      "path": "opd-code-0.4.0.apk",
+      "sha256": "485db2981af9a81c595a58f6f805346620b6b220b77c71f97cac06f0bbf5456f"
     }
   ],
   "ipas": [
     {
-      "run": 52835794381,
+      "run": 52979605172,
       "artifact": "opd-code-ipa",
-      "name": "opd-code-0.3.1.ipa",
-      "sha256": "b73c0acd70b3d5a8cb5ee1cf2ffdfa6cf3fc7292a011ae431c958d0a2d8c25af"
+      "name": "opd-code-0.4.0.ipa",
+      "sha256": "59784af91c82f44a9d5d429d4988b6d41e014b15f425541fa26f9cf09c9bdb4e"
     },
     {
       "run": 52835794381,
