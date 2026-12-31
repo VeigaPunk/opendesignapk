@@ -4,6 +4,7 @@ import com.opdcode.engine.ProviderServer
 import com.opdcode.engine.agent.ChatLog
 import com.opdcode.engine.agent.Turn
 import com.opdcode.engine.net.ErrorKind
+import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.provider.Protocol
 import java.io.File
@@ -100,6 +101,21 @@ class StoresTest {
         assertEquals(listOf(a, b), SettingsStore(temp.root).settings.value.recents)
         store.forgetKey("k")
         assertEquals(Settings(recents = listOf(b)), store.settings.value)
+    }
+
+    @Test fun `an effort belongs to one model of one key and goes with the key`() {
+        val store = SettingsStore(temp.root)
+        val a = ModelRef("k", "a")
+        val b = ModelRef("other", "a")
+        store.setEffort(a, Effort.HIGH)
+        store.setEffort(a, Effort.MAX)
+        store.setEffort(b, Effort.LOW)
+        val again = SettingsStore(temp.root)
+        assertEquals(listOf(Effort.MAX, Effort.LOW), listOf(a, b).map(again.settings.value::effort))
+        again.setEffort(b, null)
+        assertNull(again.settings.value.effort(b))
+        again.forgetKey("k")
+        assertEquals(Settings(), again.settings.value)
     }
 
     @Test fun `projects survive a restart and leave nothing behind`() {

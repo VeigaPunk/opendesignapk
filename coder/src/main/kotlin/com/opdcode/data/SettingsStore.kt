@@ -1,5 +1,6 @@
 package com.opdcode.data
 
+import com.opdcode.engine.provider.Effort
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +15,9 @@ enum class ThemeMode { DARK, LIGHT, SYSTEM }
 data class ModelRef(val keyId: String, val modelId: String)
 
 @Serializable
+data class ModelEffort(val model: ModelRef, val effort: Effort)
+
+@Serializable
 data class Settings(
     val theme: ThemeMode = ThemeMode.DARK,
     /** The whole interface in the code font. */
@@ -23,9 +27,13 @@ data class Settings(
     val recents: List<ModelRef> = emptyList(),
     /** Models that answered that they cannot call tools. */
     val withoutTools: Set<ModelRef> = emptySet(),
+    /** How long a model thinks, for the models whose effort the person has picked. */
+    val efforts: List<ModelEffort> = emptyList(),
     /** The system permission dialog is shown at most once by this app. */
     val askedForNotifications: Boolean = false,
-)
+) {
+    fun effort(model: ModelRef): Effort? = efforts.firstOrNull { it.model == model }?.effort
+}
 
 class SettingsStore(folder: File) {
     private val file = JsonFile(File(folder, "settings.json"), Settings.serializer()) { Settings() }
@@ -47,6 +55,11 @@ class SettingsStore(folder: File) {
 
     fun used(model: ModelRef) = update { it.copy(recents = (listOf(model) + (it.recents - model)).take(8)) }
 
+    /** Null goes back to what the provider does by itself. */
+    fun setEffort(model: ModelRef, effort: Effort?) = update {
+        it.copy(efforts = it.efforts.filter { set -> set.model != model } + listOfNotNull(effort?.let { ModelEffort(model, effort) }))
+    }
+
     /** Lets models that once said they cannot call tools try again: all of them, or those of one key. */
     fun retryTools(keyId: String? = null) = update {
         it.copy(withoutTools = if (keyId == null) emptySet() else it.withoutTools.filterNot { ref -> ref.keyId == keyId }.toSet())
@@ -57,6 +70,7 @@ class SettingsStore(folder: File) {
             favourites = it.favourites.filter { ref -> ref.keyId != keyId },
             recents = it.recents.filter { ref -> ref.keyId != keyId },
             withoutTools = it.withoutTools.filter { ref -> ref.keyId != keyId }.toSet(),
+            efforts = it.efforts.filter { set -> set.model.keyId != keyId },
         )
     }
 }

@@ -11,7 +11,10 @@ import com.opdcode.engine.net.arr
 import com.opdcode.engine.net.at
 import com.opdcode.engine.net.obj
 import com.opdcode.engine.net.text
+import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.ModelInfo
+import com.opdcode.engine.provider.Presets
+import com.opdcode.engine.provider.takesEffort
 import com.opdcode.engine.reasoning
 import com.opdcode.engine.text
 import com.opdcode.engine.usage
@@ -51,6 +54,27 @@ class CompletionsProtocolTest {
         val body = provider.next().json()
         assertEquals("true", body.at("stream_options", "include_usage").text)
         assertEquals("system", body.at("messages").arr!![0].at("role").text)
+    }
+
+    @Test fun `an effort is sent once it is picked, and only where the provider takes one`() {
+        fun effort(preset: String, model: ModelInfo, effort: Effort?): String? {
+            provider.stream(delta("""{"content":"ok"}""", "stop"), "[DONE]")
+            provider.chat(provider.target(preset), ask("hi", model).copy(effort = effort))
+            return provider.next().json().at("reasoning_effort").text
+        }
+        val thinks = ModelInfo("deepseek-v4.1-flash-1214", reasoning = true)
+        assertEquals("max", effort("open-design", thinks, Effort.MAX))
+        assertEquals("low", effort("deepseek", thinks, Effort.LOW))
+        assertNull(effort("open-design", thinks, null))
+        assertNull(effort("open-design", ModelInfo("plain"), Effort.MAX))
+        assertNull(effort("mistral", thinks, Effort.MAX))
+        assertFalse("Claude goes through its own format", Presets.of("open-design").takesEffort(ModelInfo("claude-opus-5.6", reasoning = true)))
+    }
+
+    @Test fun `DeepSeek's list says which models take an effort`() {
+        provider.answer(200, """{"data":[{"id":"deepseek-flash","effort":{"supported_levels":["low","high","max"],"default_level":"high"}},{"id":"plain"}]}""")
+        val models = kotlinx.coroutines.runBlocking { provider.client.models(provider.target("deepseek")) }
+        assertEquals(listOf(true, null), models.map { it.reasoning })
     }
 
     @Test fun `parallel calls are joined by index and echoed with DeepSeek's reasoning`() {

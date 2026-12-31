@@ -254,7 +254,7 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
 
         usingKey = ref.keyId
         val end = try {
-            withContext(Dispatchers.IO) { loop.run(LoopSetup(target.forModel(model), model, prompt(true), prompt(false), useTools), host) }
+            withContext(Dispatchers.IO) { loop.run(LoopSetup(target.forModel(model), model, prompt(true), prompt(false), useTools, graph.settings.settings.value.effort(ref)), host) }
         } finally {
             // A stopped run has cost something too.
             graph.refreshUsage(ref.keyId)

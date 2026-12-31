@@ -2,6 +2,7 @@ package com.opdcode.engine.protocol
 
 import com.opdcode.engine.net.ApiError
 import com.opdcode.engine.net.SseEvent
+import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.provider.ModelPage
 import com.opdcode.engine.provider.Protocol
@@ -39,6 +40,8 @@ data class ChatRequest(
     val system: String,
     val messages: List<Message>,
     val tools: List<ToolSpec> = emptyList(),
+    /** Null leaves the choice to the provider. */
+    val effort: Effort? = null,
 )
 
 @Serializable

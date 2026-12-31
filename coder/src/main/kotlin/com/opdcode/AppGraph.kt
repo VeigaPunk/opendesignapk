@@ -6,6 +6,7 @@ import com.opdcode.data.Covers
 import com.opdcode.data.KeyRing
 import com.opdcode.data.KeystoreSecretCipher
 import com.opdcode.data.ModelLibrary
+import com.opdcode.data.ModelRef
 import com.opdcode.data.ProjectStore
 import com.opdcode.data.SecretCipher
 import com.opdcode.data.SettingsStore
@@ -15,6 +16,8 @@ import com.opdcode.engine.agent.PreviewChecker
 import com.opdcode.engine.assets.Catalogue
 import com.opdcode.engine.net.ProviderClient
 import com.opdcode.engine.preview.PreviewServer
+import com.opdcode.engine.provider.Protocol
+import com.opdcode.engine.provider.takesEffort
 import com.opdcode.run.RunManager
 import com.opdcode.run.WebViewChecker
 import java.io.File
@@ -70,6 +73,10 @@ class AppGraph(
     fun refreshUsage(keyId: String, olderThan: Long = 0) {
         scope.launch(Dispatchers.IO) { usage.refresh(keyId, olderThan) }
     }
+
+    /** Whether the person can pick how long this model thinks. */
+    fun takesEffort(model: ModelRef): Boolean =
+        keys.keys.value.firstOrNull { it.id == model.keyId }?.let { it.protocol == Protocol.CHAT && it.preset.takesEffort(models.find(model)) } == true
 
     fun deleteKey(keyId: String) {
         keys.delete(keyId)

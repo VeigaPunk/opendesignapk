@@ -13,6 +13,7 @@ import com.opdcode.engine.protocol.StopReason
 import com.opdcode.engine.protocol.TokenUsage
 import com.opdcode.engine.protocol.ToolCall
 import com.opdcode.engine.protocol.argumentsObject
+import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.provider.Protocol
 import com.opdcode.engine.provider.Target
@@ -56,6 +57,7 @@ data class LoopSetup(
     /** The same project choices with file blocks instead of tools, for models that cannot call them. */
     val systemWithoutTools: String,
     val useTools: Boolean,
+    val effort: Effort? = null,
 )
 
 sealed interface LoopEnd {
@@ -272,9 +274,9 @@ class AgentLoop(
         )
         val messages = view.messages(host.log)
         return if (state.useTools) {
-            ChatRequest(state.setup.model, state.setup.system, messages, Tools.all)
+            ChatRequest(state.setup.model, state.setup.system, messages, Tools.all, state.setup.effort)
         } else {
-            ChatRequest(state.setup.model, state.setup.systemWithoutTools, withCurrentFiles(messages))
+            ChatRequest(state.setup.model, state.setup.systemWithoutTools, withCurrentFiles(messages), effort = state.setup.effort)
         }
     }
 
