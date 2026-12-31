@@ -103,6 +103,8 @@ class Drive(http: OkHttpClient, private val token: suspend () -> String) {
         val about = buildJsonObject {
             put("name", media.name)
             if (replace == null && folder != null) put("parents", buildJsonArray { add(JsonPrimitive(folder)) })
+            // A new version of a file in the bin would stay in there unseen.
+            if (replace != null) put("trashed", false)
         }
         val url = if (replace == null) "$UPLOAD/files" else "$UPLOAD/files/${segment(replace)}"
         val opened = api.call(

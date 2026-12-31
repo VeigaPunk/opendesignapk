@@ -2,6 +2,13 @@ package com.opdcode
 
 import android.content.Context
 import android.util.Log
+import com.opdapk.core.connect.Connections
+import com.opdapk.core.connect.Sealer
+import com.opdapk.core.connect.SignInDesk
+import com.opdapk.core.connect.android.GhCli
+import com.opdapk.core.connect.android.builtInClients
+import com.opdapk.core.connect.serviceClient
+import com.opdcode.connect.Cloud
 import com.opdcode.data.Covers
 import com.opdcode.data.KeyRing
 import com.opdcode.data.KeystoreSecretCipher
@@ -27,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
 
 /** Everything that lives as long as the app, built once by [CoderApplication]. */
 class AppGraph(
@@ -34,6 +42,7 @@ class AppGraph(
     cipher: SecretCipher = KeystoreSecretCipher(),
     val client: ProviderClient = ProviderClient(),
     private val checker: (PreviewServer) -> PreviewChecker = { WebViewChecker(context, it) },
+    serviceHttp: OkHttpClient = serviceClient(),
     val scope: CoroutineScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
             // A storage failure in one task must not reach Android's uncaught handler and kill every run.
@@ -42,6 +51,7 @@ class AppGraph(
     ),
 ) {
     private val root: File = context.filesDir
+    val cache: File = context.cacheDir
 
     val catalogue = Catalogue { path ->
         try {
@@ -57,6 +67,9 @@ class AppGraph(
     val usage = UsageBoard(root, keys, client)
     val projects = ProjectStore(File(root, "projects"))
     val covers = Covers({ context.assets.open("od/covers/$it.webp") }, projects)
+    val connections = Connections("OPD Code", File(root, "connections"), cipher.sealer(), GhCli.find(context), builtInClients(), serviceHttp)
+    val signIn = SignInDesk(connections, scope)
+    val cloud = Cloud(connections, projects, cache, scope)
     val runs = RunManager(context, this)
 
     init {
@@ -91,4 +104,10 @@ class AppGraph(
         val gone = projects.forget(projectId)
         scope.launch(Dispatchers.IO) { gone?.deleteRecursively() }
     }
+}
+
+/** The key that seals the provider keys seals the sign-ins too. */
+private fun SecretCipher.sealer() = object : Sealer {
+    override fun seal(plain: String): String = encrypt(plain)
+    override fun open(sealed: String): String? = decrypt(sealed)
 }

@@ -261,7 +261,7 @@ internal fun segment(text: String): String = URLEncoder.encode(text, "UTF-8").re
 
 internal fun bearer(token: String): Map<String, String> = mapOf("Authorization" to "Bearer $token")
 
-internal fun sizeText(bytes: Long): String = when {
+fun sizeText(bytes: Long): String = when {
     bytes >= 1_000_000_000 -> "${(bytes / 100_000_000) / 10.0} GB"
     bytes >= 1_000_000 -> "${bytes / 1_000_000} MB"
     bytes >= 1_000 -> "${bytes / 1_000} KB"

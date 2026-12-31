@@ -25,3 +25,6 @@ __pycache__/
 # Editor and OS droppings
 .DS_Store
 *.log
+# GitHub's command line tool as tools/gh/build.sh makes it, and the app registrations of a build
+/core/connect/gh/
+/connect.properties

@@ -85,6 +85,7 @@ class ToolRunner(
     private val preview: PreviewChecker,
     private val asker: Asker,
     private val runner: CodeRunner,
+    private val extra: ExtraTools? = null,
 ) {
     suspend fun run(call: ToolCall): ToolOutcome {
         val arguments = call.argumentsObject()
@@ -101,7 +102,8 @@ class ToolRunner(
                 "check_preview" -> checkPreview(arguments)
                 "run_code" -> runCode(arguments)
                 "ask_user" -> askUser(arguments)
-                else -> failed("There is no tool ${call.name}. Use one of: ${Tools.all.joinToString { it.name }}.", "Unknown tool ${call.name}")
+                else -> extra?.run(call.name, arguments)
+                    ?: failed("There is no tool ${call.name}. Use one of: ${(Tools.all + extra?.specs.orEmpty()).joinToString { it.name }}.", "Unknown tool ${call.name}")
             }
         } catch (e: FileRuleException) {
             failed(e.message.orEmpty(), summaryOf(call.name, arguments, failed = true))
@@ -281,6 +283,11 @@ class ToolRunner(
                 "check_preview" -> Triple("Checked", "Checking", "check") to "the preview"
                 "run_code" -> Triple("Ran", "Running", "run") to arg("path")
                 "ask_user" -> Triple("Asked", "Asking", "ask") to "you a question"
+                "gh" -> Triple("Ran", "Running", "run") to "gh " + arguments?.get("arguments").arr.orEmpty().mapNotNull { it.text }.joinToString(" ").take(60)
+                "github_push" -> Triple("Pushed to", "Pushing to", "push to") to (arguments?.get("repository").text ?: "GitHub")
+                "drive_find" -> Triple("Searched for", "Searching for", "search for") to "“${arguments?.get("words").text.orEmpty()}” in Drive"
+                "drive_import" -> Triple("Brought in", "Bringing in", "bring in") to arg("path") + " from Drive"
+                "drive_save" -> Triple("Saved", "Saving", "save") to (arguments?.get("path").text?.takeIf { it.isNotBlank() } ?: "the project") + " to Drive"
                 else -> Triple("Used", "Using", "use") to name
             }.let { (verbs, what) -> Triple("${verbs.first} $what", "${verbs.second} $what", "Could not ${verbs.third} $what") }
             return if (failed) could else if (running) doing else done

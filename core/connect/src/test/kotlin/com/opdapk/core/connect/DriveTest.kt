@@ -107,7 +107,7 @@ class DriveTest {
         val media = media(0)
         receive(0)
         assertEquals("9", drive.save(media, "folder-1", replace = "old").id)
-        assertEquals("""{"name":"clip.mp4"}""", services.last("PATCH $upload/old").text)
+        assertEquals("""{"name":"clip.mp4","trashed":false}""", services.last("PATCH $upload/old").text)
     }
 
     @Test fun neverSendsAFileToAnAddressOutsideGoogle() = runBlocking {

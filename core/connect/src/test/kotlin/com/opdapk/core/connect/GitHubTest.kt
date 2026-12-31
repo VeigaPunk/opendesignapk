@@ -106,6 +106,18 @@ class GitHubTest {
         assertEquals(1, github.push(target, "main", "Update", listOf(index), overwrite = true).changed)
     }
 
+    @Test fun aFirstPushReplacesNothingByItself() = runBlocking {
+        prepare()
+        val files = listOf(file("README.md", "mine"), file("index.html", "x"))
+        try {
+            github.push(PushTarget("me/site", "main"), "main", "First", files)
+            fail("pushed")
+        } catch (e: ServiceException) {
+            assertEquals("README.md is already in me/site with other content.", e.message)
+        }
+        assertEquals(2, github.push(PushTarget("me/site", "main"), "main", "First", files, overwrite = true).changed)
+    }
+
     @Test fun aFileNobodyTouchedIsNoConflict() = runBlocking {
         prepare()
         val index = file("index.html", "mine")

@@ -71,6 +71,8 @@ android {
         localeFilters.add("en")
     }
 
+    sourceSets.getByName("test").kotlin.srcDir("../core/connect/src/testShared/kotlin")
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         // Robolectric tests read the app manifest, the theme and the string resources.
@@ -84,6 +86,12 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // GitHub's command line tool is a program, and Android only starts one that lies on the phone as a file.
+            useLegacyPackaging = true
+            // It has no symbols to strip, and untouched it stays the file that tools/gh/build.sh made.
+            keepDebugSymbols.add("**/libgh.so")
+        }
         resources {
             // Coroutine debug probes are only read by kotlinx-coroutines-debug, which is not packaged.
             excludes.add("/DebugProbesKt.bin")
@@ -158,6 +166,8 @@ tasks.withType<Test>().configureEach {
 dependencies {
     // Theme, type and shared components. It brings :core:model along; nothing here uses that.
     implementation(project(":core:designsystem"))
+    // GitHub and Google Drive.
+    implementation(project(":core:connect"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

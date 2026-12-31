@@ -86,8 +86,8 @@ class GitHub(http: OkHttpClient, private val token: suspend () -> String) {
     /**
      * Commits [files] on top of [target]'s branch, which is made from [base] when it does not exist yet.
      * Only what changed is sent. A file that this phone pushed before and no longer has is removed; any
-     * other file in the repository stays. A file that somebody else changed since the last push stops the
-     * push, unless [overwrite] is set.
+     * other file in the repository stays. A file that somebody else changed since the last push, or that was
+     * there before the first one, stops the push unless [overwrite] is set.
      */
     suspend fun push(target: PushTarget, base: String, message: String, files: List<Upload>, overwrite: Boolean = false): Pushed {
         val repo = "$API/repos/${checked(target.repository)}"
@@ -98,14 +98,19 @@ class GitHub(http: OkHttpClient, private val token: suspend () -> String) {
         val isNew = head == null
         if (head == null) head = head(repo, base) ?: throw ServiceException(Problem.NOT_FOUND, "There is no branch called $base in ${target.repository}.")
         val before = tree(repo, head)
-        if (!overwrite && target.files.isNotEmpty()) {
+        if (!overwrite) {
             val changed = (ids.keys + target.files.keys).filter { path ->
                 val there = before[path]
                 there != target.files[path] && there != ids[path] && (there != null || path in target.files)
             }.sorted()
             if (changed.isNotEmpty()) {
                 val named = changed.take(3).joinToString(", ") + if (changed.size > 3) " and ${changed.size - 3} more" else ""
-                throw ServiceException(Problem.CONFLICT, "$named changed on GitHub since your last push. Push again to replace that with what is on this phone.")
+                val why = when {
+                    target.files.isNotEmpty() -> "changed on GitHub since your last push."
+                    changed.size == 1 -> "is already in ${target.repository} with other content."
+                    else -> "are already in ${target.repository} with other content."
+                }
+                throw ServiceException(Problem.CONFLICT, "$named $why")
             }
         }
         val gone = target.files.keys.filter { it !in ids && it in before }
@@ -206,7 +211,7 @@ class GitHub(http: OkHttpClient, private val token: suspend () -> String) {
         private fun path(branch: String): String = branch.split('/').joinToString("/") { segment(it) }
 
         /** What git calls a file with this content. */
-        internal fun blobId(file: File): String {
+        fun blobId(file: File): String {
             val digest = MessageDigest.getInstance("SHA-1")
             digest.update("blob ${file.length()}\u0000".encodeToByteArray())
             FileInputStream(file).use { input ->
