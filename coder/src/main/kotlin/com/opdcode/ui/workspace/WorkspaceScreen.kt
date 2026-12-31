@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -98,6 +99,13 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
     var restyle by rememberSaveable { mutableStateOf<String?>(null) }
     var full by rememberSaveable { mutableStateOf(false) }
     var confirmingNewChat by rememberSaveable { mutableStateOf(false) }
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    // What was unticked, so that parts that arrive meanwhile are in the selection.
+    var unticked by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val items = remember(log, run.running) { chatItems(log ?: ChatLog(), run.running) }
+    val copyable = remember(items) { items.copyable() }
+    val ticked = copyable.filter { it.key !in unticked }
+    val copy = rememberCopy()
     val tabStates = rememberSaveableStateHolder()
     val images = imageNames.map { ImageRef(it, "image/jpeg") }
     val askForNotifications = rememberNotificationRequest()
@@ -166,8 +174,16 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
         ErrorFix.NEW_CHAT -> confirmingNewChat = true
     }
 
+    fun copyChat(parts: List<ChatItem>) {
+        if (copy(transcript(parts))) {
+            selecting = false
+            messages(if (parts.size == copyable.size) "The whole chat is copied" else if (parts.size == 1) "1 message copied" else "${parts.size} messages copied")
+        }
+    }
+
     val sharing = rememberSharing(session, project.name)
     BackHandler(enabled = tab != Tab.CHAT) { if (tab != Tab.PREVIEW || !controller.goBack()) tab = Tab.CHAT }
+    BackHandler(enabled = selecting && copyable.isNotEmpty() && tab == Tab.CHAT) { selecting = false }
     BackHandler(enabled = full) { if (!controller.goBack()) full = false }
 
     if (full && controller.page != null) {
@@ -178,6 +194,13 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
     Scaffold(
         topBar = {
             OpdBar(project.name, scrolled = false, onBack = navigator::back, small = true) {
+                if (copyable.isNotEmpty() && !selecting) {
+                    IconButton(onClick = {
+                        unticked = emptyList()
+                        selecting = true
+                        tab = Tab.CHAT
+                    }) { Icon(Icons.Outlined.SelectAll, contentDescription = "Select all messages") }
+                }
                 ProjectMenu(project.name, project.allowNetwork, busy = run.running, hasFiles = files.isNotEmpty(), sharing,
                     onRename = { name -> graph.projects.update(projectId) { it.copy(name = name) } },
                     onOpen = navigator::open, projectId = projectId,
@@ -185,6 +208,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                         graph.projects.update(projectId) { it.copy(allowNetwork = allowed) }
                         controller.load(revision)
                     },
+                    onCopyChat = if (copyable.isEmpty()) null else ({ copyChat(copyable) }),
                     onNewChat = { confirmingNewChat = true },
                     onDelete = {
                         navigator.reset(Screen.Projects)
@@ -198,12 +222,21 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
         val chat: @Composable (Modifier) -> Unit = { modifier ->
             Column(modifier.imePadding()) {
                 ChatPane(
-                    session, log ?: ChatLog(), run, graph.catalogue.template(project.template)?.starter, Modifier.weight(1f),
+                    session, items, run, graph.catalogue.template(project.template)?.starter, Modifier.weight(1f),
                     onStarter = { text = it }, onFix = { fix(it) },
                     onUndo = { turn -> session.undo(turn) { messages(it) } },
                     result = if (offers.isEmpty()) null else if (project.kind == ProjectKind.CODE) "Open it" else "See the page",
                     onResult = { tab = Tab.PREVIEW },
+                    selected = if (selecting) ticked.map { it.key }.toSet() else null,
+                    onSelect = { key -> unticked = if (key in unticked) unticked - key else unticked + key },
                 )
+                if (selecting && copyable.isNotEmpty()) {
+                    SelectionBar(
+                        ticked.size, copyable.size, onAll = { all -> unticked = if (all) emptyList() else copyable.map { it.key } },
+                        onCopy = { copyChat(ticked) }, onClose = { selecting = false },
+                    )
+                    return@Column
+                }
                 val model = remember(project.model, lists) { project.model?.let(graph.models::find) }
                 Composer(
                     session, run, text, { text = it }, images, { added -> imageNames = added.map { it.name } }, canSee = model != null && model.vision != false,
@@ -258,7 +291,10 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
             }
         }
     }
-    if (confirmingNewChat) ConfirmDialog("Start a new chat?", "The messages are cleared. Files and versions stay.", "Start new", { session.newChat() }, { confirmingNewChat = false })
+    if (confirmingNewChat) ConfirmDialog("Start a new chat?", "The messages are cleared. Files and versions stay.", "Start new", {
+        selecting = false
+        session.newChat()
+    }, { confirmingNewChat = false })
 }
 
 @Composable
@@ -282,7 +318,7 @@ private fun rememberSharing(session: com.opdcode.run.ProjectSession, name: Strin
 @Composable
 private fun ProjectMenu(
     name: String, allowNetwork: Boolean, busy: Boolean, hasFiles: Boolean, sharing: Sharing, onRename: (String) -> Unit, onOpen: (Screen) -> Unit, projectId: String,
-    onNetwork: (Boolean) -> Unit, onNewChat: () -> Unit, onDelete: () -> Unit,
+    onNetwork: (Boolean) -> Unit, onCopyChat: (() -> Unit)?, onNewChat: () -> Unit, onDelete: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -306,6 +342,7 @@ private fun ProjectMenu(
             entry("Versions") { onOpen(Screen.Versions(projectId)) }
             entry(if (allowNetwork) "Block network access" else "Allow network access", !busy) { if (allowNetwork) onNetwork(false) else allowing = true }
             HorizontalDivider()
+            entry("Copy the whole chat", onCopyChat != null) { onCopyChat?.invoke() }
             entry("New chat", !busy) { onNewChat() }
             entry("Rename") { renaming = true }
             entry("Delete project") { deleting = true }
