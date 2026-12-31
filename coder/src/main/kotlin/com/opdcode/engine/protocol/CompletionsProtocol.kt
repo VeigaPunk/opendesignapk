@@ -13,6 +13,7 @@ import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.provider.ModelPage
 import com.opdcode.engine.provider.Protocol
 import com.opdcode.engine.provider.Target
+import com.opdcode.engine.provider.takesEffort
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonElement
@@ -34,6 +35,7 @@ object CompletionsProtocol : ChatProtocol {
             put("model", request.model.id)
             put("stream", true)
             if (quirks.streamUsage) putJsonObject("stream_options") { put("include_usage", true) }
+            if (target.preset.takesEffort(request.model)) request.effort?.let { put("reasoning_effort", it.wire) }
             val limit = request.model.maxOutputTokens
             if (quirks.outputLimitField != null && limit != null) put(quirks.outputLimitField, minOf(limit, LARGEST_OUTPUT))
             putJsonArray("messages") {
@@ -154,7 +156,7 @@ object CompletionsProtocol : ChatProtocol {
                 ?: item.at("capabilities", "vision").flag ?: item["supports_image_in"].flag,
             reasoning = abilities?.contains("reasoning") ?: parameters?.any { it == "reasoning" || it == "include_reasoning" }
                 ?: tags?.contains("reasoning") ?: item.at("capabilities", "reasoning").flag ?: item["supports_reasoning"].flag
-                ?: item.at("capabilities", "reasoning", "supported").flag,
+                ?: item.at("capabilities", "reasoning", "supported").flag ?: item.at("effort", "supported_levels").arr?.isNotEmpty(),
             adaptiveThinking = ADAPTIVE_CLAUDE.containsMatchIn(id),
             protocol = if (presetId == "opencode-go") OPENCODE_FORMATS[item["recommended_api"].text] else null,
             created = item["created"].long,

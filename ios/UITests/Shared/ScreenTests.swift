@@ -111,7 +111,12 @@ class ScreenTests: XCTestCase {
     }
 
     func type(_ text: String, into part: String, line: UInt = #line) {
-        tap(part, line: line)
+        let ready = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        // A busy Mac loses a touch now and then: the field is then touched again, as a person would.
+        for _ in 0 ..< 3 {
+            tap(part, line: line)
+            if ready.waitForExistence(timeout: 6) { break }
+        }
         let lesson = app.buttons["Continue"]
         if app.keyboards.firstMatch.waitForExistence(timeout: 6), lesson.waitForExistence(timeout: 1) { lesson.tap() }
         app.typeText(text)

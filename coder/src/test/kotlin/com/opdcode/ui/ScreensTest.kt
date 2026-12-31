@@ -37,6 +37,7 @@ import com.opdcode.engine.ProviderServer
 import com.opdcode.engine.agent.PreviewChecker
 import com.opdcode.engine.agent.PreviewReport
 import com.opdcode.engine.agent.json
+import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.Protocol
 import com.opdcode.ui.common.LocalGraph
 import kotlinx.serialization.json.JsonPrimitive
@@ -150,6 +151,25 @@ class ScreensTest {
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("A tea shop").assertIsDisplayed()
         compose.onNodeWithText("Neutral Modern").assertIsDisplayed()
+    }
+
+    @Test fun `an effort is picked beside the model and sent with the request`() {
+        val key = graph.keys.save(KeyDraft(null, "open-design", "Go", Protocol.CHAT, provider.server.url("/v1").toString(), "sk-amr-0123456789abcdef"))
+        provider.answer(200, """{"data":[{"id":"deepseek-v4.1-flash-1214","supports_reasoning":true},{"id":"plain"}]}""")
+        kotlinx.coroutines.runBlocking { graph.models.refresh(key.id) }
+        val model = ModelRef(key.id, "deepseek-v4.1-flash-1214")
+        graph.settings.used(ModelRef(key.id, "plain"))
+        show()
+        compose.onNodeWithText("plain").assertIsDisplayed()
+        compose.onNodeWithText("Effort").assertDoesNotExist()
+        compose.runOnIdle { graph.settings.used(model) }
+        compose.onNodeWithText("plain").performClick()
+        compose.onAllNodesWithText("deepseek-v4.1-flash-1214")[0].performClick()
+        compose.onNodeWithText("Effort").performClick()
+        compose.onNodeWithText("The provider decides").assertIsDisplayed()
+        compose.onNodeWithText("Max").performClick()
+        compose.onNodeWithText("Max effort").assertIsDisplayed()
+        assertEquals(Effort.MAX, graph.settings.settings.value.effort(model))
     }
 
     private fun copy(text: String) {
