@@ -12,8 +12,9 @@ import kotlin.concurrent.thread
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 /** Listens on this phone, for this phone only, for the browser to come back from a sign-in page. */
 class Loopback private constructor(private val server: ServerSocket) : Closeable {
@@ -74,17 +75,29 @@ class Loopback private constructor(private val server: ServerSocket) : Closeable
         private const val READ_LIMIT = 10_000
         private const val LINE_LIMIT = 16_384
 
+        private const val PATIENCE = 20
+        private const val WAIT_MILLIS = 50L
+
         /** [port] 0 takes any free one. */
-        suspend fun open(port: Int = 0): Loopback = runInterruptible(Dispatchers.IO) {
+        suspend fun open(port: Int = 0): Loopback = withContext(Dispatchers.IO) {
+            // The address of the sign-in before this one is free a moment after that one ended.
+            repeat(PATIENCE) {
+                listen(port)?.let { return@withContext Loopback(it) }
+                delay(WAIT_MILLIS)
+            }
+            throw ServiceException(Problem.FAILED, "Another app is using the address this sign-in needs. Close other apps that are signing in and try again.")
+        }
+
+        private fun listen(port: Int): ServerSocket? {
             val server = ServerSocket()
-            try {
+            return try {
                 server.reuseAddress = true
                 server.bind(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), port), 4)
+                server
             } catch (_: IOException) {
                 server.close()
-                throw ServiceException(Problem.FAILED, "Another app is using the address this sign-in needs. Close other apps that are signing in and try again.")
+                null
             }
-            Loopback(server)
         }
     }
 }
