@@ -206,7 +206,7 @@ fun CloudKeyScreen(
                 )
             }
             Text(
-                text = "Design projects, Pipeline and publishing still need a gateway on your computer. " +
+                text = "Design projects and Pipeline still need a gateway on your computer. " +
                     "You can pair one in Settings and switch between them.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

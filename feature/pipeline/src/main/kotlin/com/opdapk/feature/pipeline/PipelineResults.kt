@@ -490,7 +490,7 @@ object PipelineResults {
                     "transfer_verified" ->
                         "Transfer verified by the platform; processing is asynchronous and publication is not asserted"
                     "share_started" -> "Share sheet started; the receiving app owns the upload"
-                    else -> "The upload step answered; nothing is published by this app"
+                    else -> "The upload step answered; nothing is published by this step"
                 },
             )
             if (code == "dry_run" && result.bool("token_env_present") == false) {
