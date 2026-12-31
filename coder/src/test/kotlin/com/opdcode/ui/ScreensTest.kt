@@ -117,6 +117,44 @@ class ScreensTest {
         assertEquals("A bakery page", graph.projects.projects.value.single().name)
     }
 
+    @Test fun `one message, some of them or the whole chat is copied`() {
+        val key = graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, provider.server.url("/v1").toString(), ""))
+        graph.settings.used(ModelRef(key.id, "maker-1"))
+        show()
+        request().performTextInput("What is rye?")
+        provider.stream("""{"choices":[{"delta":{"content":"Rye is a **grain**."},"finish_reason":"stop"}]}""")
+        compose.onNodeWithText("Build it").performClick()
+        waitForText("Rye is a grain.")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("No files were changed").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithContentDescription("Copy your message").performClick()
+        assertEquals("What is rye?", copied())
+        compose.onNodeWithContentDescription("Copy this answer").performScrollTo().performClick()
+        assertEquals("Rye is a **grain**.", copied())
+
+        val whole = "**You**\n\nWhat is rye?\n\n**OPD Code**\n\nRye is a **grain**."
+        compose.onNodeWithContentDescription("Select all messages").performClick()
+        compose.onNodeWithText("2 of 2").assertIsDisplayed()
+        compose.onNodeWithText("Copy").performClick()
+        assertEquals(whole, copied())
+        compose.onNodeWithText("2 of 2").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Select all messages").performClick()
+        compose.onNodeWithContentDescription("You: What is rye?").performClick()
+        compose.onNodeWithText("1 of 2").assertIsDisplayed()
+        compose.onNodeWithText("Copy").performClick()
+        assertEquals("Rye is a **grain**.", copied())
+
+        compose.onNodeWithContentDescription("Project menu").performClick()
+        compose.onNodeWithText("Copy the whole chat").performClick()
+        assertEquals(whole, copied())
+    }
+
+    private fun copied(): String {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        return context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+    }
+
     @Test fun `a wrong key is explained and nothing is saved until asked`() {
         show()
         compose.onNodeWithText("Check key and start").performScrollTo().performClick()

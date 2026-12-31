@@ -154,6 +154,7 @@ Describe something on your phone and watch a model write it: a website with a li
 - **Running.** Python 3 (with numpy, pandas, matplotlib and many other packages) and JavaScript (with npm packages that work in a browser) run in a closed sandbox on the phone, for you in the Run tab and for the model while it works. Python is a download of about 12 MB the first time. Other languages are written and exported, not run.
 - **Design.** 29 design systems, 16 templates and 11 craft guides from [Open Design](https://github.com/nexu-io/open-design), chosen by licence. Templates and projects are shown as pictures of the page, and design systems as a small specimen of their colours. The ones named after a company are aesthetic inspiration, not official or affiliated.
 - **Next steps.** After each answer the app offers a few requests in two words, such as "Refine the design" or "Perfect it on phones". A tap writes the request; you can change it before you send it.
+- **Copying.** Every message, answer and list of steps has a copy button. The button at the top selects the whole chat, where you can untick parts before you copy, and the project menu copies all of it in one go.
 - **Yours.** Pin, rename and duplicate projects, and look at a page full screen. Import a project as a zip; save or share it as a zip or one file at a time.
 
 ```sh

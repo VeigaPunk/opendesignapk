@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +56,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -61,7 +66,6 @@ import com.opdapk.core.designsystem.theme.OpdFontFamily
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdcode.engine.agent.Activity
 import com.opdcode.engine.agent.CallRecord
-import com.opdcode.engine.agent.ChatLog
 import com.opdcode.engine.agent.ImageRef
 import com.opdcode.engine.agent.LiveAnswer
 import com.opdcode.engine.net.ErrorFix
@@ -83,11 +87,12 @@ private const val STEPS_SHOWN = 4
 
 @Composable
 fun ChatPane(
-    session: ProjectSession, log: ChatLog, run: RunState, starter: String?, modifier: Modifier = Modifier,
+    session: ProjectSession, items: List<ChatItem>, run: RunState, starter: String?, modifier: Modifier = Modifier,
     onStarter: (String) -> Unit, onFix: (ErrorFix) -> Unit, onUndo: (Long) -> Unit,
     result: String? = null, onResult: () -> Unit = {},
+    /** The parts that are ticked while parts are being selected; null when nothing is being selected. */
+    selected: Set<String>? = null, onSelect: (String) -> Unit = {},
 ) {
-    val items = remember(log, run.running) { chatItems(log, run.running) }
     val list = rememberLazyListState()
     val atEnd by remember { derivedStateOf { !list.canScrollForward } }
     var follow by remember { mutableStateOf(true) }
@@ -117,10 +122,19 @@ fun ChatPane(
     ) {
         items(items, key = { it.key }) { item ->
             Box(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
-                when (item) {
+                if (selected != null) {
+                    if (item !is ChatItem.Summary) Selectable(item, item.key in selected, { onSelect(item.key) }) {
+                        when (item) {
+                            is ChatItem.Said -> SaidBubble(session, item, canCopy = false)
+                            is ChatItem.Answer -> AnswerText(item, canCopy = false)
+                            is ChatItem.Steps -> StepList(item, canCopy = false)
+                            is ChatItem.Summary -> Unit
+                        }
+                    }
+                } else when (item) {
                     is ChatItem.Said -> SaidBubble(session, item)
                     is ChatItem.Answer -> AnswerText(item)
-                    is ChatItem.Steps -> StepList(item.calls)
+                    is ChatItem.Steps -> StepList(item)
                     is ChatItem.Summary -> SummaryRow(item, canUndo = item.undoable && !run.running, result.takeIf { item == items.last() && item.undoable }, onResult) { onUndo(item.turnId) }
                 }
             }
@@ -131,13 +145,31 @@ fun ChatPane(
     }
 }
 
+/** A part of the chat with a tick box. The whole of it is the target, so nothing inside answers a tap meanwhile. */
+@Composable
+private fun Selectable(item: ChatItem, ticked: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+    val words = (if (item is ChatItem.Said) "You: " else "OPD Code: ") + textOf(item).take(200)
+    Box {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md)) {
+            // Level with the first line: an answer has no edge of its own around it.
+            Checkbox(ticked, onCheckedChange = null, modifier = Modifier.padding(top = if (item is ChatItem.Answer) 0.dp else OpdSpacing.sm))
+            Box(Modifier.weight(1f)) { content() }
+        }
+        Box(
+            Modifier.matchParentSize().clip(MaterialTheme.shapes.small).toggleable(ticked, role = Role.Checkbox) { onToggle() }
+                .semantics { contentDescription = words },
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SaidBubble(session: ProjectSession, item: ChatItem.Said) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+private fun SaidBubble(session: ProjectSession, item: ChatItem.Said, canCopy: Boolean = true) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
+        if (canCopy && item.text.isNotEmpty()) CopyButton("your message") { item.text }
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            shape = MaterialTheme.shapes.medium, modifier = Modifier.padding(start = OpdSpacing.xxl),
+            shape = MaterialTheme.shapes.medium, modifier = Modifier.weight(1f, fill = false),
         ) {
             Column(Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md), verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
                 if (item.images.isNotEmpty()) {
@@ -162,11 +194,13 @@ fun Picture(session: ProjectSession, ref: ImageRef, sizeDp: Int) {
 }
 
 @Composable
-private fun AnswerText(item: ChatItem.Answer) {
+private fun AnswerText(item: ChatItem.Answer, canCopy: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
         if (item.reasoning.isNotBlank()) Reasoning(item.reasoning)
         SelectionContainer { MarkdownBlock(item.text) }
         if (item.stopped) Quiet("Stopped here")
+        // The icon, not its larger touch area, lines up with the text.
+        if (canCopy) CopyButton("this answer", Modifier.offset(x = -OpdSpacing.lg + 1.dp)) { item.text }
     }
 }
 
@@ -185,15 +219,19 @@ private fun Reasoning(text: String) {
 }
 
 @Composable
-private fun StepList(calls: List<CallRecord>) {
+private fun StepList(item: ChatItem.Steps, canCopy: Boolean = true) {
+    val calls = item.calls
     var all by rememberSaveable { mutableStateOf(false) }
     val hidden = if (all || calls.size <= STEPS_SHOWN + 1) 0 else calls.size - STEPS_SHOWN
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = OpdSpacing.xs)) {
-            if (hidden > 0) {
-                TextButton(onClick = { all = true }, modifier = Modifier.padding(horizontal = OpdSpacing.xs)) { Text("$hidden earlier steps") }
+        Row {
+            Column(Modifier.weight(1f).padding(vertical = OpdSpacing.xs)) {
+                if (hidden > 0) {
+                    TextButton(onClick = { all = true }, modifier = Modifier.padding(horizontal = OpdSpacing.xs)) { Text("$hidden earlier steps") }
+                }
+                calls.drop(hidden).forEach { StepRow(it) }
             }
-            calls.drop(hidden).forEach { StepRow(it) }
+            if (canCopy) CopyButton("these steps") { textOf(item) }
         }
     }
 }
@@ -309,7 +347,10 @@ private fun PauseCard(pause: Pause, onFix: (ErrorFix) -> Unit) {
         modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Column(Modifier.padding(OpdSpacing.lg), verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-            Text(pause.title, style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(pause.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                CopyButton("this message") { pause.title + "\n" + pause.message }
+            }
             Text(pause.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
                 when (pause.fix) {
