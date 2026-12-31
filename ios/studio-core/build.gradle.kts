@@ -15,6 +15,7 @@ val network = port("network", "core/network/src/main/kotlin")
 val data = port("data", "core/data/src/main/kotlin")
 val tests = listOf(
     port("model-test", "core/model/src/test/kotlin"), port("network-test", "core/network/src/test/kotlin"), port("data-test", "core/data/src/test/kotlin"),
+    port("connect-shared-test", "core/connect/src/testShared/kotlin"),
 )
 
 kotlin {
@@ -26,6 +27,7 @@ kotlin {
     compilerOptions { optIn.addAll("kotlin.time.ExperimentalTime") }
     sourceSets.commonMain.dependencies {
         api(project(":model"))
+        api(project(":connect-core"))
         api("androidx.datastore:datastore-preferences-core:1.2.1")
     }
     sourceSets.commonTest.dependencies {

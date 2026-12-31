@@ -12,6 +12,7 @@ object Assert {
     fun assertTrue(message: String?, value: Boolean) = kotlin.test.assertTrue(value, message)
     fun assertFalse(value: Boolean) = kotlin.test.assertFalse(value)
     fun assertFalse(message: String?, value: Boolean) = kotlin.test.assertFalse(value, message)
+    fun assertEquals(expected: Long, actual: Long) = kotlin.test.assertEquals(expected, actual)
     fun assertEquals(expected: Any?, actual: Any?) = kotlin.test.assertEquals(expected, actual)
     fun assertEquals(expected: Double, actual: Double, within: Double) = kotlin.test.assertEquals(expected, actual, within)
     fun assertEquals(message: String?, expected: Any?, actual: Any?) = kotlin.test.assertEquals(expected, actual, message)

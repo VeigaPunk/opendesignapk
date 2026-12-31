@@ -149,5 +149,11 @@ final class OpdStudioUITests: ScreenTests {
         tap("Open-source licences")
         see("Skia and Skiko", 1)
         shot("43-licences")
+        tap("Back")
+        tap("Connections")
+        see("YouTube")
+        shot("44-connections")
+        tap("YouTube")
+        shot("45-youtube")
     }
 }

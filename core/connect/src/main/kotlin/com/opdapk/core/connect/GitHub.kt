@@ -245,10 +245,14 @@ class GitHub(http: OkHttpClient, private val token: suspend () -> String) {
 
 /** A file inside a JSON body in Base64, streamed, so that a large one does not have to fit into the memory. */
 private class EncodedFile(private val file: File) : RequestBody() {
+    private val length = START.length + (file.length() + 2) / 3 * 4 + END.length
+
     override fun contentType(): MediaType = "application/json; charset=utf-8".toMediaType()
 
+    override fun contentLength(): Long = length
+
     override fun writeTo(sink: BufferedSink) {
-        sink.writeUtf8("{\"encoding\":\"base64\",\"content\":\"")
+        sink.writeUtf8(START)
         val encoder = Base64.getEncoder()
         FileInputStream(file).use { input ->
             // A multiple of three keeps the padding for the very end.
@@ -264,6 +268,11 @@ private class EncodedFile(private val file: File) : RequestBody() {
                 if (filled < buffer.size) break
             }
         }
-        sink.writeUtf8("\"}")
+        sink.writeUtf8(END)
+    }
+
+    private companion object {
+        const val START = "{\"encoding\":\"base64\",\"content\":\""
+        const val END = "\"}"
     }
 }

@@ -11,7 +11,11 @@ class MessageDigest private constructor(private val name: String) {
     private var hash = start()
     private var sink = hash.buffer()
 
-    private fun start() = if (name == "SHA-256") HashingSink.sha256(blackholeSink()) else HashingSink.md5(blackholeSink())
+    private fun start() = when (name) {
+        "SHA-256" -> HashingSink.sha256(blackholeSink())
+        "SHA-1" -> HashingSink.sha1(blackholeSink())
+        else -> HashingSink.md5(blackholeSink())
+    }
 
     fun update(bytes: ByteArray) = update(bytes, 0, bytes.size)
 
@@ -34,7 +38,7 @@ class MessageDigest private constructor(private val name: String) {
 
     companion object {
         fun getInstance(name: String): MessageDigest {
-            require(name == "SHA-256" || name == "MD5") { name }
+            require(name in setOf("SHA-256", "SHA-1", "MD5")) { name }
             return MessageDigest(name)
         }
     }

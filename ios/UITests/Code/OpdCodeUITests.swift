@@ -135,6 +135,13 @@ final class OpdCodeUITests: ScreenTests {
         tap("Keys and usage")
         see("127.0.0.1")
         shot("44-keys")
+        tap("Back")
+        tap("Connections")
+        see("Google Drive")
+        shot("45-connections")
+        tap("GitHub")
+        see("A classic token")
+        shot("46-github")
     }
 
     func test5TemplatesAndFiles() {

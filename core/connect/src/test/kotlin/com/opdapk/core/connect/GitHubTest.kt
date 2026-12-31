@@ -72,7 +72,7 @@ class GitHubTest {
         assertEquals("<h1>Grüße</h1>", rows[0].string("content"))
         assertEquals("blob-of-the-picture", rows[1].string("sha"))
         val blob = services.last("POST $repo/git/blobs").json
-        assertArrayEquals(picture.file.readBytes(), Base64.getDecoder().decode(blob.string("content")))
+        assertArrayEquals(picture.file.readBytes(), Base64.getDecoder().decode(blob.string("content").orEmpty()))
         val commit = services.last("POST $repo/git/commits").json
         assertEquals("First version", commit.string("message"))
         assertEquals("false", services.last("PATCH $repo/git/refs/heads/main").json["force"].toString())
