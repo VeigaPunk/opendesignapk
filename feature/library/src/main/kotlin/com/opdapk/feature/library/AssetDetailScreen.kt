@@ -299,20 +299,6 @@ private fun AssetDetailContent(
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg),
     ) {
         AssetPreview(asset = asset, api = api)
-        AssetFacts(asset = asset)
-        val provenance = asset.provenance
-        if (provenance != null) {
-            ProvenanceView(provenance = provenance, synthetic = asset.synthetic)
-        } else {
-            SectionCard(title = "How it was made") {
-                Text(
-                    text = "No generation details were recorded for this file.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
@@ -388,6 +374,20 @@ private fun AssetDetailContent(
                 modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
             ) {
                 Text("Refresh")
+            }
+        }
+
+        AssetFacts(asset = asset)
+        val provenance = asset.provenance
+        if (provenance != null) {
+            ProvenanceView(provenance = provenance, synthetic = asset.synthetic)
+        } else {
+            SectionCard(title = "How it was made") {
+                Text(
+                    text = "No generation details were recorded for this file.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
