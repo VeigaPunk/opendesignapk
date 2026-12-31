@@ -100,7 +100,7 @@ class GitHub(http: OkHttpClient, private val token: suspend () -> String) {
         val before = tree(repo, head)
         if (!overwrite) {
             val changed = (ids.keys + target.files.keys).filter { path ->
-                val there = before[path]
+                val there = before[path]?.id
                 there != target.files[path] && there != ids[path] && (there != null || path in target.files)
             }.sorted()
             if (changed.isNotEmpty()) {
@@ -114,7 +114,7 @@ class GitHub(http: OkHttpClient, private val token: suspend () -> String) {
             }
         }
         val gone = target.files.keys.filter { it !in ids && it in before }
-        val send = files.filter { before[it.path] != ids[it.path] }
+        val send = files.filter { before[it.path]?.id != ids[it.path] }
         val state = PushTarget(target.repository, target.branch, ids, head)
         if (send.isEmpty() && gone.isEmpty()) {
             if (isNew) setHead(repo, target.branch, head, new = true)
@@ -126,7 +126,7 @@ class GitHub(http: OkHttpClient, private val token: suspend () -> String) {
             inline += text?.length ?: 0
             buildJsonObject {
                 put("path", upload.path)
-                put("mode", "100644")
+                put("mode", before[upload.path]?.mode ?: "100644")
                 put("type", "blob")
                 if (text != null) put("content", text) else put("sha", blob(repo, upload))
             }
@@ -163,10 +163,13 @@ class GitHub(http: OkHttpClient, private val token: suspend () -> String) {
         return if (reply.status == 404) null else reply.json().obj("object")?.string("sha")
     }
 
-    private suspend fun tree(repo: String, commit: String): Map<String, String> {
+    /** A file as the repository has it. The mode keeps a script executable and a link a link. */
+    private class There(val id: String, val mode: String)
+
+    private suspend fun tree(repo: String, commit: String): Map<String, There> {
         val tree = api.json("GET", "$repo/git/trees/$commit?recursive=1", "the look at the files", auth())
         if (tree.bool("truncated") == true) throw invalid("This repository has more files than the app can compare. Push to a smaller one.")
-        return tree.objects("tree").filter { it.string("type") == "blob" }.associate { it.string("path").orEmpty() to it.string("sha").orEmpty() }
+        return tree.objects("tree").filter { it.string("type") == "blob" }.associate { it.string("path").orEmpty() to There(it.string("sha").orEmpty(), it.string("mode") ?: "100644") }
     }
 
     private suspend fun blob(repo: String, upload: Upload): String =

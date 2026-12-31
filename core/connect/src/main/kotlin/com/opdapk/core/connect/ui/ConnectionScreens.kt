@@ -245,7 +245,7 @@ private fun SignInForm(service: Service, connections: Connections, typed: Mutabl
 
     Quiet(service.help)
     (missing ?: failed)?.let { Problem(it) }
-    if (registering && registration != null) RegistrationForm(registration, typed, phone)
+    registration?.takeIf { registering }?.let { RegistrationForm(it, typed, phone) }
     fields.forEach { field -> TypedField(field, typed) }
 
     val action = when {
@@ -261,7 +261,7 @@ private fun SignInForm(service: Service, connections: Connections, typed: Mutabl
         missing = needed?.let { "Enter “$it” first." }
         if (needed == null) {
             val values = fields.associate { it.key to typed[it.key].orEmpty() }
-            if (registration != null && registering) {
+            if (registering) {
                 scope.launch {
                     connections.saveClient(registration, AppClient(id, secret))
                     byHand = false

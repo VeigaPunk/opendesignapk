@@ -106,6 +106,13 @@ class GitHubTest {
         assertEquals(1, github.push(target, "main", "Update", listOf(index), overwrite = true).changed)
     }
 
+    @Test fun aScriptStaysExecutable() = runBlocking {
+        prepare()
+        services.on("GET $repo/git/trees/*", """{"tree":[{"path":"run.sh","type":"blob","mode":"100755","sha":"old"}]}""")
+        github.push(PushTarget("me/site", "main", mapOf("run.sh" to "old")), "main", "", listOf(file("run.sh", "echo"), file("b.txt", "b")))
+        assertEquals(listOf("100755", "100644"), services.last("POST $repo/git/trees").json.objects("tree").map { it.string("mode") })
+    }
+
     @Test fun aFirstPushReplacesNothingByItself() = runBlocking {
         prepare()
         val files = listOf(file("README.md", "mine"), file("index.html", "x"))

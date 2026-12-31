@@ -19,30 +19,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-/** Asks an address on this computer the way a browser does, and gives the whole answer back. */
-suspend fun browse(address: String): String = withContext(Dispatchers.IO) {
-    val url = address.toHttpUrl()
-    Socket("127.0.0.1", url.port).use { socket ->
-        socket.getOutputStream().apply {
-            write("GET ${url.encodedPath}${url.encodedQuery?.let { "?$it" }.orEmpty()} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".encodeToByteArray())
-            flush()
-        }
-        socket.getInputStream().readBytes().decodeToString()
-    }
-}
-
-/** A person who agrees on every sign-in page. */
-class Agreeing(private val code: String = "the-code") : SignInSteps {
-    val pages = mutableListOf<String>()
-    override suspend fun open(page: String) {
-        pages += page
-        val url = page.toHttpUrl()
-        browse("${url.queryParameter("redirect_uri")}?state=${url.queryParameter("state")}&code=$code")
-    }
-
-    override suspend fun code(code: String, page: String) = error("no code was expected")
-}
-
 class OAuthTest {
     private val services = Services()
     private val client = AppClient("app-id", "app-secret")

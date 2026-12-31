@@ -30,6 +30,12 @@ import com.opdcode.licenses.LicensesScreen
 import com.opdcode.ui.common.LocalGraph
 import com.opdcode.ui.common.LocalMessages
 import com.opdcode.ui.common.Messages
+import com.opdcode.ui.connect.ConnectionScreen
+import com.opdcode.ui.connect.ConnectionsScreen
+import com.opdcode.ui.connect.FromDriveScreen
+import com.opdcode.ui.connect.FromGitHubScreen
+import com.opdcode.ui.connect.PushScreen
+import com.opdcode.ui.connect.SaveToDriveScreen
 import com.opdcode.ui.keys.KeyEditScreen
 import com.opdcode.ui.keys.KeysScreen
 import com.opdcode.ui.projects.HomeScreen
@@ -108,12 +114,21 @@ private fun Show(screen: Screen, navigator: Navigator) {
         Screen.Projects -> HomeScreen(
             onOpen = { navigator.open(Screen.Workspace(it)) }, onSettings = { navigator.open(Screen.Settings) },
             onKeys = { navigator.open(Screen.Keys) }, onAddKey = { navigator.open(Screen.EditKey(null)) },
+            onGitHub = { navigator.open(Screen.FromGitHub) }, onDrive = { navigator.open(Screen.FromDrive(null)) },
         )
         is Screen.Workspace -> WorkspaceScreen(screen.projectId, navigator)
         is Screen.Versions -> VersionsScreen(screen.projectId, back)
         Screen.Keys -> KeysScreen(onBack = back, onAdd = { navigator.open(Screen.EditKey(null)) }, onEdit = { navigator.open(Screen.EditKey(it)) })
         is Screen.EditKey -> KeyEditScreen(keyId = screen.keyId, firstRun = false, onBack = back, onSaved = back, onSkip = null)
-        Screen.Settings -> SettingsScreen(onBack = back, onKeys = { navigator.open(Screen.Keys) }, onLicences = { navigator.open(Screen.Licences) })
+        Screen.Settings -> SettingsScreen(
+            onBack = back, onKeys = { navigator.open(Screen.Keys) }, onConnections = { navigator.open(Screen.Connections) }, onLicences = { navigator.open(Screen.Licences) },
+        )
         Screen.Licences -> LicensesScreen(onBack = back)
+        Screen.Connections -> ConnectionsScreen(back) { navigator.open(Screen.Connection(it)) }
+        is Screen.Connection -> ConnectionScreen(screen.service, back)
+        is Screen.Push -> PushScreen(screen.projectId, back)
+        is Screen.SaveToDrive -> SaveToDriveScreen(screen.projectId, back)
+        Screen.FromGitHub -> FromGitHubScreen({ navigator.reset(Screen.Projects, Screen.Workspace(it)) }, back)
+        is Screen.FromDrive -> FromDriveScreen(screen.projectId, { navigator.reset(Screen.Projects, Screen.Workspace(it)) }, back)
     }
 }
