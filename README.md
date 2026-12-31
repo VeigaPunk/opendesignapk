@@ -39,7 +39,7 @@ flowchart LR
 The app can call the [OpenDesign Cloud API](https://open-design.ai/cloud/dashboard) itself, with your own workspace key. No computer has to run.
 
 1. In the app choose **Use an Open Design key** on the first screen, or **Settings → Accounts → Add an Open Design key**.
-2. **Open the Cloud Console** opens your browser. Sign in there and create a key under **API keys**. The app never asks for your Open Design password.
+2. **Open the Cloud Console** opens your browser. Sign in there and create a key under **API keys**. The app never asks for your Open Design password. Without an account, **No account yet? Create one** opens the affiliate link at the top of this page; the app says so beside it. Open Design's hosted image, video and audio models [start at the Go Plus plan](https://open-design.ai/help/billing/); Go covers text models only.
 3. Come back and tap **Paste the key**, then connect. The app checks the key with a free call and stores it encrypted; a refused key is not stored.
 
 What you generate is charged to that Open Design account. Every paid call still shows its price and waits for your confirmation; a price the catalogue does not state for the whole request is shown as unavailable, never as zero.

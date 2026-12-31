@@ -13,6 +13,7 @@ import com.opdapk.core.designsystem.components.NeedsGatewayState
 import com.opdapk.core.designsystem.components.StandaloneMode
 import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.ShellArea
+import com.opdapk.onboarding.NoAccountYet
 import com.opdapk.onboarding.OnboardingScreen
 import com.opdapk.settings.cloudStateLabel
 import org.junit.Assert.assertEquals
@@ -97,6 +98,15 @@ class StandaloneScreensTest {
             "Use Open Design on the web",
         ).forEach { compose.onNodeWithText(it).performScrollTo().performClick() }
         assertEquals(listOf("scan", "manual", "key", "web"), tapped)
+    }
+
+    @Test
+    fun theSignUpLinkSaysWhatItIsAndWhichPlanTheAppNeeds() {
+        compose.setContent { NoAccountYet(onSignUp = { tapped += "sign up" }) }
+        compose.onNodeWithText("affiliate link", substring = true).assertExists()
+        compose.onNodeWithText("Go Plus", substring = true).assertExists()
+        compose.onNodeWithText("No account yet? Create one").performClick()
+        assertEquals(listOf("sign up"), tapped)
     }
 
     @Test

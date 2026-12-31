@@ -271,7 +271,9 @@ fun KeyEditScreen(keyId: String?, firstRun: Boolean, onBack: (() -> Unit)?, onSa
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
                 )
-                preset.keysUrl?.let { url -> KeyPageLink(preset.name, url) }
+                preset.keysUrl?.let { url -> KeyPageLink("Get a key from ${preset.name}", url) }
+                // Someone who edits a saved key has an account already.
+                if (existing == null) preset.signUpUrl?.let { url -> SignUpLink(preset.name, url) }
 
                 DetailsToggle(if (preset.customAddress) "Name and request format" else "Name and address", showDetails) { showDetails = !showDetails }
                 if (showDetails) {
@@ -383,12 +385,24 @@ private fun AddressField(address: String, problem: KeyProblem?, onChange: (Strin
 }
 
 @Composable
-private fun KeyPageLink(name: String, url: String) {
+private fun KeyPageLink(title: String, url: String) {
     val context = LocalContext.current
     val messages = LocalMessages.current
     TextButton(onClick = { if (!openInBrowser(context, url)) messages("No browser is installed. The address is $url") }) {
         Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-        Text("Get a key from $name", modifier = Modifier.padding(start = OpdSpacing.sm))
+        Text(title, modifier = Modifier.padding(start = OpdSpacing.sm))
+    }
+}
+
+/** The maker's referral link, always with the words that say so. */
+@Composable
+private fun SignUpLink(name: String, url: String) {
+    Column {
+        KeyPageLink("No $name account yet? Create one", url)
+        Quiet(
+            "This is an affiliate link: the maker of this app earns a commission if you subscribe. " +
+                "It costs you nothing extra, and the app works the same with any provider.",
+        )
     }
 }
 

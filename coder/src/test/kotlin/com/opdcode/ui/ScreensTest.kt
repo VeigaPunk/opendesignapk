@@ -173,6 +173,15 @@ class ScreensTest {
         compose.onNodeWithText("Get a key from Vercel").assertExists()
     }
 
+    @Test fun `the sign-up link belongs to Open Design and says that it is an affiliate link`() {
+        show()
+        compose.onNodeWithText("affiliate link", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Open Design").performScrollTo().performClick()
+        compose.onNodeWithText("No Open Design account yet? Create one").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("affiliate link", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Get a key from Open Design").assertExists()
+    }
+
     @Test fun `usage is on the home screen and in full behind it`() {
         val key = graph.keys.save(KeyDraft(null, "omp-pass", "My pass", Protocol.CHAT, provider.server.url("/v1").toString(), "sk-omp-0123456789abcdef"))
         provider.answer(200, """{"plan":{"name":"Pro"},"windows":{"rolling5h":{"usedFraction":0.42},"weekly7d":{"usedFraction":0.1}}}""")

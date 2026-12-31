@@ -117,7 +117,8 @@ class GatewayTest {
         assertEquals(listOf("omp-pass", "vercel", "open-design"), Presets.all.take(3).map { it.id })
         Presets.all.filter { !it.customAddress }.forEach { preset ->
             assertTrue(preset.id, preset.baseUrl.startsWith("https://") && !preset.baseUrl.endsWith("/"))
-            assertTrue(preset.id, listOfNotNull(preset.keysUrl, preset.accountUrl).all { it.startsWith("https://") })
+            assertTrue(preset.id, listOfNotNull(preset.keysUrl, preset.accountUrl, preset.signUpUrl).all { it.startsWith("https://") })
         }
+        assertEquals("only Open Design has a referral link", listOf("open-design"), Presets.all.filter { it.signUpUrl != null }.map { it.id })
     }
 }
