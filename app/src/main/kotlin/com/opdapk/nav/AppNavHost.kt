@@ -36,6 +36,7 @@ import com.opdapk.core.designsystem.components.LocalStandaloneMode
 import com.opdapk.core.designsystem.components.StandaloneMode
 import com.opdapk.core.model.OPEN_DESIGN_CLOUD_URL
 import com.opdapk.core.model.OPEN_DESIGN_CONSOLE_URL
+import com.opdapk.core.model.OPEN_DESIGN_SIGN_UP_URL
 import com.opdapk.core.model.ShellArea
 import com.opdapk.core.model.StudioRoute
 import com.opdapk.core.network.UriUploadSource
@@ -278,6 +279,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                     CloudKeyScreen(
                         replacing = entry.toRoute<CloudKeyRoute>().replacing,
                         onOpenConsole = { openWeb(OPEN_DESIGN_CONSOLE_URL) },
+                        onSignUp = { openWeb(OPEN_DESIGN_SIGN_UP_URL) },
                         onConnected = { message ->
                             nav.toStudio()
                             if (message != null) scope.launch { snackbar.showMessage(message) }

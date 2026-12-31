@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -71,6 +72,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun CloudKeyScreen(
     onOpenConsole: () -> Unit,
+    onSignUp: () -> Unit,
     onConnected: (message: String?) -> Unit,
     onBack: () -> Unit,
     replacing: String? = null,
@@ -138,6 +140,8 @@ fun CloudKeyScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // Someone who replaces a key has an account already.
+            if (replacing == null) NoAccountYet(onSignUp)
             // The clipboard is read on this tap and never before it.
             OutlinedButton(
                 onClick = {
@@ -212,6 +216,24 @@ fun CloudKeyScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** For a person who has no Open Design account: which plan this app needs, and the maker's referral link, named as one. */
+@Composable
+internal fun NoAccountYet(onSignUp: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TextButton(
+            onClick = onSignUp,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) { Text("No account yet? Create one") }
+        Text(
+            text = "Pictures, video and sound start at the Go Plus plan; the smaller Go plan covers text models only. " +
+                "This is an affiliate link: the maker of this app earns a commission if you subscribe. " +
+                "It costs you nothing extra, and the app works the same without it.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

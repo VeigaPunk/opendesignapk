@@ -50,6 +50,8 @@ data class Preset(
     val usage: UsageSource? = null,
     /** Where the person sees usage and billing themselves. */
     val accountUrl: String? = null,
+    /** The app maker's referral link for people without an account. The key screen says that it is one. */
+    val signUpUrl: String? = null,
     /** How this provider's keys start, when that tells them apart from every other provider's. */
     val keyPrefixes: List<String> = emptyList(),
     /** Names these keys usually have in an `.env` file. */
@@ -95,6 +97,7 @@ object Presets {
             baseUrl = "https://amr-link.open-design.ai/v1",
             keysUrl = "https://open-design.ai/cloud/dashboard",
             accountUrl = "https://open-design.ai/cloud/dashboard",
+            signUpUrl = "https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_043&ref=88c238593f8e430784a0777a6ea27868",
             note = "Text models from many companies on one Open Design key. Larger models need credit in the workspace's API wallet.",
             quirks = Quirks(echo = ReasoningEcho.CONTENT, reportsCost = true, cacheMarks = true),
             usage = UsageSource.OPEN_DESIGN, keyPrefixes = listOf("sk-amr-"), envNames = listOf("OPEN_DESIGN_API_KEY", "AMR_API_KEY", "VELA_API_KEY"),
