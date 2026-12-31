@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -279,7 +280,7 @@ private fun SignInForm(service: Service, connections: Connections, typed: Mutabl
     }
     val page = if (service == Service.GITHUB) NEW_TOKEN.takeIf { byHand || !withTool } else service.address.takeIf { fields.any { it.secret } }
     if (page != null) TextButton(onClick = { phone.open(page) }) { Text(if (service == Service.PEERTUBE) "Find a server" else "Get it at ${host(page)}") }
-    Quiet("What you enter is encrypted on this phone and goes only to ${service.label}.")
+    Quiet("What you enter is encrypted on this phone and goes only to ${registration?.label ?: service.label}.")
 }
 
 private const val CLIENT = "registration id"
@@ -292,7 +293,7 @@ private fun RegistrationForm(registration: Registration, typed: MutableMap<Strin
             Text("Once: register your own app at ${registration.label}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             registration.steps.forEachIndexed { at, step ->
                 Row(horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
-                    Text("${at + 1}.", style = MaterialTheme.typography.bodyMedium)
+                    Text("${at + 1}.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.widthIn(min = 20.dp))
                     SelectionContainer(Modifier.weight(1f)) { Text(step, style = MaterialTheme.typography.bodyMedium) }
                 }
             }
