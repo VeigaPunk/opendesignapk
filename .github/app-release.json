@@ -1,7 +1,7 @@
 {
-  "tag": "v0.5.0",
-  "title": "OPD Code 0.5.0 and OPD Studio 0.4.0",
-  "notes": "Both apps install over the version you have and keep your keys, projects, files and paired gateways.\n\n## OPD Studio 0.4.0\n\n- **Publish from the phone.** Open a file in Library and tap **Publish**. Videos go to YouTube, Vimeo, TikTok, X, Instagram, Facebook, LinkedIn, Bluesky, Mastodon, Telegram, Dailymotion and PeerTube, several at once. Pictures go to Mastodon and Telegram. It works with or without a gateway.\n- **Save to GitHub** and **Save to Google Drive**, and bring files in from Drive.\n- A file made by a model asks for the AI step before it goes out, and gets the platform's own AI label where the platform has one.\n\n## OPD Code 0.5.0\n\n- **GitHub.** Sign in with a code through GitHub's own `gh`, which is now inside the app. Push a project to a new or existing repository, open a pull request with it, or bring a repository in as a project.\n- **Google Drive.** Save a project as a zip, or take files from Drive into a project.\n- While they are connected, the model can use both. It asks you before it changes anything.\n\n## Good to know\n\n- You sign in with your own accounts under **Settings → Connections**. GitHub needs no preparation on Android. Google Drive, YouTube and most platforms need a one-time setup, and [the README lists it for each one](https://github.com/VeigaPunk/opendesignapk#publish-github-and-google-drive).\n- Sign-ins and uploads were tested against a pretend server built from each service's documentation, not yet with real accounts. For a first try, publish something as private.\n- The Android files are about 14 MB larger than before, because `gh` is inside.\n\n## iPhone\n\n`opd-code-0.5.0.ipa` and `opd-studio-0.4.0.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. GitHub is connected with a token there, because iOS lets no app start another program. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.5.0.apk`: `08db2205d5d62980ad1fb420a7ae4483bfa9ff2f64a0c26ef5c5aff474e4cee9`\n- `opd-studio-0.4.0-release.apk`: `76673f34efadcf8fb68a3155b036a9aad40b0ce52edb7d2d80d55f42c9d0ad35`\n- `opd-code-0.5.0.ipa`: `e2eb65833c87b17f83a4ee6c77167d6b744932369a8954868f61b569207eaa42`\n- `opd-studio-0.4.0.ipa`: `4a2b491bcb461a754debef9b07cc35b0d3af912e4370457471a299d43bbe5973`\n",
+  "tag": "v0.6.0",
+  "title": "OPD Code 0.6.0 and OPD Studio 0.4.0",
+  "notes": "OPD Code installs over the version you have and keeps your keys, projects and chats.\n\n## OPD Code 0.6.0\n\n- **Copy one part.** Every message, answer, list of steps and error has its own copy button.\n- **Select all.** The new button at the top selects the whole chat. Untick what you do not want, then tap **Copy**.\n- **In one go.** **Copy the whole chat** in the project menu.\n\nThe copied text says who wrote what and lists each step in one line. It leaves out the model's thinking and what the chat cost. Above about 500 KB the app asks you to select fewer messages.\n\n## OPD Studio\n\nOPD Studio stays at 0.4.0. The files are here again so that this page has every download.\n\n## iPhone\n\n`opd-code-0.6.0.ipa` and `opd-studio-0.4.0.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.0.apk`: `8eeeb6d2fb976b5b63a3c1d945d6d9e4744d426dc94ad96fb9523e5274934a33`\n- `opd-studio-0.4.0-release.apk`: `76673f34efadcf8fb68a3155b036a9aad40b0ce52edb7d2d80d55f42c9d0ad35`\n- `opd-code-0.6.0.ipa`: `47aeec887209b39bb55d6eb84d2d98c4422162c9f854dbbca35c14224f6f1557`\n- `opd-studio-0.4.0.ipa`: `4a2b491bcb461a754debef9b07cc35b0d3af912e4370457471a299d43bbe5973`\n",
   "files": [
     {
       "name": "opd-studio-0.4.0-release.apk",
@@ -10,18 +10,18 @@
       "sha256": "76673f34efadcf8fb68a3155b036a9aad40b0ce52edb7d2d80d55f42c9d0ad35"
     },
     {
-      "name": "opd-code-0.5.0.apk",
+      "name": "opd-code-0.6.0.apk",
       "branch": "downloads",
-      "path": "opd-code-0.5.0.apk",
-      "sha256": "08db2205d5d62980ad1fb420a7ae4483bfa9ff2f64a0c26ef5c5aff474e4cee9"
+      "path": "opd-code-0.6.0.apk",
+      "sha256": "8eeeb6d2fb976b5b63a3c1d945d6d9e4744d426dc94ad96fb9523e5274934a33"
     }
   ],
   "ipas": [
     {
-      "run": 53036384705,
+      "run": 53044378536,
       "artifact": "opd-code-ipa",
-      "name": "opd-code-0.5.0.ipa",
-      "sha256": "e2eb65833c87b17f83a4ee6c77167d6b744932369a8954868f61b569207eaa42"
+      "name": "opd-code-0.6.0.ipa",
+      "sha256": "47aeec887209b39bb55d6eb84d2d98c4422162c9f854dbbca35c14224f6f1557"
     },
     {
       "run": 53036384705,
