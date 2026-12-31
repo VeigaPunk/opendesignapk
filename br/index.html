@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quanto custa o OpenDesign Go em reais, com IOF</title>
+<meta name="description" content="O preço dos planos Go e Go Plus em reais, já com IOF, qual deles serve para o OPD Code e para o OPD Studio, e quanto trabalho cabe em uma semana.">
+<meta property="og:title" content="Quanto custa o OpenDesign Go em reais, com IOF">
+<meta property="og:description" content="Go e Go Plus em reais, qual plano serve para cada app e quanto cabe em uma semana.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://veigapunk.github.io/opendesignapk/shots/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0d1414">
+<link rel="alternate" hreflang="en" href="https://veigapunk.github.io/opendesignapk/">
+<style>
+@font-face{font-family:"Bricolage Grotesque";src:url(../fonts/bricolage-grotesque.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url(../fonts/instrument-sans.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{
+  --bg:#0d1414;--panel:#111a19;--raised:#151f1e;--line:#26332f;--line-strong:#44535c;
+  --ink:#e6efec;--muted:#9db0ab;--mint:#9fd3c7;--mint-ink:#0b2420;--amber:#e8c98a;
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --text:"Instrument Sans",ui-sans-serif,system-ui,sans-serif;
+  --pad:clamp(20px,5vw,56px);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 var(--text);-webkit-font-smoothing:antialiased}
+a{color:var(--mint);text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:6px}
+h1,h2,h3{font-family:var(--display);font-weight:700;line-height:1.1;margin:0;text-wrap:balance}
+p{margin:0;text-wrap:pretty}
+.wrap{max-width:1120px;margin:0 auto;padding:0 var(--pad)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:22px 0;font-size:15px}
+.top b{font:700 19px/1 var(--display);white-space:nowrap}
+.top nav{display:flex;gap:20px}
+.top a{color:var(--muted);text-decoration:none;white-space:nowrap}
+.top a:hover{color:var(--ink)}
+@media(max-width:480px){.top nav a:first-child{display:none}}
+
+.hero{display:grid;gap:44px;padding:36px 0 72px;align-items:center}
+@media(min-width:900px){.hero{grid-template-columns:1.1fr .9fr;padding:64px 0 104px;gap:64px}}
+.version{font-size:15px;color:var(--mint);margin-bottom:18px}
+h1{font-size:clamp(40px,7vw,68px);letter-spacing:-.02em}
+.lede{font-size:clamp(17px,2.1vw,20px);color:var(--muted);margin-top:22px;max-width:34em}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 26px;border-radius:999px;font:600 16px/1 var(--text);text-decoration:none;border:1px solid var(--line-strong);color:var(--ink);background:transparent;transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--mint)}
+.btn.primary{background:var(--mint);color:var(--mint-ink);border-color:var(--mint)}
+.btn.primary:hover{background:#b4e0d6}
+.meta{margin-top:16px;font-size:14.5px;color:var(--muted);max-width:36em}
+
+.phone{justify-self:center;width:min(100%,330px)}
+.bezel{position:relative;border-radius:38px;padding:10px;background:#050908;border:1px solid var(--line-strong);box-shadow:0 30px 80px -30px rgba(159,211,199,.28),0 0 0 6px #0a100f}
+.screen{position:relative;aspect-ratio:720/1560;border-radius:29px;overflow:hidden;background:var(--bg)}
+.screen img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s}
+.screen img.on{opacity:1}
+.caption{min-height:5.4em;margin-top:18px;text-align:center;font-size:15px;color:var(--muted)}
+.caption b{display:block;color:var(--ink);font-weight:600;margin-bottom:2px}
+.ctl{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:10px}
+.ctl button{font:600 15px/1 var(--text);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;min-width:44px;height:44px;padding:0 14px;cursor:pointer}
+.ctl button:hover{border-color:var(--mint)}
+.dots{display:flex;gap:6px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--line-strong);transition:background .2s,transform .2s}
+.dots i.on{background:var(--mint);transform:scale(1.35)}
+
+main > section{padding:72px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(28px,4vw,40px);letter-spacing:-.01em}
+.sub{color:var(--muted);margin-top:12px;max-width:40em}
+
+.apps{display:grid;gap:18px;margin-top:36px}
+@media(min-width:860px){.apps{grid-template-columns:1fr 1fr}}
+.app{background:var(--panel);border:1px solid var(--line);border-radius:22px;overflow:hidden;display:flex;flex-direction:column}
+.app .shot{aspect-ratio:16/10;overflow:hidden;background:var(--bg);border-bottom:1px solid var(--line)}
+.app .shot img{display:block;width:100%;height:100%;object-fit:cover}
+.app .txt{padding:26px 26px 28px;display:flex;flex-direction:column;gap:14px;flex:1}
+.app h3{font-size:26px}
+.app.code h3{color:var(--mint)}
+.app.studio h3{color:var(--amber)}
+.app p{color:var(--muted)}
+.app ul{margin:0;padding-left:20px;color:var(--ink);font-size:16px}
+.app li+li{margin-top:7px}
+.app li span{color:var(--muted)}
+.app .btn{align-self:flex-start;margin-top:auto}
+.app .file{font-size:14px;color:var(--muted)}
+
+.steps{counter-reset:s;display:grid;gap:14px;margin-top:36px;padding:0;list-style:none}
+@media(min-width:820px){.steps{grid-template-columns:repeat(3,1fr)}}
+.steps li{counter-increment:s;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px}
+.steps li::before{content:counter(s);display:block;color:var(--mint);font:700 22px/1 var(--display);margin-bottom:14px}
+.steps h3{font-size:19px;margin-bottom:8px}
+.steps p{color:var(--muted);font-size:15.5px}
+
+.partner{background:linear-gradient(180deg,var(--raised),var(--panel));border:1px solid var(--line-strong);border-radius:22px;padding:clamp(24px,5vw,44px);display:grid;gap:22px}
+@media(min-width:820px){.partner{grid-template-columns:1.5fr auto;align-items:center}}
+.disclose{font-size:14.5px;color:var(--muted);margin-top:14px;padding-left:12px;border-left:2px solid var(--amber)}
+
+.honest{display:grid;gap:14px;margin-top:28px}
+@media(min-width:820px){.honest{grid-template-columns:1fr 1fr}}
+.honest div{border:1px solid var(--line);border-radius:18px;padding:24px;background:var(--panel)}
+.honest h3{font-size:18px;margin-bottom:12px;color:var(--mint)}
+.honest div+div h3{color:var(--amber)}
+.honest ul{margin:0;padding-left:18px;color:var(--muted);font-size:15.5px}
+.honest li+li{margin-top:8px}
+
+.verify{margin-top:24px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.verify dt{color:var(--ink);font-weight:600;margin-top:14px}
+.verify dt:first-child{margin-top:0}
+.verify dd{margin:4px 0 0;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px}
+footer{border-top:1px solid var(--line);padding:36px 0 56px;font-size:14px;color:var(--muted)}
+footer p+p{margin-top:10px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+.intro{padding:36px 0 64px;max-width:760px}
+.intro h1{font-size:clamp(34px,6vw,54px)}
+.scroll{overflow-x:auto;margin-top:28px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:16px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:14px 18px;border-top:1px solid var(--line);vertical-align:top}
+thead th{border-top:0;color:var(--muted);font-weight:500;font-size:14.5px}
+tbody th{font-weight:600}
+td b{display:block;font-size:19px;font-weight:600;color:var(--mint)}
+.field{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:24px}
+.field input{width:7em;min-height:44px;font:600 16px/1 var(--text);color:var(--ink);background:var(--bg);border:1px solid var(--line-strong);border-radius:10px;padding:0 12px}
+.field input:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.facts{margin:24px 0 0;padding-left:20px;max-width:44em}
+.facts li+li{margin-top:10px}
+.apps .app .txt{gap:10px}
+.note{font-size:14.5px;color:var(--muted);margin-top:16px;max-width:46em}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <b>OPD for Android</b>
+    <nav><a href="https://github.com/VeigaPunk/opendesignapk">Código</a><a href="../">Os apps (em inglês)</a></nav>
+  </header>
+
+  <main>
+  <div class="intro">
+    <h1>Quanto custa o OpenDesign Go em reais</h1>
+    <p class="lede">O plano Go sai por <strong data-usd="8">R$ 47,00</strong> no primeiro mês e <strong data-usd="10">R$ 58,75</strong> por mês depois, já com IOF. Ele basta para programar com o OPD Code. Para criar imagem, vídeo e áudio no OPD Studio, você precisa do Go Plus.</p>
+    <div class="cta"><a class="btn primary" href="https://go.open-design.ai/?utm_source=affiliate&amp;utm_medium=creator&amp;utm_campaign=affiliate_evergreen&amp;utm_content=aff_043&amp;ref=88c238593f8e430784a0777a6ea27868" rel="sponsored noopener" target="_blank">Assinar o OpenDesign</a></div>
+    <p class="disclose">Link de afiliado: se você assinar ou recarregar por ele, eu ganho uma comissão do Open Design. Você não paga nada a mais, e os apps funcionam igual sem ele.</p>
+  </div>
+
+  <section>
+    <h2>Os preços, com o dólar do seu cartão</h2>
+    <p class="sub">O OpenDesign cobra em dólar. A conta aqui é preço × dólar × 1,035, porque o IOF de compra internacional no cartão é de 3,5%.</p>
+    <div class="field"><label for="fx">Dólar em reais</label><input id="fx" type="text" inputmode="decimal" value="5,6768"></div>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Plano</th><th scope="col">Primeiro mês</th><th scope="col">Meses seguintes</th><th scope="col">Primeiro ano, pago de uma vez</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Go</th><td>US$ 8<b data-usd="8"></b></td><td>US$ 10<b data-usd="10"></b></td><td>US$ 84<b data-usd="84"></b></td></tr>
+        <tr><th scope="row">Go Plus</th><td>US$ 16<b data-usd="16"></b></td><td>US$ 20<b data-usd="20"></b></td><td>US$ 168<b data-usd="168"></b></td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">5,6768 é a Ptax de 30/12/2026, a última do ano. O banco costuma usar um dólar um pouco maior, então troque o número pelo da sua fatura. O desconto do primeiro mês vale uma vez por conta. No plano anual, a página do OpenDesign informa renovação por US$ 120 no Go e US$ 240 no Go Plus.</p>
+  </section>
+
+  <section>
+    <h2>Qual plano serve para qual app</h2>
+    <div class="apps">
+      <article class="app code"><div class="txt"><h3>OPD Code: Go</h3><p>O app escreve sites, scripts e apps com modelos de texto, e o Go inclui os do Coding Plan, como Kimi K2.7 Code, DeepSeek V4 Pro e MiniMax M4. Ele também aceita chaves de outros provedores.</p></div></article>
+      <article class="app studio"><div class="txt"><h3>OPD Studio: Go Plus</h3><p>O app cria imagem, vídeo e áudio, e esses modelos começam no Go Plus. O Go não inclui esses modelos. O Go Plus inclui US$ 20 por mês de crédito para os modelos fora do Coding Plan.</p></div></article>
+    </div>
+  </section>
+
+  <section>
+    <h2>Quanto cabe em uma semana de Go</h2>
+    <p class="sub">A segunda coluna é a estimativa do próprio OpenDesign. A terceira divide esse número pelos pedidos que um projeto seu gasta. O app faz vários pedidos ao modelo em cada projeto: ler, escrever, conferir, corrigir.</p>
+    <div class="field"><label for="per">Pedidos por projeto</label><input id="per" type="text" inputmode="numeric" value="40"></div>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Se usar só este modelo</th><th scope="col">Pedidos em 7 dias</th><th scope="col">Projetos em 7 dias</th></tr></thead>
+      <tbody><tr><th scope="row">DeepSeek V4 Pro</th><td>3.120</td><td data-req="3120"></td></tr><tr><th scope="row">Kimi K2.7 Code</th><td>3.750</td><td data-req="3750"></td></tr><tr><th scope="row">Claude Haiku 5.5</th><td>5.400</td><td data-req="5400"></td></tr><tr><th scope="row">MiniMax M4</th><td>15.000</td><td data-req="15000"></td></tr><tr><th scope="row">DeepSeek V4.1 Flash 1214</th><td>173.333</td><td data-req="173333"></td></tr></tbody>
+    </table></div>
+    <p class="note">40 é um palpite para começar, não uma medição. Os modelos dividem o mesmo limite, então as linhas não se somam. Pedidos longos gastam mais, e o Go tem também um limite a cada 5 horas. O OPD Code mostra quanto da sua chave já foi usado.</p>
+  </section>
+
+  <section>
+    <h2>Antes de pagar</h2>
+    <ul class="facts">
+      <li>A ajuda do OpenDesign cita cartão de crédito, cartão de débito e Alipay. Ela não cita Pix. Confira as opções na tela de pagamento.</li>
+      <li>O crédito grátis de conta nova não funciona com chave de API, então não serve para testar estes apps.</li>
+      <li>Você pode cancelar a renovação quando quiser e usar o plano até o fim do período pago.</li>
+      <li>No Brasil, o pedido de reembolso tem de ser feito em até 48 horas pela regra do OpenDesign, e ele não é garantido se você já usou bastante.</li>
+    </ul>
+    <div class="cta"><a class="btn primary" href="https://go.open-design.ai/?utm_source=affiliate&amp;utm_medium=creator&amp;utm_campaign=affiliate_evergreen&amp;utm_content=aff_043&amp;ref=88c238593f8e430784a0777a6ea27868" rel="sponsored noopener" target="_blank">Assinar o OpenDesign</a><a class="btn" href="../">Baixar os apps</a></div>
+    <p class="disclose">Link de afiliado: se você assinar ou recarregar por ele, eu ganho uma comissão do Open Design. Você não paga nada a mais, e os apps funcionam igual sem ele.</p>
+  </section>
+  </main>
+
+  <footer>
+    <p>Preços e limites conferidos em 31/12/2026 em <a href="https://open-design.ai/pricing/">Pricing</a>, <a href="https://open-design.ai/help/billing/">ajuda de cobrança</a> e <a href="https://go.open-design.ai/">página do Go</a>. Eles podem mudar; vale o que aparecer na tela de pagamento. Ptax: <a href="https://www.opovo.com.br/noticias/economia/2026/12/30/ptax-fecha-a-rs-56768-com-queda-de-005-no-dia-mas-sobe-228-em-dezembro-e-317-em-2026.html">O Povo / Agência Estado</a>. IOF: <a href="https://www.jb.com.br/editorias/2026/12/04/iof-cartao-de-credito-internacional-2026-3-5-por-cento-viagem.html">Jornal do Brasil</a>.</p>
+    <p>OPD Code e OPD Studio são projetos independentes de <a href="https://github.com/VeigaPunk">VeigaPunk</a>. Não são feitos nem apoiados pela equipe do Open Design.</p>
+  </footer>
+</div>
+<script>
+const IOF=1.035,fx=document.getElementById("fx"),per=document.getElementById("per");
+const num=e=>parseFloat(e.value.replace(",","."));
+function draw(){
+  const d=num(fx),p=Math.floor(num(per));
+  if(d>0)document.querySelectorAll("[data-usd]").forEach(e=>e.textContent=(e.dataset.usd*d*IOF).toLocaleString("pt-BR",{style:"currency",currency:"BRL"}));
+  if(p>0)document.querySelectorAll("[data-req]").forEach(e=>e.textContent=Math.floor(e.dataset.req/p).toLocaleString("pt-BR"));
+}
+fx.oninput=per.oninput=draw;draw();
+</script>
+</body>
+</html>
