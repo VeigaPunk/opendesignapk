@@ -78,6 +78,15 @@ jobs:
           xcrun simctl bootstatus "$udid" -b > /dev/null
           # The lesson that covers the first keyboard of a new phone.
           xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          # A phone that has just started is busy for minutes, and the first test then waits in vain for a screenshot.
+          quick=0
+          for _ in $(seq 60); do
+            SECONDS=0
+            xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/settled.png" > /dev/null 2>&1 && [ $SECONDS -le 2 ] && uptime | awk -F'averages?: ' '{ exit !($2 + 0 < 12) }' && quick=$((quick + 1)) || quick=0
+            [ $quick -ge 3 ] && break
+            sleep 5
+          done
+          echo "settled: $quick quick screenshots, $(uptime)"
           if [ ${{ matrix.module }} = code ]; then
             python3 tools/fixture.py 8791 2> "$RUNNER_TEMP/shots/fixture.log" &
           else
