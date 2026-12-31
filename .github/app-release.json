@@ -1,33 +1,33 @@
 {
-  "tag": "v0.4.0",
-  "title": "OPD Code 0.4.0 and OPD Studio 0.3.2",
-  "notes": "OPD Code installs over the version you have and keeps your keys, projects and chats.\n\n## OPD Code 0.4.0\n\n- **Effort.** A new chip next to the model sets how long it thinks: Low, High or Max, or the model's own default. Max lets the model think for as long as it wants, which can use more tokens. Some models, such as Kimi K3.2 Flash, already work close to that when nothing is set.\n- It appears for the reasoning models of Open Design and for DeepSeek, and is remembered for each model.\n- Nothing changes until you choose a level: requests then stay exactly as they were in 0.3.1.\n\n## OPD Studio\n\nOPD Studio stays at 0.3.2 for Android and 0.3.1 for iPhone. The files are here again so that this page has every download.\n\n## iPhone\n\n`opd-code-0.4.0.ipa` and `opd-studio-0.3.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.4.0.apk`: `485db2981af9a81c595a58f6f805346620b6b220b77c71f97cac06f0bbf5456f`\n- `opd-studio-0.3.2-release.apk`: `0f2a0de85a53669598abac5f8a9ce4c63067418350d6f682e0bc355ec31b40d2`\n- `opd-code-0.4.0.ipa`: `59784af91c82f44a9d5d429d4988b6d41e014b15f425541fa26f9cf09c9bdb4e`\n- `opd-studio-0.3.1.ipa`: `275c3cbde95de289b1d29da619af6081f8b9e823f70cfd2cad22a0168fc71507`\n",
+  "tag": "v0.5.0",
+  "title": "OPD Code 0.5.0 and OPD Studio 0.4.0",
+  "notes": "Both apps install over the version you have and keep your keys, projects, files and paired gateways.\n\n## OPD Studio 0.4.0\n\n- **Publish from the phone.** Open a file in Library and tap **Publish**. Videos go to YouTube, Vimeo, TikTok, X, Instagram, Facebook, LinkedIn, Bluesky, Mastodon, Telegram, Dailymotion and PeerTube, several at once. Pictures go to Mastodon and Telegram. It works with or without a gateway.\n- **Save to GitHub** and **Save to Google Drive**, and bring files in from Drive.\n- A file made by a model asks for the AI step before it goes out, and gets the platform's own AI label where the platform has one.\n\n## OPD Code 0.5.0\n\n- **GitHub.** Sign in with a code through GitHub's own `gh`, which is now inside the app. Push a project to a new or existing repository, open a pull request with it, or bring a repository in as a project.\n- **Google Drive.** Save a project as a zip, or take files from Drive into a project.\n- While they are connected, the model can use both. It asks you before it changes anything.\n\n## Good to know\n\n- You sign in with your own accounts under **Settings → Connections**. GitHub needs no preparation on Android. Google Drive, YouTube and most platforms need a one-time setup, and [the README lists it for each one](https://github.com/VeigaPunk/opendesignapk#publish-github-and-google-drive).\n- Sign-ins and uploads were tested against a pretend server built from each service's documentation, not yet with real accounts. For a first try, publish something as private.\n- The Android files are about 14 MB larger than before, because `gh` is inside.\n\n## iPhone\n\n`opd-code-0.5.0.ipa` and `opd-studio-0.4.0.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. GitHub is connected with a token there, because iOS lets no app start another program. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.5.0.apk`: `08db2205d5d62980ad1fb420a7ae4483bfa9ff2f64a0c26ef5c5aff474e4cee9`\n- `opd-studio-0.4.0-release.apk`: `76673f34efadcf8fb68a3155b036a9aad40b0ce52edb7d2d80d55f42c9d0ad35`\n- `opd-code-0.5.0.ipa`: `e2eb65833c87b17f83a4ee6c77167d6b744932369a8954868f61b569207eaa42`\n- `opd-studio-0.4.0.ipa`: `4a2b491bcb461a754debef9b07cc35b0d3af912e4370457471a299d43bbe5973`\n",
   "files": [
     {
-      "name": "opd-studio-0.3.2-release.apk",
+      "name": "opd-studio-0.4.0-release.apk",
       "branch": "downloads",
-      "path": "opd-studio-0.3.2-release.apk",
-      "sha256": "0f2a0de85a53669598abac5f8a9ce4c63067418350d6f682e0bc355ec31b40d2"
+      "path": "opd-studio-0.4.0-release.apk",
+      "sha256": "76673f34efadcf8fb68a3155b036a9aad40b0ce52edb7d2d80d55f42c9d0ad35"
     },
     {
-      "name": "opd-code-0.4.0.apk",
+      "name": "opd-code-0.5.0.apk",
       "branch": "downloads",
-      "path": "opd-code-0.4.0.apk",
-      "sha256": "485db2981af9a81c595a58f6f805346620b6b220b77c71f97cac06f0bbf5456f"
+      "path": "opd-code-0.5.0.apk",
+      "sha256": "08db2205d5d62980ad1fb420a7ae4483bfa9ff2f64a0c26ef5c5aff474e4cee9"
     }
   ],
   "ipas": [
     {
-      "run": 52979605172,
+      "run": 53036384705,
       "artifact": "opd-code-ipa",
-      "name": "opd-code-0.4.0.ipa",
-      "sha256": "59784af91c82f44a9d5d429d4988b6d41e014b15f425541fa26f9cf09c9bdb4e"
+      "name": "opd-code-0.5.0.ipa",
+      "sha256": "e2eb65833c87b17f83a4ee6c77167d6b744932369a8954868f61b569207eaa42"
     },
     {
-      "run": 52835794381,
+      "run": 53036384705,
       "artifact": "opd-studio-ipa",
-      "name": "opd-studio-0.3.1.ipa",
-      "sha256": "275c3cbde95de289b1d29da619af6081f8b9e823f70cfd2cad22a0168fc71507"
+      "name": "opd-studio-0.4.0.ipa",
+      "sha256": "4a2b491bcb461a754debef9b07cc35b0d3af912e4370457471a299d43bbe5973"
     }
   ]
 }
