@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,7 +20,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AddToDrive
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -31,6 +36,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -66,16 +74,29 @@ internal fun rememberUploadPicker(vm: LibraryViewModel, onShowStatus: () -> Unit
 
 /** The floating upload action. Icon only, so it hides as little of the row under it as it can. */
 @Composable
-internal fun UploadFab(uploads: List<UploadItem>, onClick: () -> Unit) {
+internal fun UploadFab(uploads: List<UploadItem>, onPick: () -> Unit, onFromDrive: () -> Unit) {
     val summary = uploadSummary(uploads)
-    FloatingActionButton(
-        onClick = onClick,
-        modifier = Modifier.semantics {
-            contentDescription = "Upload files"
-            if (summary != null) stateDescription = summary
-        },
-    ) {
-        Icon(imageVector = Icons.Outlined.UploadFile, contentDescription = null)
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FloatingActionButton(
+            onClick = { open = true },
+            modifier = Modifier.semantics {
+                contentDescription = "Add files"
+                if (summary != null) stateDescription = summary
+            },
+        ) {
+            Icon(imageVector = Icons.Outlined.UploadFile, contentDescription = null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("From this phone") }, leadingIcon = { Icon(Icons.Outlined.PhoneAndroid, contentDescription = null) }, onClick = {
+                open = false
+                onPick()
+            })
+            DropdownMenuItem(text = { Text("From Google Drive") }, leadingIcon = { Icon(Icons.Outlined.AddToDrive, contentDescription = null) }, onClick = {
+                open = false
+                onFromDrive()
+            })
+        }
     }
 }
 

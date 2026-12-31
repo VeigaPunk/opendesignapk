@@ -269,7 +269,7 @@ internal fun PublishStep(
                     Text(
                         "This sends ${asset?.name ?: "the asset"} to ${platform?.name ?: "the platform"} through " +
                             "${transportLabel(state.selection.surface)}. " +
-                            "Nothing is published by this app: the transport hands the file over and you finish in the platform.",
+                            "Nothing is published by this step: the transport hands the file over and you finish in the platform.",
                     )
                 }
             },

@@ -158,6 +158,13 @@ class LicensesTest {
         }
     }
 
+    /** The tool is built from source by a script, so no resolved module tells its version. */
+    @Test
+    fun theRowOfGitHubsToolNamesTheVersionThatIsBuilt() {
+        val built = File("../tools/gh/build.sh").readLines().single { it.startsWith("VERSION=") }.substringAfter('=')
+        assertEquals(built, Licenses.entries.single { it.name == "GitHub CLI" }.version)
+    }
+
     @Test
     fun theListStaysGroupedForTheScreen() {
         val groups = Licenses.entries.map { it.group }

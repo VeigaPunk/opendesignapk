@@ -22,8 +22,8 @@ android {
         applicationId = "com.opdcode"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.4.0"
+        versionCode = 7
+        versionName = "0.5.0"
     }
 
     signingConfigs {
@@ -71,6 +71,8 @@ android {
         localeFilters.add("en")
     }
 
+    sourceSets.getByName("test").kotlin.srcDir("../core/connect/src/testShared/kotlin")
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         // Robolectric tests read the app manifest, the theme and the string resources.
@@ -84,6 +86,12 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // GitHub's command line tool is a program, and Android only starts one that lies on the phone as a file.
+            useLegacyPackaging = true
+            // It has no symbols to strip, and untouched it stays the file that tools/gh/build.sh made.
+            keepDebugSymbols.add("**/libgh.so")
+        }
         resources {
             // Coroutine debug probes are only read by kotlinx-coroutines-debug, which is not packaged.
             excludes.add("/DebugProbesKt.bin")
@@ -151,6 +159,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("opdcode.licences.runtimeClasspath", licenceClasspathFile.get().asFile.absolutePath)
     // LicensesTest reads the repository NOTICE, so an edit to it must not leave a stale test task.
     inputs.file(rootProject.file("NOTICE"))
+    inputs.file(rootProject.file("tools/gh/build.sh"))
     // File names outside ASCII only exist on a JVM whose locale can write them, as Android's always can.
     environment("LC_ALL", "C.UTF-8")
 }
@@ -158,6 +167,8 @@ tasks.withType<Test>().configureEach {
 dependencies {
     // Theme, type and shared components. It brings :core:model along; nothing here uses that.
     implementation(project(":core:designsystem"))
+    // GitHub and Google Drive.
+    implementation(project(":core:connect"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

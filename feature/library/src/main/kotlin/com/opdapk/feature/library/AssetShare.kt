@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.opdapk.core.data.connect.safeName
+import com.opdapk.core.data.connect.sharedFileName
 import com.opdapk.core.model.Asset
 import com.opdapk.core.network.GatewayApi
 import com.opdapk.core.network.streamingClient
@@ -20,7 +22,6 @@ import okhttp3.Request
 
 /** How long a file handed to another app stays in the cache; that app may read it a while later. */
 private const val SHARED_FILE_KEPT_MS = 24 * 60 * 60 * 1000L
-private const val MAX_NAME_CHARS = 80
 
 /**
  * Copies [asset] into the app's share folder and opens Android's share sheet for it. The other app
@@ -76,17 +77,3 @@ private fun shareChooser(context: Context, uri: Uri, asset: Asset): Intent {
         .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, own.toTypedArray())
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }
-
-/** The stored name reduced to letters, digits, `.`, `-` and `_`, with the extension of its type. */
-internal fun sharedFileName(asset: Asset): String {
-    val extension = asset.mime.substringAfter('/', "").substringBefore(';').trim().ifBlank { "bin" }
-    val name = safeName(asset.name, "asset")
-    return if ('.' in name) name else "$name.${safeName(extension, "bin")}"
-}
-
-private fun safeName(text: String, fallback: String): String = text
-    .map { if (it.isLetterOrDigit() || it in ".-_") it else '_' }
-    .joinToString("")
-    .takeLast(MAX_NAME_CHARS)
-    .trimStart('.')
-    .ifEmpty { fallback }

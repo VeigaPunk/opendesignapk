@@ -84,6 +84,7 @@ fun SettingsScreen(
     onOpenIntegrations: () -> Unit = {},
     onOpenMemory: () -> Unit = {},
     onOpenMarketplace: () -> Unit = {},
+    onOpenConnections: () -> Unit = {},
 ) {
     val graph = LocalAppGraph.current
     val settings by graph.settings.settings.collectAsStateWithLifecycle(Settings())
@@ -156,6 +157,14 @@ fun SettingsScreen(
                     onAddKey = onAddKey,
                     onAddGateway = onPairGateway,
                     launch = { block -> scope.launch { block() } },
+                )
+            }
+
+            Section("Save and publish") {
+                ActionRow(
+                    title = "Connections",
+                    subtitle = "GitHub, Google Drive, YouTube and more",
+                    onClick = onOpenConnections,
                 )
             }
 

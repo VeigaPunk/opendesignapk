@@ -28,6 +28,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.opdapk.core.connect.Services
+import com.opdapk.core.connect.Services.Companion.answer
 import com.opdapk.core.designsystem.theme.OpdTheme
 import com.opdcode.AppGraph
 import com.opdcode.data.KeyDraft
@@ -57,15 +59,19 @@ import org.robolectric.annotation.GraphicsMode
 class ScreensTest {
     @get:Rule val compose = createComposeRule()
     private val provider = ProviderServer()
+    private val services = Services()
     private lateinit var graph: AppGraph
 
     @Before fun open() {
-        graph = AppGraph(ApplicationProvider.getApplicationContext(), testCipher(), provider.client, { PreviewChecker { _, _ -> PreviewReport("ok") } })
+        graph = AppGraph(ApplicationProvider.getApplicationContext(), testCipher(), provider.client, { PreviewChecker { _, _ -> PreviewReport("ok") } }, services.http)
         // The system's permission dialog has no place in a JVM test.
         graph.settings.update { it.copy(askedForNotifications = true) }
     }
 
-    @After fun close() = provider.close()
+    @After fun close() {
+        provider.close()
+        services.close()
+    }
 
     private fun show() = compose.setContent {
         OpdTheme { CompositionLocalProvider(LocalGraph provides graph) { CoderApp(null) {} } }
@@ -311,6 +317,54 @@ class ScreensTest {
         compose.onNodeWithText("Rename or move").assertIsDisplayed()
         assertEquals("<h1>Bread</h1>", files.readText("index.html"))
         assertEquals("<p>About</p>", files.readText("about.html"))
+    }
+
+    @Test fun `a project goes to a new repository, with the sign-in on the way`() {
+        val repo = "api.github.com/repos/me/Bakery"
+        services.on("GET api.github.com/user", """{"login":"me"}""")
+        services.on("POST api.github.com/user/repos", """{"full_name":"me/Bakery","private":true,"default_branch":"main","permissions":{"push":true}}""")
+        services.on("GET $repo/git/ref/heads/main", """{"object":{"sha":"c1"}}""")
+        services.on("GET $repo/git/trees/*", """{"tree":[]}""")
+        services.on("POST $repo/git/trees", """{"sha":"t2"}""")
+        services.on("POST $repo/git/commits", """{"sha":"c2"}""")
+        services.on("PATCH $repo/git/refs/heads/main") { answer(200, "{}") }
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        val project = graph.projects.create("Bakery", null, null, null)
+        graph.projects.folder(project.id).files.write("index.html", "<h1>Bread</h1>".toByteArray())
+        show()
+
+        waitForText("Bakery")
+        compose.onNodeWithText("Bakery").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Project menu").performClick()
+        compose.onNodeWithText("Push to GitHub").performClick()
+        waitForText("Token")
+        compose.onNodeWithText("Connect").performScrollTo().performClick()
+        waitForText("Enter “Token” first.")
+        compose.onNode(hasSetTextAction() and hasText("Token", substring = true)).performScrollTo().performTextInput("ghp_0123456789abcdef")
+        compose.onNodeWithText("Connect").performScrollTo().performClick()
+
+        waitForText("New repository")
+        compose.onNodeWithText("Create it and push").performScrollTo().performClick()
+        waitForText("Pushed 1 file in me/Bakery, branch main.")
+        compose.onNodeWithText("Open it in the browser").assertExists()
+        assertEquals("me/Bakery", graph.cloud.links(project.id).github?.repository)
+        // The next time it goes to the same place.
+        compose.onNodeWithText("Push").assertExists()
+        compose.onNodeWithText("me/Bakery").assertExists()
+        assertEquals(emptyList<String>(), services.unexpected.toList())
+    }
+
+    @Test fun `connections are listed and lead to their sign-in`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        show()
+        compose.onNodeWithContentDescription("Settings and keys").performClick()
+        compose.onNodeWithText("Connections").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Not connected").fetchSemanticsNodes().size == 2 }
+        compose.onNodeWithText("Google Drive").performClick()
+        waitForText("Once: register your own app at Google")
+        compose.onNodeWithText("Sign in with Google").performScrollTo().performClick()
+        waitForText("Enter “Client ID” first.")
     }
 
     @Test fun `new chat from a pause card asks first`() {

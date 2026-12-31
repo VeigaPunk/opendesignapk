@@ -166,6 +166,12 @@ object Licenses {
             ),
         ),
         LicenseEntry(
+            LicenseGroup.ANDROIDX, "AndroidX Browser", "1.10.0", "Apache-2.0", "https://developer.android.com/jetpack/androidx/releases/browser",
+            artifacts = listOf(
+                "androidx.browser:browser",
+            ),
+        ),
+        LicenseEntry(
             LicenseGroup.ANDROIDX, "AndroidX Collection", "1.5.0", "Apache-2.0", "https://developer.android.com/jetpack/androidx/releases/collection",
             artifacts = listOf(
                 "androidx.collection:collection-jvm",
@@ -394,6 +400,10 @@ object Licenses {
             artifacts = listOf(
                 "org.jspecify:jspecify",
             ),
+        ),
+        LicenseEntry(
+            LicenseGroup.OTHER, "GitHub CLI", "2.108.0", "MIT", "https://github.com/cli/cli",
+            shipsIn = "lib/arm64-v8a/libgh.so", note = "with the Go libraries it is built from; their licences ship in assets/gh-licences.txt",
         ),
         LicenseEntry(
             LicenseGroup.CONTENT, "Open Design", "cf58d3857424", "Apache-2.0", "https://github.com/nexu-io/open-design",

@@ -66,6 +66,7 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
     var actionsAssetId by rememberSaveable { mutableStateOf<String?>(null) }
     val actionsAsset = actionsAssetId?.let { id -> assetDetail.asset?.takeIf { it.id == id } }
     var showUploads by rememberSaveable { mutableStateOf(false) }
+    var filePage by rememberSaveable { mutableStateOf<FilePage?>(null) }
     // The route's asset id is an arrival, not a state: it is consumed once, so closing the viewer
     // stays closed after a rotation or a process death.
     var arrivedWith by rememberSaveable { mutableStateOf<String?>(null) }
@@ -99,7 +100,7 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (openAssetId != null || openJobId != null) {
+                    if (openAssetId != null || openJobId != null || filePage != null) {
                         Modifier.clearAndSetSemantics {}
                     } else {
                         Modifier
@@ -124,6 +125,7 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
                             vm.openAsset(id)
                         },
                         onShowUploads = { showUploads = true },
+                        onFromDrive = { filePage = FilePage.FROM_DRIVE },
                     )
 
                     LibraryTab.JOBS -> LibraryJobsScreen(
@@ -142,7 +144,7 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
             val assetPaneTitle = assetDetail.asset?.takeIf { it.id == currentAssetId }
                 ?.name?.takeIf { it.isNotBlank() } ?: "Asset details"
             Surface(
-                modifier = Modifier.fillMaxSize().semantics { paneTitle = assetPaneTitle },
+                modifier = Modifier.fillMaxSize().then(if (filePage == null) Modifier.semantics { paneTitle = assetPaneTitle } else Modifier.clearAndSetSemantics {}),
                 color = MaterialTheme.colorScheme.background,
             ) {
                 AssetDetailScreen(
@@ -150,6 +152,7 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
                     assetId = currentAssetId,
                     onBack = { vm.closeAsset() },
                     onOpenActions = { asset -> actionsAssetId = asset.id },
+                    onOpenPage = { page -> filePage = page },
                 )
             }
         }
@@ -167,6 +170,23 @@ internal fun LibraryScreen(assetId: String?, nav: NavHostController) {
                     onOpenAsset = { id ->
                         vm.closeJob()
                         vm.openAsset(id)
+                    },
+                )
+            }
+        }
+
+        val page = filePage
+        if (page != null) {
+            Surface(modifier = Modifier.fillMaxSize().semantics { paneTitle = page.title }, color = MaterialTheme.colorScheme.background) {
+                FilePages(
+                    page = page,
+                    asset = assetDetail.asset?.takeIf { it.id == openAssetId },
+                    api = vm.api,
+                    onClose = { filePage = null },
+                    onArrived = { asset, words ->
+                        filePage = null
+                        vm.notify(words)
+                        vm.openAsset(asset)
                     },
                 )
             }

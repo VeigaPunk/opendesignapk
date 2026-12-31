@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -58,6 +59,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -121,6 +123,7 @@ internal fun LibraryAssetsScreen(
     vm: LibraryViewModel,
     onOpenAsset: (String) -> Unit,
     onShowUploads: () -> Unit,
+    onFromDrive: () -> Unit,
 ) {
     // The action's height is only known once it has been laid out; the list's bottom gap follows it.
     var uploadFabHeight by remember { mutableIntStateOf(0) }
@@ -192,20 +195,26 @@ internal fun LibraryAssetsScreen(
                             .verticalScroll(rememberScrollState()),
                     )
 
-                    libraryEmpty -> EmptyState(
-                        title = "Nothing here yet",
-                        icon = Icons.Outlined.PhotoLibrary,
-                        message = connectionText(
-                            gateway = "Generated images, renders and uploads appear here as the gateway stores them.",
-                            standalone = "What you generate in Studio is saved on this phone and appears here. " +
-                                "You can also add an image to use as a reference.",
-                        ),
-                        actionLabel = connectionText("Upload a file", "Add a file"),
-                        onAction = pickUploads,
+                    libraryEmpty -> Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState()),
-                    )
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        EmptyState(
+                            title = "Nothing here yet",
+                            icon = Icons.Outlined.PhotoLibrary,
+                            message = connectionText(
+                                gateway = "Generated images, renders and uploads appear here as the gateway stores them.",
+                                standalone = "What you generate in Studio is saved on this phone and appears here. " +
+                                    "You can also add an image to use as a reference.",
+                            ),
+                            actionLabel = connectionText("Upload a file", "Add a file"),
+                            onAction = pickUploads,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextButton(onClick = onFromDrive, modifier = Modifier.heightIn(min = OpdSpacing.touchTarget)) { Text("Add from Google Drive") }
+                    }
 
                     layout == AssetLayout.GRID -> AssetsGrid(
                         vm = vm,
@@ -239,7 +248,7 @@ internal fun LibraryAssetsScreen(
                         .padding(OpdSpacing.lg)
                         .onSizeChanged { uploadFabHeight = it.height },
                 ) {
-                    UploadFab(uploads = uploads, onClick = pickUploads)
+                    UploadFab(uploads = uploads, onPick = pickUploads, onFromDrive = onFromDrive)
                 }
             }
         }

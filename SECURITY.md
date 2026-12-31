@@ -33,6 +33,7 @@ less if a fix ships sooner.
 | Provider credentials (`AMR_API_KEY`, `OD_API_TOKEN`, `VIMEO_ACCESS_TOKEN`, `YOUTUBE_ACCESS_TOKEN`) | gateway environment only | they spend money and act as the operator |
 | Device tokens | gateway stores a SHA-256 hash; the phone stores one token per paired gateway, each AES-GCM sealed by an Android Keystore key | a token is full API access to that gateway |
 | Open Design keys ([standalone mode](#standalone-mode) only) | the phone, any number of them, each AES-GCM sealed by an Android Keystore key | each spends its workspace's balance |
+| [Sign-ins to other services](#sign-ins-to-other-services) (GitHub, Google Drive, YouTube and others) | the phone, one file encrypted under an Android Keystore key | each can post, push or read in the person's name |
 | Pairing codes | gateway data directory, 8 digits, 10 minutes, single use | a code mints a device token |
 | User media and provenance | gateway data directory | private content and its generation history |
 | Open Design projects and runs | the daemon on the host | the operator's design work and session secrets |
@@ -72,6 +73,9 @@ less if a fix ships sooner.
 - SSRF or header smuggling through the Open Design proxy or the allowlist.
 - Spending money without the confirmation gate or past the daily cap.
 - Publishing or sharing a synthetic asset without the acknowledgement gate.
+- A [sign-in to another service](#sign-ins-to-other-services) reaching a log, a file outside the sealed store, a WebView, a
+  generated program, the model, or any server but its own; or another app ending or taking over a sign-in.
+- In OPD Code: the model changing something on GitHub or Google Drive, or first looking into Drive, without the question.
 - Pairing-code guessing, replay, or a code that outlives its window.
 - Leaking a token, host path or session secret into a job, asset provenance, log or event stream.
 - In the app: a deep link, share intent or external URL that performs an action the user did not
@@ -137,6 +141,39 @@ Generated files and their prompts are stored unencrypted in the app's private st
 app sandbox and the phone's own disk encryption. Removing a key does not delete them; uninstalling the
 app does. A shared file is copied to the app's cache and the chosen app gets a read grant for that one file.
 
+## Sign-ins to other services
+
+Both apps can hold sign-ins of the person's own: GitHub and Google Drive, and in OPD Studio the platforms it
+publishes on. `:core:connect` keeps and uses them. No gateway is involved, and none ever sees them.
+
+- **At rest** they are one file, encrypted as a whole with AES-256-GCM by a key that never leaves the Android
+  Keystore: tokens, account names and the app registrations the person typed in. It is in no backup and no
+  device transfer. If that key is lost, the person signs in again.
+- **Signing in** with Google, X, TikTok and Mastodon happens in the browser. The app never sees that password.
+  The page comes back to a port on `127.0.0.1` that is open only while the sign-in waits. The answer has to carry
+  the random `state` of this sign-in, and the code in it is worth nothing without the PKCE verifier, which never
+  leaves the app. Any other request gets a `404` and does not end the sign-in.
+- **Typed secrets** (tokens, app passwords, PeerTube's password) are hidden while typing and never kept in the state Android
+  saves for a screen. PeerTube's password is exchanged for a token and not stored; Bluesky's app password is stored, because its sessions end.
+- **In transit** each goes to its own service only, over HTTPS. Redirects are never followed with it; a file behind a
+  redirect is fetched without it. An upload address that a platform names is used only when it is the platform's own; for
+  Bluesky that is the server that holds the account. The person's own server, for Mastodon and PeerTube, must be `https://`.
+- **Elsewhere** it is in no log, error text, screen or `toString()`. An answer that repeats it is cleaned first.
+- **Scopes** are kept to what the app does. Drive is `drive.readonly` and `drive.file`: the app reads what the person
+  opens and changes only its own files.
+- **`gh`** is GitHub's own tool, built by `tools/gh/build.sh` from the published source of a fixed version, whose
+  checksum the script checks. It runs as a program of the app, without a shell and without git. During a sign-in
+  it writes the token to a new private folder, which is deleted right after. Later it gets the token in its
+  environment, which other apps cannot read.
+- **Sign out** deletes the sign-in from the phone. A sign-in made in the browser is also taken back at the service, if the
+  service can be reached; Google's only when neither Drive nor YouTube is connected any more. For the others the app links to the page
+  where access is managed.
+- **What was published** (title, link and how far an upload got) is kept in a second file, encrypted the same way. A post whose answer
+  was lost is looked for, or the person is told to look; the app does not post it a second time by itself.
+
+What someone with the unlocked phone can do: post, push and read under every connected account. The app never shows a
+stored token again. After losing a phone, end the sessions at the services.
+
 ## Hardening already in place
 
 `README.md` (§ Security) and `gateway/README.md` (§ Security model) list the controls: loopback
@@ -165,7 +202,8 @@ providers, and runs web pages and programs that a model wrote. The sections abov
 | Asset | Where it lives | Protection |
 | --- | --- | --- |
 | Provider keys | `keys.json` in the app's private storage | AES-256-GCM under a non-exportable Android Keystore key that only this app uses; the screen shows the last four characters |
-| Projects, chats and pictures | the app's private storage | app sandbox; not in backups or device transfer; they leave only through an export or share the person starts, or as part of a request to the chosen provider |
+| Sign-ins to GitHub and Google Drive | one encrypted file in the app's private storage | [as in OPD Studio](#sign-ins-to-other-services) |
+| Projects, chats and pictures | the app's private storage | app sandbox; not in backups or device transfer; they leave only through an export, share, push or save the person starts or allows, or as part of a request to the chosen provider |
 
 ### Who is not trusted
 
@@ -174,7 +212,12 @@ providers, and runs web pages and programs that a model wrote. The sections abov
    A content policy and the request filter both limit the network to the project's files and seven script
    and font hosts. "Allow network access" opens it per project to any public `https://` address, never to
    the local network. Leaving the page asks first. Keys are never in the WebView's process or reach.
-2. **The model.** Its tools reach the project's folder and read-only bundled references, nothing else.
+2. **The model.** Its tools reach the project's folder and read-only bundled references, and GitHub and Google Drive
+   while the person has connected them. It never sees a token. `gh` commands are sorted by a list (`GhRules`): what
+   only looks runs, what changes something is shown to the person first, and everything unknown is refused, as
+   are commands about sign-ins, keys and secrets, files of the phone, other hosts, and filters that could read the
+   environment. Pushing, saving to Drive and the first look into Drive in a request ask too. What it reads there is part of the chat and goes
+   to the model's provider. A text on GitHub or in Drive can try to instruct the model; the question before each change is what stands against that.
    Paths are normalised and then checked against the real location, so `..`, absolute paths and links
    cannot leave the project. Every request that changes files leaves a version to go back to.
 3. **Imported zips.** Names are checked like the model's paths; files, total size and count are limited

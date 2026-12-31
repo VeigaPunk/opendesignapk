@@ -22,8 +22,8 @@ android {
         applicationId = "com.opdapk"
         minSdk = 29
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.3.2"
+        versionCode = 12
+        versionName = "0.4.0"
     }
 
     signingConfigs {
@@ -98,6 +98,12 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // GitHub's gh is a program that the app starts, and Android runs only files it has unpacked itself.
+            useLegacyPackaging = true
+            // It comes without debug symbols already; touching it would change the checked file.
+            keepDebugSymbols.add("**/libgh.so")
+        }
         resources {
             // License and notice files travel with the binary: MIT requires its notice and
             // Apache-2.0 §4(d) keeps the NOTICE. AGP seeds this set with its default excludes,
@@ -171,11 +177,13 @@ tasks.withType<Test>().configureEach {
     systemProperty("opdapk.licences.runtimeClasspath", licenceClasspathFile.get().asFile.absolutePath)
     // NoticeTest reads the repository NOTICE, so an edit to it must not leave a stale test task.
     inputs.file(rootProject.file("NOTICE"))
+    inputs.file(rootProject.file("tools/gh/build.sh"))
 }
 
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:network"))
+    implementation(project(":core:connect"))
     implementation(project(":core:data"))
     implementation(project(":core:designsystem"))
     implementation(project(":feature:studio"))

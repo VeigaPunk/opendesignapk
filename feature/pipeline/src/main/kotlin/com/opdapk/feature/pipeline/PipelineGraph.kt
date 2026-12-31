@@ -67,8 +67,8 @@ internal fun PipelineScreen(assetId: String?, onBrowseLibrary: () -> Unit) {
     LocalStandaloneMode.current?.let { mode ->
         NeedsGatewayState(
             title = "Pipeline needs a gateway",
-            message = "Checking, rendering and publishing run on a computer. Pair its gateway to use them. " +
-                "You can still share a file from Library to another app.",
+            message = "Checking and rendering for a platform run on a computer. Pair its gateway to use them. " +
+                "To publish or share a finished file from this phone, open it in Library.",
             mode = mode,
         )
         return

@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { module: code, scheme: OpdCode, product: OPDCode, ipa: opd-code, tests: ":code-core:iosSimulatorArm64Test" }
+          - { module: code, scheme: OpdCode, product: OPDCode, ipa: opd-code, tests: ":connect-core:iosSimulatorArm64Test :code-core:iosSimulatorArm64Test" }
           - { module: studio, scheme: OpdStudio, product: OPDStudio, ipa: opd-studio, tests: ":studio-core:iosSimulatorArm64Test" }
     timeout-minutes: 150
     defaults:

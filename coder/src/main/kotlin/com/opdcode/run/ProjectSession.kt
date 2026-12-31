@@ -4,7 +4,9 @@ import com.opdcode.AppGraph
 import com.opdcode.data.ModelRef
 import com.opdcode.data.OpenedKey
 import com.opdcode.data.Project
+import com.opdcode.connect.ConnectTools
 import com.opdcode.engine.agent.AgentLoop
+import com.opdcode.engine.agent.Asker
 import com.opdcode.engine.agent.ChatLog
 import com.opdcode.engine.agent.CodeRunner
 import com.opdcode.engine.agent.ImageRef
@@ -15,6 +17,7 @@ import com.opdcode.engine.agent.LoopSetup
 import com.opdcode.engine.agent.RunReport
 import com.opdcode.engine.agent.SystemPrompt
 import com.opdcode.engine.agent.ToolRunner
+import com.opdcode.engine.agent.Tools
 import com.opdcode.engine.agent.Turn
 import com.opdcode.engine.files.FileRuleException
 import com.opdcode.engine.net.ErrorFix
@@ -247,14 +250,16 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         val checker = graph.previewChecker(server)
         val references = graph.catalogue.referenceFiles(project.designSystem, project.template)
         val runner = checker as? CodeRunner ?: CodeRunner { _, _, _ -> RunReport(false, "", "programs cannot run on this phone") }
-        val tools = ToolRunner(files, references, checker, { question, choices -> ask(question, choices) }, runner)
+        val asker = Asker { question, choices -> ask(question, choices) }
+        val extra = ConnectTools(graph.connections, graph.cloud, projectId, asker, graph.cache, graph.connections.load())
+        val tools = ToolRunner(files, references, checker, asker, runner, extra)
         val loop = AgentLoop(graph.client, files, tools, checker)
         loop.onToolsUnsupported = { graph.settings.update { it.copy(withoutTools = it.withoutTools + ref) } }
         graph.settings.used(ref)
 
         usingKey = ref.keyId
         val end = try {
-            withContext(Dispatchers.IO) { loop.run(LoopSetup(target.forModel(model), model, prompt(true), prompt(false), useTools, graph.settings.settings.value.effort(ref)), host) }
+            withContext(Dispatchers.IO) { loop.run(LoopSetup(target.forModel(model), model, prompt(true), prompt(false), useTools, graph.settings.settings.value.effort(ref), Tools.all + extra.specs), host) }
         } finally {
             // A stopped run has cost something too.
             graph.refreshUsage(ref.keyId)

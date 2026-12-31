@@ -107,7 +107,9 @@ private val SIDE = OpdSpacing.sm
  * project. Everything a new project needs has a sensible default, so one sentence is enough.
  */
 @Composable
-fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> Unit, onAddKey: () -> Unit) {
+fun HomeScreen(
+    onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> Unit, onAddKey: () -> Unit, onGitHub: () -> Unit, onDrive: () -> Unit,
+) {
     val graph = LocalGraph.current
     val messages = LocalMessages.current
     val context = LocalContext.current
@@ -218,6 +220,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> U
                 HomeMenu(
                     onEmpty = { onOpen(graph.projects.create("New project", system.ifWeb(kind), template.ifWeb(kind), model, kind).id) },
                     onImport = { import.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                    onGitHub = onGitHub, onDrive = onDrive,
                 )
             }
         },
@@ -380,7 +383,7 @@ private fun Idea(text: String, onUse: () -> Unit) {
 }
 
 @Composable
-private fun HomeMenu(onEmpty: () -> Unit, onImport: () -> Unit) {
+private fun HomeMenu(onEmpty: () -> Unit, onImport: () -> Unit, onGitHub: () -> Unit, onDrive: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More ways to start") }
@@ -392,6 +395,14 @@ private fun HomeMenu(onEmpty: () -> Unit, onImport: () -> Unit) {
             DropdownMenuItem({ Text("Import a project from a zip file") }, onClick = {
                 open = false
                 onImport()
+            })
+            DropdownMenuItem({ Text("Bring in a repository from GitHub") }, onClick = {
+                open = false
+                onGitHub()
+            })
+            DropdownMenuItem({ Text("Bring in a zip from Google Drive") }, onClick = {
+                open = false
+                onDrive()
             })
         }
     }

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material.icons.outlined.ZoomOut
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -103,6 +104,7 @@ internal fun AssetDetailScreen(
     assetId: String,
     onBack: () -> Unit,
     onOpenActions: (Asset) -> Unit,
+    onOpenPage: (FilePage) -> Unit,
 ) {
     val detail by vm.assetDetail.collectAsStateWithLifecycle()
     val connection by vm.connection.collectAsStateWithLifecycle()
@@ -154,6 +156,7 @@ internal fun AssetDetailScreen(
                     actionBusy = actionBusy,
                     vm = vm,
                     onRequestDelete = { showDelete = true },
+                    onOpenPage = onOpenPage,
                 )
 
                 else -> MessageBox {
@@ -268,6 +271,7 @@ private fun AssetDetailContent(
     actionBusy: Boolean,
     vm: LibraryViewModel,
     onRequestDelete: () -> Unit,
+    onOpenPage: (FilePage) -> Unit,
 ) {
     val context = LocalContext.current
     var acknowledging by rememberSaveable(asset.id) { mutableStateOf(false) }
@@ -295,24 +299,14 @@ private fun AssetDetailContent(
         verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg),
     ) {
         AssetPreview(asset = asset, api = api)
-        AssetFacts(asset = asset)
-        val provenance = asset.provenance
-        if (provenance != null) {
-            ProvenanceView(provenance = provenance, synthetic = asset.synthetic)
-        } else {
-            SectionCard(title = "How it was made") {
-                Text(
-                    text = "No generation details were recorded for this file.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
         ) {
+            val wide = Modifier.fillMaxWidth().heightIn(min = OpdSpacing.touchTarget)
+            if (asset.kind == AssetKind.IMAGE || asset.kind == AssetKind.VIDEO) {
+                Button(onClick = { onOpenPage(FilePage.PUBLISH) }, enabled = !detail.deleting, modifier = wide) { Text("Publish") }
+            }
             OutlinedButton(
                 onClick = {
                     val appContext = context.applicationContext
@@ -325,6 +319,9 @@ private fun AssetDetailContent(
             ) {
                 Text(connectionText("Download to this phone", "Save to Downloads"))
             }
+
+            OutlinedButton(onClick = { onOpenPage(FilePage.TO_DRIVE) }, enabled = !detail.deleting, modifier = wide) { Text("Save to Google Drive") }
+            OutlinedButton(onClick = { onOpenPage(FilePage.TO_GITHUB) }, enabled = !detail.deleting, modifier = wide) { Text("Save to GitHub") }
 
             // A file made by a model leaves the app only after its label has been acknowledged.
             OutlinedButton(
@@ -377,6 +374,20 @@ private fun AssetDetailContent(
                 modifier = Modifier.heightIn(min = OpdSpacing.touchTarget),
             ) {
                 Text("Refresh")
+            }
+        }
+
+        AssetFacts(asset = asset)
+        val provenance = asset.provenance
+        if (provenance != null) {
+            ProvenanceView(provenance = provenance, synthetic = asset.synthetic)
+        } else {
+            SectionCard(title = "How it was made") {
+                Text(
+                    text = "No generation details were recorded for this file.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

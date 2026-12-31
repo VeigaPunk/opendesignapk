@@ -27,10 +27,11 @@ include(":core:model")
 include(":core:network")
 include(":core:data")
 include(":core:designsystem")
+include(":core:connect")
 include(":feature:studio")
 include(":feature:design")
 include(":feature:pipeline")
 include(":feature:library")
 
-// OPD Code: the standalone coding app. It shares :core:designsystem and nothing else.
+// OPD Code: the standalone coding app. It shares :core:designsystem and :core:connect, and nothing else.
 include(":coder")

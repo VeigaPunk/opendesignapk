@@ -502,6 +502,9 @@ object Licenses {
         LicenseEntry(LicenseGroup.OTHER, "javax.inject", "1", "Apache-2.0",
             "https://github.com/javax-inject/javax-inject",
             artifacts = listOf("javax.inject:javax.inject")),
+        LicenseEntry(LicenseGroup.OTHER, "GitHub CLI", "2.108.0", "MIT", "https://github.com/cli/cli",
+            shipsIn = "lib/arm64-v8a/libgh.so",
+            note = "with the Go libraries it is built from; their licences ship in assets/gh-licences.txt"),
     )
 
     /** The BSD-licensed component, singled out by the screen so the notice has an owner. */

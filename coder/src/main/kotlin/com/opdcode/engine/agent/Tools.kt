@@ -9,7 +9,18 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-/** Everything the model can do. The list never changes inside a chat, because signed reasoning covers it. */
+/**
+ * Tools that are only there while a service is connected. They come after [Tools.all]; when the list
+ * changes between two requests of a chat, reasoning that was signed for the old one is left out.
+ */
+interface ExtraTools {
+    val specs: List<ToolSpec>
+
+    /** Null when [name] is none of them. */
+    suspend fun run(name: String, arguments: JsonObject): ToolOutcome?
+}
+
+/** Everything the model can do in every project. The list never changes inside a chat, because signed reasoning covers it. */
 object Tools {
     val all: List<ToolSpec> = listOf(
         ToolSpec(
@@ -82,17 +93,19 @@ object Tools {
                 "and you cannot make a sensible choice yourself.",
             schema(
                 "question" to text("One short question"),
-                "choices" to buildJsonObject {
-                    put("type", "array")
-                    putJsonObject("items") { put("type", "string") }
-                    put("description", "Two to five short answers to pick from")
-                },
+                "choices" to texts("Two to five short answers to pick from"),
                 required = listOf("question", "choices"),
             ),
         ),
     )
 
-    private fun text(description: String) = property("string", description)
+    internal fun text(description: String) = property("string", description)
+    internal fun texts(description: String) = buildJsonObject {
+        put("type", "array")
+        putJsonObject("items") { put("type", "string") }
+        put("description", description)
+    }
+
     private fun integer(description: String) = property("integer", description)
 
     private fun property(type: String, description: String) = buildJsonObject {
@@ -100,7 +113,7 @@ object Tools {
         put("description", description)
     }
 
-    private fun schema(vararg properties: Pair<String, JsonObject>, required: List<String> = emptyList()): JsonObject =
+    internal fun schema(vararg properties: Pair<String, JsonObject>, required: List<String> = emptyList()): JsonObject =
         buildJsonObject {
             put("type", "object")
             putJsonObject("properties") { properties.forEach { (name, value) -> put(name, value) } }

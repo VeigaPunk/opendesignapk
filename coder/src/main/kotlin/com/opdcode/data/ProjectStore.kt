@@ -1,5 +1,6 @@
 package com.opdcode.data
 
+import com.opdapk.core.connect.PushTarget
 import com.opdcode.engine.agent.ChatLog
 import com.opdcode.engine.agent.ImageRef
 import com.opdcode.engine.agent.ProjectKind
@@ -33,9 +34,14 @@ data class Project(
     val cover: Long? = null,
 )
 
+/** Where a project was sent or came from, so that the next time goes to the same place. */
+@Serializable
+data class ProjectLinks(val github: PushTarget? = null, val driveFile: String? = null)
+
 /** Everything one project keeps on disk. */
 class ProjectFolder(private val folder: File) {
     val files = ProjectFiles(File(folder, "files"))
+    val links = JsonFile(File(folder, "links.json"), ProjectLinks.serializer()) { ProjectLinks() }
     val versions = Versions(File(folder, "versions"), files)
     /** A picture of the start page, taken from the preview. */
     val cover = File(folder, "cover.jpg")

@@ -180,7 +180,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
             OpdBar(project.name, scrolled = false, onBack = navigator::back, small = true) {
                 ProjectMenu(project.name, project.allowNetwork, busy = run.running, hasFiles = files.isNotEmpty(), sharing,
                     onRename = { name -> graph.projects.update(projectId) { it.copy(name = name) } },
-                    onVersions = { navigator.open(Screen.Versions(projectId)) },
+                    onOpen = navigator::open, projectId = projectId,
                     onNetwork = { allowed ->
                         graph.projects.update(projectId) { it.copy(allowNetwork = allowed) }
                         controller.load(revision)
@@ -281,7 +281,7 @@ private fun rememberSharing(session: com.opdcode.run.ProjectSession, name: Strin
 
 @Composable
 private fun ProjectMenu(
-    name: String, allowNetwork: Boolean, busy: Boolean, hasFiles: Boolean, sharing: Sharing, onRename: (String) -> Unit, onVersions: () -> Unit,
+    name: String, allowNetwork: Boolean, busy: Boolean, hasFiles: Boolean, sharing: Sharing, onRename: (String) -> Unit, onOpen: (Screen) -> Unit, projectId: String,
     onNetwork: (Boolean) -> Unit, onNewChat: () -> Unit, onDelete: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -299,7 +299,11 @@ private fun ProjectMenu(
         DropdownMenu(open, { open = false }) {
             entry("Save as zip", hasFiles && !busy) { sharing.pickPlace(sharing.zipName) }
             entry("Share as zip", hasFiles && !busy) { sharing.shareZip() }
-            entry("Versions") { onVersions() }
+            entry("Push to GitHub", hasFiles && !busy) { onOpen(Screen.Push(projectId)) }
+            entry("Save to Google Drive", hasFiles && !busy) { onOpen(Screen.SaveToDrive(projectId)) }
+            entry("Add a file from Drive", !busy) { onOpen(Screen.FromDrive(projectId)) }
+            HorizontalDivider()
+            entry("Versions") { onOpen(Screen.Versions(projectId)) }
             entry(if (allowNetwork) "Block network access" else "Allow network access", !busy) { if (allowNetwork) onNetwork(false) else allowing = true }
             HorizontalDivider()
             entry("New chat", !busy) { onNewChat() }
