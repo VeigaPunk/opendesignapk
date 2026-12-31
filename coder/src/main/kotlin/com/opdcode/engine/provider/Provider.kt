@@ -29,6 +29,8 @@ data class Quirks(
     val reportsCost: Boolean = false,
     /** Mark what a gateway should cache for Claude models. Anthropic's own API does it by itself. */
     val cacheMarks: Boolean = false,
+    /** Chat Completions takes `reasoning_effort` with low, high and max. */
+    val effort: Boolean = false,
 )
 
 /** How a provider lets a key read its own usage. Every way here is documented or used by the provider's own tools. */
@@ -96,7 +98,7 @@ object Presets {
             keysUrl = "https://open-design.ai/cloud/dashboard",
             accountUrl = "https://open-design.ai/cloud/dashboard",
             note = "Text models from many companies on one Open Design key. Larger models need credit in the workspace's API wallet.",
-            quirks = Quirks(echo = ReasoningEcho.CONTENT, reportsCost = true, cacheMarks = true),
+            quirks = Quirks(echo = ReasoningEcho.CONTENT, reportsCost = true, cacheMarks = true, effort = true),
             usage = UsageSource.OPEN_DESIGN, keyPrefixes = listOf("sk-amr-"), envNames = listOf("OPEN_DESIGN_API_KEY", "AMR_API_KEY", "VELA_API_KEY"),
             wire = ::nativeWire,
         ),
@@ -138,7 +140,7 @@ object Presets {
             id = "deepseek", name = "DeepSeek", protocol = Protocol.CHAT,
             baseUrl = "https://api.deepseek.com",
             keysUrl = "https://platform.deepseek.com",
-            quirks = Quirks(echo = ReasoningEcho.CONTENT, outputLimitField = "max_tokens"),
+            quirks = Quirks(echo = ReasoningEcho.CONTENT, outputLimitField = "max_tokens", effort = true),
             usage = UsageSource.DEEPSEEK, accountUrl = "https://platform.deepseek.com/usage", envNames = listOf("DEEPSEEK_API_KEY"),
         ),
         Preset(

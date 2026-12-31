@@ -26,13 +26,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,7 +48,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,11 +68,13 @@ import com.opdapk.core.designsystem.components.edgeFade
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdcode.data.ModelRef
 import com.opdcode.engine.agent.ImageRef
+import com.opdcode.engine.provider.Effort
 import com.opdcode.run.ProjectSession
 import com.opdcode.run.RunState
 import com.opdcode.ui.catalogue.Swatches
 import com.opdcode.ui.common.LocalGraph
 import com.opdcode.ui.common.LocalMessages
+import com.opdcode.ui.common.Quiet
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +84,7 @@ import kotlinx.coroutines.withContext
 const val MAX_IMAGES = 4
 private const val LONGEST_SIDE = 1_568
 
-/** The three choices that shape an answer, always one tap away. [surface] is what the row lies on. */
+/** The choices that shape an answer, always one tap away. [surface] is what the row lies on. */
 @Composable
 fun ChoiceChips(
     model: ModelRef?, system: String?, template: String?, enabled: Boolean = true, web: Boolean = true,
@@ -87,11 +98,41 @@ fun ChoiceChips(
         horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
     ) {
         Choice(model?.let { graph.models.find(it).name } ?: "Pick a model", "Model", model != null, enabled, onModel) { ChoiceIcon(Icons.Outlined.Memory) }
+        if (model != null && graph.takesEffort(model)) EffortChoice(model, enabled)
         if (web) {
             Choice(look?.name ?: "Design system", "Design system", look != null, enabled, onSystem) {
                 if (look == null) ChoiceIcon(Icons.Outlined.Palette) else Swatches(look.swatches.takeLast(3), 16)
             }
             Choice(graph.catalogue.template(template)?.name ?: "Template", "Template", template != null, enabled, onTemplate) { ChoiceIcon(Icons.Outlined.Dashboard) }
+        }
+    }
+}
+
+/** How long the model thinks. The menu names what each step is for, and Automatic sends nothing. */
+@Composable
+private fun EffortChoice(model: ModelRef, enabled: Boolean) {
+    val store = LocalGraph.current.settings
+    val settings by store.settings.collectAsState()
+    val picked = settings.effort(model)
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Choice(picked?.let { "${it.label} effort" } ?: "Effort", "Effort", picked != null, enabled, { open = true }) { ChoiceIcon(Icons.Outlined.Psychology) }
+        DropdownMenu(open, { open = false }) {
+            (listOf(null) + Effort.entries).forEach { effort ->
+                DropdownMenuItem(
+                    text = {
+                        Column(Modifier.padding(vertical = OpdSpacing.xs)) {
+                            Text(effort?.label ?: "Automatic")
+                            Quiet(effort?.note ?: "The provider decides")
+                        }
+                    },
+                    onClick = {
+                        open = false
+                        store.setEffort(model, effort)
+                    },
+                    trailingIcon = { if (effort == picked) Icon(Icons.Outlined.Check, contentDescription = "Picked") },
+                )
+            }
         }
     }
 }
