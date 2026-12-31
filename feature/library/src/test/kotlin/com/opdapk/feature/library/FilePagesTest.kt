@@ -131,6 +131,12 @@ class FilePagesTest {
         assertEquals("Add logo.png", services.last("POST $repo/git/commits").json.string("message"))
     }
 
+    @Test fun aPictureIsToldWhereItCanGo() {
+        show(FilePage.PUBLISH, asset("a1", "logo.png", bytes = 10))
+        waitFor("This app sends pictures to Mastodon and Telegram, and videos to all 12 platforms.")
+        assertEquals(0, compose.onAllNodesWithText("YouTube").fetchSemanticsNodes().size)
+    }
+
     @Test fun driveAsksForTheSignInFirst() {
         show(FilePage.TO_DRIVE, clip)
         waitFor("Save to Google Drive")

@@ -116,6 +116,7 @@ fun PublishPage(
         )
 
         Text("Where to", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        if (platforms.size < Service.platforms.size) Quiet("This app sends pictures to ${names(platforms)}, and videos to all ${Service.platforms.size} platforms.")
         Column(verticalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
             platforms.forEach { service ->
                 val account = accounts.account(service)

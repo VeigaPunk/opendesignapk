@@ -55,6 +55,7 @@ Open a file in Library and tap **Publish**, **Save to Google Drive** or **Save t
 
 The form in the app lists the exact steps and addresses for each registration. This project ships no client of its own: Google, X and TikTok review such apps and set limits per app, so you use yours. A Google client that stays in "Testing" signs you out after seven days; set its publishing status to "In production". TikTok shows videos of an app it has not audited to you alone, or keeps them as drafts, and a new Google project may be limited to private videos in the same way.
 
+- Videos go to all twelve platforms, pictures to Mastodon and Telegram. For a picture on another platform, use **Share to another app**.
 - One form goes to several platforms at once. Title, text and tags are checked against each platform's limits before anything is sent, and each platform reports its own result and link.
 - A generated file asks for the AI step first. The app then sets the platform's own AI label where its interface has one (YouTube, TikTok, X, Instagram, Facebook and Dailymotion). For the others it asks you to say it in your text.
 - **Save to GitHub** commits to a repository and branch you choose. If a different file is already there, it asks before it replaces it.
