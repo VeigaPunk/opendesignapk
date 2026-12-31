@@ -47,23 +47,37 @@ for abi in "$@"; do
       -ldflags "-s -w -buildid= -X $MODULE/internal/build.Version=$VERSION -extldflags=-Wl,-z,max-page-size=16384" ./cmd/gh)
 done
 
-# What the tool is made of, with every licence in full, for the list of licences in the apps.
+# What the tool is made of, with every licence in full, for the list of licences in the apps. Many
+# libraries come with the very same text; it is printed once, under all their names.
 echo "Collecting the licences"
 mkdir -p "$out/assets"
 binary=$(ls "$out"/*/*/libgh.so | head -n 1)
-{
-  echo "GitHub CLI $VERSION"
-  echo "https://github.com/cli/cli"
-  echo
-  cat "$source/LICENSE"
-  printf '\n\n%s\n\n' "The Go standard library"
-  cat "$(cd "$source" && go env GOROOT)/LICENSE"
-  go version -m "$binary" | awk '$1 == "dep" { print $2, $3 }' | while read -r module version; do
-    printf '\n\n%s %s\nSource: https://pkg.go.dev/%s@%s\n\n' "$module" "$version" "$module" "$version"
-    folder=$(cd "$source" && go list -m -f '{{.Dir}}' "$module")
-    texts=$(find "$folder" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'LICENCE*' -o -iname 'NOTICE*' -o -iname 'COPYING*' -o -iname 'PATENTS*' \) | sort)
-    [ -n "$texts" ] || { echo "$module has no licence text" >&2; exit 1; }
-    while read -r text; do cat "$text"; echo; done <<< "$texts"
-  done
-} > "$out/assets/gh-licences.txt"
+texts=$(mktemp -d)
+trap 'rm -rf "$texts"' EXIT
+number=0
+add() { # name, address, files...
+  local name=$1 address=$2 sum
+  shift 2
+  sum=$(cat "$@" | sha256sum | cut -c 1-64)
+  if [ ! -f "$texts/$sum.text" ]; then
+    number=$((number + 1))
+    printf '%04d %s\n' "$number" "$sum" >> "$texts/order"
+    for file in "$@"; do cat "$file"; echo; done > "$texts/$sum.text"
+  fi
+  printf '%s\n%s\n' "$name" "$address" >> "$texts/$sum.names"
+}
+add "GitHub CLI $VERSION" "https://github.com/cli/cli" "$source/LICENSE"
+add "The Go standard library" "https://go.dev" "$(cd "$source" && go env GOROOT)/LICENSE"
+while read -r module version; do
+  folder=$(cd "$source" && go list -m -f '{{.Dir}}' "$module")
+  mapfile -t files < <(find "$folder" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'LICENCE*' -o -iname 'NOTICE*' -o -iname 'COPYING*' -o -iname 'PATENTS*' \) | LC_ALL=C sort)
+  [ "${#files[@]}" -gt 0 ] || { echo "$module has no licence text" >&2; exit 1; }
+  add "$module $version" "https://pkg.go.dev/$module@$version" "${files[@]}"
+done < <(go version -m "$binary" | awk '$1 == "dep" { print $2, $3 }')
+while read -r _ sum; do
+  cat "$texts/$sum.names"
+  printf '\n'
+  cat "$texts/$sum.text"
+  printf '\n\n'
+done < "$texts/order" > "$out/assets/gh-licences.txt"
 echo "Done: $(du -h "$binary" | cut -f 1) $(basename "$(dirname "$binary")")"

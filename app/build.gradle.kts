@@ -177,6 +177,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("opdapk.licences.runtimeClasspath", licenceClasspathFile.get().asFile.absolutePath)
     // NoticeTest reads the repository NOTICE, so an edit to it must not leave a stale test task.
     inputs.file(rootProject.file("NOTICE"))
+    inputs.file(rootProject.file("tools/gh/build.sh"))
 }
 
 dependencies {

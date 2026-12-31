@@ -39,6 +39,11 @@ class LicensesTest {
         rows.filter { it.license == "MIT" }.forEach { assertTrue(it.name, it.url.removePrefix("https://github.com/") in mit) }
     }
 
+    @Test fun `the row of GitHub's tool names the version that is built`() {
+        val built = File("../tools/gh/build.sh").readLines().single { it.startsWith("VERSION=") }.substringAfter('=')
+        assertEquals(built, Licenses.entries.single { it.name == "GitHub CLI" }.version)
+    }
+
     @Test fun `NOTICE lists the same rows`() {
         val section = File("../NOTICE").readText().substringAfter("\n## OPD Code\n").substringBefore("\n## ")
         val rows = section.lines().filter { it.startsWith("| ") && !it.startsWith("| Component") && !it.startsWith("| ---") }

@@ -159,6 +159,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("opdcode.licences.runtimeClasspath", licenceClasspathFile.get().asFile.absolutePath)
     // LicensesTest reads the repository NOTICE, so an edit to it must not leave a stale test task.
     inputs.file(rootProject.file("NOTICE"))
+    inputs.file(rootProject.file("tools/gh/build.sh"))
     // File names outside ASCII only exist on a JVM whose locale can write them, as Android's always can.
     environment("LC_ALL", "C.UTF-8")
 }

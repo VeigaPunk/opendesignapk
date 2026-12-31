@@ -132,6 +132,7 @@ against the resolved classpath, so a new dependency cannot ship without a row.
 | JSpecify | 1.0.0 | Apache-2.0 | APK classes |
 | Jakarta Inject | 2.0.1 | Apache-2.0 | APK classes |
 | javax.inject | 1 | Apache-2.0 | APK classes |
+| GitHub CLI | 2.108.0 | MIT | `lib/arm64-v8a/libgh.so`; with the Go libraries it is built from; their licences ship in assets/gh-licences.txt |
 
 Three `Compose Multiplatform` rows are JetBrains alias modules: their Android variants carry no
 classes and forward to the AndroidX Compose artifacts above; they are kept because the licence
@@ -600,6 +601,7 @@ or affiliated, and no logo or picture of any company is included.
 | AndroidX AppCompat | 1.7.1 | Apache-2.0 | APK classes |
 | AndroidX Arch Core | 2.2.0 | Apache-2.0 | APK classes |
 | AndroidX Autofill | 1.0.0 | Apache-2.0 | APK classes |
+| AndroidX Browser | 1.10.0 | Apache-2.0 | APK classes |
 | AndroidX Collection | 1.5.0 | Apache-2.0 | APK classes |
 | AndroidX Concurrent Futures | 1.1.0 | Apache-2.0 | APK classes |
 | AndroidX Core | 1.18.0 | Apache-2.0 | APK classes |
@@ -635,6 +637,7 @@ or affiliated, and no logo or picture of any company is included.
 | Accompanist DrawablePainter | 0.37.3 | Apache-2.0 | APK classes |
 | Guava listenablefuture | 1.0 | Apache-2.0 | APK classes |
 | JSpecify | 1.0.0 | Apache-2.0 | APK classes |
+| GitHub CLI | 2.108.0 | MIT | `lib/arm64-v8a/libgh.so`; with the Go libraries it is built from; their licences ship in assets/gh-licences.txt |
 | Open Design | cf58d3857424 | Apache-2.0 | `assets/od`; design systems, templates and craft guides; some files are shortened, none is official or affiliated |
 | awesome-design-md | via Open Design | MIT | `assets/od` |
 | awesome-design-skills | via Open Design | MIT | `assets/od` |
