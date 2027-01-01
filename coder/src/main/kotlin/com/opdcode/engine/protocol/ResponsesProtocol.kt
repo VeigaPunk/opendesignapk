@@ -13,6 +13,7 @@ import com.opdcode.engine.provider.ModelFilter
 import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.provider.ModelPage
 import com.opdcode.engine.provider.Target
+import com.opdcode.engine.provider.effort
 import java.util.TreeMap
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
@@ -23,6 +24,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.Request
 
 /**
@@ -36,6 +38,7 @@ object ResponsesProtocol : ChatProtocol {
             put("stream", true)
             put("store", false)
             if (request.system.isNotBlank()) put("instructions", request.system)
+            target.effort(request.model, request.effort)?.let { putJsonObject("reasoning") { put("effort", it) } }
             if (request.tools.isNotEmpty()) {
                 putJsonArray("tools") {
                     request.tools.forEach { tool ->

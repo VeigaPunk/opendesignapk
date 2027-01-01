@@ -25,8 +25,8 @@ import com.opdcode.engine.agent.PreviewChecker
 import com.opdcode.engine.assets.Catalogue
 import com.opdcode.engine.net.ProviderClient
 import com.opdcode.engine.preview.PreviewServer
-import com.opdcode.engine.provider.Protocol
-import com.opdcode.engine.provider.takesEffort
+import com.opdcode.engine.provider.Effort
+import com.opdcode.engine.provider.efforts
 import com.opdcode.run.RunManager
 import com.opdcode.run.WebViewChecker
 import java.io.File
@@ -89,9 +89,9 @@ class AppGraph(
         scope.launch(Dispatchers.IO) { usage.refresh(keyId, olderThan) }
     }
 
-    /** Whether the person can pick how long this model thinks. */
-    fun takesEffort(model: ModelRef): Boolean =
-        keys.keys.value.firstOrNull { it.id == model.keyId }?.let { it.protocol == Protocol.CHAT && it.preset.takesEffort(models.find(model)) } == true
+    /** How long the person can let this model think; empty when its provider takes no such choice. */
+    fun efforts(model: ModelRef): List<Effort> =
+        keys.keys.value.firstOrNull { it.id == model.keyId && it.protocol == it.preset.protocol }?.preset?.efforts(models.find(model)).orEmpty()
 
     fun deleteKey(keyId: String) {
         keys.delete(keyId)

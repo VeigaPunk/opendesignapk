@@ -23,6 +23,8 @@ data class ModelInfo(
     val created: Long? = null,
     /** The format the provider recommends for this model, when its list says so. */
     val protocol: Protocol? = null,
+    /** The effort levels the provider's list names for this model; empty when it takes none. */
+    val efforts: List<String>? = null,
 )
 
 /** Drops models that cannot hold a chat: the id is the only hint most providers give. */
