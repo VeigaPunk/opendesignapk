@@ -1,7 +1,7 @@
 {
-  "tag": "v0.6.0",
-  "title": "OPD Code 0.6.0 and OPD Studio 0.4.0",
-  "notes": "OPD Code installs over the version you have and keeps your keys, projects and chats.\n\n## OPD Code 0.6.0\n\n- **Copy one part.** Every message, answer, list of steps and error has its own copy button.\n- **Select all.** The new button at the top selects the whole chat. Untick what you do not want, then tap **Copy**.\n- **In one go.** **Copy the whole chat** in the project menu.\n\nThe copied text says who wrote what and lists each step in one line. It leaves out the model's thinking and what the chat cost. Above about 500 KB the app asks you to select fewer messages.\n\n## OPD Studio\n\nOPD Studio stays at 0.4.0. The files are here again so that this page has every download.\n\n## iPhone\n\n`opd-code-0.6.0.ipa` and `opd-studio-0.4.0.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.0.apk`: `8eeeb6d2fb976b5b63a3c1d945d6d9e4744d426dc94ad96fb9523e5274934a33`\n- `opd-studio-0.4.0-release.apk`: `76673f34efadcf8fb68a3155b036a9aad40b0ce52edb7d2d80d55f42c9d0ad35`\n- `opd-code-0.6.0.ipa`: `47aeec887209b39bb55d6eb84d2d98c4422162c9f854dbbca35c14224f6f1557`\n- `opd-studio-0.4.0.ipa`: `4a2b491bcb461a754debef9b07cc35b0d3af912e4370457471a299d43bbe5973`\n",
+  "tag": "v0.6.1",
+  "title": "OPD Code 0.6.1 and OPD Studio 0.4.0",
+  "notes": "OPD Code installs over the version you have and keeps your keys, projects and chats.\n\n## OPD Code 0.6.1\n\n- **Effort, for many more models.** The chip next to the model, which sets how long it thinks, now also shows for Claude, GPT, Gemini, Grok, Kimi, GLM and MiniMax models. Before, it showed only for some models on Open Design and DeepSeek keys.\n- **On these keys:** omp pass, Vercel, Open Design, Anthropic, OpenAI, Google Gemini, OpenRouter, xAI, DeepSeek, Moonshot, Z.ai and its Coding Plan, OpenCode Go, MiniMax, Together and Hugging Face.\n- A model offers only the levels it has, so some show Low and High without Max. Models that have none show no chip.\n- Nothing changes until you choose a level. The new levels were tested against a pretend server, not yet with a real provider.\n\n## OPD Studio\n\nOPD Studio stays at 0.4.0. The files are here again so that this page has every download.\n\n## iPhone\n\n`opd-code-0.6.1.ipa` and `opd-studio-0.4.0.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.1.apk`: `92984f2f114d5bfc1599beddb41cece4d3fc210d34cbd9c252fc04380f0bad01`\n- `opd-studio-0.4.0-release.apk`: `76673f34efadcf8fb68a3155b036a9aad40b0ce52edb7d2d80d55f42c9d0ad35`\n- `opd-code-0.6.1.ipa`: `c8941e519ecd69f3317df5e9db231a3eb48ac6a89dc543ab403b4551a9b7a693`\n- `opd-studio-0.4.0.ipa`: `4a2b491bcb461a754debef9b07cc35b0d3af912e4370457471a299d43bbe5973`\n",
   "files": [
     {
       "name": "opd-studio-0.4.0-release.apk",
@@ -10,18 +10,18 @@
       "sha256": "76673f34efadcf8fb68a3155b036a9aad40b0ce52edb7d2d80d55f42c9d0ad35"
     },
     {
-      "name": "opd-code-0.6.0.apk",
+      "name": "opd-code-0.6.1.apk",
       "branch": "downloads",
-      "path": "opd-code-0.6.0.apk",
-      "sha256": "8eeeb6d2fb976b5b63a3c1d945d6d9e4744d426dc94ad96fb9523e5274934a33"
+      "path": "opd-code-0.6.1.apk",
+      "sha256": "92984f2f114d5bfc1599beddb41cece4d3fc210d34cbd9c252fc04380f0bad01"
     }
   ],
   "ipas": [
     {
-      "run": 53044378536,
+      "run": 53083771182,
       "artifact": "opd-code-ipa",
-      "name": "opd-code-0.6.0.ipa",
-      "sha256": "47aeec887209b39bb55d6eb84d2d98c4422162c9f854dbbca35c14224f6f1557"
+      "name": "opd-code-0.6.1.ipa",
+      "sha256": "c8941e519ecd69f3317df5e9db231a3eb48ac6a89dc543ab403b4551a9b7a693"
     },
     {
       "run": 53036384705,
