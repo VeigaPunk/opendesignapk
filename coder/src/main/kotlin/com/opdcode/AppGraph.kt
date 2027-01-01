@@ -91,7 +91,7 @@ class AppGraph(
 
     /** How long the person can let this model think; empty when its provider takes no such choice. */
     fun efforts(model: ModelRef): List<Effort> =
-        keys.keys.value.firstOrNull { it.id == model.keyId && it.protocol == it.preset.protocol }?.preset?.efforts(models.find(model)).orEmpty()
+        keys.keys.value.firstOrNull { it.id == model.keyId && (it.preset.customAddress || it.protocol == it.preset.protocol) }?.preset?.efforts(models.find(model)).orEmpty()
 
     fun deleteKey(keyId: String) {
         keys.delete(keyId)

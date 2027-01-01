@@ -164,6 +164,6 @@ class AnthropicProtocolTest {
         assertNull(sent(target, model, null))
         val claude = ModelInfo("claude-opus-5.6")
         assertEquals("max", sent(provider.target("open-design").forModel(claude), claude, Effort.MAX))
-        assertNull("another server may not know it", sent(provider.target("custom-anthropic"), claude, Effort.MAX))
+        assertEquals("max", sent(provider.target("custom-anthropic"), claude, Effort.MAX))
     }
 }
