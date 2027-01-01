@@ -50,8 +50,12 @@ import com.opdcode.engine.agent.PreviewReport
 import com.opdcode.engine.agent.json
 import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.Protocol
+import com.opdcode.engine.search.SearchService
 import com.opdcode.ui.common.LocalGraph
 import kotlinx.serialization.json.JsonPrimitive
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -128,6 +132,59 @@ class ScreensTest {
     private fun request() = compose.onNode(hasSetTextAction())
 
     private fun waitForText(text: String) = compose.waitUntil(10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun `web search is tried out with the pass, pinned, and switched off`() {
+        graph.keys.save(KeyDraft(null, "omp-pass", "", Protocol.CHAT, provider.server.url("/v1").toString(), "sk-omp-0123456789ab"))
+        // By address, as the home screen asks the same server how full the pass is.
+        var refusing = false
+        provider.server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = when {
+                request.url.encodedPath != "/v1/search" -> MockResponse(code = 404, body = "{}")
+                refusing -> MockResponse(code = 401, body = "{}")
+                else -> MockResponse(body = """{"results":[{"url":"https://kotlinlang.org/new","title":"What is new","excerpts":["x"]}]}""")
+            }
+        }
+        show()
+        compose.onNodeWithContentDescription("Settings and keys").performClick()
+        compose.onNodeWithText("On, with omp pass").performScrollTo().performClick()
+        compose.onNodeWithText("Try a search").performScrollTo().performClick()
+        waitForText("Answered by omp pass")
+        compose.onNodeWithText("What is new").performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText("omp pass").performScrollTo().performClick()
+        assertEquals(SearchService.OMP_PASS, graph.settings.settings.value.searchWith)
+        refusing = true
+        compose.onNodeWithText("Try a search").performScrollTo().performClick()
+        waitForText("The search failed")
+        compose.onNodeWithText("omp pass: the key was rejected", substring = true).performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText("Let the model search the web").performScrollTo().performClick()
+        compose.onNodeWithText("Try a search").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Web search").assertTextContains("Off")
+    }
+
+    // The size is small for the reason given at the other test with a text field in a dialog.
+    @Config(qualifiers = "w320dp-h470dp-mdpi")
+    @Test fun `a search key of one's own is added, used and removed`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        show()
+        compose.onNodeWithContentDescription("Settings and keys").performClick()
+        compose.onNodeWithText("Web search").performScrollTo().performClick()
+        compose.onNodeWithText("Brave").performScrollTo().performClick()
+        compose.onNode(hasSetTextAction() and hasText("Key")).performTextInput("two words")
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("no spaces", substring = true).assertExists()
+        compose.onNode(hasSetTextAction() and hasText("Key")).performTextReplacement("BSA-0123456789wxyz")
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("ending in wxyz", substring = true).assertExists()
+        assertEquals(SearchService.BRAVE, graph.settings.settings.value.searchWith)
+        compose.onNodeWithText("Change key").performScrollTo().performClick()
+        compose.onNodeWithText("Remove this key").performClick()
+        compose.waitForIdle()
+        assertEquals(null, graph.settings.settings.value.searchWith)
+        assertTrue(graph.searchKeys.keys.value.isEmpty())
+    }
 
     @Test fun `from a fresh install to a built page with nothing but a key`() {
         show()

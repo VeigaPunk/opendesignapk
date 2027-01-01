@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Policy
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -31,6 +32,7 @@ import com.opdapk.core.designsystem.components.OpdSegmentedChoice
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdcode.BuildConfig
 import com.opdcode.data.ThemeMode
+import com.opdcode.engine.search.SearchService
 import com.opdcode.ui.common.ActionRow
 import com.opdcode.ui.common.LocalGraph
 import com.opdcode.ui.common.LocalMessages
@@ -44,7 +46,7 @@ import com.opdcode.ui.connect.SERVICES
 private val THEMES = listOf(ThemeMode.DARK to "Dark", ThemeMode.LIGHT to "Light", ThemeMode.SYSTEM to "System")
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> Unit, onLicences: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> Unit, onWebSearch: () -> Unit, onLicences: () -> Unit) {
     val graph = LocalGraph.current
     val messages = LocalMessages.current
     val context = LocalContext.current
@@ -61,6 +63,13 @@ fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> 
                 ActionRow(
                     Icons.Outlined.Hub, "Connections",
                     connected?.services?.filter { it in SERVICES }?.sorted()?.joinToString { it.label }?.ifEmpty { null } ?: "GitHub and Google Drive", onConnections,
+                )
+                ActionRow(
+                    Icons.Outlined.TravelExplore, "Web search",
+                    (settings.searchWith ?: SearchService.entries.first(graph.searchKeys::has)).let { service ->
+                        if (!settings.webSearch) "Off" else if (graph.searchKeys.has(service)) "On, with ${service.label}" else "Needs a key for ${service.label}"
+                    },
+                    onWebSearch,
                 )
 
                 SectionTitle("Permissions", Modifier.padding(horizontal = OpdSpacing.lg))
@@ -105,6 +114,10 @@ fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> 
                 Paragraph(
                     "GitHub and Google Drive are used only when you connect them. Their sign-ins are encrypted the same way and go only to GitHub and Google. " +
                         "What the model reads there on your behalf goes to its provider, like the rest of the chat.",
+                )
+                Paragraph(
+                    "When the model searches the web, its queries go to the search service chosen under Web search, and what it finds becomes part of the chat. " +
+                        "Automatic can fall back to Parallel's free search when nothing else is set up or answers.",
                 )
 
                 SectionTitle("About", Modifier.padding(horizontal = OpdSpacing.lg))

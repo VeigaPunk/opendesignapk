@@ -40,6 +40,7 @@ import com.opdcode.ui.keys.KeyEditScreen
 import com.opdcode.ui.keys.KeysScreen
 import com.opdcode.ui.projects.HomeScreen
 import com.opdcode.ui.settings.SettingsScreen
+import com.opdcode.ui.settings.WebSearchScreen
 import com.opdcode.ui.workspace.VersionsScreen
 import com.opdcode.ui.workspace.WorkspaceScreen
 import kotlinx.coroutines.launch
@@ -121,8 +122,10 @@ private fun Show(screen: Screen, navigator: Navigator) {
         Screen.Keys -> KeysScreen(onBack = back, onAdd = { navigator.open(Screen.EditKey(null)) }, onEdit = { navigator.open(Screen.EditKey(it)) })
         is Screen.EditKey -> KeyEditScreen(keyId = screen.keyId, firstRun = false, onBack = back, onSaved = back, onSkip = null)
         Screen.Settings -> SettingsScreen(
-            onBack = back, onKeys = { navigator.open(Screen.Keys) }, onConnections = { navigator.open(Screen.Connections) }, onLicences = { navigator.open(Screen.Licences) },
+            onBack = back, onKeys = { navigator.open(Screen.Keys) }, onConnections = { navigator.open(Screen.Connections) },
+            onWebSearch = { navigator.open(Screen.WebSearch) }, onLicences = { navigator.open(Screen.Licences) },
         )
+        Screen.WebSearch -> WebSearchScreen(onBack = back, onAddPass = { navigator.open(Screen.EditKey(null)) })
         Screen.Licences -> LicensesScreen(onBack = back)
         Screen.Connections -> ConnectionsScreen(back) { navigator.open(Screen.Connection(it)) }
         is Screen.Connection -> ConnectionScreen(screen.service, back)

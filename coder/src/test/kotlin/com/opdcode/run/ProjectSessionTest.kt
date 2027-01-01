@@ -98,6 +98,29 @@ class ProjectSessionTest {
         waitFor { answers().none { it.id == turn.id && it.version != null } }
     }
 
+    @Test fun `the model searches with the omp pass from Keys, while it is switched on`() {
+        graph.keys.save(KeyDraft(null, "omp-pass", "", Protocol.CHAT, provider.server.url("/pass/v1").toString(), "sk-omp-0123456789ab"))
+        provider.stream("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"s","function":{"name":"web_search","arguments":"{\"queries\":[\"kotlin release\"]}"}}]},"finish_reason":"tool_calls"}]}""")
+        provider.answer(200, """{"results":[{"url":"https://kotlinlang.org","title":"Kotlin","excerpts":["2.5.0 is out"]}]}""")
+        reply("It is 2.5.0")
+        session.send("Which Kotlin is newest?")
+        assertNull(settled().pause)
+        fun tools() = provider.next().json().at("tools").arr!!.map { it.at("function", "name").text }
+        assertTrue("web_search" in tools())
+        val asked = provider.next()
+        assertEquals("/pass/v1/search", asked.url.encodedPath)
+        assertEquals("Bearer sk-omp-0123456789ab", asked.headers["Authorization"])
+        val told = provider.next().json().at("messages").arr!!.last()
+        assertEquals("tool", told.at("role").text)
+        assertTrue("2.5.0 is out" in told.at("content").text!!)
+
+        graph.settings.update { it.copy(webSearch = false) }
+        reply("Hello")
+        session.send("Hi")
+        settled()
+        assertFalse("web_search" in tools())
+    }
+
     @Test fun `a rejected key pauses with the way to fix it and the request can go on`() {
         provider.answer(401, "{}")
         session.send("Build")

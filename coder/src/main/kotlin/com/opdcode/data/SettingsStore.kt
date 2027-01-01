@@ -1,6 +1,7 @@
 package com.opdcode.data
 
 import com.opdcode.engine.provider.Effort
+import com.opdcode.engine.search.SearchService
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +32,10 @@ data class Settings(
     val efforts: List<ModelEffort> = emptyList(),
     /** The model changes things on GitHub and in Drive without asking, and projects may use the network. */
     val allowEverything: Boolean = true,
+    /** The model may search the web. */
+    val webSearch: Boolean = true,
+    /** The only service that searches, or null to let the app take the first one that is set up and answers. */
+    val searchWith: SearchService? = null,
     /** The system permission dialog is shown at most once by this app. */
     val askedForNotifications: Boolean = false,
 ) {
