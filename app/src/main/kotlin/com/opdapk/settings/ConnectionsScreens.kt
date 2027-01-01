@@ -65,7 +65,7 @@ fun ConnectionScreen(service: Service, onBack: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Page(title: String, onBack: () -> Unit, margin: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(title: String, onBack: () -> Unit, margin: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     Scaffold(
         topBar = {
