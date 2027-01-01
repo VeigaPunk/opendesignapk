@@ -1,7 +1,7 @@
 {
-  "tag": "v0.6.2",
-  "title": "OPD Code 0.6.2 and OPD Studio 0.4.1",
-  "notes": "Both apps install over the version you have and keep your keys, projects and chats.\n\n## OPD Code 0.6.2\n\n- **Always allow everything is on by default, also after an update.** The model changes and deletes things on GitHub, and reads and saves in Google Drive, without asking. Projects may use the network.\n- **To be asked as before,** turn off **Always allow everything** in Settings. Do that when you work with texts you do not trust, because a text on GitHub or in Drive can try to instruct the model. \"Block network access\" in a project's menu blocks that one project.\n- Commands that touch your GitHub sign-in, secrets or keys stay refused either way.\n- The dark empty band between the page and the keyboard is gone.\n- Working without being asked was tested against a pretend server, not yet with a real GitHub or Google account.\n\n## OPD Studio 0.4.1\n\n- The dark empty band between the page and the keyboard is gone from the connection and design screens.\n\n## iPhone\n\n`opd-code-0.6.2.ipa` and `opd-studio-0.4.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.2.apk`: `f80bd55b95892a338fa4fa50c66d5de3f4282d3cc4248699971012d889bdd458`\n- `opd-studio-0.4.1-release.apk`: `eb56b67605f102461aa5c14ef9e881c2cdf55eb5ea780859fb40a09ec70b33ff`\n- `opd-code-0.6.2.ipa`: `17c8b9a5ccacdcafc6ec051ee602aaa12ff300d366a7477010ea33d9539c465b`\n- `opd-studio-0.4.1.ipa`: `2e25f93612e32749657837b146fdccd57b73cac75e5e7aa5db7da8c886b2b86a`\n",
+  "tag": "v0.6.3",
+  "title": "OPD Code 0.6.3",
+  "notes": "OPD Code installs over the version you have and keeps your keys, projects and chats. OPD Studio is unchanged at 0.4.1 and is here so that both apps are in one place.\n\n## OPD Code 0.6.3\n\n- **The Effort chip now shows for DeepSeek on omp pass,** and for the other reasoning models there. 0.6.1 missed DeepSeek.\n- **Groq, Mistral, NVIDIA, Ollama and your own servers** have it too, for the models known to take effort levels.\n- A model offers those of Low, High and Max that it has. Automatic sends nothing and leaves the choice to the provider.\n- Sending the level was tested against a pretend server, not yet with a real provider.\n\n## iPhone\n\n`opd-code-0.6.3.ipa` and `opd-studio-0.4.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.3.apk`: `21320c3279b3273da8ad14490cb419a5a219ae82bfc3692dacea1663519504c9`\n- `opd-studio-0.4.1-release.apk`: `eb56b67605f102461aa5c14ef9e881c2cdf55eb5ea780859fb40a09ec70b33ff`\n- `opd-code-0.6.3.ipa`: `738fd1c712b1983eb404b98bf42e4ca8a45caf0cdc04099a5d976a058fb9816b`\n- `opd-studio-0.4.1.ipa`: `2e25f93612e32749657837b146fdccd57b73cac75e5e7aa5db7da8c886b2b86a`\n",
   "files": [
     {
       "name": "opd-studio-0.4.1-release.apk",
@@ -10,18 +10,18 @@
       "sha256": "eb56b67605f102461aa5c14ef9e881c2cdf55eb5ea780859fb40a09ec70b33ff"
     },
     {
-      "name": "opd-code-0.6.2.apk",
+      "name": "opd-code-0.6.3.apk",
       "branch": "downloads",
-      "path": "opd-code-0.6.2.apk",
-      "sha256": "f80bd55b95892a338fa4fa50c66d5de3f4282d3cc4248699971012d889bdd458"
+      "path": "opd-code-0.6.3.apk",
+      "sha256": "21320c3279b3273da8ad14490cb419a5a219ae82bfc3692dacea1663519504c9"
     }
   ],
   "ipas": [
     {
-      "run": 53180526480,
+      "run": 53198673747,
       "artifact": "opd-code-ipa",
-      "name": "opd-code-0.6.2.ipa",
-      "sha256": "17c8b9a5ccacdcafc6ec051ee602aaa12ff300d366a7477010ea33d9539c465b"
+      "name": "opd-code-0.6.3.ipa",
+      "sha256": "738fd1c712b1983eb404b98bf42e4ca8a45caf0cdc04099a5d976a058fb9816b"
     },
     {
       "run": 53180526480,
