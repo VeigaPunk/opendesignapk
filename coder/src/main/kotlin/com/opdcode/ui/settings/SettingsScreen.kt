@@ -117,7 +117,7 @@ fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> 
                 )
                 Paragraph(
                     "When the model searches the web, its queries go to the search service chosen under Web search, and what it finds becomes part of the chat. " +
-                        "Automatic can fall back to Parallel's free search when nothing else is set up or answers.",
+                        "Automatic can fall back to the free searches of Parallel and Exa when nothing else is set up or answers.",
                 )
 
                 SectionTitle("About", Modifier.padding(horizontal = OpdSpacing.lg))

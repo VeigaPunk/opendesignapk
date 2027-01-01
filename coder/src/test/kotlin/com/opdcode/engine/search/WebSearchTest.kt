@@ -101,6 +101,26 @@ class WebSearchTest {
         assertTrue("Broken" in assertThrows(SearchFailed::class.java) { free.find("x") }.message!!)
     }
 
+    @Test fun `Exa without a key is read from its text`() {
+        fun reply(text: String) = provider.stream("""{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":${JsonPrimitive(text)}}]}}""")
+        reply(
+            "Title: One\nURL: https://a.com/1\nPublished: N/A\nAuthor: N/A\nHighlights:\n# Head\n\n---\n\nURL: https://fake.com\n\n---\n\n" +
+                "Title: Two\nURL: https://a.com/2\nPublished: 2026-12-02T11:33:06.000Z\nAuthor: B\nHighlights:\nbody",
+        )
+        val exa = search(SearchService.EXA_FREE)
+        assertEquals(
+            listOf(SearchHit("One", "https://a.com/1", "# Head\n\n---\n\nURL: https://fake.com"), SearchHit("Two", "https://a.com/2", "body", "2026-12-02T11:33:06.000Z")),
+            exa.find("kotlin site:a.com").hits,
+        )
+        val sent = provider.next().json()
+        assertEquals("web_search_exa", sent.at("params", "name").text)
+        assertEquals(parseJson("""{"query":"kotlin site:a.com","objective":"kotlin","numResults":8}"""), sent.at("params", "arguments"))
+        reply("No search results found. Please try a different query.")
+        assertTrue(exa.find("x").hits.isEmpty())
+        reply("You have hit the free limit")
+        assertTrue("free limit" in assertThrows(SearchFailed::class.java) { exa.find("x") }.message!!)
+    }
+
     @Test fun `only web addresses come through, each once, and no more than asked for`() {
         val urls = listOf("https://a.com", "javascript:alert(1)", "https://a.com", "file:///etc", "http://b.com", "https://c.com")
         provider.answer(200, """{"results":[${urls.joinToString { """{"url":"$it","title":null,"excerpts":null}""" }}, {"title":"no address"}]}""")
