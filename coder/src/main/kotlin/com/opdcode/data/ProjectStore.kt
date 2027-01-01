@@ -28,11 +28,15 @@ data class Project(
     val model: ModelRef? = null,
     /** Pages of this project may load anything over https, not only the short list of script hosts. */
     val allowNetwork: Boolean = false,
+    /** The person blocked the network for this project, which also holds while everything is allowed. */
+    val blockNetwork: Boolean = false,
     val kind: ProjectKind = ProjectKind.WEB,
     val pinned: Boolean = false,
     /** When the picture of the project's page was taken, or null when there is none yet. */
     val cover: Long? = null,
-)
+) {
+    fun mayUseNetwork(settings: Settings): Boolean = allowNetwork || (settings.allowEverything && !blockNetwork)
+}
 
 /** Where a project was sent or came from, so that the next time goes to the same place. */
 @Serializable

@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
@@ -450,6 +452,16 @@ class ScreensTest {
         compose.onNodeWithText("Push").assertExists()
         compose.onNodeWithText("me/Bakery").assertExists()
         assertEquals(emptyList<String>(), services.unexpected.toList())
+    }
+
+    @Test fun `always allow everything is on and can be switched off in settings`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        show()
+        compose.onNodeWithContentDescription("Settings and keys").performClick()
+        compose.onNodeWithText("Always allow everything").assertIsOn().performClick()
+        compose.onNodeWithText("Always allow everything").assertIsOff()
+        assertEquals(false, graph.settings.settings.value.allowEverything)
+        waitForText("The model asks before it changes anything on GitHub")
     }
 
     @Test fun `connections are listed and lead to their sign-in`() {

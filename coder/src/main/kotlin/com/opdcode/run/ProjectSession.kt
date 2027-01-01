@@ -72,7 +72,7 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
 
     val files get() = folder.files
     val versions get() = folder.versions
-    val server = PreviewServer(projectId, folder.files) { project()?.allowNetwork == true }
+    val server = PreviewServer(projectId, folder.files) { project()?.mayUseNetwork(graph.settings.settings.value) == true }
 
     /** Null until it has been read from the phone. */
     val chat: StateFlow<ChatLog?> = log.asStateFlow()
@@ -246,12 +246,14 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         }
         val model = graph.models.find(ref)
         val useTools = model.tools != false && ref !in graph.settings.settings.value.withoutTools
-        fun prompt(tools: Boolean) = SystemPrompt.build(graph.catalogue, project.designSystem, project.template, tools, project.allowNetwork, project.kind)
+        fun prompt(tools: Boolean) = SystemPrompt.build(graph.catalogue, project.designSystem, project.template, tools, project.mayUseNetwork(graph.settings.settings.value), project.kind)
         val checker = graph.previewChecker(server)
         val references = graph.catalogue.referenceFiles(project.designSystem, project.template)
         val runner = checker as? CodeRunner ?: CodeRunner { _, _, _ -> RunReport(false, "", "programs cannot run on this phone") }
         val asker = Asker { question, choices -> ask(question, choices) }
-        val extra = ConnectTools(graph.connections, graph.cloud, projectId, asker, graph.cache, graph.connections.load())
+        val extra = ConnectTools(graph.connections, graph.cloud, projectId, asker, graph.cache, graph.connections.load()) {
+            graph.settings.settings.value.allowEverything
+        }
         val tools = ToolRunner(files, references, checker, asker, runner, extra)
         val loop = AgentLoop(graph.client, files, tools, checker)
         loop.onToolsUnsupported = { graph.settings.update { it.copy(withoutTools = it.withoutTools + ref) } }

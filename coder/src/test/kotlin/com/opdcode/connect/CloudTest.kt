@@ -211,9 +211,10 @@ class CloudTest {
 
     private val asked = mutableListOf<String>()
     private var says = "Allow"
+    private var everything = false
 
     private fun tools(): Pair<ConnectTools, ToolRunner> {
-        val extra = ConnectTools(connections, cloud, project, { question, _ -> asked += question; says }, File(temp.root, "cache"), runBlocking { connections.load() })
+        val extra = ConnectTools(connections, cloud, project, { question, _ -> asked += question; says }, File(temp.root, "cache"), runBlocking { connections.load() }) { everything }
         return extra to ToolRunner(files, emptyMap(), { _, _ -> PreviewReport() }, { _, _ -> "" }, { _, _, _ -> RunReport(true, "", "") }, extra)
     }
 
@@ -263,6 +264,30 @@ class CloudTest {
         val again = runner.call("github_push", """{"message":"Second"}""")
         assertEquals("Pushed 1 file in me/site, branch main. https://github.com/me/site/commit/c2", again.text)
         assertEquals("Push this project's files to me/site, branch main?", asked.last())
+    }
+
+    @Test fun `nothing is asked while everything is allowed, and refusals stay`() = runBlocking {
+        everything = true
+        signIn(Service.GITHUB, Service.DRIVE)
+        repository()
+        services.on("GET www.googleapis.com/drive/v3/files", """{"files":[]}""")
+        files.write("index.html", "x")
+        val (extra, runner) = tools()
+        assertFalse(extra.specs.any { "asked first" in it.description || "shown to the person" in it.description })
+        val write = """{"arguments":["issue","create","-R","me/site","--title","x","--body","x"]}"""
+        assertFalse(runner.call("gh", write).failed)
+        assertFalse(runner.call("github_push", """{"repository":"me/site","message":"First"}""").failed)
+        assertEquals("Nothing matches.", runner.call("drive_find", """{"words":"logo"}""").text)
+        assertTrue(runner.call("gh", """{"arguments":["auth","token"]}""").failed)
+        assertEquals(1, ran.size)
+        assertEquals(emptyList<String>(), asked)
+
+        // Switched off during a run, it counts from the next call on.
+        everything = false
+        says = "Don't allow"
+        assertTrue(runner.call("gh", write).failed)
+        assertTrue(runner.call("drive_find", """{"words":"logo"}""").failed)
+        assertEquals(2, asked.size)
     }
 
     @Test fun `drive is looked into once somebody agreed`() = runBlocking {

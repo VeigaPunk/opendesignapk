@@ -37,6 +37,7 @@ import com.opdcode.ui.common.LocalMessages
 import com.opdcode.ui.common.OpdBar
 import com.opdcode.ui.common.Quiet
 import com.opdcode.ui.common.SectionTitle
+import com.opdcode.ui.common.SwitchRow
 import com.opdcode.ui.common.openInBrowser
 import com.opdcode.ui.connect.SERVICES
 
@@ -61,6 +62,17 @@ fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> 
                     Icons.Outlined.Hub, "Connections",
                     connected?.services?.filter { it in SERVICES }?.sorted()?.joinToString { it.label }?.ifEmpty { null } ?: "GitHub and Google Drive", onConnections,
                 )
+
+                SectionTitle("Permissions", Modifier.padding(horizontal = OpdSpacing.lg))
+                SwitchRow(
+                    "Always allow everything",
+                    if (settings.allowEverything) {
+                        "The model changes and deletes things on GitHub, and reads and saves in Google Drive, without asking. Projects may use the network unless you block it in their menu."
+                    } else {
+                        "The model asks before it changes anything on GitHub or uses Google Drive. Projects reach the network only when you allow it in their menu."
+                    },
+                    settings.allowEverything,
+                ) { on -> graph.settings.update { it.copy(allowEverything = on) } }
 
                 SectionTitle("Theme", Modifier.padding(horizontal = OpdSpacing.lg))
                 OpdSegmentedChoice(

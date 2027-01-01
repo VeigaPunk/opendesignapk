@@ -29,6 +29,8 @@ data class Settings(
     val withoutTools: Set<ModelRef> = emptySet(),
     /** How long a model thinks, for the models whose effort the person has picked. */
     val efforts: List<ModelEffort> = emptyList(),
+    /** The model changes things on GitHub and in Drive without asking, and projects may use the network. */
+    val allowEverything: Boolean = true,
     /** The system permission dialog is shown at most once by this app. */
     val askedForNotifications: Boolean = false,
 ) {
