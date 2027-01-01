@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -36,7 +37,7 @@ object CompletionsProtocol : ChatProtocol {
             put("model", request.model.id)
             put("stream", true)
             if (quirks.streamUsage) putJsonObject("stream_options") { put("include_usage", true) }
-            target.effort(request.model, request.effort)?.let { put("reasoning_effort", it) }
+            target.effort(request.model, request.effort)?.let { effort(request.model.id, it, quirks.effortInTemplate) }
             val limit = request.model.maxOutputTokens
             if (quirks.outputLimitField != null && limit != null) put(quirks.outputLimitField, minOf(limit, LARGEST_OUTPUT))
             putJsonArray("messages") {
@@ -163,6 +164,20 @@ object CompletionsProtocol : ChatProtocol {
             created = item["created"].long,
             efforts = efforts(item, presetId),
         )
+    }
+
+    private fun JsonObjectBuilder.effort(model: String, level: String, inTemplate: Boolean) {
+        when {
+            inTemplate && "deepseek" in model -> putJsonObject("chat_template_kwargs") {
+                put("thinking", true)
+                put("reasoning_effort", level)
+            }
+            inTemplate && "nemotron" in model -> putJsonObject("chat_template_kwargs") {
+                put("enable_thinking", true)
+                if (level == "low") put("low_effort", true)
+            }
+            else -> put("reasoning_effort", level)
+        }
     }
 
     /** The levels a list names for a model: none when it describes the reasoning without them, null when it says nothing. */

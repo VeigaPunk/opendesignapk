@@ -66,8 +66,13 @@ class CompletionsProtocolTest {
         assertEquals("max", effort("open-design", thinks, Effort.MAX))
         assertEquals("low", effort("deepseek", thinks, Effort.LOW))
         assertNull(effort("open-design", thinks, null))
+        assertEquals("max", effort("omp-pass", ModelInfo("deepseek/deepseek-v4.1-flash", reasoning = true), Effort.MAX))
         assertNull(effort("open-design", ModelInfo("plain"), Effort.MAX))
-        assertNull(effort("mistral", thinks, Effort.MAX))
+        assertEquals("high", effort("mistral", ModelInfo("mistral-medium-3-5"), Effort.HIGH))
+        assertNull(effort("mistral", ModelInfo("codestral-latest"), Effort.HIGH))
+        assertEquals("high", effort("groq", ModelInfo("qwen/qwen3.8-27b"), Effort.HIGH))
+        assertEquals("xhigh", effort("custom-openai", ModelInfo("Qwen/Qwen3.8-27B"), Effort.MAX))
+        assertNull("a size is not a version", effort("custom-openai", ModelInfo("Qwen/Qwen3-8B"), Effort.LOW))
         assertNull("not every model takes low", effort("zai", ModelInfo("glm-5.2"), Effort.LOW))
         assertEquals("the highest level has two names", "xhigh", effort("xai", ModelInfo("grok-4.7"), Effort.MAX))
         assertNull("a model the list says takes none", effort("open-design", thinks.copy(efforts = emptyList()), Effort.HIGH))
@@ -93,7 +98,59 @@ class CompletionsProtocolTest {
         assertEquals(emptyList<Effort>(), levels("vercel", """{"id":"a/b","type":"language","reasoning_options":[{"type":"budget_tokens"}]}"""))
         assertEquals(listOf(Effort.HIGH, Effort.MAX), levels("opencode-go", """{"id":"b","capabilities":{"reasoning":{"supported":true,"effort":["high","max"]}}}"""))
         assertEquals("omp pass names no levels", all, levels("omp-pass", """{"id":"anthropic/claude-opus-5.6","capabilities":["streaming","reasoning"]}"""))
-        assertEquals(emptyList<Effort>(), levels("custom-openai", """{"id":"claude-opus-5.6"}"""))
+        // omp pass names the abilities of a model but no levels, so every model it serves has to be known here.
+        fun omp(id: String) = levels("omp-pass", """{"id":"$id","capabilities":["streaming","tools","reasoning"]}""")
+        listOf(
+            "deepseek/deepseek-v4.1-flash", "anthropic/claude-opus-5-5", "anthropic/claude-fable-5-2", "anthropic/claude-haiku-5-5",
+            "openai/gpt-6.3-astra", "openai/gpt-6.2-sol", "openai/gpt-6.1-terra", "openai/gpt-6-luna", "meta/muse-glimmer-1.5",
+        ).forEach { assertEquals(it, all, omp(it)) }
+        assertEquals(listOf(Effort.LOW, Effort.HIGH), omp("google/gemini-4-carbon"))
+        assertEquals("a family nobody knows yet", listOf(Effort.LOW, Effort.HIGH), omp("new/thinker-1"))
+        assertEquals(emptyList<Effort>(), levels("omp-pass", """{"id":"new/plain-1","capabilities":["streaming"]}"""))
+        assertEquals(emptyList<Effort>(), levels("custom-openai", """{"id":"llama-3.3-70b"}"""))
+    }
+
+    @Test fun `every provider offers the steps its models take where the list is silent`() {
+        val low = Effort.LOW
+        val high = Effort.HIGH
+        val max = Effort.MAX
+        fun check(preset: String, vararg models: Pair<String, List<Effort>>) = models.forEach { (id, steps) ->
+            assertEquals("$preset $id", steps, Presets.of(preset).efforts(ModelInfo(id)))
+        }
+        check(
+            "groq", "openai/gpt-oss-120b" to listOf(low, high), "qwen/qwen3.8-27b" to listOf(low, high),
+            "meta-models/muse-spark-open" to listOf(low, high, max), "llama-3.3-70b-versatile" to emptyList(), "minimaxai/minimax-m2.7" to emptyList(),
+        )
+        check(
+            "mistral", "mistral-large-4-0" to listOf(low, high), "mistral-large-latest" to listOf(low, high), "mistral-small-2603" to listOf(high),
+            "mistral-medium-3-5" to listOf(high), "zai-glm-5-3-flash" to listOf(low, high, max), "mistral-large-2512" to emptyList(), "magistral-medium-latest" to emptyList(),
+        )
+        check(
+            "nvidia", "deepseek-ai/deepseek-v4.1-flash" to listOf(high, max), "moonshotai/kimi-k3_1-pro" to listOf(low, high, max),
+            "z-ai/glm-5.3-flash" to listOf(low, high, max), "minimaxai/minimax-m3.1-flash" to listOf(low, high, max), "stepfun-ai/step-5-preview" to listOf(low, high),
+            "mistralai/mistral-large-4-1t-a52b" to listOf(low, high), "nvidia/nemotron-3.5-super-vl-120b-a12b" to listOf(low, high), "openai/gpt-oss-20b" to listOf(low, high),
+        )
+        check("together", "zai-org/GLM-5.3" to listOf(low, high, max), "moonshotai/Kimi-K3" to listOf(low, high, max), "deepseek-ai/DeepSeek-V4-Pro" to listOf(high, max))
+        check("ollama", "gpt-oss:20b" to listOf(low, high), "gemma4:12b" to emptyList())
+        check("openai", "o3" to listOf(low, high), "o4-mini-2025-04-16" to listOf(low, high), "o1-mini" to emptyList(), "gpt-5-2025-08-07" to listOf(low, high))
+        check("custom-openai", "claude-opus-4-6" to listOf(low, high, max), "claude-sonnet-4-20250514" to emptyList(), "gpt-5-2" to listOf(low, high, max))
+        // Nothing may be left out by accident again: a new preset has to decide this too.
+        assertEquals(emptyList<String>(), Presets.all.filterNot { it.quirks.effort }.map { it.id })
+    }
+
+    @Test fun `NVIDIA gets the effort where its examples put it`() {
+        fun sent(id: String, effort: Effort): kotlinx.serialization.json.JsonElement {
+            provider.stream(delta("""{"content":"ok"}""", "stop"), "[DONE]")
+            provider.chat(provider.target("nvidia"), ask("hi", ModelInfo(id)).copy(effort = effort))
+            return provider.next().json()
+        }
+        sent("deepseek-ai/deepseek-v4.1-flash", Effort.MAX).let {
+            assertNull(it.at("reasoning_effort"))
+            assertEquals("max", it.at("chat_template_kwargs", "reasoning_effort").text)
+            assertEquals("true", it.at("chat_template_kwargs", "thinking").text)
+        }
+        assertEquals("true", sent("nvidia/nemotron-3.5-super-vl-120b-a12b", Effort.LOW).at("chat_template_kwargs", "low_effort").text)
+        assertEquals("low", sent("openai/gpt-oss-20b", Effort.LOW).at("reasoning_effort").text)
     }
 
     @Test fun `parallel calls are joined by index and echoed with DeepSeek's reasoning`() {

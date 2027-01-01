@@ -33,6 +33,8 @@ data class Quirks(
     val effort: Boolean = false,
     /** Every reasoning model takes low, high and max in Chat Completions, also one the list says nothing more about. */
     val effortWhenReasoning: Boolean = false,
+    /** DeepSeek and Nemotron models read the effort from `chat_template_kwargs`, as NVIDIA's own examples send it. */
+    val effortInTemplate: Boolean = false,
 )
 
 /** How a provider lets a key read its own usage. Every way here is documented or used by the provider's own tools. */
@@ -154,13 +156,14 @@ object Presets {
             baseUrl = "https://api.mistral.ai/v1",
             keysUrl = "https://console.mistral.ai/api-keys",
             // Usage arrives in the last chunk without asking, and unknown fields are refused.
-            quirks = Quirks(streamUsage = false),
+            quirks = Quirks(streamUsage = false, effort = true),
             usage = UsageSource.MISTRAL, accountUrl = "https://console.mistral.ai/usage", envNames = listOf("MISTRAL_API_KEY"),
         ),
         Preset(
             id = "groq", name = "Groq", protocol = Protocol.CHAT,
             baseUrl = "https://api.groq.com/openai/v1",
             keysUrl = "https://console.groq.com/keys",
+            quirks = Quirks(effort = true),
             accountUrl = "https://console.groq.com/dashboard/usage", keyPrefixes = listOf("gsk_"), envNames = listOf("GROQ_API_KEY"),
         ),
         Preset(
@@ -226,6 +229,7 @@ object Presets {
             id = "nvidia", name = "NVIDIA", protocol = Protocol.CHAT,
             baseUrl = "https://integrate.api.nvidia.com/v1",
             keysUrl = "https://build.nvidia.com",
+            quirks = Quirks(effort = true, effortInTemplate = true),
             accountUrl = "https://build.nvidia.com", keyPrefixes = listOf("nvapi-"), envNames = listOf("NVIDIA_API_KEY"),
         ),
         Preset(
@@ -234,7 +238,7 @@ object Presets {
             note = "Type the address of the computer that runs Ollama. It must listen on the network: " +
                 "start it with OLLAMA_HOST=0.0.0.0. How much it can read is the server's own num_ctx setting.",
             needsKey = false, customAddress = true,
-            quirks = Quirks(addV1 = true, ollamaDetails = true),
+            quirks = Quirks(addV1 = true, ollamaDetails = true, effort = true),
         ),
         Preset(
             id = "custom-openai", name = "Other (OpenAI-compatible)", protocol = Protocol.CHAT,
@@ -242,13 +246,14 @@ object Presets {
             note = "Any server with /chat/completions: vLLM, LM Studio, llama.cpp or a hosted one. " +
                 "Plain http:// works only for addresses on your own network.",
             needsKey = false, customAddress = true,
-            quirks = Quirks(addV1 = true, echo = ReasoningEcho.CONTENT),
+            quirks = Quirks(addV1 = true, echo = ReasoningEcho.CONTENT, effort = true),
         ),
         Preset(
             id = "custom-anthropic", name = "Other (Anthropic-compatible)", protocol = Protocol.ANTHROPIC,
             baseUrl = "",
             note = "Any server with /v1/messages. Plain http:// works only for addresses on your own network.",
             needsKey = false, customAddress = true,
+            quirks = Quirks(effort = true),
         ),
     )
 

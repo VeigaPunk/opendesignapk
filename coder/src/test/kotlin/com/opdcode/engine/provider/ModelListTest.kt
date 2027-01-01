@@ -113,6 +113,10 @@ class ModelListTest {
         assertEquals(32_768L, model.contextTokens)
         provider.next()
         assertEquals("/api/show", provider.next().url.encodedPath)
+        assertNull("the model's name decides", model.efforts)
+        provider.answer(200, """{"data":[{"id":"gpt-oss"},{"id":"thinker"}]}""")
+        repeat(2) { provider.answer(200, """{"capabilities":["completion","thinking"],"thinking":{"values":[false,"low","max"]}}""") }
+        assertEquals(listOf(listOf("low", "max"), listOf("low", "max")), models("ollama").map { it.efforts })
     }
 
     @Test fun `a public list does not prove a key`() {

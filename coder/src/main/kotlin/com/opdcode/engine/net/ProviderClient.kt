@@ -134,6 +134,8 @@ class ProviderClient(private val http: OkHttpClient = providerHttpClient()) {
         return model.copy(
             contextTokens = trained,
             tools = "tools" in abilities, vision = "vision" in abilities, reasoning = "thinking" in abilities,
+            // A model that can only be switched on and off lists true and false here.
+            efforts = body.at("thinking", "values").arr?.mapNotNull { it.text?.takeIf { name -> name != "true" && name != "false" } },
         )
     }
 

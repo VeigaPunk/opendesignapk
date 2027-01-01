@@ -121,8 +121,8 @@ class ModelLibrary(private val folder: File, private val keys: KeyRing, private 
     private fun file(keyId: String) = JsonFile(File(folder, "$keyId.json"), StoredModels.serializer()) { StoredModels() }
 
     private companion object {
-        /** Counts up when more is read from the lists, so that one saved by an older version is fetched again. 1 added the effort levels. */
-        const val FORMAT = 1
+        /** Counts up when more is read from the lists, so that one saved by an older version is fetched again. 1 added the effort levels, 2 those of Ollama. */
+        const val FORMAT = 2
         const val MAX_AGE_MILLIS = 24L * 60 * 60 * 1000
         val NEWEST_FIRST = compareByDescending<ModelInfo> { it.created ?: 0 }.thenBy { it.name.lowercase() }
     }
