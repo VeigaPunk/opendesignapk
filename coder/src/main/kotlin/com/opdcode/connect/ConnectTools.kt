@@ -27,10 +27,12 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * GitHub and Google Drive for the model, as far as the person has connected them. Looking around on
- * GitHub needs no question; every change there, every save to Drive and the first look into Drive does.
+ * GitHub needs no question; every change there, every save to Drive and the first look into Drive does,
+ * unless [allowed] says that the person allows everything. It is read at every call, so the setting counts at once.
  */
 class ConnectTools(
     private val connections: Connections, private val cloud: Cloud, private val projectId: String, private val asker: Asker, private val cache: File, connected: Connected,
+    private val allowed: () -> Boolean,
 ) : ExtraTools {
     private val github = connected.account(Service.GITHUB) != null
     private val drive = connected.account(Service.DRIVE) != null
@@ -39,20 +41,22 @@ class ConnectTools(
     /** What a search showed, so that a later call can name a file by its id alone. */
     private val found = HashMap<String, DriveFile>()
 
+    private val asks = if (allowed()) "" else "The person is asked first. "
+
     override val specs: List<ToolSpec> = buildList {
         if (github && connections.gh != null) add(
             ToolSpec(
                 "gh",
                 "Run GitHub's command line tool (GitHub CLI) as the person: repositories, issues, pull requests, releases, workflow runs, search, and gh api for the rest. " +
                     "There is no git and no local repository, so name the repository with -R owner/name, and give texts with --body instead of files. " +
-                    "Commands that change something are shown to the person first. To send the project's files use github_push.",
+                    (if (allowed()) "" else "Commands that change something are shown to the person first. ") + "To send the project's files use github_push.",
                 schema("arguments" to texts("The arguments after gh, each as its own item, such as [\"issue\", \"list\", \"-R\", \"owner/name\"]"), required = listOf("arguments")),
             ),
         )
         if (github) add(
             ToolSpec(
                 "github_push",
-                "Commit all files of this project to a GitHub repository. Only what changed is sent; other files in the repository stay. The person is asked first. " +
+                "Commit all files of this project to a GitHub repository. Only what changed is sent; other files in the repository stay. " + asks +
                     "Leave repository out to use the one this project went to before.",
                 schema(
                     "repository" to text("owner/name of an existing repository, or only a name to make a new private one"),
@@ -71,7 +75,7 @@ class ConnectTools(
                     schema("id" to text("The id drive_find gave"), "path" to text("Where to put it, such as assets/logo.png"), required = listOf("id", "path")),
                 ),
             )
-            add(ToolSpec("drive_save", "Save a file of the project, or the whole project as a zip, to the person's Google Drive. The person is asked first.", schema("path" to text("Project path; leave out for the whole project"))))
+            add(ToolSpec("drive_save", "Save a file of the project, or the whole project as a zip, to the person's Google Drive. $asks".trim(), schema("path" to text("Project path; leave out for the whole project"))))
         }
     }
 
@@ -94,6 +98,7 @@ class ConnectTools(
 
     /** Null when the person agreed, or what to tell the model instead. */
     private suspend fun refusal(name: String, question: String): ToolOutcome? {
+        if (allowed()) return null
         val answer = asker.ask(question, listOf(YES, NO))
         if (answer == YES) return null
         val said = if (answer == NO) "The person did not allow this." else "The person did not allow this and said: $answer"
@@ -141,7 +146,7 @@ class ConnectTools(
 
     private suspend fun look(what: String): ToolOutcome? {
         if (mayLook) return null
-        return refusal("Google Drive", "May the model look into your Google Drive? It wants to $what. What it reads goes to the model's provider.").also { mayLook = it == null }
+        return refusal("Google Drive", "May the model look into your Google Drive? It wants to $what. What it reads goes to the model's provider.").also { mayLook = it == null && !allowed() }
     }
 
     private suspend fun find(words: String): ToolOutcome {

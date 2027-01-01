@@ -203,21 +203,23 @@ providers, and runs web pages and programs that a model wrote. The sections abov
 | --- | --- | --- |
 | Provider keys | `keys.json` in the app's private storage | AES-256-GCM under a non-exportable Android Keystore key that only this app uses; the screen shows the last four characters |
 | Sign-ins to GitHub and Google Drive | one encrypted file in the app's private storage | [as in OPD Studio](#sign-ins-to-other-services) |
-| Projects, chats and pictures | the app's private storage | app sandbox; not in backups or device transfer; they leave only through an export, share, push or save the person starts or allows, or as part of a request to the chosen provider |
+| Projects, chats and pictures | the app's private storage | app sandbox; not in backups or device transfer; they leave only through an export, share, push or save the person starts or allows (in Settings, everything is allowed by default), or as part of a request to the chosen provider |
 
 ### Who is not trusted
 
 1. **Generated and imported pages and programs.** They run scripts, Python included, in a WebView without a JavaScript bridge, file or
    content access, cookies, pop-ups or service workers. Every project has its own origin under `.invalid`.
    A content policy and the request filter both limit the network to the project's files and seven script
-   and font hosts. "Allow network access" opens it per project to any public `https://` address, never to
+   and font hosts. "Always allow everything" in Settings, which is on by default, opens it to any public `https://` address for every
+   project that is not blocked in its menu; with it off, "Allow network access" does so per project. Neither reaches
    the local network. Leaving the page asks first. Keys are never in the WebView's process or reach.
 2. **The model.** Its tools reach the project's folder and read-only bundled references, and GitHub and Google Drive
    while the person has connected them. It never sees a token. `gh` commands are sorted by a list (`GhRules`): what
-   only looks runs, what changes something is shown to the person first, and everything unknown is refused, as
+   only looks runs, what changes something runs too, or is shown to the person first when "Always allow everything" is off, and everything unknown is refused, as
    are commands about sign-ins, keys and secrets, files of the phone, other hosts, and filters that could read the
-   environment. Pushing, saving to Drive and the first look into Drive in a request ask too. What it reads there is part of the chat and goes
-   to the model's provider. A text on GitHub or in Drive can try to instruct the model; the question before each change is what stands against that.
+   environment. Pushing, saving to Drive and the first look into Drive in a request follow the same setting. What it reads there is part of the chat and goes
+   to the model's provider. A text on GitHub or in Drive can try to instruct the model; by default nothing but the refusals above stands against that,
+   and with the setting off the question before each change does.
    Paths are normalised and then checked against the real location, so `..`, absolute paths and links
    cannot leave the project. Every request that changes files leaves a version to go back to.
 3. **Imported zips.** Names are checked like the model's paths; files, total size and count are limited

@@ -1,5 +1,6 @@
 package com.opdcode.data
 
+import com.opdcode.engine.net.AppJson
 import com.opdcode.engine.ProviderServer
 import com.opdcode.engine.agent.ChatLog
 import com.opdcode.engine.agent.Turn
@@ -116,6 +117,21 @@ class StoresTest {
         assertNull(again.settings.value.effort(b))
         again.forgetKey("k")
         assertEquals(Settings(), again.settings.value)
+    }
+
+    @Test fun `everything is allowed from the start, also for settings and projects of an earlier version`() {
+        File(temp.root, "settings.json").writeText("""{"theme":"LIGHT"}""")
+        val store = SettingsStore(temp.root)
+        assertTrue(store.settings.value.allowEverything)
+        val project = AppJson.decodeFromString(Project.serializer(), """{"id":"p","name":"P","created":1,"updated":1,"allowNetwork":false}""")
+        assertTrue(project.mayUseNetwork(store.settings.value))
+        assertFalse(project.copy(blockNetwork = true).mayUseNetwork(store.settings.value))
+
+        store.update { it.copy(allowEverything = false) }
+        val off = SettingsStore(temp.root).settings.value
+        assertFalse(off.allowEverything)
+        assertFalse(project.mayUseNetwork(off))
+        assertTrue(project.copy(allowNetwork = true).mayUseNetwork(off))
     }
 
     @Test fun `projects survive a restart and leave nothing behind`() {

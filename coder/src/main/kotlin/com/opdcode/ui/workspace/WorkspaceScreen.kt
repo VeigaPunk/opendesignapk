@@ -86,6 +86,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
     val session = remember(projectId) { graph.runs.session(projectId) }
     val log by session.chat.collectAsState()
     val run by session.run.collectAsState()
+    val settings by graph.settings.settings.collectAsState()
     val revision by session.filesRevision.collectAsState()
     val lists by graph.models.lists.collectAsState()
     val files by produceState(emptyList<FileEntry>(), session, revision) { value = withContext(Dispatchers.IO) { session.files.list() } }
@@ -201,11 +202,11 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                         tab = Tab.CHAT
                     }) { Icon(Icons.Outlined.SelectAll, contentDescription = "Select all messages") }
                 }
-                ProjectMenu(project.name, project.allowNetwork, busy = run.running, hasFiles = files.isNotEmpty(), sharing,
+                ProjectMenu(project.name, project.mayUseNetwork(settings), busy = run.running, hasFiles = files.isNotEmpty(), sharing,
                     onRename = { name -> graph.projects.update(projectId) { it.copy(name = name) } },
                     onOpen = navigator::open, projectId = projectId,
                     onNetwork = { allowed ->
-                        graph.projects.update(projectId) { it.copy(allowNetwork = allowed) }
+                        graph.projects.update(projectId) { it.copy(allowNetwork = allowed, blockNetwork = !allowed) }
                         controller.load(revision)
                     },
                     onCopyChat = if (copyable.isEmpty()) null else ({ copyChat(copyable) }),

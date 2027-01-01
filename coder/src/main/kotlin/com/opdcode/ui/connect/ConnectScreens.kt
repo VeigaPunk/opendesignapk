@@ -81,10 +81,15 @@ private fun Page(title: String, onBack: () -> Unit, actions: @Composable RowScop
 @Composable
 fun ConnectionsScreen(onBack: () -> Unit, onOpen: (Service) -> Unit) {
     val graph = LocalGraph.current
+    val settings by graph.settings.settings.collectAsState()
     Page("Connections", onBack, margin = false) {
         ConnectionList(graph.connections, SERVICES, onOpen)
         Quiet(
-            "While an account is connected, the model can use it in your projects. It asks you before it changes anything on GitHub, saves to Drive or looks into your Drive.",
+            "While an account is connected, the model can use it in your projects. " + if (settings.allowEverything) {
+                "It does so without asking, because “Always allow everything” is on in Settings."
+            } else {
+                "It asks you before it changes anything on GitHub, saves to Drive or looks into your Drive."
+            },
             Modifier.padding(horizontal = OpdSpacing.lg),
         )
     }
