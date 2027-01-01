@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -148,7 +149,8 @@ internal fun DesignScaffold(
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
-        content(Modifier.padding(padding))
+        // Consumed, so a screen that adds imePadding() is not lifted over the keyboard twice.
+        content(Modifier.padding(padding).consumeWindowInsets(padding))
     }
 }
 
