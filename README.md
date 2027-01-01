@@ -6,10 +6,11 @@ Both apps can run on an Open Design key; OPD Code also takes keys from many othe
 
 ## OPD Code: build websites and any other code on your phone with your own model keys
 
-**[Download OPD Code 0.6.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.0.apk)** (19.5 MB, Android 10 or newer)
+**[Download OPD Code 0.6.1](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.1.apk)** (18.8 MB, Android 10 or newer)
 
 - Open the file on your phone and allow your browser to install apps if Android asks.
 - It installs over every earlier version and keeps your projects and keys. It installs next to OPD Studio; neither replaces the other.
+- New in 0.6.1: the **Effort** chip next to the model now shows for Claude, GPT, Gemini, Grok, Kimi, GLM and MiniMax models too, on most keys. Before, it showed only for some models on Open Design and DeepSeek keys. A model offers only the levels it has.
 - New in 0.6.0: copy the chat. Every message, answer, list of steps and error has a copy button. The button at the top selects the whole chat, where you can untick parts before you copy, and **Copy the whole chat** in the project menu takes all of it in one go.
 - New in 0.5.0: GitHub and Google Drive. Sign in to GitHub with a code through GitHub's own `gh`, which is in the app and makes the file larger. Push a project to a repository, open a pull request, or bring a repository in as a project. Save a project to Google Drive and take files from there. While they are connected the model can use them too, and it asks before it changes anything. Google Drive needs [a one-time setup](https://github.com/VeigaPunk/opendesignapk#publish-github-and-google-drive).
 - New in 0.4.0: a chip next to the model sets how long it thinks: Low, High or Max, or the model's own default. It appears for the reasoning models of Open Design and for DeepSeek, and is remembered for each model. Max can use more tokens.
@@ -18,10 +19,11 @@ Both apps can run on an Open Design key; OPD Code also takes keys from many othe
 - New in 0.2.1: models behind a server address you typed keep their tools when the server's list does not mention them, and the chat says "No files were changed" when a finished request changed nothing.
 - New in 0.2.0: copy a key and tap **Paste a copied key**. omp pass, Vercel, Open Design, OpenCode Go, Z.ai Coding Plan and MiniMax are built in. Projects can be any code, Python and JavaScript run on the phone, and every key shows its usage.
 - Signing certificate SHA-256: `af6ce2e93ba392de8f0d64d7da5555ed65e31692b11667c2422dd8967114dc49`
+- 0.6.1 passes its automated tests. On an Android emulator the signed build installed over 0.6.0, kept the saved key, showed the Effort chip for a Claude model and sent the chosen level to a pretend server. It was not yet tried with a real provider or on a physical phone.
 - 0.6.0 passes its automated tests, which read the clipboard after each way of copying. On an Android emulator the signed build installed over 0.5.0, kept a project with its chat, and **Select all** copied that chat. It was not yet tried on a physical phone.
 - 0.5.0 passes its automated tests. On an Android emulator the signed build installed over 0.4.0 and opened. GitHub and Google Drive were tested against a pretend server only, not yet with a real account or on a physical phone.
 - 0.4.0 passes its automated tests. On an Android emulator the signed build installed over 0.3.1, kept the app's data and opened. The effort setting was not tried in the signed build. 0.3.0 was tested on an emulator: it installed over 0.2.1, took a key, built a page against a pretend provider and showed it. 0.2.0 was tested there with a live Open Design key. omp pass and Vercel are tested against a pretend server only. Python is tested in desktop Chromium, not yet on a physical phone.
-- Earlier versions are still here: [0.5.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.5.0.apk), [0.4.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.4.0.apk), [0.3.1](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.3.1.apk), [0.2.1](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.1.apk), [0.2.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.0.apk), [0.1.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.1.0.apk).
+- Earlier versions are still here: [0.6.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.0.apk), [0.5.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.5.0.apk), [0.4.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.4.0.apk), [0.3.1](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.3.1.apk), [0.2.1](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.1.apk), [0.2.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.2.0.apk), [0.1.0](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.1.0.apk).
 
 ## OPD Studio: with your Open Design key, or with your gateway
 
