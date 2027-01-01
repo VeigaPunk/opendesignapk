@@ -10,7 +10,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * Tools that are only there while a service is connected. They come after [Tools.all]; when the list
+ * Tools that are only there while a service is connected or a setting is on. They come after [Tools.all]; when the list
  * changes between two requests of a chat, reasoning that was signed for the old one is left out.
  */
 interface ExtraTools {
@@ -18,6 +18,12 @@ interface ExtraTools {
 
     /** Null when [name] is none of them. */
     suspend fun run(name: String, arguments: JsonObject): ToolOutcome?
+}
+
+/** Several sets of extra tools as one. */
+class AllExtraTools(private val sets: List<ExtraTools>) : ExtraTools {
+    override val specs: List<ToolSpec> = sets.flatMap { it.specs }
+    override suspend fun run(name: String, arguments: JsonObject): ToolOutcome? = sets.firstNotNullOfOrNull { it.run(name, arguments) }
 }
 
 /** Everything the model can do in every project. The list never changes inside a chat, because signed reasoning covers it. */

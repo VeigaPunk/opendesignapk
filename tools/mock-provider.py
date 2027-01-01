@@ -16,10 +16,11 @@ Then add a key in the app with "Other (OpenAI-compatible)" and one of these addr
     http://localhost:8787/v1beta    Gemini
 
 For the usage meters, choose "omp pass" or "Vercel" instead and put http://localhost:8787/v1 under "Name
-and address".
+and address". A pretend omp pass also answers web searches, with made-up pages; the words "no credit" in a
+search make it refuse, so that the next service is asked.
 
 Words in the request change what happens: "ask" asks a question first, "slow" streams slowly enough to
-press Stop, "limit" answers 429 once, "drop" cuts the first stream off, "refuse" declines.
+press Stop, "search" looks things up on the web first, "limit" answers 429 once, "drop" cuts the first stream off, "refuse" declines.
 """
 
 import argparse
@@ -146,6 +147,10 @@ def plan(request, results):
         return "", "", None
     if not results and "ask" in request.split():
         return "", "One thing first.", [call("ask_user", question="Which colour should lead?", choices=["Leaf green", "Deep blue"])]
+    if not results and "search" in request.split():
+        return "Tea rooms change. I should look this up.", "I will look around first.", [
+            call("web_search", queries=["tea room menu prices", "scone recipe site:example.org", "towpath opening hours"]),
+        ]
     if "write_file" not in done and "edit_file" not in done:
         return "The tea room needs a menu people can filter and a page on how to get there.", "I will build the menu page first.", [
             call("write_file", path="index.html", content=HTML),
@@ -395,6 +400,9 @@ class Handler(BaseHTTPRequestHandler):
             "/chat/completions": (read_chat, write_chat), "/responses": (read_responses, write_responses),
             "/messages": (read_messages, write_messages), ":streamGenerateContent": (read_gemini, write_gemini),
         }
+        if path == "/v1/search":
+            self.search(body)
+            return
         found = next((pair for end, pair in formats.items() if path.endswith(end)), None)
         if not found:
             self.reply(404, {"error": {"message": f"There is nothing at {path}"}})
@@ -411,6 +419,20 @@ class Handler(BaseHTTPRequestHandler):
             LIMITED.add(talk.request)
         thought, text, calls = plan(talk.request, talk.results) if body.get("tools") else ("", fenced(), [])
         self.stream(write(body, thought, text, calls), 0.25 if "slow" in talk.request else 0.015, cut)
+
+    def search(self, body):
+        """Parallel's search as the pass hands it through."""
+        words = body["search_queries"][0]
+        print("search:", json.dumps(body))
+        if "no credit" in words:
+            self.reply(402, {"error": {"message": "This pretend pass has no credit left."}})
+            return
+        policy = (body.get("advanced_settings") or {}).get("source_policy") or {}
+        host = (policy.get("include_domains") or ["example.com"])[0]
+        self.reply(200, {"search_id": "search_mock", "results": [{
+            "url": f"https://{host}/{re.sub('[^a-z0-9]+', '-', words.lower())}-{number}", "title": f"{words.capitalize()}, page {number}",
+            "publish_date": "2026-12-01", "excerpts": [f"What page {number} says about {words}."],
+        } for number in (1, 2, 3)]})
 
     def refused(self):
         key = self.headers.get("x-api-key") or self.headers.get("x-goog-api-key") or self.headers.get("Authorization", "").removeprefix("Bearer ")
@@ -464,6 +486,9 @@ def self_test(port):
         "/v1beta/models/tea-maker-2:streamGenerateContent": {"contents": [{"role": "user", "parts": [{"text": "a page"}]}], "tools": tools},
     }.items():
         assert "write_file" in post(path, body), path
+    found = json.loads(post("/v1/search", {"objective": "tea", "search_queries": ["tea"], "mode": "fast"}))
+    assert found["results"][0]["excerpts"], found
+    assert plan("search for tea", [])[2][0]["name"] == "web_search"
     results, steps = [], []
     while True:
         _, _, calls = plan("a page", results)

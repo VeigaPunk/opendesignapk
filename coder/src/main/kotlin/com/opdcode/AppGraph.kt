@@ -17,6 +17,7 @@ import com.opdcode.data.KeystoreSecretCipher
 import com.opdcode.data.ModelLibrary
 import com.opdcode.data.ModelRef
 import com.opdcode.data.ProjectStore
+import com.opdcode.data.SearchKeys
 import com.opdcode.data.SecretCipher
 import com.opdcode.data.SettingsStore
 import com.opdcode.data.UsageBoard
@@ -27,6 +28,7 @@ import com.opdcode.engine.net.ProviderClient
 import com.opdcode.engine.preview.PreviewServer
 import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.efforts
+import com.opdcode.engine.search.WebSearch
 import com.opdcode.run.RunManager
 import com.opdcode.run.WebViewChecker
 import java.io.File
@@ -64,6 +66,8 @@ class AppGraph(
     }
     val settings = SettingsStore(root)
     val keys = KeyRing(root, cipher)
+    val searchKeys = SearchKeys(root, cipher, keys)
+    val search = WebSearch(client) { searchKeys.routes(settings.settings.value.searchWith) }
     val models = ModelLibrary(File(root, "models"), keys, client)
     val ledger = UsageLedger(root)
     val usage = UsageBoard(root, keys, client)

@@ -10,6 +10,7 @@ import com.opdcode.engine.preview.PreviewServer
 import com.opdcode.engine.preview.Runner
 import com.opdcode.engine.protocol.ToolCall
 import com.opdcode.engine.protocol.argumentsObject
+import com.opdcode.engine.search.SearchTool
 import java.io.IOException
 import kotlinx.serialization.json.JsonObject
 
@@ -283,6 +284,7 @@ class ToolRunner(
                 "check_preview" -> Triple("Checked", "Checking", "check") to "the preview"
                 "run_code" -> Triple("Ran", "Running", "run") to arg("path")
                 "ask_user" -> Triple("Asked", "Asking", "ask") to "you a question"
+                SearchTool.NAME -> Triple("Searched", "Searching", "search") to "the web for " + SearchTool.queriesOf(arguments).joinToString { "“${it.take(60)}”" }
                 "gh" -> Triple("Ran", "Running", "run") to "gh " + arguments?.get("arguments").arr.orEmpty().mapNotNull { it.text }.joinToString(" ").take(60)
                 "github_push" -> Triple("Pushed to", "Pushing to", "push to") to (arguments?.get("repository").text ?: "GitHub")
                 "drive_find" -> Triple("Searched for", "Searching for", "search for") to "“${arguments?.get("words").text.orEmpty()}” in Drive"

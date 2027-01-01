@@ -274,6 +274,7 @@ ui ──► run ──► engine.agent ──► engine.protocol ──► engi
 | `engine.files` | Path rules, the project's files, versions stored by content, zip import and export |
 | `engine.preview` | `PreviewServer`: a project under its own `https://….opdcode.invalid` origin, with its content policy; `Runner`: the page below `/.opd/` that runs a program |
 | `engine.usage` | `UsageReader` (each provider's own usage address), `LimitHeaders` (limits printed on answers) |
+| `engine.search` | `SearchQuery` (operators such as `site:`), `SearchClient` (the format of each search service), `WebSearch` (the first service that answers, and a rest for one that refused), `SearchTool` (`web_search` for the model, queries side by side) |
 | `connect` | `Cloud` (push a project, bring one in, Drive) and `ConnectTools` (the same for the model, plus `gh`), over [`:core:connect`](#connections-to-other-services) |
 | `data` | Keys, settings, model lists, usage and projects, each a JSON file written atomically |
 | `run` | `ProjectSession` (one project's chat and its one run), `BuildService`, notifications, the WebView set-up and the hidden page checker and program runner |

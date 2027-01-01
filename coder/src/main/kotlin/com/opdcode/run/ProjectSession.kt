@@ -6,6 +6,7 @@ import com.opdcode.data.OpenedKey
 import com.opdcode.data.Project
 import com.opdcode.connect.ConnectTools
 import com.opdcode.engine.agent.AgentLoop
+import com.opdcode.engine.agent.AllExtraTools
 import com.opdcode.engine.agent.Asker
 import com.opdcode.engine.agent.ChatLog
 import com.opdcode.engine.agent.CodeRunner
@@ -26,6 +27,7 @@ import com.opdcode.engine.preview.PreviewServer
 import com.opdcode.engine.protocol.ImageData
 import com.opdcode.engine.protocol.TokenUsage
 import com.opdcode.engine.provider.ModelInfo
+import com.opdcode.engine.search.SearchTool
 import java.io.IOException
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -251,9 +253,10 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         val references = graph.catalogue.referenceFiles(project.designSystem, project.template)
         val runner = checker as? CodeRunner ?: CodeRunner { _, _, _ -> RunReport(false, "", "programs cannot run on this phone") }
         val asker = Asker { question, choices -> ask(question, choices) }
-        val extra = ConnectTools(graph.connections, graph.cloud, projectId, asker, graph.cache, graph.connections.load()) {
+        val connected = ConnectTools(graph.connections, graph.cloud, projectId, asker, graph.cache, graph.connections.load()) {
             graph.settings.settings.value.allowEverything
         }
+        val extra = AllExtraTools(listOf(connected, SearchTool(graph.search, graph.settings.settings.value.webSearch)))
         val tools = ToolRunner(files, references, checker, asker, runner, extra)
         val loop = AgentLoop(graph.client, files, tools, checker)
         loop.onToolsUnsupported = { graph.settings.update { it.copy(withoutTools = it.withoutTools + ref) } }
