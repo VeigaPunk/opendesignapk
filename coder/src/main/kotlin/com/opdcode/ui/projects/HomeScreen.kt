@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -227,7 +228,7 @@ fun HomeScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(156.dp), state = grid, modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+            columns = GridCells.Adaptive(156.dp), state = grid, modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
             contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = OpdSpacing.xxl),
         ) {
             wide("compose") {

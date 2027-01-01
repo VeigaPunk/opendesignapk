@@ -4,7 +4,11 @@ import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Insets
+import android.view.View
+import android.view.WindowInsets
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -12,6 +16,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -19,8 +24,10 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -75,6 +82,44 @@ class ScreensTest {
 
     private fun show() = compose.setContent {
         OpdTheme { CompositionLocalProvider(LocalGraph provides graph) { CoderApp(null) {} } }
+    }
+
+    /** Opens a keyboard over the app and checks that the page ends right at its top edge, without an empty band. */
+    private fun assertPageMeetsKeyboard(view: View) {
+        val keyboard = 600
+        compose.runOnUiThread {
+            view.rootView.dispatchApplyWindowInsets(
+                WindowInsets.Builder()
+                    .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, 48))
+                    .setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, keyboard))
+                    .setVisible(WindowInsets.Type.ime(), true).build(),
+            )
+        }
+        compose.waitForIdle()
+        val window = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        val page = compose.onAllNodes(hasScrollAction()).onFirst().fetchSemanticsNode().boundsInRoot.bottom
+        assertEquals(window - keyboard, page, 1f)
+    }
+
+    @Test fun `the keyboard leaves no empty band while a key is typed`() {
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            OpdTheme { CompositionLocalProvider(LocalGraph provides graph) { CoderApp(null) {} } }
+        }
+        compose.onNodeWithText("Describe it. Watch it get built on your phone.").assertIsDisplayed()
+        assertPageMeetsKeyboard(view)
+    }
+
+    @Test fun `the keyboard leaves no empty band under the request`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            OpdTheme { CompositionLocalProvider(LocalGraph provides graph) { CoderApp(null) {} } }
+        }
+        waitForText("What should we make?")
+        assertPageMeetsKeyboard(view)
     }
 
     /** The field for the request on the home screen. */
