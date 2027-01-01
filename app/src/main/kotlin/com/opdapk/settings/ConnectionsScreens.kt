@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -64,7 +65,7 @@ fun ConnectionScreen(service: Service, onBack: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Page(title: String, onBack: () -> Unit, margin: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(title: String, onBack: () -> Unit, margin: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     Scaffold(
         topBar = {
@@ -77,7 +78,7 @@ private fun Page(title: String, onBack: () -> Unit, margin: Boolean = true, cont
         },
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = if (margin) OpdSpacing.lg else 0.dp, vertical = OpdSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.md), content = content,

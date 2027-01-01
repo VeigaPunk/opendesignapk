@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -69,7 +70,7 @@ val SERVICES = listOf(Service.GITHUB, Service.DRIVE)
 private fun Page(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, margin: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     Scaffold(topBar = { OpdBar(title, scroll.canScrollBackward, onBack, actions = actions) }, contentWindowInsets = WindowInsets.safeDrawing) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = if (margin) OpdSpacing.lg else 0.dp, vertical = OpdSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(OpdSpacing.lg), content = content,
@@ -141,7 +142,7 @@ fun PushScreen(projectId: String, onBack: () -> Unit) = Connected(Service.GITHUB
                 repository = it.name
                 branch = known.github?.takeIf { last -> last.repository == it.name }?.branch ?: it.branch
                 picking = false
-            }, Modifier.padding(padding).imePadding())
+            }, Modifier.padding(padding).consumeWindowInsets(padding).imePadding())
         }
         return@Connected
     }
@@ -250,7 +251,7 @@ private fun Import(name: String, title: String, onOpen: (String) -> Unit, onBack
     }
     LaunchedEffect(transfer) { if (transfer is Transfer.Done) leave(transfer.outcome) }
     if (transfer == null) {
-        Scaffold(topBar = { OpdBar(title, scrolled = false, onBack) }, contentWindowInsets = WindowInsets.safeDrawing) { padding -> picker(Modifier.padding(padding).imePadding()) }
+        Scaffold(topBar = { OpdBar(title, scrolled = false, onBack) }, contentWindowInsets = WindowInsets.safeDrawing) { padding -> picker(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) }
     } else {
         Page(title, onBack) {
             TransferProgress(transfer, rememberPhone()) { graph.cloud.transfers.forget(name) }
