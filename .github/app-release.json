@@ -1,33 +1,33 @@
 {
-  "tag": "v0.6.1",
-  "title": "OPD Code 0.6.1 and OPD Studio 0.4.0",
-  "notes": "OPD Code installs over the version you have and keeps your keys, projects and chats.\n\n## OPD Code 0.6.1\n\n- **Effort, for many more models.** The chip next to the model, which sets how long it thinks, now also shows for Claude, GPT, Gemini, Grok, Kimi, GLM and MiniMax models. Before, it showed only for some models on Open Design and DeepSeek keys.\n- **On these keys:** omp pass, Vercel, Open Design, Anthropic, OpenAI, Google Gemini, OpenRouter, xAI, DeepSeek, Moonshot, Z.ai and its Coding Plan, OpenCode Go, MiniMax, Together and Hugging Face.\n- A model offers only the levels it has, so some show Low and High without Max. Models that have none show no chip.\n- Nothing changes until you choose a level. The new levels were tested against a pretend server, not yet with a real provider.\n\n## OPD Studio\n\nOPD Studio stays at 0.4.0. The files are here again so that this page has every download.\n\n## iPhone\n\n`opd-code-0.6.1.ipa` and `opd-studio-0.4.0.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.1.apk`: `92984f2f114d5bfc1599beddb41cece4d3fc210d34cbd9c252fc04380f0bad01`\n- `opd-studio-0.4.0-release.apk`: `76673f34efadcf8fb68a3155b036a9aad40b0ce52edb7d2d80d55f42c9d0ad35`\n- `opd-code-0.6.1.ipa`: `c8941e519ecd69f3317df5e9db231a3eb48ac6a89dc543ab403b4551a9b7a693`\n- `opd-studio-0.4.0.ipa`: `4a2b491bcb461a754debef9b07cc35b0d3af912e4370457471a299d43bbe5973`\n",
+  "tag": "v0.6.2",
+  "title": "OPD Code 0.6.2 and OPD Studio 0.4.1",
+  "notes": "Both apps install over the version you have and keep your keys, projects and chats.\n\n## OPD Code 0.6.2\n\n- **Always allow everything is on by default, also after an update.** The model changes and deletes things on GitHub, and reads and saves in Google Drive, without asking. Projects may use the network.\n- **To be asked as before,** turn off **Always allow everything** in Settings. Do that when you work with texts you do not trust, because a text on GitHub or in Drive can try to instruct the model. \"Block network access\" in a project's menu blocks that one project.\n- Commands that touch your GitHub sign-in, secrets or keys stay refused either way.\n- The dark empty band between the page and the keyboard is gone.\n- Working without being asked was tested against a pretend server, not yet with a real GitHub or Google account.\n\n## OPD Studio 0.4.1\n\n- The dark empty band between the page and the keyboard is gone from the connection and design screens.\n\n## iPhone\n\n`opd-code-0.6.2.ipa` and `opd-studio-0.4.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.2.apk`: `f80bd55b95892a338fa4fa50c66d5de3f4282d3cc4248699971012d889bdd458`\n- `opd-studio-0.4.1-release.apk`: `eb56b67605f102461aa5c14ef9e881c2cdf55eb5ea780859fb40a09ec70b33ff`\n- `opd-code-0.6.2.ipa`: `17c8b9a5ccacdcafc6ec051ee602aaa12ff300d366a7477010ea33d9539c465b`\n- `opd-studio-0.4.1.ipa`: `2e25f93612e32749657837b146fdccd57b73cac75e5e7aa5db7da8c886b2b86a`\n",
   "files": [
     {
-      "name": "opd-studio-0.4.0-release.apk",
+      "name": "opd-studio-0.4.1-release.apk",
       "branch": "downloads",
-      "path": "opd-studio-0.4.0-release.apk",
-      "sha256": "76673f34efadcf8fb68a3155b036a9aad40b0ce52edb7d2d80d55f42c9d0ad35"
+      "path": "opd-studio-0.4.1-release.apk",
+      "sha256": "eb56b67605f102461aa5c14ef9e881c2cdf55eb5ea780859fb40a09ec70b33ff"
     },
     {
-      "name": "opd-code-0.6.1.apk",
+      "name": "opd-code-0.6.2.apk",
       "branch": "downloads",
-      "path": "opd-code-0.6.1.apk",
-      "sha256": "92984f2f114d5bfc1599beddb41cece4d3fc210d34cbd9c252fc04380f0bad01"
+      "path": "opd-code-0.6.2.apk",
+      "sha256": "f80bd55b95892a338fa4fa50c66d5de3f4282d3cc4248699971012d889bdd458"
     }
   ],
   "ipas": [
     {
-      "run": 53083771182,
+      "run": 53180526480,
       "artifact": "opd-code-ipa",
-      "name": "opd-code-0.6.1.ipa",
-      "sha256": "c8941e519ecd69f3317df5e9db231a3eb48ac6a89dc543ab403b4551a9b7a693"
+      "name": "opd-code-0.6.2.ipa",
+      "sha256": "17c8b9a5ccacdcafc6ec051ee602aaa12ff300d366a7477010ea33d9539c465b"
     },
     {
-      "run": 53036384705,
+      "run": 53180526480,
       "artifact": "opd-studio-ipa",
-      "name": "opd-studio-0.4.0.ipa",
-      "sha256": "4a2b491bcb461a754debef9b07cc35b0d3af912e4370457471a299d43bbe5973"
+      "name": "opd-studio-0.4.1.ipa",
+      "sha256": "2e25f93612e32749657837b146fdccd57b73cac75e5e7aa5db7da8c886b2b86a"
     }
   ]
 }
