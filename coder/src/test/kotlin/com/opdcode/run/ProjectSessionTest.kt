@@ -22,6 +22,7 @@ import com.opdcode.engine.skills.Skill
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -192,6 +193,29 @@ class ProjectSessionTest {
 
     private companion object {
         val testCipher = testCipher()
+    }
+
+    private fun JsonElement.tools() = at("tools").arr!!.map { it.at("function", "name").text }.toSet()
+
+    @Test fun `only the app's own source can build the app, and it says what is missing`() {
+        graph.projects.update(session.projectId) { it.copy(own = true) }
+        provider.stream("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"update_app","arguments":"{\"message\":\"Bigger text\"}"}}]},"finish_reason":"tool_calls"}]}""")
+        reply("You have to connect GitHub first")
+        session.send("Make the text bigger")
+        assertNull(settled().pause)
+        val asked = provider.next().json()
+        assertTrue("update_app" in asked.tools() && "change_this_app" !in asked.tools())
+        assertTrue("the prompt says what this project is", "OPD Code" in asked.at("messages").arr!!.first().at("content").text!!)
+        val result = provider.next().json().at("messages").arr!!.last().at("content").text!!
+        assertTrue(result, "GitHub" in result)
+    }
+
+    @Test fun `any other chat can only pass a change of the app on`() {
+        reply("Hello")
+        session.send("Hi")
+        settled()
+        val tools = provider.next().json().tools()
+        assertTrue("change_this_app" in tools && "update_app" !in tools)
     }
 
     @Test fun `a skill is used when it is called by name, and when the model picks it`() {

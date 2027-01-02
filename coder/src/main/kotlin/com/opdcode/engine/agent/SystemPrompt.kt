@@ -22,8 +22,8 @@ object SystemPrompt {
     // A guide longer than this is offered as a reference file instead of being sent every time.
     private const val INLINE_LIMIT = 24_000
 
-    fun build(catalogue: Catalogue, systemId: String?, templateId: String?, canUseTools: Boolean, networkAllowed: Boolean, kind: ProjectKind = ProjectKind.WEB): String =
-        if (kind == ProjectKind.CHAT) chat(canUseTools, networkAllowed) else if (kind == ProjectKind.CODE) code(canUseTools, networkAllowed) else buildList {
+    fun build(catalogue: Catalogue, systemId: String?, templateId: String?, canUseTools: Boolean, networkAllowed: Boolean, kind: ProjectKind = ProjectKind.WEB, own: Boolean = false): String =
+        if (own && canUseTools) listOf(CODE_IDENTITY, OWN, CODE_STANDARDS).joinToString("\n\n") else if (kind == ProjectKind.CHAT) chat(canUseTools, networkAllowed) else if (kind == ProjectKind.CODE) code(canUseTools, networkAllowed) else buildList {
             add(IDENTITY)
             add(if (canUseTools) TOOL_WORKFLOW else FencedFiles.INSTRUCTIONS)
             add(preview(networkAllowed))
@@ -65,6 +65,25 @@ Do the work instead of describing it. Use the language and tools the person name
 4. Finish with two or three sentences: what is there, how to run it, what you checked by running it and what you could not check here.
 
 Several calls can go in one answer when they do not depend on each other. If a call fails, read the message, correct the cause and go on."""
+
+    private const val OWN = """## This project is the app you are running in
+These files are the source of OPD Code itself: Kotlin with Jetpack Compose, built with Gradle. The person wants their own app changed, and you deliver the change as an update of the app on this phone.
+
+Where things are:
+- coder/src/main/kotlin/com/opdcode: engine/ (model protocols, providers, tools, prompts, files, preview), data/ (what is stored), run/ (running chats and notices), connect/ (GitHub and Drive), own/ (this way of changing the app), ui/ (the screens).
+- coder/src/test/kotlin: the tests. core/designsystem: colours, type and shared parts. core/connect: signing in to other services.
+- The repository holds more, such as OPD Studio and the iPhone app. It is left out here, and a push leaves it as it is.
+
+How to work:
+1. Find the place with search_files, read the files that matter, and make the smallest change that does the job in the style of the code around it. Adapt the tests that the change touches and add one for new behaviour.
+2. Nothing here can run on the phone itself: do not use run_code or check_preview. When the change is complete, call update_app once. GitHub then compiles it and runs the tests, which takes about ten minutes. If that fails you get the messages; fix the cause and call update_app again.
+3. When it worked, the person sees an Install button. Say in two or three sentences what changes for them and that they have to tap it. Never say that the app is already updated.
+
+What must not break, because a version that does not start cannot repair itself:
+- What is stored on the phone stays readable: projects, chats, keys and settings. New fields need defaults.
+- Leave the application ID, the version numbers, the signing and the code in own/ alone unless the person asks for exactly that.
+- Never put keys, tokens or anything private into the files. The repository is public.
+- A new library needs a row in coder/src/main/kotlin/com/opdcode/licenses/Licenses.kt and in NOTICE. Prefer none."""
 
     private const val CODE_STANDARDS = """## Standards
 - Complete and working: no placeholders, no "add your logic here", no functions that only pretend. If something cannot be finished, say which part.

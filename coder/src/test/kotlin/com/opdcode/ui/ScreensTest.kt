@@ -172,6 +172,21 @@ class ScreensTest {
         compose.onNodeWithText("Web search").assertTextContains("Off")
     }
 
+    @Test fun `changing the app says what it needs first and opens the source once it is there`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        val source = graph.projects.create("OPD Code itself", null, null, null)
+        show()
+        compose.onNodeWithContentDescription("Settings and keys").performClick()
+        compose.onNodeWithText("Change this app").performScrollTo().performClick()
+        compose.onNodeWithText("Signing key").assertExists()
+        compose.onNodeWithText("Bring it in").performScrollTo().performClick()
+        compose.onNodeWithText("Connect GitHub first").assertExists()
+        graph.projects.update(source.id) { it.copy(own = true) }
+        compose.onNodeWithText("Open it").performScrollTo().performClick()
+        compose.onNodeWithText("OPD Code itself").assertExists()
+        compose.onNodeWithText("Install").assertDoesNotExist()
+    }
+
     // The size is small for the reason given at the other test with a text field in a dialog.
     @Config(qualifiers = "w320dp-h470dp-mdpi")
     @Test fun `a search key of one's own is added, used and removed`() {

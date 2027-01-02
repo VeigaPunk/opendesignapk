@@ -37,9 +37,10 @@ object ProjectZip {
 
     /**
      * Unpacks [input] into [files]. Unsafe or unwanted entries are skipped and named; passing a size or
-     * count limit stops the import, because the rest of such an archive cannot be trusted either.
+     * count limit stops the import, because the rest of such an archive cannot be trusted either. [keep] gets each
+     * path as the archive has it and can leave it out.
      */
-    fun import(input: InputStream, files: ProjectFiles): ImportResult {
+    fun import(input: InputStream, files: ProjectFiles, keep: (String) -> Boolean = { true }): ImportResult {
         // Streamed to a folder beside the project's so a large archive never sits in memory as byte arrays,
         // and half-read entries never show up in the project's file list.
         val temp = File(files.root.parentFile ?: files.root, ".opd-import-${UUID.randomUUID()}")
@@ -61,6 +62,7 @@ object ProjectZip {
                             skipped += entry.name.take(80)
                             continue
                         }
+                        if (!keep(path)) continue
                         if (path !in paths && paths.size >= files.limits.count) throw FileRuleException("A project can hold ${files.limits.count} files.")
                         val target = File(temp, path)
                         target.parentFile?.mkdirs()

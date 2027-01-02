@@ -25,6 +25,7 @@ import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 
 /** A repository, as far as the apps show one. */
@@ -44,6 +45,11 @@ data class PushTarget(
 
 /** A file to push. [read] is only called for a file that changed. */
 class Upload(val path: String, val file: File)
+
+/** One run of a workflow. [result] is null until it is over, and then GitHub's word for how it went. */
+class WorkflowRun(val id: Long, val result: String?, val link: String) {
+    val worked: Boolean get() = result == "success"
+}
 
 class Pushed(val target: PushTarget, val link: String, val changed: Int)
 
@@ -192,6 +198,46 @@ class GitHub(http: OkHttpClient, private val token: suspend () -> String) {
     /** Saves a branch as a zip file, whose files lie in one folder GitHub names. */
     suspend fun zip(repository: String, branch: String, target: File, limit: Long, progress: (Long) -> Unit = {}) =
         api.download("$API/repos/${checked(repository)}/zipball/${path(branch)}", "the download of $repository", auth(), target, limit, progress)
+
+    /** Makes [branch] from the newest commit of [base]. */
+    suspend fun makeBranch(repository: String, branch: String, base: String) {
+        val repo = "$API/repos/${checked(repository)}"
+        val head = head(repo, base) ?: throw ServiceException(Problem.NOT_FOUND, "There is no branch called $base in $repository.")
+        setHead(repo, branch, head, new = true)
+    }
+
+    /** Starts [workflow], the name of its file, on a branch. */
+    suspend fun startWorkflow(repository: String, workflow: String, branch: String) {
+        api.call(
+            "POST", "$API/repos/${checked(repository)}/actions/workflows/${segment(workflow)}/dispatches", "the start of the build", auth(),
+            buildJsonObject { put("ref", branch) }.toString().toRequestBody("application/json; charset=utf-8".toMediaType()),
+        )
+    }
+
+    /** The newest run of [workflow] on exactly this [commit] of [branch], or null when there is none. */
+    suspend fun workflowRun(repository: String, workflow: String, branch: String, commit: String): WorkflowRun? {
+        val url = address("$API/repos/${checked(repository)}/actions/workflows/${segment(workflow)}/runs", "branch" to branch, "head_sha" to commit, "per_page" to "5")
+        val row = api.json("GET", url, "the look at the build", auth()).objects("workflow_runs").maxByOrNull { it.long("id") ?: 0 } ?: return null
+        return WorkflowRun(row.long("id") ?: return null, if (row.string("status") == "completed") row.string("conclusion") ?: "failure" else null, row.string("html_url").orEmpty())
+    }
+
+    /** Saves the zip of the file called [name] that a run made. False when it made none or GitHub has deleted it since. */
+    suspend fun artifact(repository: String, run: Long, name: String, target: File, limit: Long): Boolean {
+        val repo = "$API/repos/${checked(repository)}"
+        val row = api.json("GET", "$repo/actions/runs/$run/artifacts?per_page=100", "the look for the finished app", auth()).objects("artifacts")
+            .firstOrNull { it.string("name") == name && it.bool("expired") != true } ?: return false
+        api.download("$repo/actions/artifacts/${row.long("id")}/zip", "the download of the finished app", auth(), target, limit)
+        return true
+    }
+
+    /** Saves what the first failed job of a run printed. False when no job failed. */
+    suspend fun failedLog(repository: String, run: Long, target: File, limit: Long): Boolean {
+        val repo = "$API/repos/${checked(repository)}"
+        val job = api.json("GET", "$repo/actions/runs/$run/jobs?per_page=100", "the look at the build", auth()).objects("jobs")
+            .firstOrNull { it.string("conclusion") == "failure" } ?: return false
+        api.download("$repo/actions/jobs/${job.long("id")}/logs", "the download of the build's messages", auth(), target, limit)
+        return true
+    }
 
     private suspend fun many(url: String, what: String): List<JsonObject> {
         val reply = api.call("GET", url, what, auth())

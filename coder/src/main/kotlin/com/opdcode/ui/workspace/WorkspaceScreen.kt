@@ -64,6 +64,7 @@ import com.opdcode.ui.common.LocalMessages
 import com.opdcode.ui.common.OpdBar
 import com.opdcode.ui.common.TextDialog
 import com.opdcode.ui.models.ModelPicker
+import com.opdcode.ui.own.UpdateBar
 import com.opdcode.ui.projects.Choosing
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -240,6 +241,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
     ) { padding ->
         val chat: @Composable (Modifier) -> Unit = { modifier ->
             Column(modifier.imePadding()) {
+                UpdateBar()
                 ChatPane(
                     session, items, run, graph.catalogue.template(project.template)?.starter, Modifier.weight(1f),
                     onStarter = { text = it }, onFix = { fix(it) },

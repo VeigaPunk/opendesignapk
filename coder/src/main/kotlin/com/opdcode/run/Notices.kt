@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.opdcode.BuildConfig
 import com.opdcode.MainActivity
 import com.opdcode.R
 
@@ -59,6 +60,18 @@ class Notices(private val context: Context) {
 
     fun finished(projectId: String, name: String, pause: Pause?) = result(projectId, name, pause?.title ?: "Ready to look at")
 
+    /** After an update of the app, which closes it. */
+    fun updated() = show(
+        null, UPDATED_ID,
+        NotificationCompat.Builder(context, RESULTS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("OPD Code is updated")
+            .setContentText("Version ${BuildConfig.VERSION_NAME} is installed")
+            .setContentIntent(open(null))
+            .setAutoCancel(true)
+            .build(),
+    )
+
     fun clear(projectId: String) = manager.cancel(projectId, RESULT_ID)
 
     private fun result(projectId: String, name: String, text: String) = show(
@@ -87,6 +100,7 @@ class Notices(private val context: Context) {
     companion object {
         const val WORKING_ID = 1
         private const val RESULT_ID = 2
+        private const val UPDATED_ID = 3
         private const val WORKING = "working"
         private const val RESULTS = "results"
     }

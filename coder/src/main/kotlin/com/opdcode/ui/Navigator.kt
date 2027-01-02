@@ -28,6 +28,7 @@ sealed interface Screen {
     @Serializable data class Offer(val offer: SkillOffer) : Screen
     @Serializable data object VoiceTyping : Screen
     @Serializable data object Licences : Screen
+    @Serializable data object OwnCode : Screen
     @Serializable data object Connections : Screen
     @Serializable data class Connection(val service: Service) : Screen
     @Serializable data class Push(val projectId: String) : Screen

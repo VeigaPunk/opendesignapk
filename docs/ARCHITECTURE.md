@@ -297,6 +297,7 @@ ui ──► run ──► engine.agent ──► engine.protocol ──► engi
 | `engine.search` | `SearchQuery` (operators such as `site:`), `SearchClient` (the format of each search service), `WebSearch` (the first service that answers, and a rest for one that refused), `SearchTool` (`web_search` for the model, queries side by side) |
 | `engine.skills` | `Skill` and `SkillFile` (the `SKILL.md` format), `SlashCommands` (skills called at the start of a message, kept with that message as they were), `SkillTool` (`use_skill`: lists what each skill is for, so the model picks by meaning), `SkillShop` (skills.sh and public GitHub repositories) |
 | `connect` | `Cloud` (push a project, bring one in, Drive) and `ConnectTools` (the same for the model, plus `gh`), over [`:core:connect`](#connections-to-other-services) |
+| `own` | The app's own source as a project, its build on GitHub, the signature made on the phone and the hand-over to Android's installer; see [OWN_CODE.md](OWN_CODE.md) |
 | `data` | Keys, settings, skills, model lists, usage and projects, each a JSON file written atomically |
 | `run` | `ProjectSession` (one project's chat and its one run), `BuildService`, notifications, the WebView set-up and the hidden page checker and program runner |
 | `ui` | Compose screens over the state above; navigation is a saved list of screens |
@@ -336,6 +337,10 @@ Decisions worth knowing before changing something:
   be stopped in the middle of an endless loop, and the same request filter applies as for any page. The visible
   page starts a program only when the person presses Run; `run_code` does it in a hidden WebView, stops it after
   60 seconds and saves the files it wrote.
+
+- **The app is built on GitHub and signed on the phone.** A phone has no Android SDK, and a key on GitHub could be read
+  by any workflow the model writes. So `own-code.yml` makes an unsigned APK without any secret, and `SigningKey` signs it
+  with a key that the Android Keystore lets nobody read. Android's own question is the last step and cannot be skipped.
 
 The bundled content under `coder/src/main/assets/od` is generated. Change `tools/sync-open-design.py`, not
 the files; `CatalogueTest` checks that every entry is complete and has a licence that allows shipping it.
