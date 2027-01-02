@@ -445,6 +445,8 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         val chat = next(current())
         withContext(Dispatchers.IO) { folder.writeChat(chat) }
         log.value = chat
+        // Deleted a moment ago: this must not bring its folder back.
+        if (project() == null) withContext(Dispatchers.IO) { graph.projects.delete(projectId) }
     }
 
     private fun whenIdle(onDone: ((String) -> Unit)? = null, action: suspend () -> Unit) {

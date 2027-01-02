@@ -117,8 +117,9 @@ class AppGraph(
     /** Deletes a project with its threads, or one thread. */
     fun deleteProject(projectId: String) {
         projects.threads(projectId).forEach { deleteProject(it.id) }
-        runs.forget(projectId)
+        // First out of the list: a run that ends from here on sees that, and takes its last files with it.
         val gone = projects.forget(projectId)
+        runs.forget(projectId)
         scope.launch(Dispatchers.IO) { gone?.deleteRecursively() }
     }
 }
