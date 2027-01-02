@@ -1,5 +1,7 @@
 package com.opdapk.core.network.cloud
 
+import com.opdapk.core.model.ChatLine
+import com.opdapk.core.model.ChatModel
 import com.opdapk.core.model.AmrAudioRequest
 import com.opdapk.core.model.AmrImageRequest
 import com.opdapk.core.model.AmrVideoRequest
@@ -525,5 +527,61 @@ class CloudGatewayTest {
             assertTrue(e.isNeedsGateway)
             assertFalse("a missing feature is not a lost connection", e.isTransport || e.isUnauthorized || e.retryable)
         }
+    }
+
+    // --- chat --------------------------------------------------------------------------------------
+
+    private fun events(vararg data: String) = bytes(data.joinToString("") { "data: $it\n\n" }.toByteArray(), "text/event-stream")
+
+    @Test
+    fun aChatSendsTheWholeConversationOnceAndReadsTheAnswerAsItArrives() = runBlocking<Unit> {
+        cloud.on("POST /v1/chat/completions", {
+            events(
+                """{"choices":[{"delta":{"role":"assistant","reasoning":"hm"}}]}""",
+                """{"choices":[{"delta":{"content":"Rye is "}}]}""",
+                """{"choices":[{"delta":{"content":"a grain."},"finish_reason":"stop"}]}""",
+                "[DONE]",
+            )
+        })
+        val said = listOf(ChatLine(true, "Hi"), ChatLine(false, "Hello"), ChatLine(true, "What is rye?"))
+        assertEquals(listOf("Rye is ", "a grain."), gateway().chat("text-1", said).toList())
+
+        val request = cloud.sent("POST /v1/chat/completions").single()
+        assertEquals("Bearer $key", request.headers["Authorization"])
+        val body = OpdJson.parseToJsonElement(request.body!!.utf8()) as JsonObject
+        assertEquals("text-1", body.string("model"))
+        assertEquals(listOf("system", "user", "assistant", "user"), body.objects("messages").map { it.string("role") })
+        assertEquals("What is rye?", body.objects("messages").last().string("content"))
+    }
+
+    @Test
+    fun aChatThatBreaksOffOrIsRefusedSaysSo() = runBlocking<Unit> {
+        val line = listOf(ChatLine(true, "Hi"))
+        cloud.on(
+            "POST /v1/chat/completions",
+            { events("""{"choices":[{"delta":{"content":"Rye"}}]}""") },
+            { events("""{"error":{"code":"insufficient_balance","message":"No credits left"}}""") },
+            { json(401, """{"error":{"code":"invalid_api_key","message":"no"}}""") },
+        )
+        val parts = mutableListOf<String>()
+        fun failure() = runCatching { runBlocking { gateway().chat("text-1", line).collect { parts += it } } }.exceptionOrNull() as GatewayException
+        assertEquals(GatewayException.STREAM_ENDED, failure().code)
+        assertEquals(listOf("Rye"), parts)
+        assertEquals(ErrorCodes.QUOTA_EXCEEDED, failure().code)
+        assertEquals(0, rejected.get())
+        assertTrue(failure().isUnauthorized)
+        assertEquals(1, rejected.get())
+    }
+
+    @Test
+    fun onlyTextModelsAreOfferedForAChat() = runBlocking<Unit> {
+        cloud.on("GET /v1/models", {
+            json(
+                200,
+                """{"object":"list","data":[{"id":"a","architecture":{"output_modalities":["text"]}},{"id":"paint","architecture":{"output_modalities":["image"]}},
+                    {"id":"b","default":true,"architecture":{"output_modalities":["text"]}},{"id":"off","enabled":false}]}""",
+            )
+        })
+        assertEquals(listOf(ChatModel("a"), ChatModel("b", standard = true)), gateway().chatModels())
     }
 }
