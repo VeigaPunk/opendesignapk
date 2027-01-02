@@ -22,11 +22,14 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -67,6 +70,14 @@ internal fun VoiceLanguages(voice: Voice) {
     val locales = LocalConfiguration.current.locales
     val languages = remember(locales) { Languages.sorted(List(locales.size()) { locales[it] }) }
     val mine = state.choice.mine
+    // A screenful at once and the rest a few at a time, so that a slow phone does not stop to build a hundred rows.
+    var shown by remember { mutableIntStateOf(AT_ONCE) }
+    LaunchedEffect(Unit) {
+        while (shown < languages.size) {
+            withFrameNanos { }
+            shown += AT_ONCE / 2
+        }
+    }
     Column(Modifier.fillMaxWidth()) {
         Quiet(
             "Tap the microphone in a prompt and speak. TinyASR turns it into text on this phone: the sound is not stored and not sent anywhere. Only the languages are downloaded, from Hugging Face.",
@@ -80,11 +91,13 @@ internal fun VoiceLanguages(voice: Voice) {
             }
         }
         Title(if (mine.isEmpty()) "Choose a language" else "Add a language")
-        languages.filter { language -> language.codes.none { it in mine } }.forEach { language ->
+        languages.filter { language -> language.codes.none { it in mine } }.take(shown).forEach { language ->
             Available(language, state, { store.add(language) }, { store.cancel(language) })
         }
     }
 }
+
+private const val AT_ONCE = 12
 
 @Composable
 private fun Added(code: String, state: VoiceState, voice: Voice) {

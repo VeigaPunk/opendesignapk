@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -114,6 +115,7 @@ class VoiceButtonTest {
         compose.onNodeWithContentDescription("Speak").performClick()
         compose.onNodeWithText("Choose a language").assertIsDisplayed()
         compose.onNodeWithText("Start speaking").assertDoesNotExist()
+        compose.onNodeWithText(Languages.all.maxOf { it.name }).performScrollTo().assertIsDisplayed()
         assertNull(voice.hearing.value)
     }
 
