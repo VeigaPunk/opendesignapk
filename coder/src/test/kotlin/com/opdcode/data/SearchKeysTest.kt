@@ -20,8 +20,8 @@ class SearchKeysTest {
 
     private fun pass(label: String, secret: String) = ring.save(KeyDraft(null, "omp-pass", label, Protocol.CHAT, "https://cloud.stencil.so/v1", secret))
 
-    @Test fun `without any key only the free search is left`() {
-        assertEquals(listOf(SearchService.FREE), keys.routes(null).map { it.service })
+    @Test fun `without any key only the free searches are left`() {
+        assertEquals(listOf(SearchService.FREE, SearchService.EXA_FREE), keys.routes(null).map { it.service })
         assertTrue(keys.routes(SearchService.OMP_PASS).isEmpty())
         assertTrue(keys.routes(SearchService.EXA).isEmpty())
     }
@@ -30,7 +30,7 @@ class SearchKeysTest {
         keys.save(SearchService.EXA, "exa-0123456789ab")
         val key = pass("omp pass", "sk-omp-0123456789ab")
         val routes = keys.routes(null)
-        assertEquals(listOf(SearchService.OMP_PASS, SearchService.EXA, SearchService.FREE), routes.map { it.service })
+        assertEquals(listOf(SearchService.OMP_PASS, SearchService.EXA, SearchService.FREE, SearchService.EXA_FREE), routes.map { it.service })
         assertEquals("https://cloud.stencil.so/v1/search", routes.first().address)
         assertEquals("sk-omp-0123456789ab", routes.first().secret)
         assertEquals("https://api.exa.ai/search", routes[1].address)

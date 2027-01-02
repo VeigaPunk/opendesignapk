@@ -37,6 +37,9 @@ enum class SearchService(val label: String, val about: String, val keysUrl: Stri
 
     /** Parallel's public MCP server, which answers without a key. */
     FREE("Parallel without a key", "Free, with a low limit", address = "https://mcp.parallel.ai/mcp"),
+
+    /** Exa's public MCP server, likewise. */
+    EXA_FREE("Exa without a key", "Free, with a very low limit. A key of your own lifts it.", address = "https://mcp.exa.ai/mcp"),
     ;
 
     /** Has a key that is only for searching. The pass uses the one in Keys. */
@@ -54,8 +57,12 @@ class SearchClient(private val client: ProviderClient) {
     /** At most [count] pages with about [characters] of text in all. */
     suspend fun search(route: SearchRoute, query: SearchQuery, count: Int, characters: Int): List<SearchHit> {
         val body = client.text(request(route, query, count, characters), route.secret)
-        val answer = (if (route.service == SearchService.FREE) fromMcp(body) else parseJson(body)) ?: throw ApiException(ApiError(ErrorKind.UNEXPECTED))
-        return read(route.service, answer).filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
+        val hits = when (route.service) {
+            SearchService.EXA_FREE -> readExaText(mcpTexts(body))
+            SearchService.FREE -> read(route.service, mcpTexts(body).firstNotNullOfOrNull { parseJson(it) })
+            else -> read(route.service, parseJson(body))
+        }
+        return hits.filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
             .distinctBy { it.url }.filter(query::accepts).take(count)
     }
 
@@ -92,20 +99,29 @@ class SearchClient(private val client: ProviderClient) {
                     if (query.after != null || query.before != null) addQueryParameter("freshness", "${query.after ?: "1970-01-01"}to${query.before ?: "2100-01-01"}")
                 }.build(),
             ).build()
-            SearchService.FREE -> request.url(route.address).header("Accept", "application/json, text/event-stream").send {
-                put("jsonrpc", "2.0")
-                put("id", 1)
-                put("method", "tools/call")
-                putJsonObject("params") {
-                    put("name", "web_search")
-                    putJsonObject("arguments") {
-                        put("objective", query.words)
-                        list("search_queries", listOf(query.withOperators))
-                    }
-                }
+            SearchService.FREE -> request.url(route.address).call("web_search") {
+                put("objective", query.words)
+                list("search_queries", listOf(query.withOperators))
+            }
+            SearchService.EXA_FREE -> request.url(route.address).call("web_search_exa") {
+                put("query", query.withOperators)
+                put("objective", query.words)
+                put("numResults", count)
             }
         }
     }
+
+    /** Calls a tool of an MCP server that wants no session first. */
+    private fun Request.Builder.call(tool: String, arguments: JsonObjectBuilder.() -> Unit): Request =
+        header("Accept", "application/json, text/event-stream").send {
+            put("jsonrpc", "2.0")
+            put("id", 1)
+            put("method", "tools/call")
+            putJsonObject("params") {
+                put("name", tool)
+                putJsonObject("arguments", arguments)
+            }
+        }
 
     private fun parallel(query: SearchQuery, characters: Int): JsonObjectBuilder.() -> Unit = {
         put("objective", query.words)
@@ -130,7 +146,7 @@ class SearchClient(private val client: ProviderClient) {
 
     private fun List<String>.hosts() = map { it.substringBefore('/') }.distinct()
 
-    private fun read(service: SearchService, answer: JsonElement): List<SearchHit> {
+    private fun read(service: SearchService, answer: JsonElement?): List<SearchHit> {
         val results = if (service == SearchService.BRAVE) answer.at("web", "results") else answer.at("results")
         // Brave leaves "web" out when nothing matches; for the others the list is always there.
         val list = results.arr ?: if (service == SearchService.BRAVE && answer is JsonObject) return emptyList() else throw ApiException(ApiError(ErrorKind.UNEXPECTED))
@@ -148,14 +164,31 @@ class SearchClient(private val client: ProviderClient) {
 
     private fun JsonElement?.texts(): List<String> = arr.orEmpty().mapNotNull { it.text }
 
-    /** The tool's answer is JSON inside a text, inside JSON-RPC, inside one server-sent event. */
-    private fun fromMcp(body: String): JsonElement? {
+    /** Exa's public server writes its results as text: lines of "Name: value", then what the page says. */
+    private fun readExaText(texts: List<String>): List<SearchHit> {
+        val text = texts.joinToString("\n\n").replace("\r\n", "\n")
+        val results = text.split(Regex("""\n{2,}(?=Title:[^\n]*\nURL:)""")).filter { it.trimStart().startsWith("Title:") }
+        if (results.isEmpty()) {
+            if (Regex("no (search )?results", RegexOption.IGNORE_CASE).containsMatchIn(text)) return emptyList()
+            throw ApiException(ApiError(ErrorKind.UNEXPECTED, text.take(300)))
+        }
+        return results.mapNotNull { result ->
+            // The page's own text may have such lines too, so only those above it count.
+            val parts = result.trim().split(Regex("""\n(?:Highlights|Text):[ \t]*"""), limit = 2)
+            fun field(name: String) = parts[0].lineSequence().firstOrNull { it.startsWith("$name:") }?.substringAfter(':')?.trim()?.takeIf { it.isNotEmpty() && it != "N/A" }
+            val url = field("URL") ?: return@mapNotNull null
+            SearchHit(field("Title") ?: url, url, parts.getOrElse(1) { "" }.trim().removeSuffix("\n---").trim(), field("Published"))
+        }
+    }
+
+    /** The texts of a tool's answer, which comes inside JSON-RPC, inside one server-sent event. */
+    private fun mcpTexts(body: String): List<String> {
         val reply = parseJson(body) ?: Buffer().writeUtf8(body).sseEvents().mapNotNull { parseJson(it.data) }.firstOrNull { it.at("result") != null || it.at("error") != null }
         reply.at("error")?.let { throw ApiException(ApiError(ErrorKind.OVERLOADED, it.at("message").text.orEmpty().take(300))) }
         val result = reply.at("result")
         val texts = result.at("content").arr.orEmpty().mapNotNull { it.at("text").text }
         if (result.at("isError").flag == true) throw ApiException(ApiError(ErrorKind.OVERLOADED, texts.firstOrNull().orEmpty().take(300)))
-        return result.at("structuredContent")?.takeIf { it.at("results") != null } ?: texts.firstNotNullOfOrNull { parseJson(it) }
+        return texts
     }
 
     private companion object {

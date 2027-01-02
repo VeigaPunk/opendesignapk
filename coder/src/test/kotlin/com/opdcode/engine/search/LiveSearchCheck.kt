@@ -15,8 +15,8 @@ import org.junit.Test
  * `OPD_LIVE_SEARCH=1 ./gradlew :coder:testDebugUnitTest --tests '*LiveSearchCheck'`. With OMP_PASS_KEY set the pass is searched too and billed.
  */
 class LiveSearchCheck {
-    private fun run(route: SearchRoute) {
-        val queries = listOf("latest stable Kotlin release", "OkHttp changelog site:square.github.io", "Jetpack Compose BOM version")
+    private fun run(route: SearchRoute, count: Int = 3) {
+        val queries = listOf("latest stable Kotlin release", "OkHttp changelog site:square.github.io", "Jetpack Compose BOM version").take(count)
         val outcome = runBlocking {
             SearchTool(WebSearch(ProviderClient(providerHttpClient())) { listOf(route) }, true).run(SearchTool.NAME, JsonObject(mapOf("queries" to JsonArray(queries.map(::JsonPrimitive)))))!!
         }
@@ -24,9 +24,11 @@ class LiveSearchCheck {
         assertFalse(outcome.text, outcome.failed || "The search failed" in outcome.text)
     }
 
-    @Test fun `the free search answers`() {
+    @Test fun `the free searches answer`() {
         assumeTrue(System.getenv("OPD_LIVE_SEARCH") != null)
         run(SearchRoute(SearchService.FREE))
+        // Three at once are more than Exa allows without a key.
+        run(SearchRoute(SearchService.EXA_FREE), 1)
     }
 
     @Test fun `the pass answers`() {

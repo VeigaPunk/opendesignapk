@@ -35,7 +35,7 @@ class SearchKeys(folder: File, private val cipher: SecretCipher, private val rin
     /** True when [service] has what it needs, as far as can be told without opening a key. */
     fun has(service: SearchService): Boolean = when (service) {
         SearchService.OMP_PASS -> passes().isNotEmpty()
-        SearchService.FREE -> true
+        SearchService.FREE, SearchService.EXA_FREE -> true
         else -> service in state.value
     }
 
@@ -45,7 +45,7 @@ class SearchKeys(folder: File, private val cipher: SecretCipher, private val rin
             SearchService.OMP_PASS -> passes().mapNotNull { key ->
                 (ring.open(key.id) as? OpenedKey.Ready)?.target?.let { SearchRoute(service, it.url("search").toString(), it.secret) }
             }
-            SearchService.FREE -> listOf(SearchRoute(service))
+            SearchService.FREE, SearchService.EXA_FREE -> listOf(SearchRoute(service))
             else -> listOfNotNull(state.value[service]?.let { cipher.decrypt(it.sealed) }?.let { SearchRoute(service, secret = it) })
         }
     }
