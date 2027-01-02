@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Policy
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.TravelExplore
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.OpdSegmentedChoice
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.voice.ui.voiceSummary
 import com.opdcode.BuildConfig
 import com.opdcode.data.ThemeMode
 import com.opdcode.engine.search.SearchService
@@ -47,7 +49,9 @@ import com.opdcode.ui.connect.SERVICES
 private val THEMES = listOf(ThemeMode.DARK to "Dark", ThemeMode.LIGHT to "Light", ThemeMode.SYSTEM to "System")
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> Unit, onSkills: () -> Unit, onWebSearch: () -> Unit, onLicences: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> Unit, onSkills: () -> Unit, onWebSearch: () -> Unit, onVoice: () -> Unit, onLicences: () -> Unit,
+) {
     val graph = LocalGraph.current
     val messages = LocalMessages.current
     val context = LocalContext.current
@@ -74,6 +78,8 @@ fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> 
                     },
                     onWebSearch,
                 )
+                val voice = voiceSummary()
+                if (voice != null) ActionRow(Icons.Outlined.Mic, "Voice typing", voice, onVoice)
 
                 SectionTitle("Permissions", Modifier.padding(horizontal = OpdSpacing.lg))
                 SwitchRow(
@@ -127,6 +133,9 @@ fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> 
                     "What you search for in the skill store goes to skills.sh, and skills are fetched from there or from GitHub. Your own skills stay on this phone, " +
                         "and go to the provider of your model together with the requests that use them.",
                 )
+                if (voice != null) {
+                    Paragraph("Voice typing works on this phone. The sound is not stored and not sent anywhere; the text goes where the rest of the prompt goes. Languages are downloaded from Hugging Face when you add them.")
+                }
 
                 SectionTitle("About", Modifier.padding(horizontal = OpdSpacing.lg))
                 Paragraph(

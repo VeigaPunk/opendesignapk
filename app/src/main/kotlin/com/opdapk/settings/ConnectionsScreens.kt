@@ -35,6 +35,7 @@ import com.opdapk.core.connect.ui.ServicePage
 import com.opdapk.core.connect.ui.rememberPhone
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.voice.ui.VoicePage
 import com.opdapk.core.designsystem.components.opdTopBarColors
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
 
@@ -62,6 +63,10 @@ fun ConnectionScreen(service: Service, onBack: () -> Unit) {
     val graph = LocalAppGraph.current
     Page(service.label, onBack) { ServicePage(service, graph.connections, graph.signIn, rememberPhone()) }
 }
+
+/** The languages that the microphone in the prompts understands. */
+@Composable
+fun VoiceScreen(onBack: () -> Unit) = Page("Voice typing", onBack, margin = false) { VoicePage() }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

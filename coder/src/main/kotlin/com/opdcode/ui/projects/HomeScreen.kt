@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.OpdSegmentedChoice
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.voice.ui.VoiceButton
 import com.opdcode.AppGraph
 import com.opdcode.data.ModelRef
 import com.opdcode.data.projectName
@@ -361,6 +362,7 @@ private fun Request(
                         },
                     )
                 },
+                trailingIcon = { VoiceButton(text, onText) },
                 textStyle = MaterialTheme.typography.bodyLarge,
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                 colors = TextFieldDefaults.colors(

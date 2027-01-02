@@ -26,6 +26,7 @@ sealed interface Screen {
     /** A new skill without [name]. */
     @Serializable data class EditSkill(val name: String?) : Screen
     @Serializable data class Offer(val offer: SkillOffer) : Screen
+    @Serializable data object VoiceTyping : Screen
     @Serializable data object Licences : Screen
     @Serializable data object Connections : Screen
     @Serializable data class Connection(val service: Service) : Screen

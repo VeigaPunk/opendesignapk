@@ -22,8 +22,8 @@ android {
         applicationId = "com.opdapk"
         minSdk = 29
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.5.0"
+        versionCode = 15
+        versionName = "0.5.1"
     }
 
     signingConfigs {
@@ -178,6 +178,7 @@ tasks.withType<Test>().configureEach {
     // NoticeTest reads the repository NOTICE, so an edit to it must not leave a stale test task.
     inputs.file(rootProject.file("NOTICE"))
     inputs.file(rootProject.file("tools/gh/build.sh"))
+    inputs.file(rootProject.file("tools/tinyasr/build.sh"))
 }
 
 dependencies {
@@ -186,6 +187,7 @@ dependencies {
     implementation(project(":core:connect"))
     implementation(project(":core:data"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:voice"))
     implementation(project(":feature:studio"))
     implementation(project(":feature:design"))
     implementation(project(":feature:pipeline"))

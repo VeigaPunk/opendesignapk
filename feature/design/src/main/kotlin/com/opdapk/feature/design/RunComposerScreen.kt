@@ -42,6 +42,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.voice.ui.VoiceButton
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -129,6 +130,7 @@ internal fun RunComposerScreen(
                     onValueChange = { message = it },
                     label = { Text("Message") },
                     placeholder = { Text("Describe the design or the change you want") },
+                    trailingIcon = { VoiceButton(message, { message = it }) },
                     minLines = 6,
                     supportingText = {
                         Text(

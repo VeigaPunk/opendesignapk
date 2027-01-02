@@ -57,12 +57,16 @@ a checklist, not a policy: each item names the command that proves it.
 
 ```sh
 tools/gh/build.sh      # GitHub's command line tool for phones; needs Go and an Android NDK
+tools/tinyasr/build.sh # the speech recognition for phones; needs rustup and an Android NDK
 ./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest lintDebug
 ```
 
 - `tools/gh/build.sh` puts `libgh.so` for arm64 and its licences into `core/connect/gh`, which is ignored by git. A release
   build stops without them. To take a newer version, change `VERSION` and `SUM` there, the rows in both `Licenses.kt` and in
   `NOTICE`; the licence tests compare them.
+- `tools/tinyasr/build.sh` puts `libopdvoice.so` into `core/voice/native`, which is ignored by git too, and a release build
+  stops without it. To take a newer version, change `COMMIT` there and the same rows, set `VERSION` in `packs.py` to what its
+  `tinyasr_version()` says, write the list of languages again with `packs.py`, and run `LiveVoiceCheck` with recordings.
 
 - `keystore.properties` stays local (gitignored). Without it the release artifact is
   `app-release-unsigned.apk`; with it the file is `app-release.apk`, so change the paths below to

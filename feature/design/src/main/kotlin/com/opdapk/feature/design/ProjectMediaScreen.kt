@@ -62,6 +62,7 @@ import com.opdapk.core.model.OdMediaSurfaces
 import com.opdapk.core.model.OdMediaTask
 import com.opdapk.core.model.mediaResult
 import com.opdapk.core.network.GatewayApi
+import com.opdapk.core.voice.ui.VoiceButton
 
 /**
  * One project's media: the daemon's models, one generation at a time behind the cost gate, the
@@ -260,6 +261,7 @@ private fun GenerateSection(
             onValueChange = viewModel::setPrompt,
             label = { Text(stringResource(R.string.design_media_prompt)) },
             placeholder = { Text(stringResource(R.string.design_media_prompt_hint)) },
+            trailingIcon = { VoiceButton(state.form.prompt, viewModel::setPrompt) },
             minLines = 3,
             maxLines = 8,
             modifier = Modifier

@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.edgeFade
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.voice.ui.VoiceButton
 import com.opdcode.data.ModelRef
 import com.opdcode.engine.agent.ImageRef
 import com.opdcode.engine.provider.Effort
@@ -215,6 +216,7 @@ fun Composer(
                 },
                 modifier = Modifier.weight(1f), maxLines = 6, shape = MaterialTheme.shapes.large,
                 placeholder = { Text(if (asking) "Your answer" else if (run.running) "Write the next message" else if (chatOnly) "Ask anything" else "What should change?") },
+                trailingIcon = { VoiceButton(text, onText) },
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
