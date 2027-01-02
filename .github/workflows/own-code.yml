@@ -33,6 +33,10 @@ jobs:
       - name: Build GitHub CLI for the app
         run: tools/gh/build.sh arm64-v8a
 
+      # Rust comes with ubuntu-latest too; the script fetches the version it needs.
+      - name: Build the speech recognition for the app
+        run: tools/tinyasr/build.sh arm64-v8a
+
       - name: Compile, test and package
         env:
           NUMBER: ${{ github.run_number }}

@@ -27,4 +27,6 @@ __pycache__/
 *.log
 # GitHub's command line tool as tools/gh/build.sh makes it, and the app registrations of a build
 /core/connect/gh/
+# The speech recognition as tools/tinyasr/build.sh makes it
+/core/voice/native/
 /connect.properties

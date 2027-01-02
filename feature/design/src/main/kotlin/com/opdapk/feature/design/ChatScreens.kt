@@ -66,6 +66,7 @@ import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.ChatLine
 import com.opdapk.core.model.ChatModel
 import com.opdapk.core.network.GatewayException
+import com.opdapk.core.voice.ui.VoiceButton
 
 internal fun NavGraphBuilder.chatDestinations(nav: NavHostController) {
     composable<ChatsRoute> { ChatsScreen(nav) }
@@ -171,6 +172,7 @@ private fun MessageField(
             maxLines = 6,
             shape = MaterialTheme.shapes.large,
             placeholder = { Text(hint) },
+            trailingIcon = { VoiceButton(text, onText, enabled = enabled) },
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = scheme.surfaceContainer,

@@ -1,33 +1,33 @@
 {
-  "tag": "v0.6.3",
-  "title": "OPD Code 0.6.3",
-  "notes": "OPD Code installs over the version you have and keeps your keys, projects and chats. OPD Studio is unchanged at 0.4.1 and is here so that both apps are in one place.\n\n## OPD Code 0.6.3\n\n- **The Effort chip now shows for DeepSeek on omp pass,** and for the other reasoning models there. 0.6.1 missed DeepSeek.\n- **Groq, Mistral, NVIDIA, Ollama and your own servers** have it too, for the models known to take effort levels.\n- A model offers those of Low, High and Max that it has. Automatic sends nothing and leaves the choice to the provider.\n- Sending the level was tested against a pretend server, not yet with a real provider.\n\n## iPhone\n\n`opd-code-0.6.3.ipa` and `opd-studio-0.4.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.3.apk`: `21320c3279b3273da8ad14490cb419a5a219ae82bfc3692dacea1663519504c9`\n- `opd-studio-0.4.1-release.apk`: `eb56b67605f102461aa5c14ef9e881c2cdf55eb5ea780859fb40a09ec70b33ff`\n- `opd-code-0.6.3.ipa`: `738fd1c712b1983eb404b98bf42e4ca8a45caf0cdc04099a5d976a058fb9816b`\n- `opd-studio-0.4.1.ipa`: `2e25f93612e32749657837b146fdccd57b73cac75e5e7aa5db7da8c886b2b86a`\n",
+  "tag": "v0.6.5",
+  "title": "OPD Code 0.6.5 and OPD Studio 0.5.1",
+  "notes": "Both apps install over the version you have and keep your keys, projects and chats.\n\n## Voice typing, in OPD Code 0.6.5 and OPD Studio 0.5.1\n\n- **A microphone in the prompts.** Press it and speak: the text appears while you talk, and you can change it before you send it.\n- **It happens on the phone.** [TinyASR](https://github.com/dkaraush/tinyasr) turns the speech into text. The sound is neither stored nor sent, and it works without a connection once a language is downloaded.\n- **More than 70 languages.** You choose them on the first use, and they are downloaded from Hugging Face: about 30 MB each, and some share a file. With two or more, the app finds out which one you speak. Hold the microphone down, or open **Voice typing** in Settings, to change them.\n- Android asks for the microphone on the first use.\n\n**What was tested.** On a computer it found the right language in 12 recordings of Portuguese, English, Spanish and French and wrote them close to word for word; some names were misspelt. On an Android emulator the microphone and the recording worked in both apps, but the emulator was too slow to show the finished text. It was not yet tried on a real phone.\n\n## iPhone\n\n`opd-code-0.6.5.ipa` and `opd-studio-0.5.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. **They have no voice typing yet** and are otherwise the same as the last version. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.5.apk`: `95e98426f133588fb872332047f7443f97fb262854687146c5c30a5cfc03f514`\n- `opd-studio-0.5.1-release.apk`: `5892d92b1cff6f77f9535bd3f411f79edbb1ae2f0e1e2a8804df4ccf694631e6`\n- `opd-code-0.6.5.ipa`: `3e8d47df3bc3baabd06f78132eecc2c2090db59ede5aedf83293e5554a1b70d5`\n- `opd-studio-0.5.1.ipa`: `a775acd94fd43ec17d43c50a87dda6a89f0effe877cd4d11b14afa0ab03ac879`\n",
   "files": [
     {
-      "name": "opd-studio-0.4.1-release.apk",
+      "name": "opd-studio-0.5.1-release.apk",
       "branch": "downloads",
-      "path": "opd-studio-0.4.1-release.apk",
-      "sha256": "eb56b67605f102461aa5c14ef9e881c2cdf55eb5ea780859fb40a09ec70b33ff"
+      "path": "opd-studio-0.5.1-release.apk",
+      "sha256": "5892d92b1cff6f77f9535bd3f411f79edbb1ae2f0e1e2a8804df4ccf694631e6"
     },
     {
-      "name": "opd-code-0.6.3.apk",
+      "name": "opd-code-0.6.5.apk",
       "branch": "downloads",
-      "path": "opd-code-0.6.3.apk",
-      "sha256": "21320c3279b3273da8ad14490cb419a5a219ae82bfc3692dacea1663519504c9"
+      "path": "opd-code-0.6.5.apk",
+      "sha256": "95e98426f133588fb872332047f7443f97fb262854687146c5c30a5cfc03f514"
     }
   ],
   "ipas": [
     {
-      "run": 53198673747,
+      "run": 53253128609,
       "artifact": "opd-code-ipa",
-      "name": "opd-code-0.6.3.ipa",
-      "sha256": "738fd1c712b1983eb404b98bf42e4ca8a45caf0cdc04099a5d976a058fb9816b"
+      "name": "opd-code-0.6.5.ipa",
+      "sha256": "3e8d47df3bc3baabd06f78132eecc2c2090db59ede5aedf83293e5554a1b70d5"
     },
     {
-      "run": 53180526480,
+      "run": 53253128609,
       "artifact": "opd-studio-ipa",
-      "name": "opd-studio-0.4.1.ipa",
-      "sha256": "2e25f93612e32749657837b146fdccd57b73cac75e5e7aa5db7da8c886b2b86a"
+      "name": "opd-studio-0.5.1.ipa",
+      "sha256": "a775acd94fd43ec17d43c50a87dda6a89f0effe877cd4d11b14afa0ab03ac879"
     }
   ]
 }

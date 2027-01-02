@@ -20,6 +20,7 @@ sealed interface Screen {
     @Serializable data class EditKey(val keyId: String?) : Screen
     @Serializable data object Settings : Screen
     @Serializable data object WebSearch : Screen
+    @Serializable data object VoiceTyping : Screen
     @Serializable data object Licences : Screen
     @Serializable data object OwnCode : Screen
     @Serializable data object Connections : Screen

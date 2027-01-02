@@ -10,7 +10,7 @@ object OwnSource {
     const val BRANCHES = "own-code/"
     const val RELEASES = "https://github.com/$REPOSITORY/tree/downloads"
 
-    private val FOLDERS = listOf("coder/", "core/connect/", "core/designsystem/", "core/model/", "gradle/")
+    private val FOLDERS = listOf("coder/", "core/connect/", "core/designsystem/", "core/model/", "core/voice/", "gradle/")
     private val FILES = setOf("build.gradle.kts", "settings.gradle.kts", "gradle.properties", "NOTICE", "docs/OWN_CODE.md", "docs/ARCHITECTURE.md")
 
     /**

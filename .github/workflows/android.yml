@@ -16,6 +16,7 @@ on:
       - "settings.gradle.kts"
       - "NOTICE"
       - "tools/gh/**"
+      - "tools/tinyasr/**"
       - ".github/workflows/android.yml"
   pull_request:
     paths:
@@ -31,6 +32,7 @@ on:
       - "settings.gradle.kts"
       - "NOTICE"
       - "tools/gh/**"
+      - "tools/tinyasr/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -61,6 +63,10 @@ jobs:
       # ubuntu-latest has Go and an NDK. Phones get the release build of the tool, emulators the other one.
       - name: Build GitHub CLI for the apps
         run: tools/gh/build.sh arm64-v8a x86_64
+
+      # Rust comes with ubuntu-latest too; the script fetches the version it needs.
+      - name: Build the speech recognition for the apps
+        run: tools/tinyasr/build.sh arm64-v8a x86_64
 
       - name: Build, test and lint
         # The 3 GB of gradle.properties are for a shared computer; here both apps can be packaged at the same time.

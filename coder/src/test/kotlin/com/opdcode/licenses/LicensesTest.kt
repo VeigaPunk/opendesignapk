@@ -44,6 +44,13 @@ class LicensesTest {
         assertEquals(built, Licenses.entries.single { it.name == "GitHub CLI" }.version)
     }
 
+    @Test fun `the rows of the speech recognition name what is built`() {
+        val script = File("../tools/tinyasr/build.sh").readLines()
+        fun built(name: String) = script.single { it.startsWith("$name=") }.substringAfter('=')
+        assertEquals(built("COMMIT").take(12), Licenses.entries.single { it.name == "TinyASR" }.version)
+        assertEquals(built("RUST"), Licenses.entries.single { it.name == "Rust standard library" }.version)
+    }
+
     @Test fun `NOTICE lists the same rows`() {
         val section = File("../NOTICE").readText().substringAfter("\n## OPD Code\n").substringBefore("\n## ")
         val rows = section.lines().filter { it.startsWith("| ") && !it.startsWith("| Component") && !it.startsWith("| ---") }

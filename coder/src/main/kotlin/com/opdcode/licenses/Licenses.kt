@@ -412,6 +412,14 @@ object Licenses {
             shipsIn = "lib/arm64-v8a/libgh.so", note = "with the Go libraries it is built from; their licences ship in assets/gh-licences.txt",
         ),
         LicenseEntry(
+            LicenseGroup.OTHER, "TinyASR", "82df8aaa266b", "Apache-2.0", "https://github.com/dkaraush/tinyasr",
+            shipsIn = "lib/arm64-v8a/libopdvoice.so", note = "downloads its languages from Hugging Face when one is added",
+        ),
+        LicenseEntry(
+            LicenseGroup.OTHER, "Rust standard library", "1.100.1", "Apache-2.0", "https://github.com/rust-lang/rust",
+            shipsIn = "lib/arm64-v8a/libopdvoice.so", note = "part of TinyASR",
+        ),
+        LicenseEntry(
             LicenseGroup.CONTENT, "Open Design", "cf58d3857424", "Apache-2.0", "https://github.com/nexu-io/open-design",
             shipsIn = "assets/od",
             note = "design systems, templates and craft guides; some files are shortened, none is official or affiliated",

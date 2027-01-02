@@ -3,10 +3,13 @@ package com.opdcode
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import com.opdapk.core.voice.Voice
 
 class CoderApplication : Application() {
     /** Replaced only by tests, which bring their own provider and preview. */
     lateinit var graph: AppGraph
+
+    val voice: Voice? by lazy { Voice.on(this) }
 
     override fun onCreate() {
         super.onCreate()

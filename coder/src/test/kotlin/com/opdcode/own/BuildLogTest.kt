@@ -1,5 +1,6 @@
 package com.opdcode.own
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,5 +41,14 @@ class BuildLogTest {
     @Test fun `only the source of this app is kept`() {
         listOf("coder/src/main/AndroidManifest.xml", "core/connect/build.gradle.kts", "gradle/libs.versions.toml", "NOTICE").forEach { assertTrue(it, OwnSource.keeps(it)) }
         listOf("app/build.gradle.kts", "coder/src/main/assets/od/catalogue.json", ".github/workflows/own-code.yml", "core/network/x.kt", "index.html").forEach { assertTrue(it, !OwnSource.keeps(it)) }
+    }
+
+    @Test fun `every module this app is built from comes with the source`() {
+        fun uses(module: String): Set<String> = Regex("project\\(\":([a-z:]+)\"\\)").findAll(File("../$module/build.gradle.kts").readText())
+            .map { it.groupValues[1].replace(':', '/') }.toSet()
+        val all = mutableSetOf("coder")
+        while (all.addAll(all.flatMap(::uses))) Unit
+        assertTrue("$all", "core/voice" in all)
+        all.forEach { assertTrue(it, OwnSource.keeps("$it/build.gradle.kts")) }
     }
 }

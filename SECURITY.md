@@ -174,6 +174,18 @@ publishes on. `:core:connect` keeps and uses them. No gateway is involved, and n
 What someone with the unlocked phone can do: post, push and read under every connected account. The app never shows a
 stored token again. After losing a phone, end the sessions at the services.
 
+## Voice typing
+
+Both apps can turn speech into text in their prompts. This happens on the phone.
+
+- **The microphone** is on only between a tap on the button and the end of that dictation: another tap, typing, sending,
+  leaving the app, or half a minute without words. Android asks for the permission the first time, and shows its own sign
+  while it is on. The sound is held in memory, and neither stored nor sent.
+- **The text** lands in the prompt and goes where the prompt goes, once the person sends it.
+- **The languages** are files from Hugging Face, fetched over HTTPS when the person adds one. The app carries the size and
+  SHA-256 of every file and opens none that differs. Hugging Face learns the phone's address and which file was asked for.
+- **The library** that reads them is built by `tools/tinyasr/build.sh` from one fixed commit of TinyASR's published source.
+
 ## Hardening already in place
 
 `README.md` (§ Security) and `gateway/README.md` (§ Security model) list the controls: loopback
