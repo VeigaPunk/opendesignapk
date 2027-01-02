@@ -145,6 +145,12 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         if (note != null) whenIdle { tellModel(note) }
     }
 
+    /** The worktree of this thread is gone, and its versions with it: there is nothing left to undo. */
+    fun worktreeGone() {
+        filesChanged()
+        whenIdle { change { chat -> chat.copy(turns = chat.turns.map { if (it is Turn.Assistant) it.copy(version = null) else it }) } }
+    }
+
     /** The system allows background work only for so long; the work is kept and can go on. */
     fun pauseForTimeLimit() {
         job?.cancel(TimeLimit())

@@ -333,7 +333,6 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                 )
             }
         }
-        val open = threads.count { it.thread?.state != ThreadState.RESOLVED }
 
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             if (info != null) BranchBar(info, project.threadState(active)) { navigator.open(Screen.Review(projectId)) }
@@ -347,13 +346,13 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                         VerticalDivider()
                         Column(Modifier.weight(1f)) {
                             val side = tab.takeIf { it in sides } ?: Tab.PREVIEW
-                            Tabs(sides, side, project.kind, open) { tab = it }
+                            Tabs(sides, side, project.kind) { tab = it }
                             tabStates.SaveableStateProvider(side.name) { beside(side, Modifier) }
                         }
                     }
                 } else {
                     Column(Modifier.fillMaxSize()) {
-                        Tabs(listOf(Tab.CHAT) + sides, tab, project.kind, open) { tab = it }
+                        Tabs(listOf(Tab.CHAT) + sides, tab, project.kind) { tab = it }
                         Box(Modifier.weight(1f)) { tabStates.SaveableStateProvider(tab.name) { beside(tab, if (tab == Tab.CHAT) Modifier.fillMaxSize() else Modifier) } }
                     }
                 }
@@ -367,9 +366,9 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
 }
 
 @Composable
-private fun Tabs(tabs: List<Tab>, selected: Tab, kind: ProjectKind, threads: Int, onSelect: (Tab) -> Unit) {
+private fun Tabs(tabs: List<Tab>, selected: Tab, kind: ProjectKind, onSelect: (Tab) -> Unit) {
     PrimaryTabRow(selectedTabIndex = tabs.indexOf(selected)) {
-        tabs.forEach { tab -> OpdTab(selected = tab == selected, onClick = { onSelect(tab) }, label = if (tab == Tab.PREVIEW && kind == ProjectKind.CODE) "Run" else if (tab == Tab.THREADS && threads > 0) "${tab.label} $threads" else tab.label) }
+        tabs.forEach { tab -> OpdTab(selected = tab == selected, onClick = { onSelect(tab) }, label = if (tab == Tab.PREVIEW && kind == ProjectKind.CODE) "Run" else tab.label) }
     }
 }
 

@@ -145,6 +145,7 @@ class ThreadsTest {
         assertTrue("Jam" in main.files.readText("index.html"))
         assertEquals(listOf("Your edits", "Merged: ${thread.name}"), main.versions.list().map { it.label })
         assertEquals(ThreadState.RESOLVED, info(thread.id).state)
+        waitFor { graph.runs.session(thread.id).chat.value!!.turns.none { it is Turn.Assistant && it.version != null } }
 
         // Writing to it again gives it the newest files.
         main.files.write("new.css", "x")

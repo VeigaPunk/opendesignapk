@@ -493,7 +493,6 @@ class ScreensTest {
         compose.onNode(hasSetTextAction() and hasText("What should it do?")).performTextReplacement("Sell jam instead of cake")
         compose.onNodeWithText("Start").performClick()
         waitForText("Ready for review")
-        compose.onNodeWithText("Threads 1").assertIsDisplayed()
         compose.onNodeWithText("1 file changed", substring = true).performClick()
         waitForText("Jam is in")
         compose.onNodeWithText("thread/sell-jam-instead-of-cake").assertIsDisplayed()

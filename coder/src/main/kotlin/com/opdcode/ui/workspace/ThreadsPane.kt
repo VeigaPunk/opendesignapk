@@ -121,7 +121,8 @@ internal fun ThreadCard(thread: Project, active: List<ActiveRun>, modifier: Modi
                 if (pill) StatusPill(label(state), tone(state))
             }
             if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodyMedium, maxLines = if (words == null) 2 else 6, overflow = TextOverflow.Ellipsis)
-            Quiet(listOfNotNull(info.branch, if (info.changed > 0) fileCount(info.changed) else null, timeAgo(thread.updated)).joinToString(" · "), maxLines = 2)
+            Quiet(info.branch, maxLines = 1)
+            Quiet(listOfNotNull(if (info.changed > 0) fileCount(info.changed) else null, timeAgo(thread.updated)).joinToString(" · "), maxLines = 1)
         }
     }
 }

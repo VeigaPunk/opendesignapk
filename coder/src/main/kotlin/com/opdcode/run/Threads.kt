@@ -192,7 +192,7 @@ class Threads(private val graph: AppGraph) {
     private fun putAway(id: String, note: String) {
         graph.projects.folder(id).worktree.remove()
         set(id) { it.copy(state = ThreadState.RESOLVED, worktree = false, changed = 0, note = note) }
-        graph.runs.session(id).filesMoved(null)
+        graph.runs.session(id).worktreeGone()
     }
 
     /** The tools with which the chat of [project] leads its threads, or null where there are none to lead. */
