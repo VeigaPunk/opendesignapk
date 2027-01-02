@@ -248,7 +248,7 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         }
         val model = graph.models.find(ref)
         val useTools = model.tools != false && ref !in graph.settings.settings.value.withoutTools
-        fun prompt(tools: Boolean) = SystemPrompt.build(graph.catalogue, project.designSystem, project.template, tools, project.mayUseNetwork(graph.settings.settings.value), project.kind)
+        fun prompt(tools: Boolean) = SystemPrompt.build(graph.catalogue, project.designSystem, project.template, tools, project.mayUseNetwork(graph.settings.settings.value), project.kind, project.own)
         val checker = graph.previewChecker(server)
         val references = graph.catalogue.referenceFiles(project.designSystem, project.template)
         val runner = checker as? CodeRunner ?: CodeRunner { _, _, _ -> RunReport(false, "", "programs cannot run on this phone") }
@@ -256,7 +256,7 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         val connected = ConnectTools(graph.connections, graph.cloud, projectId, asker, graph.cache, graph.connections.load()) {
             graph.settings.settings.value.allowEverything
         }
-        val extra = AllExtraTools(listOf(connected, SearchTool(graph.search, graph.settings.settings.value.webSearch)))
+        val extra = AllExtraTools(listOfNotNull(connected, SearchTool(graph.search, graph.settings.settings.value.webSearch), graph.own.tools(project, asker)))
         val tools = ToolRunner(files, references, checker, asker, runner, extra)
         val loop = AgentLoop(graph.client, files, tools, checker)
         loop.onToolsUnsupported = { graph.settings.update { it.copy(withoutTools = it.withoutTools + ref) } }

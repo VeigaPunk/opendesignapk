@@ -42,11 +42,12 @@ import com.opdcode.ui.common.SectionTitle
 import com.opdcode.ui.common.SwitchRow
 import com.opdcode.ui.common.openInBrowser
 import com.opdcode.ui.connect.SERVICES
+import com.opdcode.ui.own.OwnCodeRow
 
 private val THEMES = listOf(ThemeMode.DARK to "Dark", ThemeMode.LIGHT to "Light", ThemeMode.SYSTEM to "System")
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> Unit, onWebSearch: () -> Unit, onLicences: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> Unit, onWebSearch: () -> Unit, onOwnCode: () -> Unit, onLicences: () -> Unit) {
     val graph = LocalGraph.current
     val messages = LocalMessages.current
     val context = LocalContext.current
@@ -71,6 +72,7 @@ fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> 
                     },
                     onWebSearch,
                 )
+                OwnCodeRow(onOwnCode)
 
                 SectionTitle("Permissions", Modifier.padding(horizontal = OpdSpacing.lg))
                 SwitchRow(

@@ -29,6 +29,7 @@ import com.opdcode.engine.preview.PreviewServer
 import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.efforts
 import com.opdcode.engine.search.WebSearch
+import com.opdcode.own.OwnCode
 import com.opdcode.run.RunManager
 import com.opdcode.run.WebViewChecker
 import java.io.File
@@ -77,6 +78,7 @@ class AppGraph(
     val signIn = SignInDesk(connections, scope)
     val cloud = Cloud(connections, projects, cache, Transfers(scope) { TransferService.show(context, it) })
     val runs = RunManager(context, this)
+    val own = OwnCode(context, this)
 
     init {
         scope.launch(Dispatchers.IO) { projects.removeTrash() }

@@ -1,0 +1,47 @@
+# Builds a version of OPD Code that the app made of itself; see docs/OWN_CODE.md. The app starts this on a branch of its
+# own, waits for it, and signs the result on the phone. No key is ever here, and nothing is published.
+name: OPD Code changes itself
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: own-code-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
+
+      - name: Build GitHub CLI for the app
+        run: tools/gh/build.sh arm64-v8a
+
+      - name: Compile, test and package
+        env:
+          NUMBER: ${{ github.run_number }}
+        run: ./gradlew :coder:testDebugUnitTest :coder:assembleRelease "-PownBuild=$NUMBER" --continue --console=plain
+
+      - name: Hand over the unsigned app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opd-code-unsigned
+          path: coder/build/outputs/apk/release/coder-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 14

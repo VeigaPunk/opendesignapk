@@ -204,6 +204,7 @@ providers, and runs web pages and programs that a model wrote. The sections abov
 | Provider keys | `keys.json` in the app's private storage | AES-256-GCM under a non-exportable Android Keystore key that only this app uses; the screen shows the last four characters |
 | Search keys (Parallel, Exa, Brave, Tavily) | `search-keys.json` in the app's private storage | sealed like the provider keys; each goes only to its own service |
 | Sign-ins to GitHub and Google Drive | one encrypted file in the app's private storage | [as in OPD Studio](#sign-ins-to-other-services) |
+| The key that signs the app, only if the person adds it to [let the app change itself](docs/OWN_CODE.md) | Android Keystore | not exportable: this app and every version built from changed source can sign with it, none can read it; removable in Settings |
 | Projects, chats and pictures | the app's private storage | app sandbox; not in backups or device transfer; they leave only through an export, share, push or save the person starts or allows (in Settings, everything is allowed by default), or as part of a request to the chosen provider |
 
 ### Who is not trusted
@@ -224,6 +225,10 @@ providers, and runs web pages and programs that a model wrote. The sections abov
    Web search is on by default and does not ask. A query is written by the model and goes to the search service, so it can carry
    something from the chat or the project there, also when a page or a file talked the model into it. What pages say comes back
    into the chat marked as information, which a page can still try to get around. Searching can be switched off in Settings.
+   With GitHub connected and the signing key added, it can also change this app. A change goes to a branch of its own in the
+   public repository, is built there without any secret, and reaches the phone only when the person presses Install and then agrees
+   to Android's question. An installed change runs with everything the app holds, provider keys included, so a text that talked the
+   model into one is stopped by the person and by nothing else. The commit behind each version is linked under Settings, Change this app.
    Paths are normalised and then checked against the real location, so `..`, absolute paths and links
    cannot leave the project. Every request that changes files leaves a version to go back to.
 3. **Imported zips.** Names are checked like the model's paths; files, total size and count are limited

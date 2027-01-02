@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.opdapk.core.connect.Service
 import com.opdcode.licenses.LicensesScreen
 import com.opdcode.ui.common.LocalGraph
 import com.opdcode.ui.common.LocalMessages
@@ -38,6 +39,7 @@ import com.opdcode.ui.connect.PushScreen
 import com.opdcode.ui.connect.SaveToDriveScreen
 import com.opdcode.ui.keys.KeyEditScreen
 import com.opdcode.ui.keys.KeysScreen
+import com.opdcode.ui.own.OwnCodeScreen
 import com.opdcode.ui.projects.HomeScreen
 import com.opdcode.ui.settings.SettingsScreen
 import com.opdcode.ui.settings.WebSearchScreen
@@ -123,9 +125,10 @@ private fun Show(screen: Screen, navigator: Navigator) {
         is Screen.EditKey -> KeyEditScreen(keyId = screen.keyId, firstRun = false, onBack = back, onSaved = back, onSkip = null)
         Screen.Settings -> SettingsScreen(
             onBack = back, onKeys = { navigator.open(Screen.Keys) }, onConnections = { navigator.open(Screen.Connections) },
-            onWebSearch = { navigator.open(Screen.WebSearch) }, onLicences = { navigator.open(Screen.Licences) },
+            onWebSearch = { navigator.open(Screen.WebSearch) }, onOwnCode = { navigator.open(Screen.OwnCode) }, onLicences = { navigator.open(Screen.Licences) },
         )
         Screen.WebSearch -> WebSearchScreen(onBack = back, onAddPass = { navigator.open(Screen.EditKey(null)) })
+        Screen.OwnCode -> OwnCodeScreen(back, onConnect = { navigator.open(Screen.Connection(Service.GITHUB)) }) { navigator.reset(Screen.Projects, Screen.Workspace(it)) }
         Screen.Licences -> LicensesScreen(onBack = back)
         Screen.Connections -> ConnectionsScreen(back) { navigator.open(Screen.Connection(it)) }
         is Screen.Connection -> ConnectionScreen(screen.service, back)

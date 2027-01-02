@@ -34,6 +34,8 @@ data class Project(
     val pinned: Boolean = false,
     /** When the picture of the project's page was taken, or null when there is none yet. */
     val cover: Long? = null,
+    /** The source of this app itself, which the model can build and offer as an update. */
+    val own: Boolean = false,
 ) {
     fun mayUseNetwork(settings: Settings): Boolean = allowNetwork || (settings.allowEverything && !blockNetwork)
 }

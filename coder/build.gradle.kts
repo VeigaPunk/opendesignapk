@@ -24,6 +24,8 @@ android {
         targetSdk = 36
         versionCode = 11
         versionName = "0.6.3"
+        // A version the app made of itself, see docs/OWN_CODE.md. The code stays, so that the next release goes on top.
+        providers.gradleProperty("ownBuild").orNull?.let { versionName += "+own.$it" }
     }
 
     signingConfigs {
@@ -182,6 +184,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    // Signs a new version of this app on the phone.
+    implementation(libs.apksig)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
