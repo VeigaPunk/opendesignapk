@@ -175,7 +175,7 @@ private fun Choice(text: String, what: String, made: Boolean, enabled: Boolean, 
 @Composable
 fun Composer(
     session: ProjectSession, run: RunState, text: String, onText: (String) -> Unit, images: List<ImageRef>, onImages: (List<ImageRef>) -> Unit,
-    canSee: Boolean, suggestions: List<Suggestion>, onSkills: () -> Unit, chips: @Composable () -> Unit, onSend: () -> Unit,
+    canSee: Boolean, suggestions: List<Suggestion>, chatOnly: Boolean = false, onSkills: () -> Unit, chips: @Composable () -> Unit, onSend: () -> Unit,
 ) {
     val context = LocalContext.current
     val messages = LocalMessages.current
@@ -214,7 +214,7 @@ fun Composer(
                     if (it.text != text) onText(it.text)
                 },
                 modifier = Modifier.weight(1f), maxLines = 6, shape = MaterialTheme.shapes.large,
-                placeholder = { Text(if (asking) "Your answer" else if (run.running) "Write the next message" else "What should change?") },
+                placeholder = { Text(if (asking) "Your answer" else if (run.running) "Write the next message" else if (chatOnly) "Ask anything" else "What should change?") },
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,

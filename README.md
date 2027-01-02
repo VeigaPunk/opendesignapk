@@ -1,6 +1,6 @@
 # OPD Studio
 
-**[Download the APK (0.4.1)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.4.1-release.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+**[Download the APK (0.5.0)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.5.0-release.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
 
 **[See it working on the showcase page](https://veigapunk.github.io/opendesignapk/)**
 
@@ -12,7 +12,7 @@ The walkthrough was captured on an Android emulator with `tools/mock-cloud.py` s
 
 OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and others, and publishing it under your own accounts — plus the small host-side gateway, `opdgw`, that does the work. For images, video and audio it also works [on its own, without a gateway](#standalone-an-open-design-key-instead-of-a-gateway).
 
-This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites, scripts and any other code on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.3.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
+This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites, scripts and any other code on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.4.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
 
 Paired with a gateway, OPD Studio holds no secret of the host: AMR keys, Open Design tokens and the host's platform tokens stay there, and the phone holds one per-device token for each gateway you pair. What you connect on the phone itself, such as YouTube or GitHub, is kept [encrypted on the phone](SECURITY.md#sign-ins-to-other-services). In standalone mode it holds the Open Design keys you paste, [each encrypted on the phone](SECURITY.md#standalone-mode). It starts in the dark palette, with System and Light in Settings, and sets its text in Instrument Sans with headings in Bricolage Grotesque; Settings can switch every word back to the code font, JetBrains Mono.
 
@@ -78,6 +78,7 @@ What you generate is charged to that Open Design account. Every paid call still 
 | Activity, Library, playback, provenance, download | yes, files live on this phone | yes, files live on the host |
 | Share to another app, with the AI-disclosure step | yes, from Library | yes, from Library and Pipeline |
 | Prompt suggestions, platform sizes, covers | no | yes |
+| Chat that belongs to no project, at the top of Design | yes, billed to your Open Design account | yes, through the agent on the host |
 | Design projects, runs, previews, exports | no: pair a gateway, or use Open Design on the web | yes |
 | Publish to your accounts, GitHub, Google Drive | yes, from Library | yes, from Library |
 | Pipeline, uploads by the host, paired devices | no | yes |
@@ -138,7 +139,9 @@ Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` e
 
 ## OPD Code
 
-**[Download the APK (0.6.3)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.3.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+**[Download the APK (0.6.4)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.4.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+
+The input bar starts as a plain chat that belongs to no project: ask anything, or pick **Website** or **Any code** to start from scratch. When you ask a chat to make something, it becomes a project by itself and keeps the conversation.
 
 Describe something on your phone and watch a model write it: a website with a live preview, a Python or JavaScript program that runs on the phone, or a project in any other language to take to a computer. You get the real files and a way back to every earlier version. The app talks straight to the model provider with your own key. There is no gateway, no account and no server of ours in between.
 

@@ -15,6 +15,7 @@ import com.opdcode.engine.agent.LiveAnswer
 import com.opdcode.engine.agent.LoopEnd
 import com.opdcode.engine.agent.LoopHost
 import com.opdcode.engine.agent.LoopSetup
+import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.agent.RunReport
 import com.opdcode.engine.agent.SystemPrompt
 import com.opdcode.engine.agent.ToolRunner
@@ -166,6 +167,12 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
     private fun filesChanged() {
         revision.update { it + 1 }
         try {
+            // A chat in which something was made is a project from here on.
+            val made = if (project()?.kind == ProjectKind.CHAT) files.list().map { it.path } else emptyList()
+            if (made.isNotEmpty()) {
+                val kind = if (PreviewServer.entryPage(made) != null) ProjectKind.WEB else ProjectKind.CODE
+                graph.projects.update(projectId) { it.copy(kind = kind) }
+            }
             graph.projects.touch(projectId)
         } catch (e: IOException) {
             // A full phone must not stop undo or a finished run from updating what is on screen.

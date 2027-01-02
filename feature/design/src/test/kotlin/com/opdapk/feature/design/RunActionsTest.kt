@@ -1,5 +1,6 @@
 package com.opdapk.feature.design
 
+import com.opdapk.core.model.OdProjectDetail
 import com.opdapk.core.model.parseObject
 import com.opdapk.core.network.GatewayException
 import kotlinx.coroutines.CompletableDeferred
@@ -56,6 +57,26 @@ class RunActionsTest {
         advanceUntilIdle()
         assertEquals("r1", viewModel.state.value.startedRunId)
         assertFalse(viewModel.state.value.starting)
+    }
+
+    @Test
+    fun startingFromScratchMakesOneProjectEvenWhenTheRunIsRefusedFirst() = runTest(dispatcher) {
+        val api = FakeRunApi()
+        api.startAnswer = { throw GatewayException("run_refused", "No agent is installed.", httpStatus = 409) }
+        val viewModel = RunStartViewModel { api }
+
+        viewModel.fromScratch("A page for a bakery")
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.error != null)
+
+        api.startAnswer = { parseObject("""{"runId":"r1"}""") }
+        viewModel.fromScratch("A page for a bakery")
+        advanceUntilIdle()
+
+        assertEquals(listOf("A page for a bakery"), api.projects)
+        assertEquals("""{"projectId":"p1","conversationId":"c1","message":"A page for a bakery"}""", api.starts.last().toString())
+        assertEquals("r1", viewModel.state.value.startedRunId)
+        assertEquals("p1", viewModel.state.value.newProjectId)
     }
 
     @Test
@@ -196,6 +217,7 @@ class RunActionsTest {
 
     private class FakeRunApi : DesignRunApi {
         val starts = mutableListOf<JsonObject>()
+        val projects = mutableListOf<String>()
         val critiques = mutableListOf<String>()
         val routines = mutableListOf<String>()
         val cancels = mutableListOf<String>()
@@ -213,6 +235,11 @@ class RunActionsTest {
         override suspend fun startRun(body: JsonObject): JsonObject {
             starts += body
             return startAnswer()
+        }
+
+        override suspend fun createProject(name: String): OdProjectDetail {
+            projects += name
+            return OdProjectDetail(parseObject("""{"project":{"id":"p1","name":"x"},"conversationId":"c1"}"""))
         }
 
         override suspend fun startCritique(projectId: String): JsonObject {

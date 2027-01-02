@@ -22,6 +22,9 @@ class CloudEndpoints private constructor(
     fun media(vararg segments: String): HttpUrl =
         api.newBuilder().addPathSegments("api/v1/media").apply { segments.forEach { addPathSegment(it) } }.build()
 
+    /** An address of the OpenAI-shaped part of the service, which answers in text. */
+    fun text(path: String): HttpUrl = api.newBuilder().addPathSegment("v1").addPathSegments(path).build()
+
     /**
      * True for an address the service may hand out for a file: https, or the pretend cloud itself.
      * Anything else would let an answer steer the phone to an unencrypted or local address.

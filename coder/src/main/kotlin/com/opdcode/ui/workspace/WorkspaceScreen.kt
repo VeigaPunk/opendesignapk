@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.SelectAll
@@ -41,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -71,6 +73,8 @@ import kotlinx.coroutines.withContext
 private enum class Tab(val label: String) { CHAT("Chat"), PREVIEW("Preview"), CODE("Code") }
 
 private val WIDE = 840.dp
+internal const val PROJECT_GOES = "Its files, versions and chat are removed from this phone. This cannot be undone."
+internal const val CHAT_GOES = "Its messages are removed from this phone. This cannot be undone."
 
 @Composable
 fun WorkspaceScreen(projectId: String, navigator: Navigator) {
@@ -92,6 +96,9 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
     val files by produceState(emptyList<FileEntry>(), session, revision) { value = withContext(Dispatchers.IO) { session.files.list() } }
 
     val offers = remember(files) { Runner.offers(files.map { it.path }) }
+
+    // A chat outside any project has nothing to preview until something is made in it.
+    val chatOnly = project.kind == ProjectKind.CHAT && files.isEmpty()
 
     var tab by rememberSaveable { mutableStateOf(Tab.CHAT) }
     var text by rememberSaveable { mutableStateOf("") }
@@ -168,11 +175,22 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
         askForNotifications()
     }
 
+    /** A chat is kept and a new one opened; in a project the files stay, so there the messages are cleared. */
+    fun newChat() {
+        if (!chatOnly) {
+            confirmingNewChat = true
+            return
+        }
+        val next = graph.projects.create("", null, null, project.model, ProjectKind.CHAT)
+        navigator.back()
+        navigator.open(Screen.Workspace(next.id))
+    }
+
     fun fix(what: ErrorFix) = when (what) {
         ErrorFix.RETRY -> if (project.model == null) choosing = Choosing.MODEL else session.resume()
         ErrorFix.PICK_MODEL -> choosing = Choosing.MODEL
         ErrorFix.OPEN_KEYS -> navigator.open(project.model?.let { Screen.EditKey(it.keyId) }?.takeIf { key -> graph.keys.keys.value.any { it.id == key.keyId } } ?: Screen.Keys)
-        ErrorFix.NEW_CHAT -> confirmingNewChat = true
+        ErrorFix.NEW_CHAT -> newChat()
     }
 
     fun copyChat(parts: List<ChatItem>) {
@@ -210,7 +228,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                         controller.load(revision)
                     },
                     onCopyChat = if (copyable.isEmpty()) null else ({ copyChat(copyable) }),
-                    onNewChat = { confirmingNewChat = true },
+                    onNewChat = ::newChat, chatOnly = chatOnly,
                     onDelete = {
                         navigator.reset(Screen.Projects)
                         graph.deleteProject(projectId)
@@ -227,7 +245,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                     onStarter = { text = it }, onFix = { fix(it) },
                     onUndo = { turn -> session.undo(turn) { messages(it) } },
                     result = if (offers.isEmpty()) null else if (project.kind == ProjectKind.CODE) "Open it" else "See the page",
-                    onResult = { tab = Tab.PREVIEW },
+                    onResult = { tab = Tab.PREVIEW }, chatOnly = chatOnly,
                     selected = if (selecting) ticked.map { it.key }.toSet() else null,
                     onSelect = { key -> unticked = if (key in unticked) unticked - key else unticked + key },
                 )
@@ -241,7 +259,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                 val model = remember(project.model, lists) { project.model?.let(graph.models::find) }
                 Composer(
                     session, run, text, { text = it }, images, { added -> imageNames = added.map { it.name } }, canSee = model != null && model.vision != false,
-                    suggestions = if (run.running || run.pause != null || offers.isEmpty() || log?.turns.isNullOrEmpty()) emptyList() else suggestions(project.kind, restyle),
+                    suggestions = if (run.running || run.pause != null || offers.isEmpty() || log?.turns.isNullOrEmpty()) emptyList() else suggestions(project.kind, restyle), chatOnly = chatOnly,
                     onSkills = { navigator.open(Screen.Skills) },
                     chips = {
                         ChoiceChips(
@@ -269,7 +287,9 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
         }
 
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            if (maxWidth >= WIDE) {
+            if (chatOnly) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { chat(Modifier.widthIn(max = WIDE).fillMaxSize()) }
+            } else if (maxWidth >= WIDE) {
                 Row(Modifier.fillMaxSize()) {
                     chat(Modifier.width(400.dp).fillMaxHeight())
                     VerticalDivider()
@@ -321,7 +341,7 @@ private fun rememberSharing(session: com.opdcode.run.ProjectSession, name: Strin
 @Composable
 private fun ProjectMenu(
     name: String, allowNetwork: Boolean, busy: Boolean, hasFiles: Boolean, sharing: Sharing, onRename: (String) -> Unit, onOpen: (Screen) -> Unit, projectId: String,
-    onNetwork: (Boolean) -> Unit, onCopyChat: (() -> Unit)?, onNewChat: () -> Unit, onDelete: () -> Unit,
+    onNetwork: (Boolean) -> Unit, onCopyChat: (() -> Unit)?, onNewChat: () -> Unit, onDelete: () -> Unit, chatOnly: Boolean,
 ) {
     var open by remember { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -334,24 +354,26 @@ private fun ProjectMenu(
         action()
     })
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Project menu") }
+        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = if (chatOnly) "Chat menu" else "Project menu") }
         DropdownMenu(open, { open = false }) {
-            entry("Save as zip", hasFiles && !busy) { sharing.pickPlace(sharing.zipName) }
-            entry("Share as zip", hasFiles && !busy) { sharing.shareZip() }
-            entry("Push to GitHub", hasFiles && !busy) { onOpen(Screen.Push(projectId)) }
-            entry("Save to Google Drive", hasFiles && !busy) { onOpen(Screen.SaveToDrive(projectId)) }
-            entry("Add a file from Drive", !busy) { onOpen(Screen.FromDrive(projectId)) }
-            HorizontalDivider()
-            entry("Versions") { onOpen(Screen.Versions(projectId)) }
-            entry(if (allowNetwork) "Block network access" else "Allow network access", !busy) { if (allowNetwork) onNetwork(false) else allowing = true }
-            HorizontalDivider()
+            if (!chatOnly) {
+                entry("Save as zip", hasFiles && !busy) { sharing.pickPlace(sharing.zipName) }
+                entry("Share as zip", hasFiles && !busy) { sharing.shareZip() }
+                entry("Push to GitHub", hasFiles && !busy) { onOpen(Screen.Push(projectId)) }
+                entry("Save to Google Drive", hasFiles && !busy) { onOpen(Screen.SaveToDrive(projectId)) }
+                entry("Add a file from Drive", !busy) { onOpen(Screen.FromDrive(projectId)) }
+                HorizontalDivider()
+                entry("Versions") { onOpen(Screen.Versions(projectId)) }
+                entry(if (allowNetwork) "Block network access" else "Allow network access", !busy) { if (allowNetwork) onNetwork(false) else allowing = true }
+                HorizontalDivider()
+            }
             entry("Copy the whole chat", onCopyChat != null) { onCopyChat?.invoke() }
             entry("New chat", !busy) { onNewChat() }
             entry("Rename") { renaming = true }
-            entry("Delete project") { deleting = true }
+            entry(if (chatOnly) "Delete chat" else "Delete project") { deleting = true }
         }
     }
-    if (renaming) TextDialog("Rename project", "Name", name, "Rename", { renaming = false }, onConfirm = onRename)
+    if (renaming) TextDialog(if (chatOnly) "Rename chat" else "Rename project", "Name", name, "Rename", { renaming = false }, onConfirm = onRename)
     if (allowing) {
         ConfirmDialog(
             "Allow network access?",
@@ -359,5 +381,5 @@ private fun ProjectMenu(
             "Allow", { onNetwork(true) }, { allowing = false },
         )
     }
-    if (deleting) ConfirmDialog("Delete $name?", "Its files, versions and chat are removed from this phone. This cannot be undone.", "Delete", onDelete, { deleting = false }, destructive = true)
+    if (deleting) ConfirmDialog("Delete $name?", if (chatOnly) CHAT_GOES else PROJECT_GOES, "Delete", onDelete, { deleting = false }, destructive = true)
 }
