@@ -90,7 +90,7 @@ class ProjectStore(private val root: File) {
         val now = System.currentTimeMillis()
         // Short and lower case, because it becomes part of the preview's host name.
         val id = UUID.randomUUID().toString().replace("-", "").take(16)
-        val project = Project(id, name.trim().take(80).ifEmpty { "New project" }, now, now, designSystem, template, model, kind = kind)
+        val project = Project(id, name.trim().take(80).ifEmpty { if (kind == ProjectKind.CHAT) "New chat" else "New project" }, now, now, designSystem, template, model, kind = kind)
         store(project)
         return project
     }

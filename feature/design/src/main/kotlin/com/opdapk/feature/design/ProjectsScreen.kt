@@ -62,13 +62,22 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * The project list: the entry point of the Design area. A [projectId] carried by the route marks the
+ * The entry point of the Design area: a field that opens a chat outside any project or starts a new one,
+ * and the project list. A [projectId] carried by the route marks the
  * project that was just opened; every other row opens its own detail screen.
  */
 @Composable
 internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
+    val desk = LocalAppGraph.current.chats
+    val chats by desk.chats.collectAsStateWithLifecycle()
+    val onChat: (String) -> Unit = { nav.navigate(ChatRoute(desk.start(it))) }
+    val onOpenChats: (() -> Unit)? = if (chats.isEmpty()) null else ({ nav.navigate(ChatsRoute) { launchSingleTop = true } })
     LocalStandaloneMode.current?.let { mode ->
-        DesignNeedsGateway(mode)
+        Column(Modifier.fillMaxSize()) {
+            // With the phone's own key there are no projects here, so the field is for chats alone.
+            StartBar(onChat = onChat, onProject = null, onOpenChats = onOpenChats)
+            DesignNeedsGateway(mode, Modifier.weight(1f))
+        }
         return
     }
     val api = rememberGatewayApi()
@@ -85,6 +94,19 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
         RunNoticesViewModel { graph.gateway.api?.asDesignRunApi() }
     }
     val noticesState by noticesVm.state.collectAsStateWithLifecycle()
+
+    val starter: RunStartViewModel = viewModel(key = "run-start:scratch") {
+        RunStartViewModel { graph.gateway.api?.asDesignRunApi() }
+    }
+    val start by starter.state.collectAsStateWithLifecycle()
+    LaunchedEffect(start.started) {
+        val run = start.startedRunId ?: return@LaunchedEffect
+        val made = start.newProjectId
+        starter.opened()
+        // Behind the run lies its project, so Back leads to what was made.
+        made?.let { nav.navigate(ProjectDetailRoute(it)) }
+        nav.navigate(RunDetailRoute(run, made))
+    }
 
     // A modest 20 s poll while the Design home is on screen; refresh is single-flight and the
     // cursor travels as `after=` so nothing is replayed twice.
@@ -157,6 +179,15 @@ internal fun ProjectsScreen(nav: NavHostController, projectId: String?) {
         snackbar = snackbar,
     ) { content ->
         Column(modifier = Modifier.fillMaxSize().then(content)) {
+            if (api != null) {
+                StartBar(
+                    onChat = onChat,
+                    onProject = starter::fromScratch,
+                    onOpenChats = onOpenChats,
+                    starting = start.starting,
+                    error = start.error,
+                )
+            }
             ProjectsToolbar(
                 query = query,
                 // Hidden only when there is nothing to search, so it does not jump in after loading.
