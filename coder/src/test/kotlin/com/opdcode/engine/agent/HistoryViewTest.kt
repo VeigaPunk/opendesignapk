@@ -60,4 +60,14 @@ class HistoryViewTest {
         val messages = view().messages(ChatLog(listOf(Turn.User(1, 0, "Go"), answer(2, calls = listOf(open)), Turn.User(3, 0, "Stop that"))))
         assertTrue((messages[2] as Message.ToolResults).results.single().failed)
     }
+
+    @Test fun `a called skill stays with the request that is being worked on`() {
+        val log = ChatLog(listOf(Turn.User(1, 0, "/old do", skills = "OLD"), answer(2), Turn.User(3, 0, "/new do", skills = "NEW"), answer(4), answer(5)))
+        fun said(log: ChatLog) = view().messages(log).filterIsInstance<Message.User>().joinToString("\n") { it.text }
+        assertTrue("OLD" in said(log) && "NEW" in said(log))
+        val compacted = said(log.copy(compactedBefore = 5))
+        assertTrue("OLD" !in compacted && "NEW" in compacted)
+        val picked = CallRecord("s", "use_skill", json("name" to "review"), "text")
+        assertTrue("read the skill review" in said(ChatLog(listOf(Turn.User(1, 0, "Go"), answer(2, origin = "B", calls = listOf(picked))))))
+    }
 }

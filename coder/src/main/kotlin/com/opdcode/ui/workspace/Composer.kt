@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Dashboard
@@ -75,6 +76,9 @@ import com.opdcode.ui.catalogue.Swatches
 import com.opdcode.ui.common.LocalGraph
 import com.opdcode.ui.common.LocalMessages
 import com.opdcode.ui.common.Quiet
+import com.opdcode.ui.skills.SkillMenu
+import com.opdcode.ui.skills.SlashMenu
+import com.opdcode.ui.skills.rememberField
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -88,7 +92,7 @@ private const val LONGEST_SIDE = 1_568
 @Composable
 fun ChoiceChips(
     model: ModelRef?, system: String?, template: String?, enabled: Boolean = true, web: Boolean = true,
-    onModel: () -> Unit, onSystem: () -> Unit, onTemplate: () -> Unit, surface: Color = MaterialTheme.colorScheme.surface,
+    onModel: () -> Unit, onSystem: () -> Unit, onTemplate: () -> Unit, onSkill: (String) -> Unit, onSkills: () -> Unit, surface: Color = MaterialTheme.colorScheme.surface,
 ) {
     val graph = LocalGraph.current
     val scroll = rememberScrollState()
@@ -100,12 +104,22 @@ fun ChoiceChips(
         Choice(model?.let { graph.models.find(it).name } ?: "Pick a model", "Model", model != null, enabled, onModel) { ChoiceIcon(Icons.Outlined.Memory) }
         val efforts = model?.let(graph::efforts).orEmpty()
         if (model != null && efforts.isNotEmpty()) EffortChoice(model, efforts, enabled)
+        SkillsChoice(enabled, onSkill, onSkills)
         if (web) {
             Choice(look?.name ?: "Design system", "Design system", look != null, enabled, onSystem) {
                 if (look == null) ChoiceIcon(Icons.Outlined.Palette) else Swatches(look.swatches.takeLast(3), 16)
             }
             Choice(graph.catalogue.template(template)?.name ?: "Template", "Template", template != null, enabled, onTemplate) { ChoiceIcon(Icons.Outlined.Dashboard) }
         }
+    }
+}
+
+@Composable
+private fun SkillsChoice(enabled: Boolean, onSkill: (String) -> Unit, onSkills: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Choice("Skills", "Skills", false, enabled, { open = true }) { ChoiceIcon(Icons.Outlined.AutoStories) }
+        SkillMenu(open, { open = false }, onSkill, onSkills)
     }
 }
 
@@ -161,7 +175,7 @@ private fun Choice(text: String, what: String, made: Boolean, enabled: Boolean, 
 @Composable
 fun Composer(
     session: ProjectSession, run: RunState, text: String, onText: (String) -> Unit, images: List<ImageRef>, onImages: (List<ImageRef>) -> Unit,
-    canSee: Boolean, suggestions: List<Suggestion>, chips: @Composable () -> Unit, onSend: () -> Unit,
+    canSee: Boolean, suggestions: List<Suggestion>, onSkills: () -> Unit, chips: @Composable () -> Unit, onSend: () -> Unit,
 ) {
     val context = LocalContext.current
     val messages = LocalMessages.current
@@ -185,6 +199,8 @@ fun Composer(
                 images.forEach { ref -> Attached(session, ref) { onImages(images - ref) } }
             }
         }
+        var field by rememberField(text)
+        if (!asking) SlashMenu(text, onText, onSkills)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
             if (canSee && !run.running) {
                 IconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = images.size < MAX_IMAGES) {
@@ -192,7 +208,12 @@ fun Composer(
                 }
             }
             TextField(
-                value = text, onValueChange = onText, modifier = Modifier.weight(1f), maxLines = 6, shape = MaterialTheme.shapes.large,
+                value = field,
+                onValueChange = {
+                    field = it
+                    if (it.text != text) onText(it.text)
+                },
+                modifier = Modifier.weight(1f), maxLines = 6, shape = MaterialTheme.shapes.large,
                 placeholder = { Text(if (asking) "Your answer" else if (run.running) "Write the next message" else "What should change?") },
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                 colors = TextFieldDefaults.colors(

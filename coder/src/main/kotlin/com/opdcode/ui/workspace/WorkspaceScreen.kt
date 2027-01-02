@@ -242,10 +242,12 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                 Composer(
                     session, run, text, { text = it }, images, { added -> imageNames = added.map { it.name } }, canSee = model != null && model.vision != false,
                     suggestions = if (run.running || run.pause != null || offers.isEmpty() || log?.turns.isNullOrEmpty()) emptyList() else suggestions(project.kind, restyle),
+                    onSkills = { navigator.open(Screen.Skills) },
                     chips = {
                         ChoiceChips(
                             project.model, project.designSystem, project.template, enabled = !run.running, web = project.kind == ProjectKind.WEB,
                             onModel = { choosing = Choosing.MODEL }, onSystem = { choosing = Choosing.SYSTEM }, onTemplate = { choosing = Choosing.TEMPLATE },
+                            onSkill = { text = "/$it $text" }, onSkills = { navigator.open(Screen.Skills) },
                         )
                     },
                 ) {

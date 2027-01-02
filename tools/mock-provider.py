@@ -20,7 +20,7 @@ and address". A pretend omp pass also answers web searches, with made-up pages; 
 search make it refuse, so that the next service is asked.
 
 Words in the request change what happens: "ask" asks a question first, "slow" streams slowly enough to
-press Stop, "search" looks things up on the web first, "limit" answers 429 once, "drop" cuts the first stream off, "refuse" declines.
+press Stop, "search" looks things up on the web first, "skill NAME" picks that skill first, "limit" answers 429 once, "drop" cuts the first stream off, "refuse" declines.
 """
 
 import argparse
@@ -135,8 +135,8 @@ LIMITED = set()
 IDS = itertools.count(1)
 
 
-def call(name, **arguments):
-    return {"id": f"call_{next(IDS)}", "name": name, "arguments": arguments}
+def call(tool, **arguments):
+    return {"id": f"call_{next(IDS)}", "name": tool, "arguments": arguments}
 
 
 def plan(request, results):
@@ -151,6 +151,9 @@ def plan(request, results):
         return "Tea rooms change. I should look this up.", "I will look around first.", [
             call("web_search", queries=["tea room menu prices", "scone recipe site:example.org", "towpath opening hours"]),
         ]
+    picked = re.search(r"\bskill ([\w-]+)", request)
+    if not results and picked:
+        return "One of the skills is made for this.", "", [call("use_skill", name=picked[1])]
     if "write_file" not in done and "edit_file" not in done:
         return "The tea room needs a menu people can filter and a page on how to get there.", "I will build the menu page first.", [
             call("write_file", path="index.html", content=HTML),
@@ -489,6 +492,7 @@ def self_test(port):
     found = json.loads(post("/v1/search", {"objective": "tea", "search_queries": ["tea"], "mode": "fast"}))
     assert found["results"][0]["excerpts"], found
     assert plan("search for tea", [])[2][0]["name"] == "web_search"
+    assert plan("use the skill menu-page", [])[2][0]["arguments"] == {"name": "menu-page"}
     results, steps = [], []
     while True:
         _, _, calls = plan("a page", results)

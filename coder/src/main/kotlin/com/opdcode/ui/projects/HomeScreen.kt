@@ -76,6 +76,7 @@ import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.assets.Template
 import com.opdcode.engine.files.FileRuleException
 import com.opdcode.engine.files.ProjectZip
+import com.opdcode.engine.skills.SlashCommands
 import com.opdcode.ui.catalogue.DesignSystemPicker
 import com.opdcode.ui.catalogue.TemplatePicker
 import com.opdcode.ui.common.LocalGraph
@@ -85,6 +86,8 @@ import com.opdcode.ui.common.Quiet
 import com.opdcode.ui.common.SearchField
 import com.opdcode.ui.common.TemplateCover
 import com.opdcode.ui.models.ModelPicker
+import com.opdcode.ui.skills.SlashMenu
+import com.opdcode.ui.skills.rememberField
 import com.opdcode.ui.usage.UsageStrip
 import com.opdcode.ui.workspace.ChoiceChips
 import com.opdcode.ui.workspace.rememberNotificationRequest
@@ -110,6 +113,7 @@ private val SIDE = OpdSpacing.sm
 @Composable
 fun HomeScreen(
     onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> Unit, onAddKey: () -> Unit, onGitHub: () -> Unit, onDrive: () -> Unit,
+    onSkills: () -> Unit,
 ) {
     val graph = LocalGraph.current
     val messages = LocalMessages.current
@@ -133,8 +137,14 @@ fun HomeScreen(
     // Until one is picked here, the model used last; a key added a moment ago counts too.
     val model = keyId?.takeIf { id -> keys.any { it.id == id && it.enabled } }?.let { key -> modelId?.let { ModelRef(key, it) } } ?: remember(keys) { usableModel(graph) }
 
+    /** A project is not named after the skill it starts with, unless there is nothing else. */
+    fun nameOf(text: String): String {
+        val called = SlashCommands.read(text, graph.skills.skills.value)
+        return called.rest.ifEmpty { called.skills.firstOrNull()?.name?.replace('-', ' ') ?: text }
+    }
+
     fun start(with: ModelRef) {
-        val project = graph.projects.create(projectName(request), system.ifWeb(kind), template.ifWeb(kind), with, kind)
+        val project = graph.projects.create(projectName(nameOf(request)), system.ifWeb(kind), template.ifWeb(kind), with, kind)
         graph.settings.used(with)
         graph.runs.session(project.id).send(request.trim())
         request = ""
@@ -237,7 +247,7 @@ fun HomeScreen(
                         "What should we make?", style = MaterialTheme.typography.headlineLarge,
                         modifier = Modifier.padding(top = OpdSpacing.sm, bottom = OpdSpacing.lg).semantics { heading() },
                     )
-                    Request(request, { request = it }, kind, { kind = it }, canStart = request.isNotBlank(), onStart = {
+                    Request(request, { request = it }, kind, { kind = it }, canStart = request.isNotBlank(), onSkills = onSkills, onStart = {
                         if (model != null) {
                             start(model)
                         } else {
@@ -252,6 +262,7 @@ fun HomeScreen(
                                 choosing = Choosing.MODEL
                             },
                             onSystem = { choosing = Choosing.SYSTEM }, onTemplate = { choosing = Choosing.TEMPLATE },
+                            onSkill = { request = "/$it $request" }, onSkills = onSkills,
                             surface = MaterialTheme.colorScheme.surfaceContainer,
                         )
                     }
@@ -309,13 +320,19 @@ private fun Centered(content: @Composable () -> Unit) {
 /** The one thing this screen is for: a sentence, the choices that shape it, and the button. */
 @Composable
 private fun Request(
-    text: String, onText: (String) -> Unit, kind: ProjectKind, onKind: (ProjectKind) -> Unit, canStart: Boolean, onStart: () -> Unit, chips: @Composable () -> Unit,
+    text: String, onText: (String) -> Unit, kind: ProjectKind, onKind: (ProjectKind) -> Unit, canStart: Boolean, onSkills: () -> Unit, onStart: () -> Unit, chips: @Composable () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    var field by rememberField(text)
     Surface(color = scheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column {
             TextField(
-                value = text, onValueChange = onText, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 10,
+                value = field,
+                onValueChange = {
+                    field = it
+                    if (it.text != text) onText(it.text)
+                },
+                modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 10,
                 placeholder = {
                     Text(if (kind == ProjectKind.WEB) "Describe a page or an app: who it is for, what is on it, how it should feel" else "Describe a script, a game, a bot or a library, in any language")
                 },
@@ -326,6 +343,7 @@ private fun Request(
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                 ),
             )
+            SlashMenu(text, onText, onSkills, Modifier.padding(horizontal = OpdSpacing.md, vertical = OpdSpacing.xs))
             Box(Modifier.padding(horizontal = OpdSpacing.md)) { chips() }
             Row(
                 Modifier.fillMaxWidth().padding(OpdSpacing.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md),

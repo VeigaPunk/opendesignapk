@@ -20,6 +20,7 @@ import com.opdcode.data.ProjectStore
 import com.opdcode.data.SearchKeys
 import com.opdcode.data.SecretCipher
 import com.opdcode.data.SettingsStore
+import com.opdcode.data.SkillStore
 import com.opdcode.data.UsageBoard
 import com.opdcode.data.UsageLedger
 import com.opdcode.engine.agent.PreviewChecker
@@ -29,6 +30,7 @@ import com.opdcode.engine.preview.PreviewServer
 import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.efforts
 import com.opdcode.engine.search.WebSearch
+import com.opdcode.engine.skills.SkillShop
 import com.opdcode.run.RunManager
 import com.opdcode.run.WebViewChecker
 import java.io.File
@@ -47,6 +49,7 @@ class AppGraph(
     val client: ProviderClient = ProviderClient(),
     private val checker: (PreviewServer) -> PreviewChecker = { WebViewChecker(context, it) },
     serviceHttp: OkHttpClient = serviceClient(),
+    val skillShop: SkillShop = SkillShop(client),
     val scope: CoroutineScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
             // A storage failure in one task must not reach Android's uncaught handler and kill every run.
@@ -68,6 +71,7 @@ class AppGraph(
     val keys = KeyRing(root, cipher)
     val searchKeys = SearchKeys(root, cipher, keys)
     val search = WebSearch(client) { searchKeys.routes(settings.settings.value.searchWith) }
+    val skills = SkillStore(File(root, "skills"))
     val models = ModelLibrary(File(root, "models"), keys, client)
     val ledger = UsageLedger(root)
     val usage = UsageBoard(root, keys, client)
@@ -80,6 +84,7 @@ class AppGraph(
 
     init {
         scope.launch(Dispatchers.IO) { projects.removeTrash() }
+        scope.launch(Dispatchers.IO) { skills.load() }
     }
 
     fun previewChecker(server: PreviewServer): PreviewChecker = checker(server)
