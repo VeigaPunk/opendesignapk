@@ -1,8 +1,13 @@
 package com.opdcode.engine.skills
 
 import com.opdcode.engine.ProviderServer
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
+import mockwebserver3.MockResponse
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -12,7 +17,7 @@ import org.junit.Test
 class SkillShopTest {
     private val provider = ProviderServer()
     private val base = provider.server.url("/").toString().trimEnd('/')
-    private val shop = SkillShop(provider.client, "$base/dir", "$base/api", "$base/raw")
+    private val shop = SkillShop(provider.client, "$base/dir", "$base/api", "$base/raw", "$base/zip")
 
     @After fun close() = provider.close()
 
@@ -56,6 +61,55 @@ class SkillShopTest {
         assertEquals("/raw/a/b/HEAD/skills/one/SKILL.md", path())
         assertEquals(Skill("one", "", "Just do it", source = "a/b"), fetched.skill)
         assertEquals(listOf("pic.png"), fetched.left)
+    }
+
+    @Test fun `a link is read in every form people copy it in`() {
+        val plain = SkillLink("a/b-c")
+        listOf(
+            "github.com/a/b-c", "https://github.com/a/b-c", "http://www.github.com/a/b-c/", "https://github.com/a/b-c.git", "git@github.com:a/b-c.git", "https://github.com/a/b-c?tab=readme#top",
+            "See https://github.com/a/b-c.", "<https://github.com/a/b-c>", "https://github.com/a/b-c/issues/3", "\n github.com/a/b-c \n",
+        ).forEach { assertEquals(it, plain, SkillShop.link(it)) }
+        assertEquals(SkillLink("a/b", "dev", "/x/y"), SkillShop.link("https://github.com/a/b/tree/dev/x/y"))
+        assertEquals(SkillLink("a/b", "main", "x/SKILL.md"), SkillShop.link("https://raw.githubusercontent.com/a/b/refs/heads/main/x/SKILL.md"))
+        assertEquals(SkillLink("a/b", skill = "c", inDirectory = true), SkillShop.link("https://www.skills.sh/a/b/c"))
+        assertEquals(SkillLink("a/b", skill = "c"), SkillShop.link("npx skills add https://github.com/a/b --skill c"))
+
+        listOf("a/b-c", " a/b-c ", "a/b-c/", "npx skills add a/b-c", "npx -y skills add a/b-c").forEach { assertEquals(it, plain, SkillShop.link(it, short = true)) }
+        listOf("a/b/c", "a/b@c", "npx skills add a/b --skill c").forEach { assertEquals(it, SkillLink("a/b", skill = "c"), SkillShop.link(it, short = true)) }
+        assertEquals(SkillLink("a/b", path = "x/y"), SkillShop.link("a/b/x/y", short = true))
+        listOf("ui/ux", "a/b", "notgithub.com/a/b").forEach { assertEquals(it, null, SkillShop.link(it)) }
+        listOf("", "landing pages", "ui/ux pages", "github.com/a", "https://example.org/a/b").forEach { assertEquals(it, null, SkillShop.link(it, short = true)) }
+    }
+
+    @Test fun `the skill made for this app comes first, then the one named like its repository`() = runBlocking {
+        tree("tower/SKILL.md", "b/SKILL.md", "opdcode/tower-mode/SKILL.md")
+        val found = shop.open(SkillLink("a/b"))
+        assertEquals(listOf("tower-mode", "b", "tower"), found.map { it.name })
+        assertEquals(listOf(true, false, false), found.map { it.forThisApp })
+        assertEquals(listOf("tower"), shop.open(SkillLink("a/b", skill = "Tower")).map { it.name })
+        // The same list again within a moment is not asked for again.
+        assertEquals(1, provider.server.requestCount)
+    }
+
+    @Test fun `a repository is downloaded whole when GitHub counts too many questions`() = runBlocking {
+        provider.answer(403, "{}")
+        val zip = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                mapOf("SKILL.md" to "---\nname: one\ndescription: Use it\n---\nDo it", "assets/a.py" to "print('é')", "pic.png" to "x", "../../b.md" to "x").forEach { (name, text) ->
+                    zip.putNextEntry(ZipEntry("b-HEAD/opdcode/one/$name"))
+                    zip.write(text.toByteArray())
+                    zip.closeEntry()
+                }
+            }
+        }
+        provider.server.enqueue(MockResponse.Builder().body(Buffer().write(zip.toByteArray())).build())
+        val offer = shop.find("github.com/a/b").single { it.name == "one" }
+        path()
+        assertEquals("/zip/a/b/zip/HEAD", path())
+        val fetched = shop.fetch(offer)
+        assertEquals(Skill("one", "Use it", "Do it", mapOf("assets/a.py" to "print('é')"), "a/b"), fetched.skill)
+        assertEquals(setOf("pic.png", "../../b.md"), fetched.left.toSet())
+        assertEquals(2, provider.server.requestCount)
     }
 
     @Test fun `failures are explained`() = runBlocking {

@@ -181,16 +181,25 @@ private fun LazyListScope.store(words: String, onWords: (String) -> Unit, shelf:
         }
         is Shelf.Found -> {
             if (shelf.offers.isEmpty()) item(key = "nothing") { Quiet("No skills found.", Modifier.padding(horizontal = OpdSpacing.lg)) }
-            items(shelf.offers) { offer ->
-                val added = skills.any { it.source == offer.source && it.name == Skill.cleanName(offer.name) }
-                Column(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Read it") { onOffer(offer) }.heightIn(min = 56.dp)
-                        .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md),
-                ) {
-                    Text(offer.name, style = MaterialTheme.typography.bodyLarge)
-                    Quiet(listOfNotNull(offer.source, offer.installs?.let { "${shortCount(it)} installs" }, if (added) "added" else null).joinToString(" · "))
-                }
-            }
+            items(shelf.offers) { offer -> OfferRow(offer, skills) { onOffer(offer) } }
         }
+    }
+}
+
+/** A public skill in a list, which a tap leads to. Skills of one repository can share a name, so their folder is there too. */
+@Composable
+internal fun OfferRow(offer: SkillOffer, skills: List<Skill>, onClick: () -> Unit) {
+    val added = skills.any { it.source == offer.source && it.name == Skill.cleanName(offer.name) }
+    Column(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Read it", onClick = onClick).heightIn(min = 56.dp)
+            .padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md),
+    ) {
+        Text(offer.name, style = MaterialTheme.typography.bodyLarge)
+        Quiet(
+            listOfNotNull(
+                if (offer.forThisApp) "made for OPD Code" else null, offer.path?.substringBeforeLast('/', "")?.ifEmpty { null } ?: offer.source,
+                offer.installs?.let { "${shortCount(it)} installs" }, if (added) "added" else null,
+            ).joinToString(" · "),
+        )
     }
 }

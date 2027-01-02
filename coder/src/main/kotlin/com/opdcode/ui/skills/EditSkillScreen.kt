@@ -47,6 +47,8 @@ import com.opdcode.engine.files.ProjectPath
 import com.opdcode.engine.net.AppJson
 import com.opdcode.engine.skills.Skill
 import com.opdcode.engine.skills.SkillFile
+import com.opdcode.engine.skills.SkillOffer
+import com.opdcode.engine.skills.SkillShop
 import com.opdcode.ui.common.ActionRow
 import com.opdcode.ui.common.ConfirmDialog
 import com.opdcode.ui.common.LocalGraph
@@ -67,9 +69,9 @@ private val DRAFT = Saver<Skill, String>(
     restore = { AppJson.decodeFromString(Skill.serializer(), it) },
 )
 
-/** Writes a new skill, or changes the one called [name]. */
+/** Writes a new skill, or changes the one called [name]. A new one can also come from a link, which leads to [onOffer]. */
 @Composable
-fun EditSkillScreen(name: String?, onBack: () -> Unit) {
+fun EditSkillScreen(name: String?, onBack: () -> Unit, onOffer: (SkillOffer) -> Unit = {}) {
     val graph = LocalGraph.current
     val messages = LocalMessages.current
     val scope = rememberCoroutineScope()
@@ -82,11 +84,19 @@ fun EditSkillScreen(name: String?, onBack: () -> Unit) {
     var leaving by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    var link by rememberSaveable { mutableStateOf("") }
     val dirty = draft != stored
 
     fun change(next: Skill) {
         draft = next
         problem = null
+    }
+
+    /** A link pasted into an empty form is meant for the field above, wherever it lands. */
+    fun isLink(text: String): Boolean {
+        if (name != null || dirty || text.trim().any { it.isWhitespace() } || SkillShop.link(text) == null) return false
+        link = text.trim()
+        return true
     }
     fun back() = if (file != null) file = null else if (dirty) leaving = true else onBack()
     fun save() {
@@ -133,10 +143,12 @@ fun EditSkillScreen(name: String?, onBack: () -> Unit) {
                 return@Column
             }
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                // Gone once something is written, as going to a ready skill would leave that behind.
+                if (name == null && !dirty) LinkField(link, { link = it }, skills, onOffer)
                 Column(Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm), verticalArrangement = Arrangement.spacedBy(OpdSpacing.md)) {
                     problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     OutlinedTextField(
-                        draft.name, { change(draft.copy(name = it)) }, Modifier.fillMaxWidth(), label = { Text("Name") }, prefix = { Text("/") }, singleLine = true,
+                        draft.name, { if (!isLink(it)) change(draft.copy(name = it)) }, Modifier.fillMaxWidth(), label = { Text("Name") }, prefix = { Text("/") }, singleLine = true,
                         supportingText = {
                             val clean = Skill.cleanName(draft.name)
                             Text(if (clean.isEmpty() || clean == draft.name) "What you type to use it, such as /landing-page" else "Saved as /$clean")
@@ -152,7 +164,8 @@ fun EditSkillScreen(name: String?, onBack: () -> Unit) {
                 Column(Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.sm)) {
                     OutlinedTextField(
                         draft.instructions,
-                        { text ->
+                        onValueChange = { text ->
+                            if (isLink(text)) return@OutlinedTextField
                             // A whole SKILL.md pasted here fills in the other fields too.
                             val pasted = if (draft.instructions.isBlank()) SkillFile.parse(text) else null
                             change(

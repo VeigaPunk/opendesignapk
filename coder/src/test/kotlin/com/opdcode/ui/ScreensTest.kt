@@ -690,6 +690,36 @@ class ScreensTest {
         request().assertTextContains("/food-list for my bakery")
     }
 
+    @Test fun `a pasted link leads straight to the skill made for this app, and adding it ends at my skills`() {
+        provider.answer(200, """{"tree":[{"path":"tower/SKILL.md","type":"blob"},{"path":"opdcode/tower-mode/SKILL.md","type":"blob"}]}""")
+        // It is read twice, and its list only once.
+        repeat(2) { provider.answer(200, "---\nname: tower-mode\ndescription: Big jobs\n---\nPlan in waves") }
+        val base = provider.server.url("/").toString().trimEnd('/')
+        graph = AppGraph(
+            ApplicationProvider.getApplicationContext(), testCipher(), provider.client, { PreviewChecker { _, _ -> PreviewReport("ok") } }, services.http,
+            skillShop = SkillShop(provider.client, base, base, base, base),
+        )
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        show()
+        waitForText("What is on your mind?")
+        request().performTextInput("/")
+        compose.onNodeWithText("No skills yet").performClick()
+        waitForText("My skills")
+        compose.onNodeWithContentDescription("New skill").performClick()
+        waitForText("Link or owner/repo")
+
+        // In the wrong field, where it is understood all the same.
+        compose.onNode(hasSetTextAction() and hasText("Name")).performTextInput("github.com/a/tower-mode")
+        waitForText("Plan in waves")
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForText("2 skills found")
+        compose.onNodeWithText("made for OPD Code", substring = true).performClick()
+        waitForText("Plan in waves")
+        compose.onNodeWithText("Add /tower-mode").performClick()
+        waitForText("From a/tower-mode")
+        assertEquals("Plan in waves", graph.skills.skills.value.single().instructions)
+    }
+
     @Test fun `a public skill is read in full before it is added, and replaces one of the same name only when told to`() {
         graph.skills.save(Skill("c", "Mine", "My own text"))
         provider.answer(200, """{"files":[{"path":"SKILL.md","contents":"---\nname: c\ndescription: Theirs\n---\nTheir text"}]}""")
@@ -699,7 +729,7 @@ class ScreensTest {
         compose.setContent {
             OpdTheme {
                 CompositionLocalProvider(LocalGraph provides graph, LocalMessages provides Messages(SnackbarHostState()) {}) {
-                    OfferScreen(SkillOffer("c", "a/b")) {}
+                    OfferScreen(SkillOffer("c", "a/b"), {})
                 }
             }
         }

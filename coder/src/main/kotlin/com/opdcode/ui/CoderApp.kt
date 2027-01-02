@@ -137,8 +137,12 @@ private fun Show(screen: Screen, navigator: Navigator) {
         Screen.Skills -> SkillsScreen(
             onBack = back, onNew = { navigator.open(Screen.EditSkill(null)) }, onEdit = { navigator.open(Screen.EditSkill(it)) }, onOffer = { navigator.open(Screen.Offer(it)) },
         )
-        is Screen.EditSkill -> EditSkillScreen(screen.name, back)
-        is Screen.Offer -> OfferScreen(screen.offer, back)
+        is Screen.EditSkill -> EditSkillScreen(screen.name, back) { navigator.open(Screen.Offer(it)) }
+        is Screen.Offer -> OfferScreen(screen.offer, back) {
+            navigator.back()
+            // The empty form that the link was pasted into has done its work.
+            if (navigator.current == Screen.EditSkill(null)) navigator.back()
+        }
         Screen.VoiceTyping -> VoiceScreen(back)
         Screen.OwnCode -> OwnCodeScreen(back, onConnect = { navigator.open(Screen.Connection(Service.GITHUB)) }) { navigator.reset(Screen.Projects, Screen.Workspace(it)) }
         Screen.Licences -> LicensesScreen(onBack = back)

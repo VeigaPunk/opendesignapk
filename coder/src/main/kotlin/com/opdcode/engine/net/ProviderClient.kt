@@ -143,7 +143,15 @@ class ProviderClient(private val http: OkHttpClient = providerHttpClient()) {
         parseJson(text(request, target.secret)) ?: throw ApiException(ApiError(ErrorKind.UNEXPECTED, status = 200))
 
     /** The body of a successful answer. [secret] is what the request carries, to keep it out of an error's words. */
-    internal suspend fun text(request: Request, secret: String): String {
+    internal suspend fun text(request: Request, secret: String): String = body(request, secret) { it.body.string() }
+
+    /** The body of a successful answer as it came, or null when it is longer than [limit]. */
+    internal suspend fun bytes(request: Request, limit: Long): ByteArray? = body(request, "") {
+        val source = it.body.source()
+        if (source.request(limit + 1)) null else source.readByteArray()
+    }
+
+    private suspend fun <T> body(request: Request, secret: String, read: (Response) -> T): T {
         val response = try {
             http.newCall(request).await()
         } catch (e: IOException) {
@@ -153,7 +161,7 @@ class ProviderClient(private val http: OkHttpClient = providerHttpClient()) {
             response.use {
                 if (!it.isSuccessful) throw ApiException(failure(it, secret))
                 try {
-                    it.body.string()
+                    read(it)
                 } catch (e: IOException) {
                     throw ApiException(errorFrom(e))
                 }
