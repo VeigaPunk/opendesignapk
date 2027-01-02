@@ -62,7 +62,7 @@ import kotlinx.coroutines.withContext
 
 /** Everything a public skill would tell the model, to read before it is added. */
 @Composable
-fun OfferScreen(offer: SkillOffer, onBack: () -> Unit) {
+fun OfferScreen(offer: SkillOffer, onBack: () -> Unit, onAdded: () -> Unit = onBack) {
     val graph = LocalGraph.current
     val context = LocalContext.current
     val messages = LocalMessages.current
@@ -94,7 +94,7 @@ fun OfferScreen(offer: SkillOffer, onBack: () -> Unit) {
             val kept = skill.copy(automatic = mine?.automatic ?: (skill.automatic && skill.description.isNotBlank()))
             val problem = withContext(Dispatchers.IO) { graph.skills.save(kept, mine?.name) }
             messages(problem ?: "Added. Type /${skill.name} in a message to use it.")
-            if (problem == null) onBack()
+            if (problem == null) onAdded()
         }
     }
 
