@@ -1,33 +1,33 @@
 {
-  "tag": "v0.6.3",
-  "title": "OPD Code 0.6.3",
-  "notes": "OPD Code installs over the version you have and keeps your keys, projects and chats. OPD Studio is unchanged at 0.4.1 and is here so that both apps are in one place.\n\n## OPD Code 0.6.3\n\n- **The Effort chip now shows for DeepSeek on omp pass,** and for the other reasoning models there. 0.6.1 missed DeepSeek.\n- **Groq, Mistral, NVIDIA, Ollama and your own servers** have it too, for the models known to take effort levels.\n- A model offers those of Low, High and Max that it has. Automatic sends nothing and leaves the choice to the provider.\n- Sending the level was tested against a pretend server, not yet with a real provider.\n\n## iPhone\n\n`opd-code-0.6.3.ipa` and `opd-studio-0.4.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.3.apk`: `21320c3279b3273da8ad14490cb419a5a219ae82bfc3692dacea1663519504c9`\n- `opd-studio-0.4.1-release.apk`: `eb56b67605f102461aa5c14ef9e881c2cdf55eb5ea780859fb40a09ec70b33ff`\n- `opd-code-0.6.3.ipa`: `738fd1c712b1983eb404b98bf42e4ca8a45caf0cdc04099a5d976a058fb9816b`\n- `opd-studio-0.4.1.ipa`: `2e25f93612e32749657837b146fdccd57b73cac75e5e7aa5db7da8c886b2b86a`\n",
+  "tag": "v0.6.4",
+  "title": "OPD Code 0.6.4 and OPD Studio 0.5.0",
+  "notes": "Both apps install over the version you have and keep your keys, projects and chats.\n\n## OPD Code 0.6.4\n\n- **Web search.** The model looks things up while it works, up to ten searches at the same time. With an omp pass key in Keys it searches through Parallel on the pass, as omp does, with nothing to set up.\n- **Other search services.** Your own Parallel, Exa, Brave or Tavily key works too. The free searches of Parallel and Exa need no key, but allow few searches. When one service cannot answer, the next one does.\n- **It is on by default and does not ask first.** A query goes to the search service and can carry something from your chat. Settings has **Web search** to pick a service, try it or switch it off.\n- **The app opens on Chat,** which belongs to no project. A chat turns into a project when you ask it to build something. Website and Any code are beside it.\n- The omp pass search was tested against a pretend pass, not yet with a real one. The free searches were tried for real. Exa, Brave, Tavily and Parallel with your own key were tested against pretend answers.\n\n## OPD Studio 0.5.0\n\n- **Design opens with an input bar for a chat** outside any project. With a gateway, **New project** makes a project from the same text and starts its first run.\n- With an Open Design key, chat answers are billed to that key's account, and no price is shown first.\n- The chat was not yet tried with the real Open Design service or a real gateway.\n\n## iPhone\n\n`opd-code-0.6.4.ipa` and `opd-studio-0.5.0.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.4.apk`: `0433abe2ac18107ba47c2eeec8e4e6ed2d50fd0a9d82c5820924a9b17d6c993e`\n- `opd-studio-0.5.0-release.apk`: `2fb1886e0d91ae9d918da89a7585f8db37f862fbf3ce9a1ae6d41279ddf890db`\n- `opd-code-0.6.4.ipa`: `42e4a620e1aaaafb033f6128baef9c01b311874e9f8ba49b2081777d798015de`\n- `opd-studio-0.5.0.ipa`: `36cfb63bed891892ac0d4765c3974de57c37a05a4eb6ca650583717ea49b2ff6`\n",
   "files": [
     {
-      "name": "opd-studio-0.4.1-release.apk",
+      "name": "opd-studio-0.5.0-release.apk",
       "branch": "downloads",
-      "path": "opd-studio-0.4.1-release.apk",
-      "sha256": "eb56b67605f102461aa5c14ef9e881c2cdf55eb5ea780859fb40a09ec70b33ff"
+      "path": "opd-studio-0.5.0-release.apk",
+      "sha256": "2fb1886e0d91ae9d918da89a7585f8db37f862fbf3ce9a1ae6d41279ddf890db"
     },
     {
-      "name": "opd-code-0.6.3.apk",
+      "name": "opd-code-0.6.4.apk",
       "branch": "downloads",
-      "path": "opd-code-0.6.3.apk",
-      "sha256": "21320c3279b3273da8ad14490cb419a5a219ae82bfc3692dacea1663519504c9"
+      "path": "opd-code-0.6.4.apk",
+      "sha256": "0433abe2ac18107ba47c2eeec8e4e6ed2d50fd0a9d82c5820924a9b17d6c993e"
     }
   ],
   "ipas": [
     {
-      "run": 53198673747,
+      "run": 53245950475,
       "artifact": "opd-code-ipa",
-      "name": "opd-code-0.6.3.ipa",
-      "sha256": "738fd1c712b1983eb404b98bf42e4ca8a45caf0cdc04099a5d976a058fb9816b"
+      "name": "opd-code-0.6.4.ipa",
+      "sha256": "42e4a620e1aaaafb033f6128baef9c01b311874e9f8ba49b2081777d798015de"
     },
     {
-      "run": 53180526480,
+      "run": 53245950475,
       "artifact": "opd-studio-ipa",
-      "name": "opd-studio-0.4.1.ipa",
-      "sha256": "2e25f93612e32749657837b146fdccd57b73cac75e5e7aa5db7da8c886b2b86a"
+      "name": "opd-studio-0.5.0.ipa",
+      "sha256": "36cfb63bed891892ac0d4765c3974de57c37a05a4eb6ca650583717ea49b2ff6"
     }
   ]
 }
