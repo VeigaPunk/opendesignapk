@@ -43,6 +43,14 @@ data class PreviewRoute(val projectId: String, val entry: String? = null)
 @Serializable
 data class HtmlPreviewRoute(val title: String, val path: String)
 
+/** Every chat that belongs to no project. */
+@Serializable
+data object ChatsRoute
+
+/** One of them. */
+@Serializable
+data class ChatRoute(val id: String)
+
 @Serializable
 data class NewProjectRoute(val name: String? = null)
 

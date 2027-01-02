@@ -78,6 +78,7 @@ What you generate is charged to that Open Design account. Every paid call still 
 | Activity, Library, playback, provenance, download | yes, files live on this phone | yes, files live on the host |
 | Share to another app, with the AI-disclosure step | yes, from Library | yes, from Library and Pipeline |
 | Prompt suggestions, platform sizes, covers | no | yes |
+| Chat that belongs to no project, at the top of Design | yes, billed to your Open Design account | yes, through the agent on the host |
 | Design projects, runs, previews, exports | no: pair a gateway, or use Open Design on the web | yes |
 | Publish to your accounts, GitHub, Google Drive | yes, from Library | yes, from Library |
 | Pipeline, uploads by the host, paired devices | no | yes |
@@ -139,6 +140,8 @@ Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` e
 ## OPD Code
 
 **[Download the APK (0.6.3)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.3.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+
+The input bar starts as a plain chat that belongs to no project: ask anything, or pick **Website** or **Any code** to start from scratch. When you ask a chat to make something, it becomes a project by itself and keeps the conversation.
 
 Describe something on your phone and watch a model write it: a website with a live preview, a Python or JavaScript program that runs on the phone, or a project in any other language to take to a computer. You get the real files and a way back to every earlier version. The app talks straight to the model provider with your own key. There is no gateway, no account and no server of ours in between.
 

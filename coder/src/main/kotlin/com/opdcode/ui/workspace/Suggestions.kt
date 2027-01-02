@@ -10,6 +10,8 @@ data class Suggestion(val label: String, val request: String)
  * after the pages were made: the choice alone changes nothing on them, so doing it comes first.
  */
 fun suggestions(kind: ProjectKind, restyle: String?): List<Suggestion> = buildList {
+    // Nothing has been built in a chat yet.
+    if (kind == ProjectKind.CHAT) return@buildList
     if (kind == ProjectKind.CODE) {
         add(Suggestion("Explain it", "Explain in plain words how this works and how I use it. Do not change any files."))
         add(Suggestion("Find bugs", "Look for bugs and cases that are not handled, and fix what you find."))

@@ -11,6 +11,7 @@ import com.opdapk.core.connect.android.TransferService
 import com.opdapk.core.connect.android.builtInClients
 import com.opdapk.core.connect.serviceClient
 import com.opdapk.core.data.connect.AssetCourier
+import com.opdapk.core.data.chat.ChatDesk
 import com.opdapk.core.data.connection.CloudConnection
 import com.opdapk.core.data.connection.GatewayRepository
 import com.opdapk.core.data.jobs.JobsRepository
@@ -56,6 +57,9 @@ class AppGraph(
     val gateway: GatewayRepository = GatewayRepository(pairing, createApi, scope, cloud = cloud)
 
     val jobs: JobsRepository = JobsRepository(gateway)
+
+    /** The chats that belong to no project. */
+    val chats: ChatDesk = ChatDesk(gateway, File(context.filesDir, "chats.json"), scope)
 
     /** GitHub, Google Drive and the platforms to publish on, each with the person's own sign-in. */
     val connections: Connections = Connections(

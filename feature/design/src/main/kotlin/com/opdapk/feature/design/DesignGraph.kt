@@ -20,6 +20,7 @@ fun NavGraphBuilder.designGraph(nav: NavHostController) {
     composable<ImportFolderRoute> {
         ImportFolderScreen(nav = nav)
     }
+    chatDestinations(nav)
     previewDestinations(nav)
     projectDestinations(nav)
     runDestinations(nav)
