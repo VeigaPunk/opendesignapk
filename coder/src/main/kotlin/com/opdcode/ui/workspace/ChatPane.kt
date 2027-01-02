@@ -64,12 +64,15 @@ import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.theme.OpdFontFamily
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdcode.data.Project
 import com.opdcode.engine.agent.Activity
 import com.opdcode.engine.agent.CallRecord
+import com.opdcode.engine.agent.Helper
 import com.opdcode.engine.agent.ImageRef
 import com.opdcode.engine.agent.LiveAnswer
 import com.opdcode.engine.net.ErrorFix
 import com.opdcode.engine.net.explain
+import com.opdcode.run.ActiveRun
 import com.opdcode.run.Pause
 import com.opdcode.run.ProjectSession
 import com.opdcode.run.Question
@@ -94,6 +97,8 @@ fun ChatPane(
     chatOnly: Boolean = false,
     /** The parts that are ticked while parts are being selected; null when nothing is being selected. */
     selected: Set<String>? = null, onSelect: (String) -> Unit = {},
+    /** The threads of this project, for the places in the chat that speak of one. */
+    threads: List<Project> = emptyList(), active: List<ActiveRun> = emptyList(), onThread: (String) -> Unit = {},
 ) {
     val list = rememberLazyListState()
     val atEnd by remember { derivedStateOf { !list.canScrollForward } }
@@ -126,18 +131,27 @@ fun ChatPane(
         items(items, key = { it.key }) { item ->
             Box(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
                 if (selected != null) {
-                    if (item !is ChatItem.Summary) Selectable(item, item.key in selected, { onSelect(item.key) }) {
+                    if (item !is ChatItem.Summary && item !is ChatItem.Started) Selectable(item, item.key in selected, { onSelect(item.key) }) {
                         when (item) {
                             is ChatItem.Said -> SaidBubble(session, item, canCopy = false)
                             is ChatItem.Answer -> AnswerText(item, canCopy = false)
                             is ChatItem.Steps -> StepList(item, canCopy = false)
-                            is ChatItem.Summary -> Unit
+                            is ChatItem.Told -> ToldBubble(item, threads)
+                            is ChatItem.Started, is ChatItem.Summary -> Unit
                         }
                     }
                 } else when (item) {
                     is ChatItem.Said -> SaidBubble(session, item)
                     is ChatItem.Answer -> AnswerText(item)
                     is ChatItem.Steps -> StepList(item)
+                    is ChatItem.Told -> {
+                        val thread = threads.firstOrNull { it.id == item.sender }
+                        if (thread == null) ToldBubble(item, threads) else ThreadCard(thread, active, words = reported(item.text)) { onThread(thread.id) }
+                    }
+                    is ChatItem.Started -> {
+                        val thread = threads.firstOrNull { it.id == item.thread }
+                        if (thread == null) Quiet("The thread “${item.title}” was deleted") else ThreadCard(thread, active) { onThread(thread.id) }
+                    }
                     is ChatItem.Summary -> SummaryRow(if (chatOnly) item.copy(unchanged = false) else item, canUndo = item.undoable && !run.running, result.takeIf { item == items.last() && item.undoable }, onResult) { onUndo(item.turnId) }
                 }
             }
@@ -180,6 +194,21 @@ private fun SaidBubble(session: ProjectSession, item: ChatItem.Said, canCopy: Bo
                 }
                 if (item.text.isNotEmpty()) SelectionContainer { Text(item.text, style = MaterialTheme.typography.bodyMedium) }
             }
+        }
+    }
+}
+
+/** What a thread reported, without the line that is only for the model. */
+private fun reported(text: String): String = (if (text.startsWith("[")) text.substringAfter('\n', "") else text).trim().ifEmpty { text.substringBefore('\n').trim('[', ']') }
+
+/** Words from another chat of the project: on the person's side, because they ask for something, but not as the person's. */
+@Composable
+private fun ToldBubble(item: ChatItem.Told, threads: List<Project>) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = OpdSpacing.lg, vertical = OpdSpacing.md), verticalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
+            val report = item.text.startsWith("[Thread ")
+            Quiet(if (report) "From the thread ${threads.firstOrNull { it.id == item.sender }?.name ?: "that was deleted"}" else "From the project's chat")
+            SelectionContainer { MarkdownBlock(if (report) reported(item.text) else item.text) }
         }
     }
 }
@@ -301,8 +330,21 @@ private fun Live(live: LiveAnswer) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             Quiet(activityLine(live.activity))
         }
+        (live.activity as? Activity.Running)?.helpers?.forEach { HelperRow(it) }
         // Thought summaries are long; the last lines show that something is happening.
         if (live.activity == Activity.Thinking && live.reasoning.isNotBlank()) Quiet(live.reasoning.takeLast(240).substringAfter(' ').trim())
+    }
+}
+
+@Composable
+private fun HelperRow(helper: Helper) {
+    Row(Modifier.padding(start = OpdSpacing.xl).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm)) {
+        if (helper.done) Icon(Icons.Outlined.Check, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        else CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
+        Column {
+            Text(helper.title, style = MaterialTheme.typography.bodySmall)
+            Quiet(helper.doing, maxLines = 1)
+        }
     }
 }
 

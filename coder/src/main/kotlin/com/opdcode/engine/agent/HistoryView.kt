@@ -61,7 +61,7 @@ class HistoryView(
                             flushNotes()
                             assistant(out, turn.text)
                         }
-                        notes += turn.calls.filter { !it.failed && (it.name in FILE_CHANGES || it.name == SkillTool.NAME) }.map(::note)
+                        notes += turn.calls.filter { !it.failed && (it.name in FILE_CHANGES || it.name == SkillTool.NAME || it.thread != null) }.map(::note)
                     }
                 }
             }
@@ -104,6 +104,7 @@ class HistoryView(
         private fun note(call: CallRecord): String {
             val arguments = ToolCall(call.id, call.name, call.arguments).argumentsObject()
             if (call.name == SkillTool.NAME) return "read the skill ${arguments.at("name").text}, which ${SkillTool.NAME} shows again if you still need it"
+            if (call.thread != null) return "started the thread ${call.thread} to do this: ${arguments.at("title").text}"
             val path = arguments.at("path").text ?: arguments.at("from").text ?: "a file"
             return when (call.name) {
                 "write_file" -> "wrote $path"

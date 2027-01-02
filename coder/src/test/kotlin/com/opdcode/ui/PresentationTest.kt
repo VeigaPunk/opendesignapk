@@ -64,6 +64,27 @@ class PresentationTest {
         assertEquals("keys are unique", items.size, items.map { it.key }.toSet().size)
     }
 
+    @Test fun `threads and subagents show where they were started and what they used`() {
+        val started = CallRecord("s", "start_thread", """{"title":"Sell jam","task":"x"}""", "Started", summary = "Started", thread = "t1")
+        val helped = CallRecord("h", "run_subagents", "{}", "done", summary = "Worked with 2 subagents", usage = usage(1000, 100), costUsd = 1.0)
+        val log = ChatLog(listOf(
+            Turn.User(1, 0, "Build"),
+            Turn.Assistant(2, 0, "", calls = listOf(helped, started), usage = usage(100, 10), costUsd = 0.5),
+            Turn.Assistant(3, 0, "Started it", usage = usage(100, 10), costUsd = 0.5),
+            Turn.User(4, 0, "[Thread t1 “Sell jam” is done. No files were changed.]\nJam is in.", automatic = true, sender = "t1"),
+            Turn.Assistant(5, 0, "It is done", usage = usage(1, 1)),
+        ))
+        val items = chatItems(log, running = false)
+        assertEquals(listOf("Said", "Steps", "Started", "Answer", "Summary", "Told", "Answer", "Summary"), items.map { it::class.simpleName })
+        assertEquals("t1" to "Sell jam", (items[2] as ChatItem.Started).let { it.thread to it.title })
+        val sum = items[4] as ChatItem.Summary
+        assertEquals("the subagents count too", 1200L to 120L, sum.input to sum.output)
+        assertEquals(2.0, sum.costUsd!!, 1e-9)
+        assertFalse("work is going on elsewhere", sum.unchanged)
+        assertFalse("an answer to a report claims no change here", (items.last() as ChatItem.Summary).unchanged)
+        assertEquals("keys are unique", items.size, items.map { it.key }.toSet().size)
+    }
+
     @Test fun `a copied chat says who wrote what and leaves out what it cost`() {
         val asked = CallRecord("q", "ask_user", "{\"question\":\"Which colour?\"}", "The person answered: Blue", summary = "You answered: Blue")
         val broken = CallRecord("b", "edit_file", "{}", "No such file.\nMore about it", failed = true, summary = "Could not edit a.css")

@@ -79,6 +79,7 @@ import com.opdcode.engine.assets.Template
 import com.opdcode.engine.files.FileRuleException
 import com.opdcode.engine.files.ProjectZip
 import com.opdcode.engine.skills.SlashCommands
+import com.opdcode.run.ofProject
 import com.opdcode.ui.catalogue.DesignSystemPicker
 import com.opdcode.ui.catalogue.TemplatePicker
 import com.opdcode.ui.common.LocalGraph
@@ -128,7 +129,9 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val grid = rememberLazyGridState()
     val askForNotifications = rememberNotificationRequest()
-    val projects by graph.projects.projects.collectAsState()
+    val all by graph.projects.projects.collectAsState()
+    // A thread is shown inside its project.
+    val projects = remember(all) { all.filter { it.thread == null } }
     val active by graph.runs.active.collectAsState()
     val keys by graph.keys.keys.collectAsState()
 
@@ -322,7 +325,7 @@ fun HomeScreen(
                     }
                 }
                 items(shown, key = { it.id }) { project ->
-                    ProjectCard(project, active.firstOrNull { it.projectId == project.id }, Modifier.animateItem().padding(OpdSpacing.sm)) { onOpen(project.id) }
+                    ProjectCard(project, active.ofProject(project.id), Modifier.animateItem().padding(OpdSpacing.sm)) { onOpen(project.id) }
                 }
             }
         }

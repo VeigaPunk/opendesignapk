@@ -19,7 +19,10 @@ import com.opdapk.core.connect.Outcome
 import com.opdapk.core.connect.TestSealer
 import com.opdapk.core.connect.Transfer
 import com.opdapk.core.connect.Transfers
+import com.opdcode.data.ProjectLinks
 import com.opdcode.data.ProjectStore
+import com.opdcode.data.ThreadInfo
+import com.opdcode.data.ThreadState
 import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.agent.ToolRunner
 import com.opdcode.engine.agent.PreviewReport
@@ -170,6 +173,34 @@ class CloudTest {
         assertTrue(problem { cloud.push(id, PushPlan("me/site")) }.startsWith("CONFLICT site/index.html changed on GitHub"))
         cloud.push(id, PushPlan("me/site", overwrite = true))
         Unit
+    }
+
+    @Test fun `a thread goes to its own branch, with a pull request into the branch of its project`() = runBlocking {
+        everything = true
+        signIn(Service.GITHUB)
+        repository { cloud.links(project).github?.files.orEmpty() }
+        services.on("GET $repo/pulls", "[]")
+        services.on("POST $repo/pulls", """{"html_url":"https://github.com/me/site/pull/5"}""")
+        files.write("index.html", "one")
+        cloud.push(project, PushPlan("me/site", branch = "main"))
+        val thread = projects.create("Sell jam", null, null, null, ProjectKind.WEB, ThreadInfo(project, "thread/sell-jam", ThreadState.READY)).id
+        val folder = projects.folder(thread).apply { worktree.start(files) }
+        folder.files.write("index.html", "two")
+        val target = cloud.links(project).github!!
+        folder.links.write(ProjectLinks(github = target.copy(branch = "thread/sell-jam", commit = null)))
+
+        val extra = ConnectTools(connections, cloud, thread, { _, _ -> "" }, File(temp.root, "cache"), connections.load()) { true }
+        val runner = ToolRunner(folder.files, emptyMap(), { _, _ -> PreviewReport() }, { _, _ -> "" }, { _, _, _ -> RunReport(true, "", "") }, extra)
+        val said = runner.call("github_push", """{"message":"Sell jam","pull_request":true}""")
+        assertEquals("Pushed 1 file in me/site, branch thread/sell-jam. The pull request is open. https://github.com/me/site/pull/5", said.text)
+        val asked = services.last("POST $repo/pulls").json
+        assertEquals(listOf("thread/sell-jam", "main", "Sell jam"), listOf("head", "base", "title").map { asked.at(it).text })
+        assertEquals("refs/heads/thread/sell-jam", services.last("POST $repo/git/refs").json.at("ref").text)
+        val info = projects.get(thread)!!.thread!!
+        assertEquals(ThreadState.LANDING, info.state)
+        assertEquals("https://github.com/me/site/pull/5" to folder.worktree.fingerprint(), info.pull to info.pulled)
+        assertEquals("the project itself stays on its branch", "main", cloud.links(project).github!!.branch)
+        assertFalse("only a thread can ask for its changes to be taken over", "pull_request" in tools().first.specs.single { it.name == "github_push" }.schema.toString())
     }
 
     @Test fun `a repository that cannot be a project leaves none behind`() = runBlocking {

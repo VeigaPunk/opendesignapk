@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import opd.jvm.synchronized
 import opd.phone.Awake
 
-/** One running project, as the notification shows it. */
-data class ActiveRun(val projectId: String, val name: String, val doing: String, val waiting: Boolean)
+/** One running project, as the notification shows it. [parent] is set for a thread. */
+data class ActiveRun(val projectId: String, val name: String, val doing: String, val waiting: Boolean, val parent: String? = null)
 
 /** All open projects of the app, and the link between their runs and the iPhone's background rules. */
 class RunManager(context: Context, private val graph: AppGraph) {
@@ -38,8 +38,10 @@ class RunManager(context: Context, private val graph: AppGraph) {
         val was = state.value
         val now = sessions.values.filter { it.run.value.running }.map { session ->
             val run = session.run.value
-            val name = graph.projects.get(session.projectId)?.name.orEmpty()
-            ActiveRun(session.projectId, name, if (run.question != null) "Waiting for your answer" else describe(run.live?.activity), run.question != null)
+            val project = graph.projects.get(session.projectId)
+            ActiveRun(
+                session.projectId, project?.name.orEmpty(), if (run.question != null) "Waiting for your answer" else describe(run.live?.activity), run.question != null, project?.thread?.parent,
+            )
         }
         state.value = now
         if (was.isEmpty() && now.isNotEmpty()) awake.start()

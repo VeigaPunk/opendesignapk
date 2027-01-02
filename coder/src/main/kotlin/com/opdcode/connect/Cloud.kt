@@ -13,6 +13,8 @@ import com.opdapk.core.connect.Transfers
 import com.opdapk.core.connect.Upload
 import com.opdcode.data.ProjectLinks
 import com.opdcode.data.ProjectStore
+import com.opdcode.data.ThreadInfo
+import com.opdcode.data.ThreadState
 import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.files.FileRuleException
 import com.opdcode.engine.files.ProjectPath
@@ -50,6 +52,19 @@ class Cloud(private val connections: Connections, private val projects: ProjectS
 
     fun links(projectId: String): ProjectLinks = projects.folder(projectId).links.read()
 
+    fun thread(projectId: String): ThreadInfo? = projects.get(projectId)?.thread
+
+    /** Remembers which files the pull request of a thread has now: [pull], or the one that was open before. */
+    private fun noteRequest(projectId: String, pull: String?) {
+        val files = projects.folder(projectId).worktree.fingerprint()
+        projects.update(projectId) { project ->
+            val thread = project.thread ?: return@update project
+            val address = pull ?: thread.pull ?: return@update project
+            val state = if (thread.state == ThreadState.READY || thread.state == ThreadState.IDLE) ThreadState.LANDING else thread.state
+            project.copy(thread = thread.copy(pull = address, pulled = files, state = state))
+        }
+    }
+
     private fun keep(projectId: String, change: (ProjectLinks) -> ProjectLinks) {
         // A project that was deleted in the meantime must not come back as an empty folder.
         if (projects.get(projectId) != null) projects.folder(projectId).links.run { write(change(read())) }
@@ -69,15 +84,19 @@ class Cloud(private val connections: Connections, private val projects: ProjectS
             github.repository(plan.repository)
         }
         if (!repository.canPush) throw ServiceException(Problem.FORBIDDEN, "You may look at ${repository.name}, but not change it.")
-        val branch = plan.branch.trim().ifEmpty { repository.branch }
+        // A thread goes to a branch of its own, which starts from where its project was pushed.
+        val thread = thread(projectId)
+        val base = thread?.let { links(it.parent).github }?.takeIf { it.repository.equals(repository.name, ignoreCase = true) }?.branch ?: repository.branch
+        val branch = plan.branch.trim().ifEmpty { thread?.branch ?: repository.branch }
         val target = links(projectId).github?.takeIf { it.repository.equals(repository.name, ignoreCase = true) && it.branch == branch } ?: PushTarget(repository.name, branch)
-        val pushed = github.push(target, repository.branch, plan.message, uploads, overwrite = plan.overwrite || plan.create)
+        val pushed = github.push(target, base, plan.message, uploads, overwrite = plan.overwrite || plan.create)
         keep(projectId) { it.copy(github = pushed.target) }
-        val pull = if (plan.pullRequest && branch != repository.branch) {
-            github.pullRequest(repository.name, branch, repository.branch, plan.message.lineSequence().first().ifBlank { "Update from OPD Code" }, "")
+        val pull = if (plan.pullRequest && branch != base) {
+            github.pullRequest(repository.name, branch, base, plan.message.lineSequence().first().ifBlank { "Update from OPD Code" }, "")
         } else {
             null
         }
+        if (thread != null) noteRequest(projectId, pull)
         val count = if (pushed.changed == 0) "Everything was up to date" else "Pushed ${pushed.changed} file${if (pushed.changed == 1) "" else "s"}"
         Outcome("$count in ${repository.name}, branch $branch." + if (pull != null) " The pull request is open." else "", pull ?: pushed.link)
     }

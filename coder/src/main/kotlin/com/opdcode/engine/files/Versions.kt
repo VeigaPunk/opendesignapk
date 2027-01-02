@@ -17,6 +17,15 @@ data class Version(
 /** What changed between a version and the one before it. */
 data class VersionChange(val added: List<String>, val changed: List<String>, val removed: List<String>) {
     val total: Int get() = added.size + changed.size + removed.size
+
+    companion object {
+        /** Both map a path to the hash of its content. */
+        fun between(before: Map<String, String>, after: Map<String, String>) = VersionChange(
+            added = after.keys.filter { it !in before },
+            changed = after.filter { (path, hash) -> before[path].let { it != null && it != hash } }.keys.toList(),
+            removed = before.keys.filter { it !in after },
+        )
+    }
 }
 
 /**
@@ -28,6 +37,7 @@ class Versions(private val folder: File, private val files: ProjectFiles, privat
     private val blobs = File(folder, "content")
     private val index = File(folder, "versions.json")
     private val unreadable = File(folder, "versions.json.unreadable")
+    private val start = File(folder, "base.json")
 
     @Synchronized
     fun list(): List<Version> {
@@ -74,13 +84,45 @@ class Versions(private val folder: File, private val files: ProjectFiles, privat
         return save("Back to: ${target.label.removePrefix("Back to: ")}", time)
     }
 
-    fun changes(version: Version): VersionChange {
-        val before = list().lastOrNull { it.id < version.id }?.files.orEmpty()
-        return VersionChange(
-            added = version.files.keys.filter { it !in before },
-            changed = version.files.filter { (path, hash) -> before[path].let { it != null && it != hash } }.keys.toList(),
-            removed = before.keys.filter { it !in version.files },
-        )
+    fun changes(version: Version): VersionChange = VersionChange.between(list().lastOrNull { it.id < version.id }?.files.orEmpty(), version.files)
+
+    /**
+     * What a worktree started from, path to hash, or null for files that are no worktree. A merge needs the content
+     * of every one of them, so unlike a version it is never thrown away.
+     */
+    @Synchronized
+    fun base(): Map<String, String>? {
+        if (!start.isFile) return null
+        return try {
+            AppJson.decodeFromString<Map<String, String>>(start.readText())
+        } catch (e: IllegalArgumentException) {
+            throw FileRuleException("The start of this thread could not be read.")
+        }
+    }
+
+    /** Stores the content of [from] as it is now and gives its hashes, for [setBase]. */
+    @Synchronized
+    fun snapshot(from: ProjectFiles): Map<String, String> = from.list().associate { it.path to store(from.read(it.path)) }
+
+    /** Makes a [snapshot] what this worktree started from. */
+    @Synchronized
+    fun setBase(files: Map<String, String>) {
+        folder.mkdirs()
+        val temp = File(folder, "base.json.part")
+        temp.writeText(AppJson.encodeToString(files))
+        if (!temp.renameTo(start)) {
+            temp.delete()
+            throw FileRuleException("The start of this thread could not be saved.")
+        }
+    }
+
+    /** The stored content with [hash]. */
+    fun content(hash: String): ByteArray = File(blobs, hash).takeIf { it.isFile }?.readBytes() ?: throw FileRuleException("A stored file is damaged, so nothing was changed.")
+
+    /** Forgets every version and the base. */
+    @Synchronized
+    fun clear() {
+        folder.deleteRecursively()
     }
 
     /** The version to go back to when the change that made [id] is undone. */
@@ -93,7 +135,7 @@ class Versions(private val folder: File, private val files: ProjectFiles, privat
     }
 
     private fun store(bytes: ByteArray): String {
-        val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val hash = hashOf(bytes)
         val blob = File(blobs, hash)
         if (!blob.isFile || blob.length() != bytes.size.toLong()) {
             blobs.mkdirs()
@@ -114,6 +156,8 @@ class Versions(private val folder: File, private val files: ProjectFiles, privat
         }
         if (!prune) return
         val used = versions.flatMap { it.files.values }.toMutableSet()
+        // Without knowing what a merge needs, nothing is thrown away.
+        used += (runCatching { base() }.getOrElse { return }).orEmpty().values
         // What an unreadable list pointed at stays, so its copy can still bring the old versions back.
         if (unreadable.isFile) HASH.findAll(unreadable.readText()).mapTo(used) { it.value }
         blobs.listFiles()?.filter { it.name !in used }?.forEach { it.delete() }
@@ -124,3 +168,5 @@ class Versions(private val folder: File, private val files: ProjectFiles, privat
         val HASH = Regex("[0-9a-f]{64}")
     }
 }
+
+internal fun hashOf(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

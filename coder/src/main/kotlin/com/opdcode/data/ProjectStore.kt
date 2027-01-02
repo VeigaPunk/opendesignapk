@@ -7,6 +7,7 @@ import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.files.FileRuleException
 import com.opdcode.engine.files.ProjectFiles
 import com.opdcode.engine.files.Versions
+import com.opdcode.engine.files.Worktree
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -16,6 +17,41 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.nullable
+
+/** How a thread stands, as its project lists it. */
+@Serializable
+enum class ThreadState {
+    /** A run is going on. Found at the start of the app it means that the run was cut off. */
+    WORKING,
+
+    /** It has a question, or hit something only the person can settle. */
+    WAITING,
+
+    /** It is done and has changes nobody has merged yet. */
+    READY,
+
+    /** Its changes are in a pull request. */
+    LANDING,
+    IDLE,
+    RESOLVED,
+}
+
+/** What makes a project a thread: a chat of another project that works on a copy of its files, on a branch. */
+@Serializable
+data class ThreadInfo(
+    val parent: String,
+    val branch: String,
+    val state: ThreadState = ThreadState.IDLE,
+    /** How many files differ from where the branch started. */
+    val changed: Int = 0,
+    /** One line on how it ended. */
+    val note: String = "",
+    val pull: String? = null,
+    /** Which files the pull request has; once the thread changes more, it is ready for a look again. */
+    val pulled: String? = null,
+    /** True while it has files of its own. They go when it is merged and come back, up to date, with the next message. */
+    val worktree: Boolean = true,
+)
 
 @Serializable
 data class Project(
@@ -36,6 +72,10 @@ data class Project(
     val cover: Long? = null,
     /** The source of this app itself, which the model can build and offer as an update. */
     val own: Boolean = false,
+    /** Set when this is a thread of another project. */
+    val thread: ThreadInfo? = null,
+    /** What new threads of this project work with; null for the project's own [model]. */
+    val threadModel: ModelRef? = null,
 ) {
     fun mayUseNetwork(settings: Settings): Boolean = allowNetwork || (settings.allowEverything && !blockNetwork)
 }
@@ -49,6 +89,7 @@ class ProjectFolder(private val folder: File) {
     val files = ProjectFiles(File(folder, "files"))
     val links = JsonFile(File(folder, "links.json"), ProjectLinks.serializer()) { ProjectLinks() }
     val versions = Versions(File(folder, "versions"), files)
+    val worktree = Worktree(files, versions)
     /** A picture of the start page, taken from the preview. */
     val cover = File(folder, "cover.jpg")
     private val images = File(folder, "images")
@@ -77,20 +118,23 @@ class ProjectStore(private val root: File) {
     )
     private val folders = HashMap<String, ProjectFolder>()
 
-    /** Pinned projects first, then the most recently changed. */
+    /** Pinned projects first, then the most recently changed. Threads are among them; [Project.thread] tells them apart. */
     val projects: StateFlow<List<Project>> = state.asStateFlow()
 
     fun get(id: String): Project? = state.value.firstOrNull { it.id == id }
+
+    /** The threads of a project, the newest first. */
+    fun threads(id: String): List<Project> = state.value.threadsOf(id)
 
     @Synchronized
     fun folder(id: String): ProjectFolder = folders.getOrPut(id) { ProjectFolder(File(root, id)) }
 
     @Synchronized
-    fun create(name: String, designSystem: String?, template: String?, model: ModelRef?, kind: ProjectKind = ProjectKind.WEB): Project {
+    fun create(name: String, designSystem: String?, template: String?, model: ModelRef?, kind: ProjectKind = ProjectKind.WEB, thread: ThreadInfo? = null): Project {
         val now = System.currentTimeMillis()
         // Short and lower case, because it becomes part of the preview's host name.
         val id = UUID.randomUUID().toString().replace("-", "").take(16)
-        val project = Project(id, name.trim().take(80).ifEmpty { if (kind == ProjectKind.CHAT) "New chat" else "New project" }, now, now, designSystem, template, model, kind = kind)
+        val project = Project(id, name.trim().take(80).ifEmpty { if (kind == ProjectKind.CHAT) "New chat" else "New project" }, now, now, designSystem, template, model, kind = kind, thread = thread)
         store(project)
         return project
     }
@@ -172,6 +216,8 @@ class ProjectStore(private val root: File) {
         val ORDER = compareByDescending<Project> { it.pinned }.thenByDescending { it.updated }
     }
 }
+
+fun List<Project>.threadsOf(id: String): List<Project> = filter { it.thread?.parent == id }.sortedByDescending { it.created }
 
 /** A project name from the first words of a request. */
 fun projectName(request: String): String {

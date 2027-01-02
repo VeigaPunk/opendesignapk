@@ -105,13 +105,14 @@ object Tools {
         ),
     )
 
-    internal fun text(description: String) = property("string", description)
-    internal fun texts(description: String) = buildJsonObject {
+    fun text(description: String) = property("string", description)
+    fun texts(description: String) = buildJsonObject {
         put("type", "array")
         putJsonObject("items") { put("type", "string") }
         put("description", description)
     }
 
+    fun flag(description: String) = property("boolean", description)
     private fun integer(description: String) = property("integer", description)
 
     private fun property(type: String, description: String) = buildJsonObject {
@@ -119,7 +120,7 @@ object Tools {
         put("description", description)
     }
 
-    internal fun schema(vararg properties: Pair<String, JsonObject>, required: List<String> = emptyList()): JsonObject =
+    fun schema(vararg properties: Pair<String, JsonObject>, required: List<String> = emptyList()): JsonObject =
         buildJsonObject {
             put("type", "object")
             putJsonObject("properties") { properties.forEach { (name, value) -> put(name, value) } }

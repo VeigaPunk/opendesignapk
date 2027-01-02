@@ -33,6 +33,7 @@ import com.opdcode.engine.search.WebSearch
 import com.opdcode.engine.skills.SkillShop
 import com.opdcode.own.OwnCode
 import com.opdcode.run.RunManager
+import com.opdcode.run.Threads
 import com.opdcode.run.WebViewChecker
 import java.io.File
 import java.io.IOException
@@ -82,6 +83,7 @@ class AppGraph(
     val signIn = SignInDesk(connections, scope)
     val cloud = Cloud(connections, projects, cache, Transfers(scope) { TransferService.show(context, it) })
     val runs = RunManager(context, this)
+    val threads = Threads(this)
     val own = OwnCode(context, this)
 
     init {
@@ -112,9 +114,12 @@ class AppGraph(
         ledger.forget(keyId)
     }
 
+    /** Deletes a project with its threads, or one thread. */
     fun deleteProject(projectId: String) {
-        runs.forget(projectId)
+        projects.threads(projectId).forEach { deleteProject(it.id) }
+        // First out of the list: a run that ends from here on sees that, and takes its last files with it.
         val gone = projects.forget(projectId)
+        runs.forget(projectId)
         scope.launch(Dispatchers.IO) { gone?.deleteRecursively() }
     }
 }

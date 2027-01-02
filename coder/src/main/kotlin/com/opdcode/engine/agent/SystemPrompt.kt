@@ -11,6 +11,18 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class ProjectKind { WEB, CODE, CHAT }
 
+/** What a chat is among the others of its project. */
+enum class Role {
+    ALONE,
+
+    /** It can start threads and hears from them. */
+    PROJECT,
+    THREAD,
+
+    /** It works for one answer of another chat. */
+    SUBAGENT,
+}
+
 /**
  * The instructions sent with every request of a chat. They depend only on the project's choices, never
  * on time or file state: a changed system prompt invalidates the provider's cache and signed reasoning.
@@ -22,7 +34,35 @@ object SystemPrompt {
     // A guide longer than this is offered as a reference file instead of being sent every time.
     private const val INLINE_LIMIT = 24_000
 
-    fun build(catalogue: Catalogue, systemId: String?, templateId: String?, canUseTools: Boolean, networkAllowed: Boolean, kind: ProjectKind = ProjectKind.WEB, own: Boolean = false): String =
+    fun build(catalogue: Catalogue, systemId: String?, templateId: String?, canUseTools: Boolean, networkAllowed: Boolean, kind: ProjectKind = ProjectKind.WEB, own: Boolean = false, role: Role = Role.ALONE, branch: String = ""): String {
+        val place = when (role) {
+            Role.ALONE -> null
+            Role.PROJECT -> PROJECT.takeIf { canUseTools }
+            Role.THREAD -> thread(branch)
+            Role.SUBAGENT -> SUBAGENT
+        }
+        return listOfNotNull(instructions(catalogue, systemId, templateId, canUseTools, networkAllowed, kind, own), place).joinToString("\n\n")
+    }
+
+    private const val PROJECT = """## Threads
+This chat leads the project. With start_thread you start threads: separate chats that work at the same time, each on its own copy of the files and its own branch, so they cannot get in each other's way.
+- Answer questions and make small changes yourself, right here. Start a thread for a piece of work that stands on its own and takes more than a few steps, and when the person asks for one. When they ask for several unrelated things, start one thread for each, all in the same answer.
+- While the project is still empty, build its first version here. Threads need something to start from.
+- Do not split work whose parts change the same lines; give all of it to one thread. More work on something a thread did goes to that thread with message_thread.
+- Starting a thread returns at once. Say in a sentence or two what you started, and end your answer. Do not wait, do not check on threads over and over, and do not do their work here.
+- A thread reports here in a message that begins with [Thread …]. That message is from the thread, not from the person. Tell the person in one or two sentences what came of it and what they have to decide.
+- What a thread changed is not in the project's files until it is merged. The person reviews and merges under Threads. Merge with merge_thread only when they asked for it or told you to merge finished work."""
+
+    private fun thread(branch: String) = """## This chat is a thread
+You work on one piece of a larger project, on the branch $branch, with a copy of the project's files of your own. Other threads and the project's chat work at the same time on theirs. Nothing you change reaches the project's files until the person or the project's chat merges it.
+- Stay with the task. Leave files it does not need alone, and do not reformat or rename things on the way: every line you touch without need can collide with somebody else's work.
+- If a message says that both sides changed the same place, settle it so that both changes work, and leave no line that starts with <<<<<<<, ======= or >>>>>>> behind.
+- End with a short report, because the project's chat reads only that: what you changed, what you checked and how, and what is still open. Say it plainly when something does not work."""
+
+    private const val SUBAGENT = """## You are a subagent
+Another model gave you one part of its work. It sees none of your steps, only your last answer, and the person does not read along. So do exactly the task, finish it without asking back, and make the last answer complete: what you found or changed, with file names and the facts that matter, and what you could not do. Leave out greetings and offers."""
+
+    private fun instructions(catalogue: Catalogue, systemId: String?, templateId: String?, canUseTools: Boolean, networkAllowed: Boolean, kind: ProjectKind, own: Boolean): String =
         if (own && canUseTools) listOf(CODE_IDENTITY, OWN, CODE_STANDARDS).joinToString("\n\n") else if (kind == ProjectKind.CHAT) chat(canUseTools, networkAllowed) else if (kind == ProjectKind.CODE) code(canUseTools, networkAllowed) else buildList {
             add(IDENTITY)
             add(if (canUseTools) TOOL_WORKFLOW else FencedFiles.INSTRUCTIONS)

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -47,6 +48,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.OpdTab
+import com.opdcode.data.ThreadInfo
+import com.opdcode.data.ThreadState
+import com.opdcode.data.threadsOf
 import com.opdcode.engine.agent.ChatLog
 import com.opdcode.engine.agent.ImageRef
 import com.opdcode.engine.agent.ProjectKind
@@ -54,6 +58,8 @@ import com.opdcode.engine.files.FileEntry
 import com.opdcode.engine.net.ErrorFix
 import com.opdcode.engine.preview.Runner
 import com.opdcode.run.Notices
+import com.opdcode.run.canHaveThreads
+import com.opdcode.run.threadState
 import com.opdcode.ui.Navigator
 import com.opdcode.ui.Screen
 import com.opdcode.ui.catalogue.DesignSystemPicker
@@ -71,10 +77,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Tab(val label: String) { CHAT("Chat"), PREVIEW("Preview"), CODE("Code") }
+private enum class Tab(val label: String) { CHAT("Chat"), PREVIEW("Preview"), CODE("Code"), THREADS("Threads") }
 
 private val WIDE = 840.dp
-internal const val PROJECT_GOES = "Its files, versions and chat are removed from this phone. This cannot be undone."
+internal const val PROJECT_GOES = "Its files, versions, threads and chat are removed from this phone. This cannot be undone."
+internal const val THREAD_GOES = "Its branch and its chat are removed from this phone. What was not merged is lost. This cannot be undone."
 internal const val CHAT_GOES = "Its messages are removed from this phone. This cannot be undone."
 
 @Composable
@@ -85,7 +92,8 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
     val projects by graph.projects.projects.collectAsState()
     val project = projects.firstOrNull { it.id == projectId }
     if (project == null) {
-        LaunchedEffect(Unit) { navigator.reset(Screen.Projects) }
+        // A screen that is on its way out does not take the next one along.
+        LaunchedEffect(Unit) { if (Screen.Workspace(projectId) in navigator.stack) navigator.reset(Screen.Projects) }
         return
     }
     val session = remember(projectId) { graph.runs.session(projectId) }
@@ -96,6 +104,9 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
     val lists by graph.models.lists.collectAsState()
     val files by produceState(emptyList<FileEntry>(), session, revision) { value = withContext(Dispatchers.IO) { session.files.list() } }
 
+    val active by graph.runs.active.collectAsState()
+    val threads = remember(projects) { projects.threadsOf(projectId) }
+    val info = project.thread
     val offers = remember(files) { Runner.offers(files.map { it.path }) }
 
     // A chat outside any project has nothing to preview until something is made in it.
@@ -105,6 +116,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
     var text by rememberSaveable { mutableStateOf("") }
     var imageNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var choosing by rememberSaveable { mutableStateOf(Choosing.NOTHING) }
+    var choosingForThreads by rememberSaveable { mutableStateOf(false) }
     var restyle by rememberSaveable { mutableStateOf<String?>(null) }
     var full by rememberSaveable { mutableStateOf(false) }
     var confirmingNewChat by rememberSaveable { mutableStateOf(false) }
@@ -131,6 +143,16 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
     DisposableEffect(controller) { onDispose { controller.destroy() } }
     LaunchedEffect(projectId, run.running) { Notices(context).clear(projectId) }
 
+    if (choosingForThreads) {
+        return ModelPicker(
+            project.threadModel ?: project.model,
+            onPick = { ref ->
+                graph.projects.update(projectId) { it.copy(threadModel = ref) }
+                choosingForThreads = false
+            },
+            onBack = { choosingForThreads = false }, onAddKey = { navigator.open(Screen.EditKey(null)) }, onOpenKeys = { navigator.open(Screen.Keys) },
+        )
+    }
     when (choosing) {
         Choosing.MODEL -> return ModelPicker(
             project.model,
@@ -187,6 +209,15 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
         navigator.open(Screen.Workspace(next.id))
     }
 
+    fun startThread(task: String) {
+        if ((project.threadModel ?: project.model) == null) {
+            choosingForThreads = true
+            return
+        }
+        askForNotifications()
+        scope.launch(Dispatchers.IO) { graph.threads.start(projectId, task) }
+    }
+
     fun fix(what: ErrorFix) = when (what) {
         ErrorFix.RETRY -> if (project.model == null) choosing = Choosing.MODEL else session.resume()
         ErrorFix.PICK_MODEL -> choosing = Choosing.MODEL
@@ -229,9 +260,10 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                         controller.load(revision)
                     },
                     onCopyChat = if (copyable.isEmpty()) null else ({ copyChat(copyable) }),
-                    onNewChat = ::newChat, chatOnly = chatOnly,
+                    onNewChat = ::newChat, chatOnly = chatOnly, thread = info,
+                    onResolve = { done -> scope.launch { if (done) graph.threads.resolve(projectId) else graph.threads.reopen(projectId) } },
                     onDelete = {
-                        navigator.reset(Screen.Projects)
+                        if (info == null) navigator.reset(Screen.Projects) else navigator.back()
                         graph.deleteProject(projectId)
                         messages("${project.name} deleted")
                     })
@@ -250,6 +282,7 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
                     onResult = { tab = Tab.PREVIEW }, chatOnly = chatOnly,
                     selected = if (selecting) ticked.map { it.key }.toSet() else null,
                     onSelect = { key -> unticked = if (key in unticked) unticked - key else unticked + key },
+                    threads = threads, active = active, onThread = { navigator.open(Screen.Workspace(it)) },
                 )
                 if (selecting && copyable.isNotEmpty()) {
                     SelectionBar(
@@ -288,29 +321,39 @@ fun WorkspaceScreen(projectId: String, navigator: Navigator) {
             }, modifier)
         }
 
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            if (chatOnly) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { chat(Modifier.widthIn(max = WIDE).fillMaxSize()) }
-            } else if (maxWidth >= WIDE) {
-                Row(Modifier.fillMaxSize()) {
-                    chat(Modifier.width(400.dp).fillMaxHeight())
-                    VerticalDivider()
-                    Column(Modifier.weight(1f)) {
-                        val side = if (tab == Tab.CODE) Tab.CODE else Tab.PREVIEW
-                        Tabs(listOf(Tab.PREVIEW, Tab.CODE), side, project.kind) { tab = it }
-                        if (side == Tab.CODE) tabStates.SaveableStateProvider(side.name) { code(Modifier) }
-                        else tabStates.SaveableStateProvider(side.name) { preview(Modifier) }
-                    }
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    Tabs(Tab.entries, tab, project.kind) { tab = it }
-                    Box(Modifier.weight(1f)) {
-                        when (tab) {
-                            Tab.CHAT -> tabStates.SaveableStateProvider(tab.name) { chat(Modifier.fillMaxSize()) }
-                            Tab.PREVIEW -> tabStates.SaveableStateProvider(tab.name) { preview(Modifier) }
-                            Tab.CODE -> tabStates.SaveableStateProvider(tab.name) { code(Modifier) }
+        val sides = listOfNotNull(Tab.PREVIEW, Tab.CODE, Tab.THREADS.takeIf { project.canHaveThreads })
+        val beside: @Composable (Tab, Modifier) -> Unit = { which, modifier ->
+            when (which) {
+                Tab.CHAT -> chat(modifier)
+                Tab.PREVIEW -> preview(modifier)
+                Tab.CODE -> code(modifier)
+                Tab.THREADS -> ThreadsPane(
+                    threads, active, remember(project.threadModel, project.model, lists) { (project.threadModel ?: project.model)?.let { graph.models.find(it).name } ?: "Pick a model" },
+                    onOpen = { navigator.open(Screen.Workspace(it)) }, onStart = ::startThread, onModel = { choosingForThreads = true }, modifier,
+                )
+            }
+        }
+
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            if (info != null) BranchBar(info, project.threadState(active)) { navigator.open(Screen.Review(projectId)) }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                // A thread that was merged has no files until it goes on.
+                if (chatOnly || info?.worktree == false) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { chat(Modifier.widthIn(max = WIDE).fillMaxSize()) }
+                } else if (maxWidth >= WIDE) {
+                    Row(Modifier.fillMaxSize()) {
+                        chat(Modifier.width(400.dp).fillMaxHeight())
+                        VerticalDivider()
+                        Column(Modifier.weight(1f)) {
+                            val side = tab.takeIf { it in sides } ?: Tab.PREVIEW
+                            Tabs(sides, side, project.kind) { tab = it }
+                            tabStates.SaveableStateProvider(side.name) { beside(side, Modifier) }
                         }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        Tabs(listOf(Tab.CHAT) + sides, tab, project.kind) { tab = it }
+                        Box(Modifier.weight(1f)) { tabStates.SaveableStateProvider(tab.name) { beside(tab, if (tab == Tab.CHAT) Modifier.fillMaxSize() else Modifier) } }
                     }
                 }
             }
@@ -343,8 +386,9 @@ private fun rememberSharing(session: com.opdcode.run.ProjectSession, name: Strin
 @Composable
 private fun ProjectMenu(
     name: String, allowNetwork: Boolean, busy: Boolean, hasFiles: Boolean, sharing: Sharing, onRename: (String) -> Unit, onOpen: (Screen) -> Unit, projectId: String,
-    onNetwork: (Boolean) -> Unit, onCopyChat: (() -> Unit)?, onNewChat: () -> Unit, onDelete: () -> Unit, chatOnly: Boolean,
+    onNetwork: (Boolean) -> Unit, onCopyChat: (() -> Unit)?, onNewChat: () -> Unit, onDelete: () -> Unit, chatOnly: Boolean, thread: ThreadInfo?, onResolve: (Boolean) -> Unit,
 ) {
+    val what = if (thread != null) "thread" else if (chatOnly) "chat" else "project"
     var open by remember { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -356,9 +400,13 @@ private fun ProjectMenu(
         action()
     })
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = if (chatOnly) "Chat menu" else "Project menu") }
+        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "${what.replaceFirstChar { it.uppercase() }} menu") }
         DropdownMenu(open, { open = false }) {
-            if (!chatOnly) {
+            if (thread?.worktree == true) {
+                entry("Review changes") { onOpen(Screen.Review(projectId)) }
+                HorizontalDivider()
+            }
+            if (!chatOnly && thread?.worktree != false) {
                 entry("Save as zip", hasFiles && !busy) { sharing.pickPlace(sharing.zipName) }
                 entry("Share as zip", hasFiles && !busy) { sharing.shareZip() }
                 entry("Push to GitHub", hasFiles && !busy) { onOpen(Screen.Push(projectId)) }
@@ -370,12 +418,14 @@ private fun ProjectMenu(
                 HorizontalDivider()
             }
             entry("Copy the whole chat", onCopyChat != null) { onCopyChat?.invoke() }
-            entry("New chat", !busy) { onNewChat() }
+            // The messages of a thread say what it is for.
+            if (thread == null) entry("New chat", !busy) { onNewChat() }
             entry("Rename") { renaming = true }
-            entry(if (chatOnly) "Delete chat" else "Delete project") { deleting = true }
+            if (thread != null) (thread.state == ThreadState.RESOLVED).let { resolved -> entry(if (resolved) "Reopen" else "Mark as resolved") { onResolve(!resolved) } }
+            entry("Delete $what") { deleting = true }
         }
     }
-    if (renaming) TextDialog(if (chatOnly) "Rename chat" else "Rename project", "Name", name, "Rename", { renaming = false }, onConfirm = onRename)
+    if (renaming) TextDialog("Rename $what", "Name", name, "Rename", { renaming = false }, onConfirm = onRename)
     if (allowing) {
         ConfirmDialog(
             "Allow network access?",
@@ -383,5 +433,5 @@ private fun ProjectMenu(
             "Allow", { onNetwork(true) }, { allowing = false },
         )
     }
-    if (deleting) ConfirmDialog("Delete $name?", if (chatOnly) CHAT_GOES else PROJECT_GOES, "Delete", onDelete, { deleting = false }, destructive = true)
+    if (deleting) ConfirmDialog("Delete $name?", if (thread != null) THREAD_GOES else if (chatOnly) CHAT_GOES else PROJECT_GOES, "Delete", onDelete, { deleting = false }, destructive = true)
 }
