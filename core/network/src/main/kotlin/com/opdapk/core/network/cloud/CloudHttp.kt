@@ -7,6 +7,7 @@ import com.opdapk.core.model.string
 import com.opdapk.core.network.GatewayException
 import com.opdapk.core.network.readCapped
 import com.opdapk.core.network.readPrefix
+import com.opdapk.core.network.readSseFrames
 import java.io.File
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -14,6 +15,11 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
@@ -55,6 +61,33 @@ internal class CloudHttp(
 
     /** The same pool without a whole-call deadline: a long video may take longer than two minutes. */
     private val transfers: OkHttpClient = client.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).build()
+
+    /** Text arrives for as long as it takes, but a model that says nothing for minutes is given up. */
+    private val talks: OkHttpClient = transfers.newBuilder().readTimeout(3, TimeUnit.MINUTES).build()
+
+    /** The data of every event of one streamed answer. The request goes out once and is never repeated. */
+    fun stream(url: HttpUrl, body: JsonObject): Flow<String> = callbackFlow {
+        val call = talks.newCall(
+            authorized(url).header("Accept", "text/event-stream").post(body.toString().toRequestBody(JSON)).build(),
+        )
+        val worker = launch(Dispatchers.IO) {
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) throw failure(response)
+                    readSseFrames(response.body.byteStream(), MAX_EVENT_CHARS) { frame -> trySendBlocking(frame.data).isSuccess }
+                }
+                close()
+            } catch (e: GatewayException) {
+                close(e)
+            } catch (e: IOException) {
+                close(transport(e))
+            }
+        }
+        awaitClose {
+            call.cancel()
+            worker.cancel()
+        }
+    }
 
     suspend fun get(url: HttpUrl): JsonElement = json(authorized(url).get().build())
 
@@ -228,6 +261,7 @@ internal class CloudHttp(
         val JSON = "application/json; charset=utf-8".toMediaType()
         val REDIRECTS = setOf(301, 302, 303, 307, 308)
         const val MAX_JSON_BYTES = 8L * 1024 * 1024
+        const val MAX_EVENT_CHARS = 1024 * 1024
         const val MAX_ERROR_BYTES = 64L * 1024
         const val NO_KEY = "There is no Open Design key on this phone."
     }

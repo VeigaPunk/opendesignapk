@@ -32,6 +32,7 @@ import com.opdapk.core.designsystem.components.StatusPill
 import com.opdapk.core.designsystem.components.StatusTone
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdcode.data.Project
+import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.files.FileRuleException
 import com.opdcode.run.ActiveRun
 import com.opdcode.ui.common.ConfirmDialog
@@ -41,6 +42,8 @@ import com.opdcode.ui.common.ProjectCover
 import com.opdcode.ui.common.Quiet
 import com.opdcode.ui.common.TextDialog
 import com.opdcode.ui.common.timeAgo
+import com.opdcode.ui.workspace.CHAT_GOES
+import com.opdcode.ui.workspace.PROJECT_GOES
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -67,11 +70,29 @@ fun ProjectCard(project: Project, run: ActiveRun?, modifier: Modifier = Modifier
     }
 }
 
+/** One chat outside any project: its first words, its age and whether an answer is on its way. */
+@Composable
+fun ChatRow(chat: Project, run: ActiveRun?, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    OpdCard(modifier, onClick = onOpen) {
+        Row(Modifier.padding(start = OpdSpacing.lg, top = OpdSpacing.xs, bottom = OpdSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(chat.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (chat.pinned) Icon(Icons.Filled.PushPin, contentDescription = "Pinned", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = OpdSpacing.xs).size(14.dp))
+                    Quiet(run?.doing ?: timeAgo(chat.updated))
+                }
+            }
+            CardMenu(chat)
+        }
+    }
+}
+
 @Composable
 private fun CardMenu(project: Project) {
     val graph = LocalGraph.current
     val messages = LocalMessages.current
     val scope = rememberCoroutineScope()
+    val chat = project.kind == ProjectKind.CHAT
     var open by remember { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -86,7 +107,7 @@ private fun CardMenu(project: Project) {
         DropdownMenu(open, { open = false }) {
             entry(if (project.pinned) "Unpin" else "Pin to the top") { graph.projects.update(project.id) { it.copy(pinned = !it.pinned) } }
             entry("Rename") { renaming = true }
-            entry("Duplicate") {
+            if (!chat) entry("Duplicate") {
                 scope.launch {
                     val copied = withContext(Dispatchers.IO) {
                         try {
@@ -103,10 +124,10 @@ private fun CardMenu(project: Project) {
             entry("Delete") { deleting = true }
         }
     }
-    if (renaming) TextDialog("Rename project", "Name", project.name, "Rename", { renaming = false }) { name -> graph.projects.update(project.id) { it.copy(name = name) } }
+    if (renaming) TextDialog(if (chat) "Rename chat" else "Rename project", "Name", project.name, "Rename", { renaming = false }) { name -> graph.projects.update(project.id) { it.copy(name = name) } }
     if (deleting) {
         ConfirmDialog(
-            "Delete ${project.name}?", "Its files, versions and chat are removed from this phone. This cannot be undone.", "Delete",
+            "Delete ${project.name}?", if (chat) CHAT_GOES else PROJECT_GOES, "Delete",
             {
                 graph.deleteProject(project.id)
                 messages("${project.name} deleted")

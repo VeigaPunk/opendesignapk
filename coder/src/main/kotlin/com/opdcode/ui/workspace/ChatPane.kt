@@ -90,6 +90,8 @@ fun ChatPane(
     session: ProjectSession, items: List<ChatItem>, run: RunState, starter: String?, modifier: Modifier = Modifier,
     onStarter: (String) -> Unit, onFix: (ErrorFix) -> Unit, onUndo: (Long) -> Unit,
     result: String? = null, onResult: () -> Unit = {},
+    /** A chat outside any project, where there are no files to speak of. */
+    chatOnly: Boolean = false,
     /** The parts that are ticked while parts are being selected; null when nothing is being selected. */
     selected: Set<String>? = null, onSelect: (String) -> Unit = {},
 ) {
@@ -109,7 +111,8 @@ fun ChatPane(
 
     if (items.isEmpty() && !run.running && run.pause == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            EmptyState(
+            if (chatOnly) EmptyState("What is on your mind?", "Ask a question, or say what to build. A chat becomes a project once something is made in it.", Icons.Outlined.AutoAwesome)
+            else EmptyState(
                 "What should it be?", starter?.let { "For example: $it" } ?: "Describe it below. Say who it is for and what it should do.",
                 Icons.Outlined.AutoAwesome, if (starter != null) "Use this text" else null, starter?.let { { onStarter(it) } },
             )
@@ -135,7 +138,7 @@ fun ChatPane(
                     is ChatItem.Said -> SaidBubble(session, item)
                     is ChatItem.Answer -> AnswerText(item)
                     is ChatItem.Steps -> StepList(item)
-                    is ChatItem.Summary -> SummaryRow(item, canUndo = item.undoable && !run.running, result.takeIf { item == items.last() && item.undoable }, onResult) { onUndo(item.turnId) }
+                    is ChatItem.Summary -> SummaryRow(if (chatOnly) item.copy(unchanged = false) else item, canUndo = item.undoable && !run.running, result.takeIf { item == items.last() && item.undoable }, onResult) { onUndo(item.turnId) }
                 }
             }
         }

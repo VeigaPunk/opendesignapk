@@ -42,4 +42,13 @@ class SystemPromptTest {
         assertTrue("```file:" in code(false))
         assertTrue(code(true).length < 8_000)
     }
+
+    @Test fun `a chat answers in the message and builds only when asked`() {
+        fun chat(tools: Boolean) = SystemPrompt.build(bundledCatalogue, "default", "mobile-app", tools, false, ProjectKind.CHAT)
+        assertTrue("belongs to no project" in chat(true) && "write_file" in chat(true))
+        assertFalse("Neutral Modern" in chat(true))
+        assertFalse("write_file" in chat(false) || "run_code" in chat(false))
+        assertTrue("```file:" in chat(false))
+        assertTrue(chat(true).length < 9_000)
+    }
 }
