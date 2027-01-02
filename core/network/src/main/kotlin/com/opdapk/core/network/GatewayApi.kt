@@ -7,6 +7,8 @@ import com.opdapk.core.model.AmrVideoRequest
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.AssetKind
 import com.opdapk.core.model.AssetOrigin
+import com.opdapk.core.model.ChatLine
+import com.opdapk.core.model.ChatModel
 import com.opdapk.core.model.ComposeTemplate
 import com.opdapk.core.model.CoverRequest
 import com.opdapk.core.model.Device
@@ -39,6 +41,7 @@ import com.opdapk.core.model.Status
 import com.opdapk.core.model.UploadRequest
 import com.opdapk.core.model.VerifyRequest
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
@@ -252,6 +255,20 @@ interface GatewayApi {
      * and never reconnects or retries: installing is a write, and a replay could install twice.
      */
     fun odPostEvents(path: String, body: JsonElement? = null): Flow<OdEvent>
+
+    /**
+     * The text models of an Open Design key. Only the phone's own connection to Open Design Cloud has
+     * them; through a gateway a chat is a run of the computer's agent.
+     */
+    suspend fun chatModels(): List<ChatModel> = emptyList()
+
+    /**
+     * The next answer of a chat, piece by piece, straight from Open Design Cloud. It is charged to the
+     * key's account like any other answer, and is never asked for twice by itself.
+     */
+    fun chat(model: String, lines: List<ChatLine>): Flow<String> = flow {
+        throw GatewayException(GatewayException.BAD_RESPONSE, "This connection cannot chat.", httpStatus = 501)
+    }
 
     /** Absolute URL for an `od` route, for WebView loads that cannot send a bearer. */
     fun odUrl(path: String): String

@@ -1,5 +1,6 @@
 package com.opdcode.data
 
+import com.opdapk.core.connect.PushTarget
 import com.opdcode.engine.agent.ChatLog
 import com.opdcode.engine.agent.ImageRef
 import com.opdcode.engine.agent.ProjectKind
@@ -27,15 +28,26 @@ data class Project(
     val model: ModelRef? = null,
     /** Pages of this project may load anything over https, not only the short list of script hosts. */
     val allowNetwork: Boolean = false,
+    /** The person blocked the network for this project, which also holds while everything is allowed. */
+    val blockNetwork: Boolean = false,
     val kind: ProjectKind = ProjectKind.WEB,
     val pinned: Boolean = false,
     /** When the picture of the project's page was taken, or null when there is none yet. */
     val cover: Long? = null,
-)
+    /** The source of this app itself, which the model can build and offer as an update. */
+    val own: Boolean = false,
+) {
+    fun mayUseNetwork(settings: Settings): Boolean = allowNetwork || (settings.allowEverything && !blockNetwork)
+}
+
+/** Where a project was sent or came from, so that the next time goes to the same place. */
+@Serializable
+data class ProjectLinks(val github: PushTarget? = null, val driveFile: String? = null)
 
 /** Everything one project keeps on disk. */
 class ProjectFolder(private val folder: File) {
     val files = ProjectFiles(File(folder, "files"))
+    val links = JsonFile(File(folder, "links.json"), ProjectLinks.serializer()) { ProjectLinks() }
     val versions = Versions(File(folder, "versions"), files)
     /** A picture of the start page, taken from the preview. */
     val cover = File(folder, "cover.jpg")
@@ -78,7 +90,7 @@ class ProjectStore(private val root: File) {
         val now = System.currentTimeMillis()
         // Short and lower case, because it becomes part of the preview's host name.
         val id = UUID.randomUUID().toString().replace("-", "").take(16)
-        val project = Project(id, name.trim().take(80).ifEmpty { "New project" }, now, now, designSystem, template, model, kind = kind)
+        val project = Project(id, name.trim().take(80).ifEmpty { if (kind == ProjectKind.CHAT) "New chat" else "New project" }, now, now, designSystem, template, model, kind = kind)
         store(project)
         return project
     }

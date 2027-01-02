@@ -1,6 +1,6 @@
 # OPD Studio
 
-**[Download the APK (0.3.2)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.3.2-release.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+**[Download the APK (0.5.1)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-studio-0.5.1-release.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
 
 **[See it working on the showcase page](https://veigapunk.github.io/opendesignapk/)**
 
@@ -10,11 +10,11 @@ The walkthrough was captured on an Android emulator with `tools/mock-cloud.py` s
 
 **[Subscribe to Open Design here](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_043&ref=88c238593f8e430784a0777a6ea27868)** (affiliate link, I earn a commission). The app works the same whichever way you sign up, and it is an independent project, not an official Open Design app.
 
-OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X — plus the small host-side gateway, `opdgw`, that does the work. For images, video and audio it also works [on its own, without a gateway](#standalone-an-open-design-key-instead-of-a-gateway).
+OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and others, and publishing it under your own accounts — plus the small host-side gateway, `opdgw`, that does the work. For images, video and audio it also works [on its own, without a gateway](#standalone-an-open-design-key-instead-of-a-gateway).
 
-This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites, scripts and any other code on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.4.0.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
+This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites, scripts and any other code on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.7.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
 
-Paired with a gateway, OPD Studio never holds a provider secret: AMR keys, Open Design tokens and platform tokens stay on the host, and the phone holds one per-device token for each gateway you pair. In standalone mode it holds the Open Design keys you paste, [each encrypted on the phone](SECURITY.md#standalone-mode). It starts in the dark palette, with System and Light in Settings, and sets its text in Instrument Sans with headings in Bricolage Grotesque; Settings can switch every word back to the code font, JetBrains Mono.
+Paired with a gateway, OPD Studio holds no secret of the host: AMR keys, Open Design tokens and the host's platform tokens stay there, and the phone holds one per-device token for each gateway you pair. What you connect on the phone itself, such as YouTube or GitHub, is kept [encrypted on the phone](SECURITY.md#sign-ins-to-other-services). In standalone mode it holds the Open Design keys you paste, [each encrypted on the phone](SECURITY.md#standalone-mode). It starts in the dark palette, with System and Light in Settings, and sets its text in Instrument Sans with headings in Bricolage Grotesque; Settings can switch every word back to the code font, JetBrains Mono.
 
 ```mermaid
 flowchart LR
@@ -31,8 +31,36 @@ flowchart LR
 | **Studio** | Generate images, video and audio from AMR models with a form built from each model's published schema; each model shows its price and curated use-case highlights, with an output tag where it adds something (Speech, Music, Sound effects); confirm cost before every paid call; fill the form again from a finished job; compose a text cover on a generated background | AMR native `/api/v1/media/*`, local HTML templates rendered by headless Chromium |
 | **Design** | Open Design projects (including clip a page into an existing project), live design runs with a streaming transcript, project media generation (`od.media` jobs), sandboxed previews, exports, design systems (including import), templates, skills, plugins, brands, clips; an Automations hub (routines create/pause/resume/delete and run history, automation templates with detail, proposals apply/reject); and Open Design service surfaces: privacy and custom instructions, Vela account status, media providers, Orbit, Integrations (connectors and MCP servers), Memory (list, tree and edit) and Marketplace (catalogues and plugin install) | `opdgw` proxy to the Open Design daemon (the explicit allowlist in `CONTRACT.md` — Appendix A and Amendments 17–18 — header stripping, response projections/scrubbing, preview capabilities) |
 | **Pipeline** | Probe → plan → render → verify → loudness → metadata → upload or Android share, per platform profile, with the AI-disclosure gate | `trndsttr_media` library, FFmpeg/ffprobe, platform upload transports |
-| **Library** | Assets and jobs: thumbnails, playback, provenance, uploads, history | Gateway asset store with Range reads and provenance sidecars |
+| **Library** | Assets and jobs: thumbnails, playback, provenance, uploads, history; publish a file to your accounts, commit it to GitHub, save it to Google Drive or bring one in from there | Gateway asset store with Range reads and provenance sidecars; [the phone itself](#publish-github-and-google-drive) for the last four |
 | **Host gateway** | Pairing, devices, status, settings | `opdgw serve` / `opdgw pair` |
+
+## Publish, GitHub and Google Drive
+
+Open a file in Library and tap **Publish**, **Save to Google Drive** or **Save to GitHub**. The phone sends it straight to the service under your own sign-in, with or without a gateway. You connect a service the first time you need it, or in **Settings → Connections**.
+
+| Service | How you sign in | What you need once |
+| --- | --- | --- |
+| Google Drive, YouTube | Google's page in the browser | An OAuth client of type "Desktop app" in your own Google Cloud project, with the Drive API and the YouTube Data API v3 turned on |
+| X | X's page in the browser | An app of type "Native App" in the X developer console. X charges your developer account for every post |
+| TikTok | TikTok's page in the browser | An app with Login Kit for Desktop and the Content Posting API |
+| Mastodon | Your server's page in the browser | Nothing; the app registers itself at your server |
+| Instagram, Facebook Page | An access token | A token from Meta's Graph API Explorer. With the App ID and secret beside it, it is exchanged for one that lasts longer |
+| LinkedIn | An access token | A token from LinkedIn's token generator; it lasts 60 days |
+| Vimeo | An access token | A personal access token with the scopes `public`, `private`, `upload` and `edit` |
+| Bluesky | Handle and app password | An app password from Bluesky's settings |
+| Telegram | Bot token and chat | A bot from @BotFather that may post in the chat or channel |
+| Dailymotion | API key and secret | A private API key from Dailymotion Studio |
+| PeerTube | Server, user name and password | An account on the server |
+| GitHub | A code on GitHub's page, through GitHub's own `gh` | Nothing. A token works too |
+
+The form in the app lists the exact steps and addresses for each registration. This project ships no client of its own: Google, X and TikTok review such apps and set limits per app, so you use yours. A Google client that stays in "Testing" signs you out after seven days; set its publishing status to "In production". TikTok shows videos of an app it has not audited to you alone, or keeps them as drafts, and a new Google project may be limited to private videos in the same way.
+
+- Videos go to all twelve platforms, pictures to Mastodon and Telegram. For a picture on another platform, use **Share to another app**.
+- One form goes to several platforms at once. Title, text and tags are checked against each platform's limits before anything is sent, and each platform reports its own result and link.
+- A generated file asks for the AI step first. The app then sets the platform's own AI label where its interface has one (YouTube, TikTok, X, Instagram, Facebook and Dailymotion). For the others it asks you to say it in your text.
+- **Save to GitHub** commits to a repository and branch you choose. If a different file is already there, it asks before it replaces it.
+- With Google Drive the app can read your files, to list them and bring them in, and can change only files it made itself.
+- Uploads go on behind a notification when you leave the app. If Android stops the app, look at the platform before you send again.
 
 ## Standalone: an Open Design key instead of a gateway
 
@@ -50,8 +78,10 @@ What you generate is charged to that Open Design account. Every paid call still 
 | Activity, Library, playback, provenance, download | yes, files live on this phone | yes, files live on the host |
 | Share to another app, with the AI-disclosure step | yes, from Library | yes, from Library and Pipeline |
 | Prompt suggestions, platform sizes, covers | no | yes |
+| Chat that belongs to no project, at the top of Design | yes, billed to your Open Design account | yes, through the agent on the host |
 | Design projects, runs, previews, exports | no: pair a gateway, or use Open Design on the web | yes |
-| Pipeline, platform uploads, paired devices | no | yes |
+| Publish to your accounts, GitHub, Google Drive | yes, from Library | yes, from Library |
+| Pipeline, uploads by the host, paired devices | no | yes |
 
 - Leave the app while it generates and the work goes on, behind a quiet notification. If Android stops the app, it picks up the unfinished generations at the next start; the result waits at Open Design.
 - An image or a video can be cancelled only while it is still queued. Audio cannot be cancelled.
@@ -88,6 +118,8 @@ app/                 :app — activity, adaptive shell, onboarding, pairing, set
 core/model/          DTOs for every gateway route, cross-feature route objects
 core/network/        GatewayApi/GatewayClient: pinned OkHttp, SSE, uploads with progress; cloud/ answers the same interface on the phone
 core/data/           Saved accounts with Keystore-wrapped tokens and keys, connection state, SSE-fed job and asset cache
+core/connect/        GitHub, Google Drive and the platforms, for both apps: sign-in, sealed storage, uploads, their screens
+core/voice/          Voice typing for both apps: the microphone in the prompts, the languages and their downloads
 core/designsystem/   Theme, tokens, shared components (schema form, cost and disclosure sheets)
 feature/studio/      :feature:studio
 feature/design/      :feature:design
@@ -95,7 +127,7 @@ feature/pipeline/    :feature:pipeline
 feature/library/     :feature:library
 coder/               :coder — OPD Code, the standalone app (needs no gateway)
 gateway/             opdgw: the host service (Python, uv project) — see gateway/README.md
-tools/               Pretend services for trying both apps without a key, and the content sync for OPD Code
+tools/               Pretend services for trying both apps without a key, the content sync for OPD Code, the builds of `gh` and of TinyASR
 research/            Reconnaissance that the design is based on, with sanitized fixtures
 docs/                ARCHITECTURE.md, the Open Design route inventory, the release checklist
 CONTRACT.md          The gateway API, DTOs and rules both sides implement
@@ -108,7 +140,9 @@ Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` e
 
 ## OPD Code
 
-**[Download the APK (0.4.0)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.4.0.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+**[Download the APK (0.6.7)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.7.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+
+The input bar starts as a plain chat that belongs to no project: ask anything, or pick **Website** or **Any code** to start from scratch. When you ask a chat to make something, it becomes a project by itself and keeps the conversation.
 
 Describe something on your phone and watch a model write it: a website with a live preview, a Python or JavaScript program that runs on the phone, or a project in any other language to take to a computer. You get the real files and a way back to every earlier version. The app talks straight to the model provider with your own key. There is no gateway, no account and no server of ours in between.
 
@@ -117,11 +151,18 @@ Describe something on your phone and watch a model write it: a website with a li
 - **Keys.** omp pass, Vercel (AI Gateway and Token Pass), Open Design, Anthropic, OpenAI, Google Gemini, OpenRouter, xAI, DeepSeek, Mistral, Groq, Moonshot, Z.ai and its Coding Plan, OpenCode Go, MiniMax Token Plan, Together, Hugging Face, NVIDIA, Ollama on your network, and any server that speaks one of these formats. Copy a key and press Paste: the app recognises the provider, checks the key and saves it. A whole `.env` file works too.
 - **Usage.** Every key shows what its provider reports: how full the five-hour, weekly or monthly allowance is and when it resets, or the credit left. Next to it stands what this phone counted per day and model. omp pass, Vercel, OpenRouter, DeepSeek, Moonshot, Mistral, Z.ai Coding Plan, OpenCode Go and MiniMax answer such a question; for the others the app shows the limits printed on the last answer, when there are any, and its own count.
 - **Models.** The live list of every key, with context size, output limit, price and abilities where the provider publishes them. A name the list leaves out can be typed. On omp pass, Vercel, Open Design and OpenCode Go each model is asked in its own format, so Claude and GPT models keep their reasoning and caching.
-- **Effort.** For reasoning models on an Open Design or DeepSeek key, a chip next to the model sets how long it thinks: Low, High or Max. Automatic sends nothing and leaves the choice to the provider. The app remembers it per model.
-- **Building.** The model works with ten tools: list, read, write, edit, delete, rename and search files, check a page in a hidden browser, run a program, and ask you. A model that cannot call tools writes whole files instead. Work goes on when you leave the app, and a request that stopped can be continued.
+- **Effort.** A chip next to the model sets how long it thinks: Low, High or Max, or those of the three that the model takes. It is there on every provider, for each model whose list or documentation names effort levels, and on your own server for the models the app knows. Automatic sends nothing and leaves the choice to the provider. The app remembers it per model.
+- **GitHub.** Connect once with a code on GitHub's page; the app runs GitHub's own `gh` for it. Push a project to a new or existing repository, open a pull request with it, or bring a repository in as a project. While GitHub is connected the model can use `gh` too, for issues, pull requests, workflow runs and releases. It runs them without asking, unless you turn off **Always allow everything** in Settings: then it asks before every command that changes something. Commands that could show your sign-in or reach outside the project are refused.
+- **Google Drive.** Save a project as a zip, take files from your Drive into a project, or let the model look something up there when you ask for it. With **Always allow everything** on, it does not ask first. It needs [an OAuth client of your own](#publish-github-and-google-drive).
+- **Building.** The model works with ten tools: list, read, write, edit, delete, rename and search files, check a page in a hidden browser, run a program, and ask you. Web search and skills are two more, and GitHub and Google Drive add their own while they are connected. A model that cannot call tools writes whole files instead. Work goes on when you leave the app, and a request that stopped can be continued.
+- **Web search.** The model looks things up while it works, up to ten questions at the same time and as often as it needs, and can link its sources. With an omp pass in Keys it searches the way omp does: through Parallel, which every pass includes. Your own Parallel, Exa, Brave or Tavily key works too, and without any the app uses the free search of Parallel, then Exa's. Both free ones can also be picked. By default the next service answers when one cannot; you can also pick one, try it, or switch searching off under Web search in Settings. Every query goes to the service that answers it.
+- **Skills.** A skill is a set of instructions for one kind of work, in the common `SKILL.md` format. Type `/` and its name at the start of a message to use it, or several of them, or pick one behind the **Skills** chip. The model also picks one by itself when what you ask for fits what the skill says it is for, in whatever words; each skill has a switch for that. Write, edit, rename and delete them under Settings > Skills, with further text files when the instructions need them. The **Store** there searches the public directory [skills.sh](https://skills.sh) by meaning, or reads a public GitHub repository whose link you paste, and shows all of a skill's text before you add it. Your skills stay on the phone. A model that cannot call tools uses only those you call by name.
+- **Voice typing.** Press the microphone in a prompt and speak: the text appears while you talk, and you can change it before you send it. It is turned into text on the phone by [TinyASR](https://github.com/dkaraush/tinyasr); the sound is neither stored nor sent, and it works without a connection. The first time you choose your languages, of about 30 MB each, downloaded from Hugging Face; some share a file. With two or more, the app finds out which one you speak. Hold the microphone down to change them, or open Voice typing in Settings. The prompts of OPD Studio have the same microphone.
+- **Changing itself.** Ask in any chat for a change to OPD Code. The model edits the app's own source, GitHub compiles and tests it, the phone signs the result, and an Install button puts it over the running app with everything in it kept. It needs push access to this repository and the key that signs the app; [docs/OWN_CODE.md](docs/OWN_CODE.md) has the set-up, which also works for a fork.
 - **Running.** Python 3 (with numpy, pandas, matplotlib and many other packages) and JavaScript (with npm packages that work in a browser) run in a closed sandbox on the phone, for you in the Run tab and for the model while it works. Python is a download of about 12 MB the first time. Other languages are written and exported, not run.
 - **Design.** 29 design systems, 21 templates, from landing pages to slide decks, posters, motion titles and live 3D scenes, and 11 craft guides from [Open Design](https://github.com/nexu-io/open-design), chosen by licence. Templates and projects are shown as pictures of the page, and design systems as a small specimen of their colours. The ones named after a company are aesthetic inspiration, not official or affiliated.
 - **Next steps.** After each answer the app offers a few requests in two words, such as "Refine the design" or "Perfect it on phones". A tap writes the request; you can change it before you send it.
+- **Copying.** Every message, answer and list of steps has a copy button. The button at the top selects the whole chat, where you can untick parts before you copy, and the project menu copies all of it in one go.
 - **Yours.** Pin, rename and duplicate projects, and look at a page full screen. Import a project as a zip; save or share it as a zip or one file at a time.
 
 ```sh
@@ -137,6 +178,8 @@ adb install -r coder/build/outputs/apk/debug/coder-debug.apk
 - JDK 21
 - Android SDK with platform 36 and build-tools (`compileSdk`/`targetSdk` 36, `minSdk` 29)
 - Gradle 9.9.4 through the wrapper; AGP 9.5.2, Kotlin 2.4.21, Compose BOM 2026.06.01
+- For `gh` in the APK: Go 1.21 or newer and an Android NDK, for `tools/gh/build.sh`
+- For voice typing in the APK: [rustup](https://rustup.rs) and an Android NDK, for `tools/tinyasr/build.sh`
 
 **Gateway host**
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
@@ -189,8 +232,14 @@ opdgw pair --url https://192.0.2.10:8790
 ## Building and testing
 
 ```sh
+tools/gh/build.sh                          # GitHub's command line tool, from its published source; once
+tools/tinyasr/build.sh                     # the speech recognition, from its published source; once
 ./gradlew :app:assembleDebug :app:assembleRelease :coder:assembleDebug :coder:assembleRelease testDebugUnitTest lintDebug
 ```
+
+`tools/gh/build.sh` builds one fixed version of [GitHub CLI](https://github.com/cli/cli) and checks the source against a checksum. Add `x86_64` to its arguments to have `gh` in a debug build on an emulator. A debug build without it works, and signs in to GitHub with a token. A release build stops without it, unless you pass `-Popd.gh=off`.
+
+`tools/tinyasr/build.sh` does the same for voice typing, from one fixed commit of TinyASR, and also takes `x86_64`. A debug build without it has no microphone in the prompts. A release build stops without it, unless you pass `-Popd.voice=off`. `tools/tinyasr/packs.py` writes the list of languages.
 
 `assembleRelease` runs R8 code shrinking and produces `app-release-unsigned.apk` unless a `keystore.properties` exists at the repository root:
 
@@ -240,14 +289,14 @@ A headless daemon exports `html`, `zip` and an existing `mp4`; `pdf`, `pptx` and
 
 ### Disclosure
 
-An asset is synthetic when it came from a generative model, was composed from one, or was rendered from one. Uploading or sharing a synthetic asset requires an explicit acknowledgement of the platform's AI-generated step, in the app and again at the gateway. The gateway records the acknowledgement; it never sets a platform field on your behalf and never reports an upload as published.
+An asset is synthetic when it came from a generative model, was composed from one, or was rendered from one. Uploading or sharing a synthetic asset requires an explicit acknowledgement of the platform's AI-generated step, in the app and again at the gateway. The gateway records the acknowledgement; it never sets a platform field on your behalf and never reports an upload as published. **Publish** in Library follows the same rule on the phone: it sends nothing before the acknowledgement, and then does set the platform's AI label where the platform's interface has one. A commit to GitHub carries "Made with AI" in its message.
 
 ### Security
 
 - Loopback bind by default; a LAN bind is an explicit choice and comes with TLS.
 - One token per device: 32 random bytes, stored only as a SHA-256 hash, compared in constant time.
 - The app pins the gateway's leaf certificate from the pairing QR, never follows redirects, and allows cleartext only to loopback.
-- Every device token and Open Design key is AES-GCM sealed on its own by an Android Keystore key.
+- Every device token and Open Design key is AES-GCM sealed on its own by an Android Keystore key. The sign-ins to other services are sealed the same way, under a key of their own, and each goes to its own service only.
 - Bodies, uploads and streams are size-capped; asset and preview paths are traversal-proofed.
 
 Please report a vulnerability privately, not in a public issue: see [`SECURITY.md`](SECURITY.md) for the process and the threat model.
@@ -287,7 +336,9 @@ successful Open Design Cloud render (the account has no credits and no image ent
 
 - Video, image and audio generation are paid; the account's tier decides which models answer. The gateway stops at the first refusal instead of falling back to another model, and keeps what the provider said: `error.code` is `quota_exceeded` for a payment refusal and `job_failed` otherwise, and `error.detail` carries `providerCode`, `providerMessage` and `requiredCredits` when the provider states an amount. An empty media wallet therefore reads `quota_exceeded` with `detail.providerCode: "insufficient_balance"` and the credits it wanted, not a bare "job failed". Text models and the paid cap are independent of that balance.
 - The Open Design Cloud (Vela) models need a funded workspace wallet and an entitled image tier: an empty wallet answers HTTP `402` `quota_exceeded` carrying the daemon's own `insufficient_balance` message, and a model the account may not use surfaces `tier_request_kind_not_entitled`.
-- Platform uploads are dry-run by default. Vimeo has a native upload client; the other platforms go through a browser surface or the Android share sheet. Pornhub has no upload API.
+- Uploads through the gateway are dry-run by default. Vimeo has a native upload client there; the other platforms go through a browser surface or the Android share sheet. Pornhub has no upload API.
+- **Publish** on the phone, GitHub and Google Drive are built from each service's public documentation and tested against a pretend server. No upload has been made to a real account yet. Spotify and Threads are left out: the first has no upload interface, and the second needs the file on a public web address.
+- The iPhone apps have no `gh`, because iOS lets no app start another program; GitHub is connected with a token there.
 - Open Design's `pdf`, `pptx` and `image` exports need its desktop runtime.
 - With a gateway, a job can be cancelled in the app, which stops waiting for it; the gateway does not cancel the provider task.
 - Brand, font and template licences for anything taken from the Open Design catalogues are not reviewed by this project.
@@ -299,7 +350,7 @@ successful Open Design Cloud render (the account has no credits and no image ent
 
 ## Licences
 
-The app's **Settings → Licences** screen lists every bundled component family with its licence and project page. The app ships Apache-2.0 AndroidX, Compose, Media3, Coil, OkHttp, kotlinx and ZXing components, with three exceptions: the Checker Framework qualifiers are MIT, the Protocol Buffers runtime shaded into AndroidX DataStore is BSD-3-Clause, and the bundled fonts (JetBrains Mono Nerd Font Mono NL, Bricolage Grotesque and Instrument Sans) are OFL-1.1. One asset travels with it from a dependency — the Public Suffix List from OkHttp; both builds also carry Media3 UI's Roboto numerals, which the release build stores under an optimized resource name.
+The app's **Settings → Licences** screen lists every bundled component family with its licence and project page. The app ships Apache-2.0 AndroidX, Compose, Media3, Coil, OkHttp, kotlinx and ZXing components, with these exceptions: the Checker Framework qualifiers are MIT, the Protocol Buffers runtime shaded into AndroidX DataStore is BSD-3-Clause, and the bundled fonts (JetBrains Mono Nerd Font Mono NL, Bricolage Grotesque and Instrument Sans) are OFL-1.1. Both apps also carry GitHub CLI, built from its published source (MIT), with the Go libraries in it; the app shows all their licence texts from `assets/gh-licences.txt`. One asset travels with it from a dependency — the Public Suffix List from OkHttp; both builds also carry Media3 UI's Roboto numerals, which the release build stores under an optimized resource name.
 
 The gateway is a separate program and resolves Starlette, uvicorn, httpx, cryptography, segno and python-multipart with their transitive dependencies (BSD, MIT and Apache-2.0, plus `certifi` under MPL-2.0 and `cffi` under MIT-0), and the separate `trndsttr-media` checkout (MIT), which is not vendored. `NOTICE` lists every component, the gateway packages and the full licence texts. Open Design is Apache-2.0 and runs as a separate daemon; nothing from it is bundled in the APK. Generated media and third-party design assets carry their own terms.
 

@@ -14,6 +14,7 @@ import com.opdapk.core.network.cloud.AndroidMediaInspector
 import com.opdapk.core.network.cloud.CloudEndpoints
 import com.opdapk.core.network.cloud.CloudGateway
 import com.opdapk.core.network.cloud.CloudStore
+import com.opdapk.core.voice.Voice
 import com.opdapk.work.GenerationService
 import java.io.File
 import okhttp3.Call
@@ -29,6 +30,8 @@ class OpdApplication : Application() {
             cloud = cloudConnection(),
         )
     }
+
+    val voice: Voice? by lazy { Voice.on(this) }
 
     /**
      * Open Design Cloud without a gateway. The store is one per process, because a generation that

@@ -17,6 +17,7 @@ import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.reasoning
 import com.opdcode.engine.text
 import com.opdcode.engine.usage
+import com.opdcode.engine.provider.Effort
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -147,5 +148,22 @@ class AnthropicProtocolTest {
         assertEquals("/v1/messages", request.url.encodedPath)
         assertEquals("2023-06-01", request.headers["anthropic-version"])
         assertFalse("cache_control" in request.json().obj!!)
+    }
+
+    @Test fun `an effort goes out as the model lists it, also through a gateway`() {
+        provider.answer(200, """{"data":[{"id":"claude-a","capabilities":{"effort":{"supported":true,"low":{"supported":true},"high":{"supported":true},"max":{"supported":false}}}}]}""")
+        val model = kotlinx.coroutines.runBlocking { provider.client.models(target) }.single()
+        provider.next()
+        fun sent(to: com.opdcode.engine.provider.Target, model: ModelInfo, effort: Effort?): String? {
+            provider.stream("""{"type":"message_stop"}""")
+            provider.chat(to, ask("hi", model).copy(effort = effort))
+            return provider.next().json().at("output_config", "effort").text
+        }
+        assertEquals("high", sent(target, model, Effort.HIGH))
+        assertNull(sent(target, model, Effort.MAX))
+        assertNull(sent(target, model, null))
+        val claude = ModelInfo("claude-opus-5.6")
+        assertEquals("max", sent(provider.target("open-design").forModel(claude), claude, Effort.MAX))
+        assertEquals("max", sent(provider.target("custom-anthropic"), claude, Effort.MAX))
     }
 }

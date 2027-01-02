@@ -29,8 +29,12 @@ data class Quirks(
     val reportsCost: Boolean = false,
     /** Mark what a gateway should cache for Claude models. Anthropic's own API does it by itself. */
     val cacheMarks: Boolean = false,
-    /** Chat Completions takes `reasoning_effort` with low, high and max. */
+    /** Requests can carry an effort level, in the way each format documents it. */
     val effort: Boolean = false,
+    /** Every reasoning model takes low, high and max in Chat Completions, also one the list says nothing more about. */
+    val effortWhenReasoning: Boolean = false,
+    /** DeepSeek and Nemotron models read the effort from `chat_template_kwargs`, as NVIDIA's own examples send it. */
+    val effortInTemplate: Boolean = false,
 )
 
 /** How a provider lets a key read its own usage. Every way here is documented or used by the provider's own tools. */
@@ -78,7 +82,7 @@ object Presets {
             accountUrl = "https://pass.omp.sh",
             note = "One pass for Claude, GPT, Gemini and DeepSeek models. Create a personal key that starts with sk-omp- in Stencil Cloud. " +
                 "Some models may be kept for the omp command line; the app tells you when one is.",
-            quirks = Quirks(echo = ReasoningEcho.CONTENT, cacheMarks = true),
+            quirks = Quirks(echo = ReasoningEcho.CONTENT, cacheMarks = true, effort = true),
             usage = UsageSource.OMP_PASS, keyPrefixes = listOf("sk-omp-"), envNames = listOf("STENCIL_API_KEY", "OMP_PASS_API_KEY"),
             wire = ::nativeWire,
         ),
@@ -88,7 +92,7 @@ object Presets {
             keysUrl = "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys",
             accountUrl = "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway",
             note = "AI Gateway and Token Pass use the same key. Token Pass pays for its featured models first.",
-            quirks = Quirks(echo = ReasoningEcho.DETAILS, keyCheckPath = "credits", reportsCost = true, cacheMarks = true),
+            quirks = Quirks(echo = ReasoningEcho.DETAILS, keyCheckPath = "credits", reportsCost = true, cacheMarks = true, effort = true),
             usage = UsageSource.VERCEL, keyPrefixes = listOf("vck_"), envNames = listOf("AI_GATEWAY_API_KEY", "VERCEL_AI_GATEWAY_API_KEY"),
             wire = ::nativeWire,
         ),
@@ -98,7 +102,7 @@ object Presets {
             keysUrl = "https://open-design.ai/cloud/dashboard",
             accountUrl = "https://open-design.ai/cloud/dashboard",
             note = "Text models from many companies on one Open Design key. Larger models need credit in the workspace's API wallet.",
-            quirks = Quirks(echo = ReasoningEcho.CONTENT, reportsCost = true, cacheMarks = true, effort = true),
+            quirks = Quirks(echo = ReasoningEcho.CONTENT, reportsCost = true, cacheMarks = true, effort = true, effortWhenReasoning = true),
             usage = UsageSource.OPEN_DESIGN, keyPrefixes = listOf("sk-amr-"), envNames = listOf("OPEN_DESIGN_API_KEY", "AMR_API_KEY", "VELA_API_KEY"),
             wire = ::nativeWire,
         ),
@@ -106,18 +110,21 @@ object Presets {
             id = "anthropic", name = "Anthropic", protocol = Protocol.ANTHROPIC,
             baseUrl = "https://api.anthropic.com",
             keysUrl = "https://platform.claude.com/docs/en/get-api-key",
+            quirks = Quirks(effort = true),
             accountUrl = "https://platform.claude.com/usage", keyPrefixes = listOf("sk-ant-"), envNames = listOf("ANTHROPIC_API_KEY"),
         ),
         Preset(
             id = "openai", name = "OpenAI", protocol = Protocol.RESPONSES,
             baseUrl = "https://api.openai.com/v1",
             keysUrl = "https://platform.openai.com/api-keys",
+            quirks = Quirks(effort = true),
             accountUrl = "https://platform.openai.com/usage", keyPrefixes = listOf("sk-proj-", "sk-svcacct-", "sk-admin-"), envNames = listOf("OPENAI_API_KEY"),
         ),
         Preset(
             id = "gemini", name = "Google Gemini", protocol = Protocol.GEMINI,
             baseUrl = "https://generativelanguage.googleapis.com/v1beta",
             keysUrl = "https://aistudio.google.com/apikey",
+            quirks = Quirks(effort = true),
             accountUrl = "https://aistudio.google.com/usage", keyPrefixes = listOf("AIza"), envNames = listOf("GEMINI_API_KEY", "GOOGLE_API_KEY"),
         ),
         Preset(
@@ -125,13 +132,14 @@ object Presets {
             baseUrl = "https://openrouter.ai/api/v1",
             keysUrl = "https://openrouter.ai/keys",
             note = "One key for models from many companies.",
-            quirks = Quirks(reportsCost = true, echo = ReasoningEcho.DETAILS, keyCheckPath = "key"),
+            quirks = Quirks(reportsCost = true, echo = ReasoningEcho.DETAILS, keyCheckPath = "key", effort = true),
             usage = UsageSource.OPENROUTER, accountUrl = "https://openrouter.ai/activity", keyPrefixes = listOf("sk-or-"), envNames = listOf("OPENROUTER_API_KEY"),
         ),
         Preset(
             id = "xai", name = "xAI", protocol = Protocol.CHAT,
             baseUrl = "https://api.grok.com/v1",
             keysUrl = "https://console.x.ai",
+            quirks = Quirks(effort = true),
             note = "The current official docs use api.grok.com. Many guides still say api.x.ai; " +
                 "change the address if your key only works there.",
             accountUrl = "https://console.x.ai", keyPrefixes = listOf("xai-"), envNames = listOf("XAI_API_KEY"),
@@ -140,7 +148,7 @@ object Presets {
             id = "deepseek", name = "DeepSeek", protocol = Protocol.CHAT,
             baseUrl = "https://api.deepseek.com",
             keysUrl = "https://platform.deepseek.com",
-            quirks = Quirks(echo = ReasoningEcho.CONTENT, outputLimitField = "max_tokens", effort = true),
+            quirks = Quirks(echo = ReasoningEcho.CONTENT, outputLimitField = "max_tokens", effort = true, effortWhenReasoning = true),
             usage = UsageSource.DEEPSEEK, accountUrl = "https://platform.deepseek.com/usage", envNames = listOf("DEEPSEEK_API_KEY"),
         ),
         Preset(
@@ -148,20 +156,21 @@ object Presets {
             baseUrl = "https://api.mistral.ai/v1",
             keysUrl = "https://console.mistral.ai/api-keys",
             // Usage arrives in the last chunk without asking, and unknown fields are refused.
-            quirks = Quirks(streamUsage = false),
+            quirks = Quirks(streamUsage = false, effort = true),
             usage = UsageSource.MISTRAL, accountUrl = "https://console.mistral.ai/usage", envNames = listOf("MISTRAL_API_KEY"),
         ),
         Preset(
             id = "groq", name = "Groq", protocol = Protocol.CHAT,
             baseUrl = "https://api.groq.com/openai/v1",
             keysUrl = "https://console.groq.com/keys",
+            quirks = Quirks(effort = true),
             accountUrl = "https://console.groq.com/dashboard/usage", keyPrefixes = listOf("gsk_"), envNames = listOf("GROQ_API_KEY"),
         ),
         Preset(
             id = "moonshot", name = "Moonshot (Kimi)", protocol = Protocol.CHAT,
             baseUrl = "https://api.moonshot.ai/v1",
             keysUrl = "https://platform.kimi.ai/console/api-keys",
-            quirks = Quirks(echo = ReasoningEcho.CONTENT, outputLimitField = "max_completion_tokens"),
+            quirks = Quirks(echo = ReasoningEcho.CONTENT, outputLimitField = "max_completion_tokens", effort = true),
             usage = UsageSource.MOONSHOT, accountUrl = "https://platform.kimi.ai/console", envNames = listOf("MOONSHOT_API_KEY", "KIMI_API_KEY"),
         ),
         Preset(
@@ -170,7 +179,7 @@ object Presets {
             keysUrl = "https://z.ai/manage-apikey/apikey-list",
             note = "Pay as you go. For a GLM Coding Plan choose Z.ai Coding Plan instead. " +
                 "Z.ai does not document a model list; if none loads, type the model name from its docs.",
-            quirks = Quirks(echo = ReasoningEcho.CONTENT, toolFlags = listOf("tool_stream")),
+            quirks = Quirks(echo = ReasoningEcho.CONTENT, toolFlags = listOf("tool_stream"), effort = true),
             fallbackModels = listOf("glm-5.2", "glm-5.1", "glm-5", "glm-4.7", "glm-4.6"),
             accountUrl = "https://z.ai/manage-apikey/billing", envNames = listOf("ZAI_API_KEY", "ZHIPU_API_KEY"),
         ),
@@ -178,7 +187,7 @@ object Presets {
             id = "zai-coding", name = "Z.ai Coding Plan", protocol = Protocol.CHAT,
             baseUrl = "https://api.z.ai/api/coding/paas/v4",
             keysUrl = "https://z.ai/manage-apikey/apikey-list",
-            quirks = Quirks(echo = ReasoningEcho.CONTENT, toolFlags = listOf("tool_stream")),
+            quirks = Quirks(echo = ReasoningEcho.CONTENT, toolFlags = listOf("tool_stream"), effort = true),
             fallbackModels = listOf("glm-5.3-flash", "glm-5.3", "glm-5.2"),
             usage = UsageSource.ZAI_CODING, accountUrl = "https://z.ai/manage-apikey/subscription",
         ),
@@ -190,13 +199,14 @@ object Presets {
                 Protocol.GEMINI to "https://opencode.ai/inference/go/google/v1beta",
             ),
             keysUrl = "https://opencode.ai/auth",
-            quirks = Quirks(echo = ReasoningEcho.CONTENT),
+            quirks = Quirks(echo = ReasoningEcho.CONTENT, effort = true),
             usage = UsageSource.OPENCODE_GO, accountUrl = "https://opencode.ai/auth", envNames = listOf("OPENCODE_API_KEY"),
         ),
         Preset(
             id = "minimax", name = "MiniMax Token Plan", protocol = Protocol.ANTHROPIC,
             baseUrl = "https://api.minimax.io/anthropic",
             keysUrl = "https://platform.minimax.io/subscribe/token-plan",
+            quirks = Quirks(effort = true),
             fallbackModels = listOf("MiniMax-M4", "MiniMax-M3.1-Flash"),
             usage = UsageSource.MINIMAX, accountUrl = "https://platform.minimax.io/subscribe/token-plan",
             keyPrefixes = listOf("sk-cp-"), envNames = listOf("MINIMAX_API_KEY", "MINIMAX_CODE_API_KEY"),
@@ -205,18 +215,21 @@ object Presets {
             id = "together", name = "Together AI", protocol = Protocol.CHAT,
             baseUrl = "https://api.together.ai/v1",
             keysUrl = "https://api.together.ai/settings/projects/~current/api-keys",
+            quirks = Quirks(effort = true),
             accountUrl = "https://api.together.ai/settings/billing", keyPrefixes = listOf("tgp_"), envNames = listOf("TOGETHER_API_KEY"),
         ),
         Preset(
             id = "huggingface", name = "Hugging Face", protocol = Protocol.CHAT,
             baseUrl = "https://router.huggingface.co/v1",
             keysUrl = "https://huggingface.co/settings/tokens",
+            quirks = Quirks(effort = true),
             accountUrl = "https://huggingface.co/settings/billing", keyPrefixes = listOf("hf_"), envNames = listOf("HF_TOKEN", "HUGGINGFACE_API_KEY"),
         ),
         Preset(
             id = "nvidia", name = "NVIDIA", protocol = Protocol.CHAT,
             baseUrl = "https://integrate.api.nvidia.com/v1",
             keysUrl = "https://build.nvidia.com",
+            quirks = Quirks(effort = true, effortInTemplate = true),
             accountUrl = "https://build.nvidia.com", keyPrefixes = listOf("nvapi-"), envNames = listOf("NVIDIA_API_KEY"),
         ),
         Preset(
@@ -225,7 +238,7 @@ object Presets {
             note = "Type the address of the computer that runs Ollama. It must listen on the network: " +
                 "start it with OLLAMA_HOST=0.0.0.0. How much it can read is the server's own num_ctx setting.",
             needsKey = false, customAddress = true,
-            quirks = Quirks(addV1 = true, ollamaDetails = true),
+            quirks = Quirks(addV1 = true, ollamaDetails = true, effort = true),
         ),
         Preset(
             id = "custom-openai", name = "Other (OpenAI-compatible)", protocol = Protocol.CHAT,
@@ -233,13 +246,14 @@ object Presets {
             note = "Any server with /chat/completions: vLLM, LM Studio, llama.cpp or a hosted one. " +
                 "Plain http:// works only for addresses on your own network.",
             needsKey = false, customAddress = true,
-            quirks = Quirks(addV1 = true, echo = ReasoningEcho.CONTENT),
+            quirks = Quirks(addV1 = true, echo = ReasoningEcho.CONTENT, effort = true),
         ),
         Preset(
             id = "custom-anthropic", name = "Other (Anthropic-compatible)", protocol = Protocol.ANTHROPIC,
             baseUrl = "",
             note = "Any server with /v1/messages. Plain http:// works only for addresses on your own network.",
             needsKey = false, customAddress = true,
+            quirks = Quirks(effort = true),
         ),
     )
 

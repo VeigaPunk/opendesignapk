@@ -36,6 +36,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import com.opdapk.core.connect.ui.rememberToolLicences
+import com.opdapk.core.connect.ui.toolLicences
 import com.opdapk.core.designsystem.components.OpdCard
 import com.opdapk.core.designsystem.components.opdTopBarColors
 import com.opdapk.core.designsystem.components.opdTopBarExpandedHeight
@@ -53,6 +55,8 @@ fun LicensesScreen(onBack: () -> Unit) {
     var refusedEntry by rememberSaveable { mutableStateOf<String?>(null) }
     val grouped = remember { Licenses.entries.groupBy { it.group } }
     val listState = rememberLazyListState()
+    val tool = rememberToolLicences()
+    var toolOpen by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -129,6 +133,7 @@ fun LicensesScreen(onBack: () -> Unit) {
             items(Licenses.licenceTexts, key = { "text-${it.assetPath}" }) { text ->
                 LicenceTextCard(text)
             }
+            toolLicences(tool, toolOpen) { toolOpen = !toolOpen }
         }
     }
 }

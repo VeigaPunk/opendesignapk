@@ -171,7 +171,7 @@ private fun GatewayOption(onScan: () -> Unit, onManual: () -> Unit) {
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                text = "Pair with it to run design projects, make covers and publish too. Your provider keys stay on " +
+                text = "Pair with it to run design projects, make covers and fit videos to each platform. Your provider keys stay on " +
                     "that computer.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

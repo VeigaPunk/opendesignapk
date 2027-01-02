@@ -18,9 +18,11 @@ import com.opdcode.engine.net.arr
 import com.opdcode.engine.net.at
 import com.opdcode.engine.net.text
 import com.opdcode.engine.provider.Protocol
+import com.opdcode.engine.skills.Skill
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -98,6 +100,29 @@ class ProjectSessionTest {
         waitFor { answers().none { it.id == turn.id && it.version != null } }
     }
 
+    @Test fun `the model searches with the omp pass from Keys, while it is switched on`() {
+        graph.keys.save(KeyDraft(null, "omp-pass", "", Protocol.CHAT, provider.server.url("/pass/v1").toString(), "sk-omp-0123456789ab"))
+        provider.stream("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"s","function":{"name":"web_search","arguments":"{\"queries\":[\"kotlin release\"]}"}}]},"finish_reason":"tool_calls"}]}""")
+        provider.answer(200, """{"results":[{"url":"https://kotlinlang.org","title":"Kotlin","excerpts":["2.5.0 is out"]}]}""")
+        reply("It is 2.5.0")
+        session.send("Which Kotlin is newest?")
+        assertNull(settled().pause)
+        fun tools() = provider.next().json().at("tools").arr!!.map { it.at("function", "name").text }
+        assertTrue("web_search" in tools())
+        val asked = provider.next()
+        assertEquals("/pass/v1/search", asked.url.encodedPath)
+        assertEquals("Bearer sk-omp-0123456789ab", asked.headers["Authorization"])
+        val told = provider.next().json().at("messages").arr!!.last()
+        assertEquals("tool", told.at("role").text)
+        assertTrue("2.5.0 is out" in told.at("content").text!!)
+
+        graph.settings.update { it.copy(webSearch = false) }
+        reply("Hello")
+        session.send("Hi")
+        settled()
+        assertFalse("web_search" in tools())
+    }
+
     @Test fun `a rejected key pauses with the way to fix it and the request can go on`() {
         provider.answer(401, "{}")
         session.send("Build")
@@ -168,5 +193,49 @@ class ProjectSessionTest {
 
     private companion object {
         val testCipher = testCipher()
+    }
+
+    private fun JsonElement.tools() = at("tools").arr!!.map { it.at("function", "name").text }.toSet()
+
+    @Test fun `only the app's own source can build the app, and it says what is missing`() {
+        graph.projects.update(session.projectId) { it.copy(own = true) }
+        provider.stream("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"update_app","arguments":"{\"message\":\"Bigger text\"}"}}]},"finish_reason":"tool_calls"}]}""")
+        reply("You have to connect GitHub first")
+        session.send("Make the text bigger")
+        assertNull(settled().pause)
+        val asked = provider.next().json()
+        assertTrue("update_app" in asked.tools() && "change_this_app" !in asked.tools())
+        assertTrue("the prompt says what this project is", "OPD Code" in asked.at("messages").arr!!.first().at("content").text!!)
+        val result = provider.next().json().at("messages").arr!!.last().at("content").text!!
+        assertTrue(result, "GitHub" in result)
+    }
+
+    @Test fun `any other chat can only pass a change of the app on`() {
+        reply("Hello")
+        session.send("Hi")
+        settled()
+        val tools = provider.next().json().tools()
+        assertTrue("change_this_app" in tools && "update_app" !in tools)
+    }
+
+    @Test fun `a skill is used when it is called by name, and when the model picks it`() {
+        graph.skills.save(Skill("menu-page", "Use for anything that lists food", "Sort by price."))
+        reply("Ready")
+        session.send("/menu-page for my bakery")
+        settled()
+        val first = provider.next().json()
+        val sent = first.at("messages").arr!!.last().at("content").text!!
+        assertTrue(sent.startsWith("/menu-page for my bakery") && "Sort by price." in sent)
+        assertEquals("the chat shows only what was typed", "/menu-page for my bakery", (session.chat.value!!.turns.first() as Turn.User).text)
+        val tool = first.at("tools").arr!!.single { it.at("function", "name").text == "use_skill" }
+        assertTrue("menu-page: Use for anything that lists food" in tool.at("function", "description").text!!)
+
+        provider.stream("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"s","function":{"name":"use_skill","arguments":${JsonPrimitive(json("name" to "menu-page"))}}}]},"finish_reason":"tool_calls"}]}""")
+        reply("Done")
+        session.send("Show what we bake")
+        settled()
+        assertEquals("Used the skill menu-page", answers().flatMap { it.calls }.single().summary)
+        provider.next()
+        assertTrue("Sort by price." in provider.next().json().at("messages").arr!!.last().at("content").text!!)
     }
 }

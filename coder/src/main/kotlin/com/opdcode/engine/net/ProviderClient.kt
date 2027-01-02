@@ -64,7 +64,7 @@ class ProviderClient(private val http: OkHttpClient = providerHttpClient()) {
                 call.execute().use { response ->
                     target.keyId?.let { id -> LimitHeaders.read(response.headers).takeIf { it.isNotEmpty() }?.let { onLimits(id, it) } }
                     if (!response.isSuccessful) {
-                        emit(ChatEvent.Failed(failure(response, target)))
+                        emit(ChatEvent.Failed(failure(response, target.secret)))
                     } else {
                         val reader = protocol.reader(target)
                         val source = response.body.source()
@@ -134,10 +134,16 @@ class ProviderClient(private val http: OkHttpClient = providerHttpClient()) {
         return model.copy(
             contextTokens = trained,
             tools = "tools" in abilities, vision = "vision" in abilities, reasoning = "thinking" in abilities,
+            // A model that can only be switched on and off lists true and false here.
+            efforts = body.at("thinking", "values").arr?.mapNotNull { it.text?.takeIf { name -> name != "true" && name != "false" } },
         )
     }
 
-    private suspend fun json(request: Request, target: Target): JsonElement {
+    private suspend fun json(request: Request, target: Target): JsonElement =
+        parseJson(text(request, target.secret)) ?: throw ApiException(ApiError(ErrorKind.UNEXPECTED, status = 200))
+
+    /** The body of a successful answer. [secret] is what the request carries, to keep it out of an error's words. */
+    internal suspend fun text(request: Request, secret: String): String {
         val response = try {
             http.newCall(request).await()
         } catch (e: IOException) {
@@ -145,24 +151,23 @@ class ProviderClient(private val http: OkHttpClient = providerHttpClient()) {
         }
         return withContext(Dispatchers.IO) {
             response.use {
-                if (!it.isSuccessful) throw ApiException(failure(it, target))
-                val body = try {
+                if (!it.isSuccessful) throw ApiException(failure(it, secret))
+                try {
                     it.body.string()
                 } catch (e: IOException) {
                     throw ApiException(errorFrom(e))
                 }
-                parseJson(body) ?: throw ApiException(ApiError(ErrorKind.UNEXPECTED, status = it.code))
             }
         }
     }
 
-    private fun failure(response: Response, target: Target): ApiError {
+    private fun failure(response: Response, secret: String): ApiError {
         if (response.isRedirect) {
             val host = response.header("Location")?.let { response.request.url.resolve(it)?.host }
             return ApiError(ErrorKind.REDIRECT, host?.let { "it redirects to $it" }.orEmpty(), response.code)
         }
         val body = runCatching { response.peekBody(MAX_ERROR_BYTES).string() }.getOrDefault("")
-        return errorFromResponse(response.code, body, response.header("Retry-After"), target.secret)
+        return errorFromResponse(response.code, body, response.header("Retry-After"), secret)
     }
 
     companion object {

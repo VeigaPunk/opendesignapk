@@ -158,6 +158,21 @@ class LicensesTest {
         }
     }
 
+    /** The tool is built from source by a script, so no resolved module tells its version. */
+    @Test
+    fun theRowOfGitHubsToolNamesTheVersionThatIsBuilt() {
+        val built = File("../tools/gh/build.sh").readLines().single { it.startsWith("VERSION=") }.substringAfter('=')
+        assertEquals(built, Licenses.entries.single { it.name == "GitHub CLI" }.version)
+    }
+
+    @Test
+    fun theRowsOfTheSpeechRecognitionNameWhatIsBuilt() {
+        val script = File("../tools/tinyasr/build.sh").readLines()
+        fun built(name: String) = script.single { it.startsWith("$name=") }.substringAfter('=')
+        assertEquals(built("COMMIT").take(12), Licenses.entries.single { it.name == "TinyASR" }.version)
+        assertEquals(built("RUST"), Licenses.entries.single { it.name == "Rust standard library" }.version)
+    }
+
     @Test
     fun theListStaysGroupedForTheScreen() {
         val groups = Licenses.entries.map { it.group }

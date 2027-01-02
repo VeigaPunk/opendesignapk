@@ -1,33 +1,33 @@
 {
-  "tag": "v0.4.0",
-  "title": "OPD Code 0.4.0 and OPD Studio 0.3.2",
-  "notes": "OPD Code installs over the version you have and keeps your keys, projects and chats.\n\n## OPD Code 0.4.0\n\n- **Effort.** A new chip next to the model sets how long it thinks: Low, High or Max, or the model's own default. Max lets the model think for as long as it wants, which can use more tokens. Some models, such as Kimi K3.2 Flash, already work close to that when nothing is set.\n- It appears for the reasoning models of Open Design and for DeepSeek, and is remembered for each model.\n- Nothing changes until you choose a level: requests then stay exactly as they were in 0.3.1.\n\n## OPD Studio\n\nOPD Studio stays at 0.3.2 for Android and 0.3.1 for iPhone. The files are here again so that this page has every download.\n\n## iPhone\n\n`opd-code-0.4.0.ipa` and `opd-studio-0.3.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They were tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `opd-code-0.4.0.apk`: `485db2981af9a81c595a58f6f805346620b6b220b77c71f97cac06f0bbf5456f`\n- `opd-studio-0.3.2-release.apk`: `0f2a0de85a53669598abac5f8a9ce4c63067418350d6f682e0bc355ec31b40d2`\n- `opd-code-0.4.0.ipa`: `59784af91c82f44a9d5d429d4988b6d41e014b15f425541fa26f9cf09c9bdb4e`\n- `opd-studio-0.3.1.ipa`: `275c3cbde95de289b1d29da619af6081f8b9e823f70cfd2cad22a0168fc71507`\n",
+  "tag": "v0.6.7",
+  "title": "OPD Code 0.6.7 and OPD Studio 0.5.1",
+  "notes": "OPD Code 0.6.7 installs over the version you have and keeps your keys, projects and chats. OPD Studio is unchanged at 0.5.1.\n\n## The app can change itself, in OPD Code 0.6.7\n\nAsk in any chat for a change to OPD Code. The model edits the app's own source on a branch of its own, GitHub compiles and tests it, the phone signs the result, and an **Install** button puts the new version over the running one.\n\n- **Who can use it.** It needs an account that may push to this repository and the key that signs the app, so as it is only its owner can. To do the same with your own copy, fork the repository and follow [the guide](https://github.com/VeigaPunk/opendesignapk/blob/main/docs/OWN_CODE.md).\n- **Set-up.** Settings, **Change this app**: connect GitHub and add the signing key once. The key stays in the phone's secure storage and never goes to GitHub.\n- **You decide.** Nothing is installed until you press Install and answer Android's question. With **Always allow everything** on, which is the default, the model starts a build without asking first.\n- **The way back.** If a change breaks the app, install the official APK over it. Your data stays, unless the change itself damaged it.\n\n**What was tested.** On an Android emulator the signed build installed over 0.6.6 and opened. An earlier test build went through the whole loop there, with a pretend model and a pretend GitHub, and updated itself with its keys, sign-in and projects kept. The build on GitHub was run for real. The whole loop was not yet tried with a real model or on a real phone.\n\n## iPhone\n\n`opd-code-0.6.6.ipa` and `opd-studio-0.5.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later, and the same files as in the last release. iOS does not let an app install apps, so there is no 0.6.7 for the iPhone. They have no voice typing yet. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They passed their tests on the iPhone simulator and were not yet tried on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.7.apk`: `529051b22107d9e55628e64569b897d258c44be451e2f8ed305c5e0f635fd290`\n- `opd-studio-0.5.1-release.apk`: `5892d92b1cff6f77f9535bd3f411f79edbb1ae2f0e1e2a8804df4ccf694631e6`\n- `opd-code-0.6.6.ipa`: `3d4bebbdfc2636f9180c3d999ec71ac2dca2a7b6dcb07a99743db590cabda946`\n- `opd-studio-0.5.1.ipa`: `a775acd94fd43ec17d43c50a87dda6a89f0effe877cd4d11b14afa0ab03ac879`\n",
   "files": [
     {
-      "name": "opd-studio-0.3.2-release.apk",
+      "name": "opd-studio-0.5.1-release.apk",
       "branch": "downloads",
-      "path": "opd-studio-0.3.2-release.apk",
-      "sha256": "0f2a0de85a53669598abac5f8a9ce4c63067418350d6f682e0bc355ec31b40d2"
+      "path": "opd-studio-0.5.1-release.apk",
+      "sha256": "5892d92b1cff6f77f9535bd3f411f79edbb1ae2f0e1e2a8804df4ccf694631e6"
     },
     {
-      "name": "opd-code-0.4.0.apk",
+      "name": "opd-code-0.6.7.apk",
       "branch": "downloads",
-      "path": "opd-code-0.4.0.apk",
-      "sha256": "485db2981af9a81c595a58f6f805346620b6b220b77c71f97cac06f0bbf5456f"
+      "path": "opd-code-0.6.7.apk",
+      "sha256": "529051b22107d9e55628e64569b897d258c44be451e2f8ed305c5e0f635fd290"
     }
   ],
   "ipas": [
     {
-      "run": 52979605172,
+      "run": 53272486281,
       "artifact": "opd-code-ipa",
-      "name": "opd-code-0.4.0.ipa",
-      "sha256": "59784af91c82f44a9d5d429d4988b6d41e014b15f425541fa26f9cf09c9bdb4e"
+      "name": "opd-code-0.6.6.ipa",
+      "sha256": "3d4bebbdfc2636f9180c3d999ec71ac2dca2a7b6dcb07a99743db590cabda946"
     },
     {
-      "run": 52835794381,
+      "run": 53253128609,
       "artifact": "opd-studio-ipa",
-      "name": "opd-studio-0.3.1.ipa",
-      "sha256": "275c3cbde95de289b1d29da619af6081f8b9e823f70cfd2cad22a0168fc71507"
+      "name": "opd-studio-0.5.1.ipa",
+      "sha256": "a775acd94fd43ec17d43c50a87dda6a89f0effe877cd4d11b14afa0ab03ac879"
     }
   ]
 }

@@ -26,14 +26,27 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.opdapk.core.connect.Service
 import com.opdcode.licenses.LicensesScreen
 import com.opdcode.ui.common.LocalGraph
 import com.opdcode.ui.common.LocalMessages
 import com.opdcode.ui.common.Messages
+import com.opdcode.ui.connect.ConnectionScreen
+import com.opdcode.ui.connect.ConnectionsScreen
+import com.opdcode.ui.connect.FromDriveScreen
+import com.opdcode.ui.connect.FromGitHubScreen
+import com.opdcode.ui.connect.PushScreen
+import com.opdcode.ui.connect.SaveToDriveScreen
 import com.opdcode.ui.keys.KeyEditScreen
 import com.opdcode.ui.keys.KeysScreen
+import com.opdcode.ui.own.OwnCodeScreen
 import com.opdcode.ui.projects.HomeScreen
 import com.opdcode.ui.settings.SettingsScreen
+import com.opdcode.ui.settings.VoiceScreen
+import com.opdcode.ui.settings.WebSearchScreen
+import com.opdcode.ui.skills.EditSkillScreen
+import com.opdcode.ui.skills.OfferScreen
+import com.opdcode.ui.skills.SkillsScreen
 import com.opdcode.ui.workspace.VersionsScreen
 import com.opdcode.ui.workspace.WorkspaceScreen
 import kotlinx.coroutines.launch
@@ -108,12 +121,32 @@ private fun Show(screen: Screen, navigator: Navigator) {
         Screen.Projects -> HomeScreen(
             onOpen = { navigator.open(Screen.Workspace(it)) }, onSettings = { navigator.open(Screen.Settings) },
             onKeys = { navigator.open(Screen.Keys) }, onAddKey = { navigator.open(Screen.EditKey(null)) },
+            onGitHub = { navigator.open(Screen.FromGitHub) }, onDrive = { navigator.open(Screen.FromDrive(null)) },
+            onSkills = { navigator.open(Screen.Skills) },
         )
         is Screen.Workspace -> WorkspaceScreen(screen.projectId, navigator)
         is Screen.Versions -> VersionsScreen(screen.projectId, back)
         Screen.Keys -> KeysScreen(onBack = back, onAdd = { navigator.open(Screen.EditKey(null)) }, onEdit = { navigator.open(Screen.EditKey(it)) })
         is Screen.EditKey -> KeyEditScreen(keyId = screen.keyId, firstRun = false, onBack = back, onSaved = back, onSkip = null)
-        Screen.Settings -> SettingsScreen(onBack = back, onKeys = { navigator.open(Screen.Keys) }, onLicences = { navigator.open(Screen.Licences) })
+        Screen.Settings -> SettingsScreen(
+            onBack = back, onKeys = { navigator.open(Screen.Keys) }, onConnections = { navigator.open(Screen.Connections) },
+            onSkills = { navigator.open(Screen.Skills) }, onWebSearch = { navigator.open(Screen.WebSearch) }, onVoice = { navigator.open(Screen.VoiceTyping) },
+            onOwnCode = { navigator.open(Screen.OwnCode) }, onLicences = { navigator.open(Screen.Licences) },
+        )
+        Screen.WebSearch -> WebSearchScreen(onBack = back, onAddPass = { navigator.open(Screen.EditKey(null)) })
+        Screen.Skills -> SkillsScreen(
+            onBack = back, onNew = { navigator.open(Screen.EditSkill(null)) }, onEdit = { navigator.open(Screen.EditSkill(it)) }, onOffer = { navigator.open(Screen.Offer(it)) },
+        )
+        is Screen.EditSkill -> EditSkillScreen(screen.name, back)
+        is Screen.Offer -> OfferScreen(screen.offer, back)
+        Screen.VoiceTyping -> VoiceScreen(back)
+        Screen.OwnCode -> OwnCodeScreen(back, onConnect = { navigator.open(Screen.Connection(Service.GITHUB)) }) { navigator.reset(Screen.Projects, Screen.Workspace(it)) }
         Screen.Licences -> LicensesScreen(onBack = back)
+        Screen.Connections -> ConnectionsScreen(back) { navigator.open(Screen.Connection(it)) }
+        is Screen.Connection -> ConnectionScreen(screen.service, back)
+        is Screen.Push -> PushScreen(screen.projectId, back)
+        is Screen.SaveToDrive -> SaveToDriveScreen(screen.projectId, back)
+        Screen.FromGitHub -> FromGitHubScreen({ navigator.reset(Screen.Projects, Screen.Workspace(it)) }, back)
+        is Screen.FromDrive -> FromDriveScreen(screen.projectId, { navigator.reset(Screen.Projects, Screen.Workspace(it)) }, back)
     }
 }

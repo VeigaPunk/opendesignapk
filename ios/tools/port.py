@@ -11,7 +11,7 @@ CODER = "coder/src/main/kotlin/com/opdcode"
 # name: (source folder, [paths to take], [paths to leave], overrides folder, patches)
 # patches: {path: [(old, new) or (start, end, new)]}; the second replaces from start up to end, and "" is the end of the file.
 PORTS = {
-    "code-core": ("coder/src/main/kotlin", ["com/opdcode/engine", "com/opdcode/data"], ["com/opdcode/data/Covers.kt", "com/opdcode/data/SecretCipher.kt"], "ios/code-core/overrides", {
+    "code-core": ("coder/src/main/kotlin", ["com/opdcode/engine", "com/opdcode/data", "com/opdcode/connect"], ["com/opdcode/data/Covers.kt", "com/opdcode/data/SecretCipher.kt"], "ios/code-core/overrides", {
         "com/opdcode/engine/preview/Runner.kt": [("Runner::class.java.getResourceAsStream(\"/opdrun/$name\")", "opd.jvm.resource(\"opdrun/$name\")")],
         # The compiler trusts a null check less when the class comes from another module.
         "com/opdcode/engine/preview/PreviewServer.kt": [
@@ -20,7 +20,8 @@ PORTS = {
         ],
         "com/opdcode/data/UsageLedger.kt": [("LocalDate::now", "LocalDate.Companion::now")],
     }),
-    "code-core-test": ("coder/src/test/kotlin", ["com/opdcode/engine", "com/opdcode/data"], [], None, {
+    # Left out: searches on the real network.
+    "code-core-test": ("coder/src/test/kotlin", ["com/opdcode/engine", "com/opdcode/data", "com/opdcode/connect"], ["com/opdcode/engine/search/LiveSearchCheck.kt"], None, {
         "com/opdcode/data/KeyRingTest.kt": [("AesGcm(KeyGenerator.getInstance(\"AES\").apply { init(256) }.generateKey())", "SealingCipher(SealingCipher.newKey())"), ("import javax.crypto.KeyGenerator\n", ""), ("(bytes.last() + 1).toByte()", "(bytes[bytes.size - 1] + 1).toByte()")],
     }),
     "model": ("core/model/src/main/kotlin", ["com/opdapk/core/model"], [], None, {}),
@@ -32,6 +33,13 @@ PORTS = {
             ("        dynamicColor && Build", "        darkTheme ->", ""), ("import androidx.compose.material3.dynamicDarkColorScheme\nimport androidx.compose.material3.dynamicLightColorScheme\n", ""),
         ],
     }),
+    "connect-core": ("core/connect/src/main/kotlin", ["com/opdapk/core/connect"], ["com/opdapk/core/connect/android", "com/opdapk/core/connect/ui"], "ios/connect-core/overrides", {}),
+    "connect": ("core/connect/src/main/kotlin", ["com/opdapk/core/connect/ui"], [], "ios/connect/overrides", {}),
+    # Left out: a test that starts a program.
+    "connect-test": ("core/connect/src/test/kotlin", ["com"], ["com/opdapk/core/connect/android"], None, {
+        "com/opdapk/core/connect/publish/ChannelsTest.kt": [('RandomAccessFile(file, "rw").use { it.setLength(size); it.write(1) }', "file.writeBytes(ByteArray(size.toInt()).also { it[0] = 1 })")],
+    }),
+    "connect-shared-test": ("core/connect/src/testShared/kotlin", ["com"], [], None, {}),
     # What needs Android itself is in the port called "studio".
     "network": ("core/network/src/main/kotlin", ["com/opdapk/core/network"], [], None, {
         "com/opdapk/core/network/GatewayClient.kt": [("override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()", "override val acceptedIssuers: Array<X509Certificate> = emptyArray()")],
@@ -169,10 +177,10 @@ PORTS = {
         ],
     }),
     "code": ("coder/src/main/kotlin", ["com/opdcode"], [
-        "com/opdcode/engine", "com/opdcode/data/JsonFile.kt", "com/opdcode/data/KeyRing.kt", "com/opdcode/data/ModelLibrary.kt", "com/opdcode/data/ProjectStore.kt",
-        "com/opdcode/data/SecretCipher.kt", "com/opdcode/data/SettingsStore.kt", "com/opdcode/data/UsageBoard.kt", "com/opdcode/data/UsageLedger.kt",
+        "com/opdcode/engine", "com/opdcode/connect", "com/opdcode/data/JsonFile.kt", "com/opdcode/data/KeyRing.kt", "com/opdcode/data/ModelLibrary.kt", "com/opdcode/data/ProjectStore.kt", "com/opdcode/data/SearchKeys.kt",
+        "com/opdcode/data/SecretCipher.kt", "com/opdcode/data/SettingsStore.kt", "com/opdcode/data/SkillStore.kt", "com/opdcode/data/UsageBoard.kt", "com/opdcode/data/UsageLedger.kt",
         "com/opdcode/MainActivity.kt", "com/opdcode/CoderApplication.kt", "com/opdcode/run/BuildService.kt", "com/opdcode/run/Notices.kt", "com/opdcode/run/RunManager.kt",
-        "com/opdcode/ui/workspace/Sharing.kt", "com/opdcode/licenses/Licenses.kt",
+        "com/opdcode/ui/workspace/Sharing.kt", "com/opdcode/licenses/Licenses.kt", "com/opdcode/own", "com/opdcode/ui/own",
     ], "ios/code/overrides", {
         "com/opdcode/run/ProjectWebView.kt": [
             # WKWebView has none of these doors; see android.webkit.WebView in ios/phone.
@@ -192,14 +200,7 @@ PORTS = {
             ("import android.content.ClipboardManager\n", "")],
         "com/opdcode/ui/workspace/Composer.kt": [("private fun smallJpeg(", "/** Asks once", "private fun smallJpeg(@Suppress(\"UNUSED_PARAMETER\") context: Context, uri: Uri): ByteArray? = opd.phone.smallJpeg(uri, LONGEST_SIDE)\n\n"),
             ("import android.graphics.ImageDecoder\n", "")],
-        # The space of the keyboard is in the padding already; without this it would be left free twice.
-        "com/opdcode/ui/keys/KeyEditScreen.kt": [
-            ("import androidx.compose.foundation.layout.imePadding\n", "import androidx.compose.foundation.layout.consumeWindowInsets\nimport androidx.compose.foundation.layout.imePadding\n"),
-            (".padding(padding).imePadding()", ".padding(padding).consumeWindowInsets(padding).imePadding()"),
-        ],
         "com/opdcode/ui/projects/HomeScreen.kt": [
-            ("import androidx.compose.foundation.layout.imePadding\n", "import androidx.compose.foundation.layout.consumeWindowInsets\nimport androidx.compose.foundation.layout.imePadding\n"),
-            (".padding(padding).imePadding()", ".padding(padding).consumeWindowInsets(padding).imePadding()"),
             ("private fun fileName(", "", "private fun fileName(@Suppress(\"UNUSED_PARAMETER\") context: android.content.Context, uri: Uri): String =\n    uri.lastPathSegment?.substringBeforeLast('.')?.ifBlank { null } ?: \"Imported project\"\n")],
         "com/opdcode/ui/workspace/WorkspaceScreen.kt": [("    val save = rememberLauncherForActivityResult", "    return sharing", "")],
         "com/opdcode/ui/workspace/PreviewPane.kt": [

@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Dashboard
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.edgeFade
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.voice.ui.VoiceButton
 import com.opdcode.data.ModelRef
 import com.opdcode.engine.agent.ImageRef
 import com.opdcode.engine.provider.Effort
@@ -75,6 +77,9 @@ import com.opdcode.ui.catalogue.Swatches
 import com.opdcode.ui.common.LocalGraph
 import com.opdcode.ui.common.LocalMessages
 import com.opdcode.ui.common.Quiet
+import com.opdcode.ui.skills.SkillMenu
+import com.opdcode.ui.skills.SlashMenu
+import com.opdcode.ui.skills.rememberField
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -88,7 +93,7 @@ private const val LONGEST_SIDE = 1_568
 @Composable
 fun ChoiceChips(
     model: ModelRef?, system: String?, template: String?, enabled: Boolean = true, web: Boolean = true,
-    onModel: () -> Unit, onSystem: () -> Unit, onTemplate: () -> Unit, surface: Color = MaterialTheme.colorScheme.surface,
+    onModel: () -> Unit, onSystem: () -> Unit, onTemplate: () -> Unit, onSkill: (String) -> Unit, onSkills: () -> Unit, surface: Color = MaterialTheme.colorScheme.surface,
 ) {
     val graph = LocalGraph.current
     val scroll = rememberScrollState()
@@ -98,7 +103,9 @@ fun ChoiceChips(
         horizontalArrangement = Arrangement.spacedBy(OpdSpacing.sm),
     ) {
         Choice(model?.let { graph.models.find(it).name } ?: "Pick a model", "Model", model != null, enabled, onModel) { ChoiceIcon(Icons.Outlined.Memory) }
-        if (model != null && graph.takesEffort(model)) EffortChoice(model, enabled)
+        val efforts = model?.let(graph::efforts).orEmpty()
+        if (model != null && efforts.isNotEmpty()) EffortChoice(model, efforts, enabled)
+        SkillsChoice(enabled, onSkill, onSkills)
         if (web) {
             Choice(look?.name ?: "Design system", "Design system", look != null, enabled, onSystem) {
                 if (look == null) ChoiceIcon(Icons.Outlined.Palette) else Swatches(look.swatches.takeLast(3), 16)
@@ -108,17 +115,26 @@ fun ChoiceChips(
     }
 }
 
+@Composable
+private fun SkillsChoice(enabled: Boolean, onSkill: (String) -> Unit, onSkills: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Choice("Skills", "Skills", false, enabled, { open = true }) { ChoiceIcon(Icons.Outlined.AutoStories) }
+        SkillMenu(open, { open = false }, onSkill, onSkills)
+    }
+}
+
 /** How long the model thinks. The menu names what each step is for, and Automatic sends nothing. */
 @Composable
-private fun EffortChoice(model: ModelRef, enabled: Boolean) {
+private fun EffortChoice(model: ModelRef, efforts: List<Effort>, enabled: Boolean) {
     val store = LocalGraph.current.settings
     val settings by store.settings.collectAsState()
-    val picked = settings.effort(model)
+    val picked = settings.effort(model)?.takeIf { it in efforts }
     var open by remember { mutableStateOf(false) }
     Box {
         Choice(picked?.let { "${it.label} effort" } ?: "Effort", "Effort", picked != null, enabled, { open = true }) { ChoiceIcon(Icons.Outlined.Psychology) }
         DropdownMenu(open, { open = false }) {
-            (listOf(null) + Effort.entries).forEach { effort ->
+            (listOf(null) + efforts).forEach { effort ->
                 DropdownMenuItem(
                     text = {
                         Column(Modifier.padding(vertical = OpdSpacing.xs)) {
@@ -160,7 +176,7 @@ private fun Choice(text: String, what: String, made: Boolean, enabled: Boolean, 
 @Composable
 fun Composer(
     session: ProjectSession, run: RunState, text: String, onText: (String) -> Unit, images: List<ImageRef>, onImages: (List<ImageRef>) -> Unit,
-    canSee: Boolean, suggestions: List<Suggestion>, chips: @Composable () -> Unit, onSend: () -> Unit,
+    canSee: Boolean, suggestions: List<Suggestion>, chatOnly: Boolean = false, onSkills: () -> Unit, chips: @Composable () -> Unit, onSend: () -> Unit,
 ) {
     val context = LocalContext.current
     val messages = LocalMessages.current
@@ -184,6 +200,8 @@ fun Composer(
                 images.forEach { ref -> Attached(session, ref) { onImages(images - ref) } }
             }
         }
+        var field by rememberField(text)
+        if (!asking) SlashMenu(text, onText, onSkills)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.xs)) {
             if (canSee && !run.running) {
                 IconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = images.size < MAX_IMAGES) {
@@ -191,8 +209,14 @@ fun Composer(
                 }
             }
             TextField(
-                value = text, onValueChange = onText, modifier = Modifier.weight(1f), maxLines = 6, shape = MaterialTheme.shapes.large,
-                placeholder = { Text(if (asking) "Your answer" else if (run.running) "Write the next message" else "What should change?") },
+                value = field,
+                onValueChange = {
+                    field = it
+                    if (it.text != text) onText(it.text)
+                },
+                modifier = Modifier.weight(1f), maxLines = 6, shape = MaterialTheme.shapes.large,
+                placeholder = { Text(if (asking) "Your answer" else if (run.running) "Write the next message" else if (chatOnly) "Ask anything" else "What should change?") },
+                trailingIcon = { VoiceButton(text, onText) },
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,

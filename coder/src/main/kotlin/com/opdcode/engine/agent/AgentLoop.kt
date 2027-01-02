@@ -12,6 +12,7 @@ import com.opdcode.engine.protocol.Message
 import com.opdcode.engine.protocol.StopReason
 import com.opdcode.engine.protocol.TokenUsage
 import com.opdcode.engine.protocol.ToolCall
+import com.opdcode.engine.protocol.ToolSpec
 import com.opdcode.engine.protocol.argumentsObject
 import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.ModelInfo
@@ -58,6 +59,7 @@ data class LoopSetup(
     val systemWithoutTools: String,
     val useTools: Boolean,
     val effort: Effort? = null,
+    val tools: List<ToolSpec> = Tools.all,
 )
 
 sealed interface LoopEnd {
@@ -274,7 +276,7 @@ class AgentLoop(
         )
         val messages = view.messages(host.log)
         return if (state.useTools) {
-            ChatRequest(state.setup.model, state.setup.system, messages, Tools.all, state.setup.effort)
+            ChatRequest(state.setup.model, state.setup.system, messages, state.setup.tools, state.setup.effort)
         } else {
             ChatRequest(state.setup.model, state.setup.systemWithoutTools, withCurrentFiles(messages), effort = state.setup.effort)
         }
@@ -295,7 +297,7 @@ class AgentLoop(
 
     private fun epoch(state: RunState, log: ChatLog): String {
         val system = if (state.useTools) state.setup.system else state.setup.systemWithoutTools
-        return "%08x-%d-%d".format(system.hashCode(), Tools.all.hashCode(), log.compactedBefore)
+        return "%08x-%d-%d".format(system.hashCode(), state.setup.tools.hashCode(), log.compactedBefore)
     }
 
     private suspend fun ask(state: RunState, request: ChatRequest, host: LoopHost): Result {

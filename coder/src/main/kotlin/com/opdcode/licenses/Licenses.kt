@@ -166,6 +166,12 @@ object Licenses {
             ),
         ),
         LicenseEntry(
+            LicenseGroup.ANDROIDX, "AndroidX Browser", "1.10.0", "Apache-2.0", "https://developer.android.com/jetpack/androidx/releases/browser",
+            artifacts = listOf(
+                "androidx.browser:browser",
+            ),
+        ),
+        LicenseEntry(
             LicenseGroup.ANDROIDX, "AndroidX Collection", "1.5.0", "Apache-2.0", "https://developer.android.com/jetpack/androidx/releases/collection",
             artifacts = listOf(
                 "androidx.collection:collection-jvm",
@@ -351,6 +357,12 @@ object Licenses {
             shipsIn = "assets/PublicSuffixDatabase.list",
         ),
         LicenseEntry(
+            LicenseGroup.OTHER, "apksig", "9.5.2", "Apache-2.0", "https://developer.android.com/tools/apksigner",
+            artifacts = listOf(
+                "com.android.tools.build:apksig",
+            ),
+        ),
+        LicenseEntry(
             LicenseGroup.OTHER, "Coil image loading", "3.5.0", "Apache-2.0", "https://coil-kt.github.io/coil/",
             artifacts = listOf(
                 "io.coil-kt.coil3:coil-android",
@@ -394,6 +406,18 @@ object Licenses {
             artifacts = listOf(
                 "org.jspecify:jspecify",
             ),
+        ),
+        LicenseEntry(
+            LicenseGroup.OTHER, "GitHub CLI", "2.108.0", "MIT", "https://github.com/cli/cli",
+            shipsIn = "lib/arm64-v8a/libgh.so", note = "with the Go libraries it is built from; their licences ship in assets/gh-licences.txt",
+        ),
+        LicenseEntry(
+            LicenseGroup.OTHER, "TinyASR", "82df8aaa266b", "Apache-2.0", "https://github.com/dkaraush/tinyasr",
+            shipsIn = "lib/arm64-v8a/libopdvoice.so", note = "downloads its languages from Hugging Face when one is added",
+        ),
+        LicenseEntry(
+            LicenseGroup.OTHER, "Rust standard library", "1.100.1", "Apache-2.0", "https://github.com/rust-lang/rust",
+            shipsIn = "lib/arm64-v8a/libopdvoice.so", note = "part of TinyASR",
         ),
         LicenseEntry(
             LicenseGroup.CONTENT, "Open Design", "cf58d3857424", "Apache-2.0", "https://github.com/nexu-io/open-design",

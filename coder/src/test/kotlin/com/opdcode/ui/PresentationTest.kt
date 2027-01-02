@@ -7,6 +7,7 @@ import com.opdcode.data.Settings
 import com.opdcode.data.StoredModels
 import com.opdcode.engine.agent.CallRecord
 import com.opdcode.engine.agent.ChatLog
+import com.opdcode.engine.agent.ImageRef
 import com.opdcode.engine.agent.Turn
 import com.opdcode.engine.net.ApiError
 import com.opdcode.engine.net.ErrorKind
@@ -27,6 +28,8 @@ import com.opdcode.ui.models.pickerRows
 import com.opdcode.ui.projects.another
 import com.opdcode.ui.workspace.ChatItem
 import com.opdcode.ui.workspace.chatItems
+import com.opdcode.ui.workspace.copyable
+import com.opdcode.ui.workspace.transcript
 import java.io.File
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -59,6 +62,25 @@ class PresentationTest {
         assertNull("no price known, none shown", (items.last() as ChatItem.Summary).costUsd)
         assertFalse("no total while it is still adding up", chatItems(log, running = true).last() is ChatItem.Summary)
         assertEquals("keys are unique", items.size, items.map { it.key }.toSet().size)
+    }
+
+    @Test fun `a copied chat says who wrote what and leaves out what it cost`() {
+        val asked = CallRecord("q", "ask_user", "{\"question\":\"Which colour?\"}", "The person answered: Blue", summary = "You answered: Blue")
+        val broken = CallRecord("b", "edit_file", "{}", "No such file.\nMore about it", failed = true, summary = "Could not edit a.css")
+        val log = ChatLog(listOf(
+            Turn.User(1, 0, "Build", images = listOf(ImageRef("p", "image/jpeg"))),
+            Turn.Assistant(2, 0, "On it", reasoning = "secret thoughts", calls = listOf(call("a"), asked, broken), usage = usage(100, 10), costUsd = 0.1),
+            Turn.User(3, 0, "[note]", automatic = true),
+            Turn.Assistant(4, 0, "**Done**\n\n- one", usage = usage(300, 30), modelName = "M", version = 7),
+            Turn.User(5, 0, "More"),
+        ))
+        val parts = chatItems(log, running = false).copyable()
+        assertEquals(
+            "**You**\n\n[1 picture]\n\nBuild\n\n**OPD Code**\n\nOn it\n\n- Wrote a\n- Which colour? You answered: Blue\n- Could not edit a.css: No such file.\n\n" +
+                "**Done**\n\n- one\n\n**You**\n\nMore",
+            transcript(parts),
+        )
+        assertEquals("one part is only its own words", "More", transcript(parts.takeLast(1)))
     }
 
     @Test fun `an answer that changed nothing is marked, whatever it claims`() {

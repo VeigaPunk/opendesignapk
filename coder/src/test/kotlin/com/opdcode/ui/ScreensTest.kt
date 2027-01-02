@@ -4,14 +4,22 @@ import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Insets
+import android.view.View
+import android.view.WindowInsets
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -19,8 +27,10 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -28,6 +38,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.opdapk.core.connect.Services
+import com.opdapk.core.connect.Services.Companion.answer
 import com.opdapk.core.designsystem.theme.OpdTheme
 import com.opdcode.AppGraph
 import com.opdcode.data.KeyDraft
@@ -36,11 +48,22 @@ import com.opdcode.data.testCipher
 import com.opdcode.engine.ProviderServer
 import com.opdcode.engine.agent.PreviewChecker
 import com.opdcode.engine.agent.PreviewReport
+import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.agent.json
 import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.Protocol
+import com.opdcode.engine.search.SearchService
+import com.opdcode.engine.skills.Skill
+import com.opdcode.engine.skills.SkillOffer
+import com.opdcode.engine.skills.SkillShop
 import com.opdcode.ui.common.LocalGraph
+import com.opdcode.ui.common.LocalMessages
+import com.opdcode.ui.common.Messages
+import com.opdcode.ui.skills.OfferScreen
 import kotlinx.serialization.json.JsonPrimitive
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -57,24 +80,134 @@ import org.robolectric.annotation.GraphicsMode
 class ScreensTest {
     @get:Rule val compose = createComposeRule()
     private val provider = ProviderServer()
+    private val services = Services()
     private lateinit var graph: AppGraph
 
     @Before fun open() {
-        graph = AppGraph(ApplicationProvider.getApplicationContext(), testCipher(), provider.client, { PreviewChecker { _, _ -> PreviewReport("ok") } })
+        graph = AppGraph(ApplicationProvider.getApplicationContext(), testCipher(), provider.client, { PreviewChecker { _, _ -> PreviewReport("ok") } }, services.http)
         // The system's permission dialog has no place in a JVM test.
         graph.settings.update { it.copy(askedForNotifications = true) }
     }
 
-    @After fun close() = provider.close()
+    @After fun close() {
+        provider.close()
+        services.close()
+    }
 
     private fun show() = compose.setContent {
         OpdTheme { CompositionLocalProvider(LocalGraph provides graph) { CoderApp(null) {} } }
+    }
+
+    /** Opens a keyboard over the app and checks that the page ends right at its top edge, without an empty band. */
+    private fun assertPageMeetsKeyboard(view: View) {
+        val keyboard = 600
+        compose.runOnUiThread {
+            view.rootView.dispatchApplyWindowInsets(
+                WindowInsets.Builder()
+                    .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, 48))
+                    .setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, keyboard))
+                    .setVisible(WindowInsets.Type.ime(), true).build(),
+            )
+        }
+        compose.waitForIdle()
+        val window = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        val page = compose.onAllNodes(hasScrollAction()).onFirst().fetchSemanticsNode().boundsInRoot.bottom
+        assertEquals(window - keyboard, page, 1f)
+    }
+
+    @Test fun `the keyboard leaves no empty band while a key is typed`() {
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            OpdTheme { CompositionLocalProvider(LocalGraph provides graph) { CoderApp(null) {} } }
+        }
+        compose.onNodeWithText("Describe it. Watch it get built on your phone.").assertIsDisplayed()
+        assertPageMeetsKeyboard(view)
+    }
+
+    @Test fun `the keyboard leaves no empty band under the request`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            OpdTheme { CompositionLocalProvider(LocalGraph provides graph) { CoderApp(null) {} } }
+        }
+        waitForText("What is on your mind?")
+        assertPageMeetsKeyboard(view)
     }
 
     /** The field for the request on the home screen. */
     private fun request() = compose.onNode(hasSetTextAction())
 
     private fun waitForText(text: String) = compose.waitUntil(10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun `web search is tried out with the pass, pinned, and switched off`() {
+        graph.keys.save(KeyDraft(null, "omp-pass", "", Protocol.CHAT, provider.server.url("/v1").toString(), "sk-omp-0123456789ab"))
+        // By address, as the home screen asks the same server how full the pass is.
+        var refusing = false
+        provider.server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = when {
+                request.url.encodedPath != "/v1/search" -> MockResponse(code = 404, body = "{}")
+                refusing -> MockResponse(code = 401, body = "{}")
+                else -> MockResponse(body = """{"results":[{"url":"https://kotlinlang.org/new","title":"What is new","excerpts":["x"]}]}""")
+            }
+        }
+        show()
+        compose.onNodeWithContentDescription("Settings and keys").performClick()
+        compose.onNodeWithText("On, with omp pass").performScrollTo().performClick()
+        compose.onNodeWithText("Try a search").performScrollTo().performClick()
+        waitForText("Answered by omp pass")
+        compose.onNodeWithText("What is new").performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText("omp pass").performScrollTo().performClick()
+        assertEquals(SearchService.OMP_PASS, graph.settings.settings.value.searchWith)
+        refusing = true
+        compose.onNodeWithText("Try a search").performScrollTo().performClick()
+        waitForText("The search failed")
+        compose.onNodeWithText("omp pass: the key was rejected", substring = true).performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText("Let the model search the web").performScrollTo().performClick()
+        compose.onNodeWithText("Try a search").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Web search").assertTextContains("Off")
+    }
+
+    @Test fun `changing the app says what it needs first and opens the source once it is there`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        val source = graph.projects.create("OPD Code itself", null, null, null)
+        show()
+        compose.onNodeWithContentDescription("Settings and keys").performClick()
+        compose.onNodeWithText("Change this app").performScrollTo().performClick()
+        compose.onNodeWithText("Signing key").assertExists()
+        compose.onNodeWithText("Bring it in").performScrollTo().performClick()
+        compose.onNodeWithText("Connect GitHub first").assertExists()
+        graph.projects.update(source.id) { it.copy(own = true) }
+        compose.onNodeWithText("Open it").performScrollTo().performClick()
+        compose.onNodeWithText("OPD Code itself").assertExists()
+        compose.onNodeWithText("Install").assertDoesNotExist()
+    }
+
+    // The size is small for the reason given at the other test with a text field in a dialog.
+    @Config(qualifiers = "w320dp-h470dp-mdpi")
+    @Test fun `a search key of one's own is added, used and removed`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        show()
+        compose.onNodeWithContentDescription("Settings and keys").performClick()
+        compose.onNodeWithText("Web search").performScrollTo().performClick()
+        compose.onNodeWithText("Brave").performScrollTo().performClick()
+        compose.onNode(hasSetTextAction() and hasText("Key")).performTextInput("two words")
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("no spaces", substring = true).assertExists()
+        compose.onNode(hasSetTextAction() and hasText("Key")).performTextReplacement("BSA-0123456789wxyz")
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("ending in wxyz", substring = true).assertExists()
+        assertEquals(SearchService.BRAVE, graph.settings.settings.value.searchWith)
+        compose.onNodeWithText("Change key").performScrollTo().performClick()
+        compose.onNodeWithText("Remove this key").performClick()
+        compose.waitForIdle()
+        assertEquals(null, graph.settings.settings.value.searchWith)
+        assertTrue(graph.searchKeys.keys.value.isEmpty())
+    }
 
     @Test fun `from a fresh install to a built page with nothing but a key`() {
         show()
@@ -87,10 +220,12 @@ class ScreensTest {
         provider.answer(200, """{"data":[{"id":"maker-1"}]}""")
         compose.onNodeWithText("Check key and start").performScrollTo().performClick()
 
-        waitForText("What should we make?")
-        compose.onNodeWithText("Build it").assertIsNotEnabled()
+        waitForText("What is on your mind?")
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.onNodeWithText("Website").performClick()
+        compose.onNodeWithText("What should we make?").assertIsDisplayed()
         request().performTextInput("A bakery page")
-        compose.onNodeWithText("Build it").assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Build it").assertIsEnabled().performClick()
         waitForText("maker-1")
         provider.stream(
             """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"write_file","arguments":${JsonPrimitive(json("path" to "index.html", "content" to "<h1>Bread</h1>"))}}}]},"finish_reason":"tool_calls"}]}""",
@@ -109,6 +244,91 @@ class ScreensTest {
         compose.onNodeWithText("index.html").performClick()
         waitForText("<h1>Bread</h1>")
         assertEquals("A bakery page", graph.projects.projects.value.single().name)
+    }
+
+    @Test fun `one message, some of them or the whole chat is copied`() {
+        val key = graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, provider.server.url("/v1").toString(), ""))
+        graph.settings.used(ModelRef(key.id, "maker-1"))
+        show()
+        request().performTextInput("What is rye?")
+        provider.stream("""{"choices":[{"delta":{"content":"Rye is a **grain**."},"finish_reason":"stop"}]}""")
+        compose.onNodeWithText("Any code").performClick()
+        compose.onNodeWithContentDescription("Build it").performClick()
+        waitForText("Rye is a grain.")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("No files were changed").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithContentDescription("Copy your message").performClick()
+        assertEquals("What is rye?", copied())
+        compose.onNodeWithContentDescription("Copy this answer").performScrollTo().performClick()
+        assertEquals("Rye is a **grain**.", copied())
+
+        val whole = "**You**\n\nWhat is rye?\n\n**OPD Code**\n\nRye is a **grain**."
+        compose.onNodeWithContentDescription("Select all messages").performClick()
+        compose.onNodeWithText("2 of 2").assertIsDisplayed()
+        compose.onNodeWithText("Copy").performClick()
+        assertEquals(whole, copied())
+        compose.onNodeWithText("2 of 2").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Select all messages").performClick()
+        compose.onNodeWithContentDescription("You: What is rye?").performClick()
+        compose.onNodeWithText("1 of 2").assertIsDisplayed()
+        compose.onNodeWithText("Copy").performClick()
+        assertEquals("Rye is a **grain**.", copied())
+
+        compose.onNodeWithContentDescription("Project menu").performClick()
+        compose.onNodeWithText("Copy the whole chat").performClick()
+        assertEquals(whole, copied())
+    }
+
+    @Test fun `the input bar opens a chat outside any project, which becomes one when something is made`() {
+        val key = graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, provider.server.url("/v1").toString(), ""))
+        graph.settings.used(ModelRef(key.id, "maker-1"))
+        show()
+        compose.onNodeWithText("Design system").assertDoesNotExist()
+        request().performTextInput("What is rye?")
+        provider.stream("""{"choices":[{"delta":{"content":"Rye is a grain."},"finish_reason":"stop"}]}""")
+        compose.onNodeWithContentDescription("Send").performClick()
+        waitForText("Rye is a grain.")
+        compose.onNodeWithText("Ask anything").assertExists()
+        compose.onNodeWithText("Preview").assertDoesNotExist()
+        compose.onNodeWithText("No files were changed").assertDoesNotExist()
+        assertEquals(ProjectKind.CHAT, graph.projects.projects.value.single().kind)
+
+        compose.onNodeWithContentDescription("Chat menu").performClick()
+        compose.onNodeWithText("Push to GitHub").assertDoesNotExist()
+        compose.onNodeWithText("New chat").performClick()
+        compose.onNodeWithText("Ask a question", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What is on your mind?"))).performScrollToNode(hasText("What is rye?"))
+        compose.onNodeWithText("Your chats").assertExists()
+        compose.onNodeWithText("Your projects").assertDoesNotExist()
+        compose.onNodeWithText("What is rye?").performClick()
+
+        provider.stream(
+            """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"write_file","arguments":${JsonPrimitive(json("path" to "index.html", "content" to "<h1>Rye</h1>"))}}}]},"finish_reason":"tool_calls"}]}""",
+        )
+        provider.stream("""{"choices":[{"delta":{"content":"The page is ready."},"finish_reason":"stop"}]}""")
+        request().performTextInput("Make a page about it")
+        compose.onNodeWithContentDescription("Send").performClick()
+        waitForText("The page is ready.")
+        waitForText("See the page")
+        compose.onNodeWithText("Preview").assertExists()
+        compose.onNodeWithText("Rye is a grain.").assertExists()
+        assertEquals(ProjectKind.WEB, graph.projects.projects.value.single { it.name == "What is rye?" }.kind)
+    }
+
+    @Test fun `what starts without a request is a project, not an empty chat`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        show()
+        compose.onNodeWithContentDescription("More ways to start").performClick()
+        compose.onNodeWithText("Start with an empty project").performClick()
+        compose.onNodeWithText("Preview").assertIsDisplayed()
+        assertEquals(ProjectKind.WEB, graph.projects.projects.value.single().kind)
+    }
+
+    private fun copied(): String {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        return context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
     }
 
     @Test fun `a wrong key is explained and nothing is saved until asked`() {
@@ -146,6 +366,7 @@ class ScreensTest {
         val restoration = StateRestorationTester(compose)
         restoration.setContent { OpdTheme { CompositionLocalProvider(LocalGraph provides graph) { CoderApp(null) {} } } }
         request().performTextInput("A tea shop")
+        compose.onNodeWithText("Website").performClick()
         compose.onNodeWithText("Design system").performClick()
         compose.onNodeWithText("Neutral Modern").performClick()
         restoration.emulateSavedInstanceStateRestore()
@@ -170,6 +391,20 @@ class ScreensTest {
         compose.onNodeWithText("Max").performClick()
         compose.onNodeWithText("Max effort").assertIsDisplayed()
         assertEquals(Effort.MAX, graph.settings.settings.value.effort(model))
+    }
+
+    @Test fun `Claude and GPT offer their effort too, with the steps the model has`() {
+        val claude = graph.keys.save(KeyDraft(null, "anthropic", "", Protocol.ANTHROPIC, provider.server.url("/").toString(), "sk-ant-0123456789abcdef"))
+        val gpt = graph.keys.save(KeyDraft(null, "openai", "", Protocol.RESPONSES, provider.server.url("/v1").toString(), "sk-proj-0123456789abcdef"))
+        assertEquals(Effort.entries.toList(), graph.efforts(ModelRef(claude.id, "claude-sonnet-5-6")))
+        assertEquals(emptyList<Effort>(), graph.efforts(ModelRef(gpt.id, "gpt-4.1")))
+        graph.settings.used(ModelRef(gpt.id, "gpt-5.1"))
+        show()
+        compose.onNodeWithText("Effort").performClick()
+        compose.onNodeWithText("Low").assertIsDisplayed()
+        compose.onNodeWithText("Max").assertDoesNotExist()
+        compose.onNodeWithText("High").performClick()
+        compose.onNodeWithText("High effort").assertIsDisplayed()
     }
 
     private fun copy(text: String) {
@@ -214,7 +449,7 @@ class ScreensTest {
         compose.onNodeWithText("Start with an empty project").performClick()
         compose.onNodeWithText("Run").performClick()
         waitForText("Nothing to show yet")
-        assertEquals(com.opdcode.engine.agent.ProjectKind.CODE, graph.projects.projects.value.single().kind)
+        assertEquals(ProjectKind.CODE, graph.projects.projects.value.single().kind)
     }
 
     @Test fun `a template brings its example but leaves the person's own words alone`() {
@@ -223,6 +458,7 @@ class ScreensTest {
         val starter = graph.catalogue.template("waitlist-page")!!.starter
         compose.onNodeWithText("Waitlist").performClick()
         request().assertTextContains(starter)
+        compose.onNodeWithText("What should we make?").assertIsDisplayed()
         compose.onNodeWithText("Gamified app").performClick()
         request().assertTextContains(graph.catalogue.template("gamified-app")!!.starter)
         compose.onNodeWithContentDescription("Surprise me with an idea").performClick()
@@ -239,7 +475,7 @@ class ScreensTest {
         graph.projects.create("Newer", null, null, null)
         show()
         fun choose(entry: String) {
-            compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What should we make?") or hasText("Your projects")))
+            compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What is on your mind?") or hasText("Your projects")))
                 .performScrollToNode(hasContentDescription("Options for Older"))
             compose.onNodeWithContentDescription("Options for Older").performClick()
             compose.onNodeWithText(entry).performClick()
@@ -297,7 +533,7 @@ class ScreensTest {
         files.write("about.html", "<p>About</p>".toByteArray())
         show()
 
-        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What should we make?") or hasText("Your projects")))
+        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What is on your mind?") or hasText("Your projects")))
             .performScrollToNode(hasText("Bakery"))
         compose.onNodeWithText("Bakery").performClick()
         compose.onNodeWithText("Code").performClick()
@@ -314,6 +550,64 @@ class ScreensTest {
         compose.onNodeWithText("Rename or move").assertIsDisplayed()
         assertEquals("<h1>Bread</h1>", files.readText("index.html"))
         assertEquals("<p>About</p>", files.readText("about.html"))
+    }
+
+    @Test fun `a project goes to a new repository, with the sign-in on the way`() {
+        val repo = "api.github.com/repos/me/Bakery"
+        services.on("GET api.github.com/user", """{"login":"me"}""")
+        services.on("POST api.github.com/user/repos", """{"full_name":"me/Bakery","private":true,"default_branch":"main","permissions":{"push":true}}""")
+        services.on("GET $repo/git/ref/heads/main", """{"object":{"sha":"c1"}}""")
+        services.on("GET $repo/git/trees/*", """{"tree":[]}""")
+        services.on("POST $repo/git/trees", """{"sha":"t2"}""")
+        services.on("POST $repo/git/commits", """{"sha":"c2"}""")
+        services.on("PATCH $repo/git/refs/heads/main") { answer(200, "{}") }
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        val project = graph.projects.create("Bakery", null, null, null)
+        graph.projects.folder(project.id).files.write("index.html", "<h1>Bread</h1>".toByteArray())
+        show()
+
+        waitForText("Bakery")
+        compose.onNodeWithText("Bakery").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Project menu").performClick()
+        compose.onNodeWithText("Push to GitHub").performClick()
+        waitForText("Token")
+        compose.onNodeWithText("Connect").performScrollTo().performClick()
+        waitForText("Enter “Token” first.")
+        compose.onNode(hasSetTextAction() and hasText("Token", substring = true)).performScrollTo().performTextInput("ghp_0123456789abcdef")
+        compose.onNodeWithText("Connect").performScrollTo().performClick()
+
+        waitForText("New repository")
+        compose.onNodeWithText("Create it and push").performScrollTo().performClick()
+        waitForText("Pushed 1 file in me/Bakery, branch main.")
+        compose.onNodeWithText("Open it in the browser").assertExists()
+        assertEquals("me/Bakery", graph.cloud.links(project.id).github?.repository)
+        // The next time it goes to the same place.
+        compose.onNodeWithText("Push").assertExists()
+        compose.onNodeWithText("me/Bakery").assertExists()
+        assertEquals(emptyList<String>(), services.unexpected.toList())
+    }
+
+    @Test fun `always allow everything is on and can be switched off in settings`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        show()
+        compose.onNodeWithContentDescription("Settings and keys").performClick()
+        compose.onNodeWithText("Always allow everything").assertIsOn().performClick()
+        compose.onNodeWithText("Always allow everything").assertIsOff()
+        assertEquals(false, graph.settings.settings.value.allowEverything)
+        waitForText("The model asks before it changes anything on GitHub")
+    }
+
+    @Test fun `connections are listed and lead to their sign-in`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        show()
+        compose.onNodeWithContentDescription("Settings and keys").performClick()
+        compose.onNodeWithText("Connections").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Not connected").fetchSemanticsNodes().size == 2 }
+        compose.onNodeWithText("Google Drive").performClick()
+        waitForText("Once: register your own app at Google")
+        compose.onNodeWithText("Sign in with Google").performScrollTo().performClick()
+        waitForText("Enter “Client ID” first.")
     }
 
     @Test fun `new chat from a pause card asks first`() {
@@ -361,5 +655,60 @@ class ScreensTest {
 
         compose.onNodeWithText("Search models").assertIsDisplayed()
         compose.onNodeWithText("All keys are off").assertDoesNotExist()
+    }
+
+    @Test fun `a skill is written, called with a slash and edited`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        show()
+        waitForText("What is on your mind?")
+        request().performTextInput("/")
+        compose.onNodeWithText("No skills yet").performClick()
+        waitForText("My skills")
+        compose.onNodeWithContentDescription("New skill").performClick()
+        waitForText("When to use it")
+        compose.onNode(hasSetTextAction() and hasText("Instructions")).performScrollTo()
+            .performTextReplacement("---\nname: menu-page\ndescription: Use for food\n---\nSort by price.")
+        compose.onNodeWithText("Use for food").assertExists()
+        compose.onNodeWithText("Save").performClick()
+        waitForText("/menu-page")
+        assertEquals("Sort by price.", graph.skills.skills.value.single().instructions)
+
+        compose.onNodeWithContentDescription("Let the model pick menu-page by itself").assertIsOn().performClick()
+        compose.waitUntil(5_000) { !graph.skills.skills.value.single().automatic }
+        compose.onNodeWithText("Use for food").performClick()
+        waitForText("When to use it")
+        compose.onNode(hasSetTextAction() and hasText("menu-page")).performTextReplacement("Food List")
+        compose.onNodeWithText("Saved as /food-list").assertExists()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5_000) { graph.skills.skills.value.single().name == "food-list" }
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForText("What is on your mind?")
+        request().performTextReplacement("/fo")
+        compose.onNodeWithText("/food-list").performClick()
+        request().performTextInput("for my bakery")
+        request().assertTextContains("/food-list for my bakery")
+    }
+
+    @Test fun `a public skill is read in full before it is added, and replaces one of the same name only when told to`() {
+        graph.skills.save(Skill("c", "Mine", "My own text"))
+        provider.answer(200, """{"files":[{"path":"SKILL.md","contents":"---\nname: c\ndescription: Theirs\n---\nTheir text"}]}""")
+        val shop = SkillShop(provider.client, provider.server.url("/").toString().trimEnd('/'))
+        graph = AppGraph(ApplicationProvider.getApplicationContext(), testCipher(), provider.client, { PreviewChecker { _, _ -> PreviewReport("ok") } }, services.http, skillShop = shop)
+        graph.skills.load()
+        compose.setContent {
+            OpdTheme {
+                CompositionLocalProvider(LocalGraph provides graph, LocalMessages provides Messages(SnackbarHostState()) {}) {
+                    OfferScreen(SkillOffer("c", "a/b")) {}
+                }
+            }
+        }
+        waitForText("Their text")
+        compose.onNodeWithText("Read it before you add it").assertExists()
+        compose.onNodeWithText("Replace /c").performClick()
+        assertEquals("My own text", graph.skills.skills.value.single().instructions)
+        compose.onNodeWithText("Replace").performClick()
+        compose.waitUntil(5_000) { graph.skills.skills.value.single().instructions == "Their text" }
+        assertEquals("a/b", graph.skills.skills.value.single().source)
     }
 }

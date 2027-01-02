@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -34,9 +35,9 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +70,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.opdapk.core.designsystem.components.OpdSegmentedChoice
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.voice.ui.VoiceButton
 import com.opdcode.AppGraph
 import com.opdcode.data.ModelRef
 import com.opdcode.data.projectName
@@ -76,6 +78,7 @@ import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.assets.Template
 import com.opdcode.engine.files.FileRuleException
 import com.opdcode.engine.files.ProjectZip
+import com.opdcode.engine.skills.SlashCommands
 import com.opdcode.ui.catalogue.DesignSystemPicker
 import com.opdcode.ui.catalogue.TemplatePicker
 import com.opdcode.ui.common.LocalGraph
@@ -85,6 +88,8 @@ import com.opdcode.ui.common.Quiet
 import com.opdcode.ui.common.SearchField
 import com.opdcode.ui.common.TemplateCover
 import com.opdcode.ui.models.ModelPicker
+import com.opdcode.ui.skills.SlashMenu
+import com.opdcode.ui.skills.rememberField
 import com.opdcode.ui.usage.UsageStrip
 import com.opdcode.ui.workspace.ChoiceChips
 import com.opdcode.ui.workspace.rememberNotificationRequest
@@ -100,16 +105,23 @@ enum class Choosing { NOTHING, MODEL, SYSTEM, TEMPLATE }
 /** With fewer projects than this the list is short enough to look through. */
 private const val SEARCH_FROM = 7
 
+/** The latest chats; the others are one tap away, so that they do not push the projects off the screen. */
+private const val CHATS_SHOWN = 3
+
 /** The grid keeps half of the side margin and every card the other half, so the gaps between cards come out even. */
 private val EDGE = OpdSpacing.sm
 private val SIDE = OpdSpacing.sm
 
 /**
- * The first screen: say what to make, or start from a picture of something close to it, or go on with a
- * project. Everything a new project needs has a sensible default, so one sentence is enough.
+ * The first screen: ask something or say what to make, start from a picture of something close to it, or go
+ * on with a chat or a project. What is typed opens a chat outside any project unless the person picks what to
+ * build, and everything a new project needs has a sensible default, so one sentence is enough.
  */
 @Composable
-fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> Unit, onAddKey: () -> Unit) {
+fun HomeScreen(
+    onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> Unit, onAddKey: () -> Unit, onGitHub: () -> Unit, onDrive: () -> Unit,
+    onSkills: () -> Unit,
+) {
     val graph = LocalGraph.current
     val messages = LocalMessages.current
     val context = LocalContext.current
@@ -121,7 +133,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> U
     val keys by graph.keys.keys.collectAsState()
 
     var request by rememberSaveable { mutableStateOf("") }
-    var kind by rememberSaveable { mutableStateOf(ProjectKind.WEB) }
+    var kind by rememberSaveable { mutableStateOf(ProjectKind.CHAT) }
     var system by rememberSaveable { mutableStateOf<String?>(null) }
     var template by rememberSaveable { mutableStateOf<String?>(null) }
     var keyId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -129,11 +141,18 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> U
     var choosing by rememberSaveable { mutableStateOf(Choosing.NOTHING) }
     var startAfterModel by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
+    var allChats by rememberSaveable { mutableStateOf(false) }
     // Until one is picked here, the model used last; a key added a moment ago counts too.
     val model = keyId?.takeIf { id -> keys.any { it.id == id && it.enabled } }?.let { key -> modelId?.let { ModelRef(key, it) } } ?: remember(keys) { usableModel(graph) }
 
+    /** A project is not named after the skill it starts with, unless there is nothing else. */
+    fun nameOf(text: String): String {
+        val called = SlashCommands.read(text, graph.skills.skills.value)
+        return called.rest.ifEmpty { called.skills.firstOrNull()?.name?.replace('-', ' ') ?: text }
+    }
+
     fun start(with: ModelRef) {
-        val project = graph.projects.create(projectName(request), system.ifWeb(kind), template.ifWeb(kind), with, kind)
+        val project = graph.projects.create(projectName(nameOf(request)), system.ifWeb(kind), template.ifWeb(kind), with, kind)
         graph.settings.used(with)
         graph.runs.session(project.id).send(request.trim())
         request = ""
@@ -144,7 +163,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> U
 
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val project = graph.projects.create(fileName(context, uri), system.ifWeb(kind), template.ifWeb(kind), model, kind)
+        val project = graph.projects.create(fileName(context, uri), system.ifWeb(kind), template.ifWeb(kind), model, kind.orWeb())
         scope.launch {
             val problem = withContext(Dispatchers.IO) {
                 try {
@@ -192,6 +211,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> U
             template,
             onPick = {
                 template = it
+                if (it != null) kind = ProjectKind.WEB
                 choosing = Choosing.NOTHING
             },
             onBack = { choosing = Choosing.NOTHING },
@@ -207,6 +227,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> U
             if (!own) request = ""
         } else {
             template = next.id
+            kind = ProjectKind.WEB
             if (!own) request = next.starter
         }
     }
@@ -218,31 +239,33 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> U
     }
 
     val written = request.isNotBlank() && request !in IDEAS && graph.catalogue.index.templates.none { it.starter == request }
+    val (chats, built) = projects.partition { it.kind == ProjectKind.CHAT }
     val words = search.trim().lowercase().split(' ')
-    val shown = projects.filter { project -> words.all { it in project.name.lowercase() } }
+    val shown = built.filter { project -> words.all { it in project.name.lowercase() } }
     Scaffold(
         topBar = {
             OpdBar("OPD Code", grid.canScrollBackward, onBack = null) {
                 IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings and keys") }
                 HomeMenu(
-                    onEmpty = { onOpen(graph.projects.create("New project", system.ifWeb(kind), template.ifWeb(kind), model, kind).id) },
+                    onEmpty = { onOpen(graph.projects.create("New project", system.ifWeb(kind), template.ifWeb(kind), model, kind.orWeb()).id) },
                     onImport = { import.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                    onGitHub = onGitHub, onDrive = onDrive,
                 )
             }
         },
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(156.dp), state = grid, modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+            columns = GridCells.Adaptive(156.dp), state = grid, modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
             contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = OpdSpacing.xxl),
         ) {
             wide("compose") {
                 Centered {
                     Text(
-                        "What should we make?", style = MaterialTheme.typography.headlineLarge,
+                        if (kind == ProjectKind.CHAT) "What is on your mind?" else "What should we make?", style = MaterialTheme.typography.headlineLarge,
                         modifier = Modifier.padding(top = OpdSpacing.sm, bottom = OpdSpacing.lg).semantics { heading() },
                     )
-                    Request(request, { request = it }, kind, { kind = it }, onSurprise = if (written) null else ::surprise, canStart = request.isNotBlank(), onStart = {
+                    Request(request, { request = it }, kind, { kind = it }, onSurprise = if (written || kind == ProjectKind.CHAT) null else ::surprise, canStart = request.isNotBlank(), onSkills = onSkills, onStart = {
                         if (model != null) {
                             start(model)
                         } else {
@@ -257,12 +280,13 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> U
                                 choosing = Choosing.MODEL
                             },
                             onSystem = { choosing = Choosing.SYSTEM }, onTemplate = { choosing = Choosing.TEMPLATE },
+                            onSkill = { request = "/$it $request" }, onSkills = onSkills,
                             surface = MaterialTheme.colorScheme.surfaceContainer,
                         )
                     }
                 }
             }
-            if (kind == ProjectKind.WEB) {
+            if (kind != ProjectKind.CODE) {
                 wide("templates") {
                     Column(Modifier.bleed(EDGE)) {
                         ShelfTitle("Start from a template", "See all") { choosing = Choosing.TEMPLATE }
@@ -278,11 +302,22 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onKeys: () -> U
                 }
             }
             if (keys.any { it.enabled }) wide("usage") { UsageStrip(onKeys, Modifier.padding(start = SIDE, end = SIDE, top = OpdSpacing.xl)) }
-            if (projects.isNotEmpty()) {
+            if (chats.isNotEmpty()) {
+                wide("chats") {
+                    Row(Modifier.fillMaxWidth().padding(start = SIDE, top = OpdSpacing.xl, bottom = OpdSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Your chats", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+                        if (chats.size > CHATS_SHOWN) TextButton(onClick = { allChats = !allChats }) { Text(if (allChats) "Show fewer" else "Show all ${chats.size}") }
+                    }
+                }
+                items(if (allChats) chats else chats.take(CHATS_SHOWN), key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { chat ->
+                    ChatRow(chat, active.firstOrNull { it.projectId == chat.id }, Modifier.animateItem().padding(horizontal = SIDE, vertical = OpdSpacing.xs)) { onOpen(chat.id) }
+                }
+            }
+            if (built.isNotEmpty()) {
                 wide("projects") {
                     Column(Modifier.padding(horizontal = SIDE)) {
                         Text("Your projects", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = OpdSpacing.xl, bottom = OpdSpacing.md).semantics { heading() })
-                        if (projects.size >= SEARCH_FROM) SearchField(search, { search = it }, "Search projects", Modifier.padding(bottom = OpdSpacing.md))
+                        if (built.size >= SEARCH_FROM) SearchField(search, { search = it }, "Search projects", Modifier.padding(bottom = OpdSpacing.md))
                         if (shown.isEmpty()) Quiet("No project has that name.")
                     }
                 }
@@ -314,19 +349,36 @@ private fun Centered(content: @Composable () -> Unit) {
 /** The one thing this screen is for: a sentence, the choices that shape it, and the button. */
 @Composable
 private fun Request(
-    text: String, onText: (String) -> Unit, kind: ProjectKind, onKind: (ProjectKind) -> Unit, onSurprise: (() -> Unit)?, canStart: Boolean, onStart: () -> Unit,
-    chips: @Composable () -> Unit,
+    text: String, onText: (String) -> Unit, kind: ProjectKind, onKind: (ProjectKind) -> Unit, onSurprise: (() -> Unit)?, canStart: Boolean,
+    onSkills: () -> Unit, onStart: () -> Unit, chips: @Composable () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    var field by rememberField(text)
     Surface(color = scheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column {
             TextField(
-                value = text, onValueChange = onText, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 10,
-                placeholder = {
-                    Text(if (kind == ProjectKind.WEB) "Describe a page or an app: who it is for, what is on it, how it should feel" else "Describe a script, a game, a bot or a library, in any language")
+                value = field,
+                onValueChange = {
+                    field = it
+                    if (it.text != text) onText(it.text)
                 },
-                // Gone once the person has written something of their own, so a tap cannot replace it.
-                trailingIcon = onSurprise?.let { { IconButton(onClick = it) { Icon(Icons.Outlined.Casino, contentDescription = "Surprise me with an idea") } } },
+                modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 10,
+                placeholder = {
+                    Text(
+                        when (kind) {
+                            ProjectKind.CHAT -> "Ask anything, or say what to build"
+                            ProjectKind.WEB -> "Describe a page or an app: who it is for, what is on it, how it should feel"
+                            ProjectKind.CODE -> "Describe a script, a game, a bot or a library, in any language"
+                        },
+                    )
+                },
+                trailingIcon = {
+                    Column {
+                        // Gone once the person has written something of their own, so a tap cannot replace it.
+                        onSurprise?.let { IconButton(onClick = it) { Icon(Icons.Outlined.Casino, contentDescription = "Surprise me with an idea") } }
+                        VoiceButton(text, onText)
+                    }
+                },
                 textStyle = MaterialTheme.typography.bodyLarge,
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                 colors = TextFieldDefaults.colors(
@@ -334,14 +386,14 @@ private fun Request(
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                 ),
             )
+            SlashMenu(text, onText, onSkills, Modifier.padding(horizontal = OpdSpacing.md, vertical = OpdSpacing.xs))
             Box(Modifier.padding(horizontal = OpdSpacing.md)) { chips() }
             Row(
                 Modifier.fillMaxWidth().padding(OpdSpacing.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OpdSpacing.md),
             ) {
                 OpdSegmentedChoice(KINDS.map { it.second }, KINDS.indexOfFirst { it.first == kind }, { onKind(KINDS[it].first) }, Modifier.weight(1f), track = scheme.surfaceContainerHigh)
-                Button(onClick = onStart, enabled = canStart, shape = MaterialTheme.shapes.medium, modifier = Modifier.heightIn(min = 56.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
-                    Text("Build it")
-                    Icon(Icons.Outlined.ArrowUpward, contentDescription = null, modifier = Modifier.padding(start = OpdSpacing.sm).size(18.dp))
+                FilledIconButton(onClick = onStart, enabled = canStart, modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.Outlined.ArrowUpward, contentDescription = if (kind == ProjectKind.CHAT) "Send" else "Build it")
                 }
             }
         }
@@ -392,7 +444,7 @@ private fun Idea(text: String, onUse: () -> Unit) {
 }
 
 @Composable
-private fun HomeMenu(onEmpty: () -> Unit, onImport: () -> Unit) {
+private fun HomeMenu(onEmpty: () -> Unit, onImport: () -> Unit, onGitHub: () -> Unit, onDrive: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More ways to start") }
@@ -405,11 +457,19 @@ private fun HomeMenu(onEmpty: () -> Unit, onImport: () -> Unit) {
                 open = false
                 onImport()
             })
+            DropdownMenuItem({ Text("Bring in a repository from GitHub") }, onClick = {
+                open = false
+                onGitHub()
+            })
+            DropdownMenuItem({ Text("Bring in a zip from Google Drive") }, onClick = {
+                open = false
+                onDrive()
+            })
         }
     }
 }
 
-private val KINDS = listOf(ProjectKind.WEB to "Website", ProjectKind.CODE to "Any code")
+private val KINDS = listOf(ProjectKind.CHAT to "Chat", ProjectKind.WEB to "Website", ProjectKind.CODE to "Any code")
 private val SHELF = listOf("gamified-app", "waitlist-page", "simple-deck", "webgl-experience", "magazine-poster", "motion-frames", "mobile-onboarding", "web-prototype-taste-brutalist", "mobile-app", "kami-landing", "dashboard", "contact-widget")
 private val IDEAS = listOf(
     "A Python script that reads expenses from a CSV file, adds them up per month and draws a chart",
@@ -420,8 +480,11 @@ private val IDEAS = listOf(
 /** One of [all] at random, but not [now]. */
 internal fun <T> another(all: List<T>, now: T?, random: Random = Random.Default): T? = all.filter { it != now }.randomOrNull(random)
 
-/** Design choices belong to websites; a code project starts without them. */
+/** Design choices belong to websites; a code project or a chat starts without them. */
 private fun String?.ifWeb(kind: ProjectKind): String? = takeIf { kind == ProjectKind.WEB }
+
+/** What starts without a request is a project, never an empty chat. */
+private fun ProjectKind.orWeb(): ProjectKind = if (this == ProjectKind.CHAT) ProjectKind.WEB else this
 
 /** The model used last, unless its key is gone or off. */
 private fun usableModel(graph: AppGraph): ModelRef? {

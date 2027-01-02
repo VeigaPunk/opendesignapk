@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- A new version the app made of itself. Android asks the person before every install. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".CoderApplication"
@@ -36,6 +38,15 @@
             android:name=".run.BuildService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- Hears how the install of a new version goes, and that it is done. -->
+        <receiver
+            android:name=".own.InstallReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Hands an exported file to another app for a share; never a file:// path. -->
         <provider

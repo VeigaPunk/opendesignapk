@@ -29,5 +29,6 @@ kotlin {
     sourceSets.commonMain.dependencies {
         implementation(project(":code-core"))
         implementation(project(":design"))
+        implementation(project(":connect"))
     }
 }

@@ -15,6 +15,8 @@ import com.opdcode.engine.net.text
 import com.opdcode.engine.reasoning
 import com.opdcode.engine.text
 import com.opdcode.engine.usage
+import com.opdcode.engine.provider.Effort
+import com.opdcode.engine.provider.ModelInfo
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,5 +93,18 @@ class GeminiProtocolTest {
         assertEquals(ErrorKind.KEY_REJECTED, provider.chat(target).error().kind)
         provider.stream(parts("""{"text":"Hal"}"""))
         assertEquals(ErrorKind.BROKEN_STREAM, provider.chat(target).error().kind)
+    }
+
+    @Test fun `an effort is a thinking level, for the models that have them`() {
+        fun sent(id: String, effort: Effort?): String? {
+            provider.stream("""{"candidates":[{"content":{"parts":[{"text":"ok"}]},"finishReason":"STOP"}]}""")
+            provider.chat(target, ask("hi", ModelInfo(id, reasoning = true)).copy(effort = effort))
+            return provider.next().json().at("generationConfig", "thinkingConfig", "thinkingLevel").text
+        }
+        assertEquals("low", sent("gemini-3.8-flash", Effort.LOW))
+        assertEquals("xhigh", sent("gemini-4-neon", Effort.MAX))
+        assertNull(sent("gemini-3.8-flash", Effort.MAX))
+        assertNull(sent("gemini-2.5-pro", Effort.HIGH))
+        assertNull(sent("gemini-3.8-flash", null))
     }
 }

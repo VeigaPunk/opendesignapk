@@ -1,22 +1,24 @@
 # Architecture
 
 This repository builds two Android apps. OPD Studio (`:app`) is described first; OPD Code (`:coder`), which
-shares only `:core:designsystem` with it, has [its own section](#opd-code-coder) at the end.
+shares only `:core:designsystem`, `:core:connect` and `:core:voice` with it, has [its own section](#opd-code-coder) at the end.
 
 OPD Studio is one Android app over a host-side gateway. With a gateway the app never holds a provider
 secret: it holds one per-device bearer token for `opdgw`, and every AMR call, Open Design call and
-publishing step happens on the host. [Standalone mode](#standalone-mode) replaces the gateway for image,
+step of the Pipeline happens on the host. What the person connects on the phone itself, to publish from Library or to
+use GitHub and Google Drive, is [apart from that](#connections-to-other-services). [Standalone mode](#standalone-mode) replaces the gateway for image,
 video and audio generation only, and then the phone holds the person's Open Design key.
 
 ```
 :app ──► :feature:{studio,design,pipeline,library} ──► :core:{designsystem,data,network,model}
                                                             :core:data ──► :core:network ──► :core:model
+                                                                     └──► :core:connect ──► :core:designsystem
 ```
 
 Features never depend on each other. Everything they share travels through `:core:model` (DTOs and
 route objects) and `:core:data` (state). `:core:designsystem`, `:core:network` and `:core:data`
-depend on `:core:model`; `:core:data` is the only one that depends on another core module
-(`:core:network`).
+depend on `:core:model`. `:core:data` also depends on `:core:network` and `:core:connect`, and `:core:connect` on
+`:core:designsystem` for its screens.
 
 ## Modules
 
@@ -24,12 +26,14 @@ depend on `:core:model`; `:core:data` is the only one that depends on another co
 | --- | --- | --- |
 | `:core:model` | `@Serializable` DTOs named after the JSON (`Job`, `Asset`, `Platform`, `AmrModel`, AMR/compose/media request bodies, `ErrorBody`), JsonObject-backed Open Design wrappers (`OdProject`, `OdRun`, `OdDesignSystem`, `OdCatalog`), `GatewayEvent`, cross-feature route objects (`StudioRoute`, `DesignRoute`, `PipelineRoute`, `LibraryRoute`), and `OpdJson` | kotlinx-serialization only |
 | `:core:network` | `GatewayApi` (typed calls: one function per concrete route, generic helpers for the Open Design proxy), `GatewayClient` (pinned OkHttp, SSE with backoff), `GatewayException`, `UploadSource`; package `cloud`: `CloudGateway`, the same interface answered on the phone | `:core:model`, OkHttp |
-| `:core:data` | `PairingStore` (the saved connections in DataStore, each with its own Android Keystore-wrapped token or key), `GatewayRepository` (which connection is in use, and its state machine), `JobsRepository` (SSE-fed job/asset cache), `SettingsRepository`, `AppGraph` + `LocalAppGraph` | `:core:network`, DataStore, Compose runtime |
+| `:core:data` | `PairingStore` (the saved connections in DataStore, each with its own Android Keystore-wrapped token or key), `GatewayRepository` (which connection is in use, and its state machine), `JobsRepository` (SSE-fed job/asset cache), `ChatDesk` (the chats outside any project: with a key the phone asks Open Design Cloud itself, with a gateway each question is a run without a `projectId` in the daemon's chat mode, which the daemon does not keep), `SettingsRepository`, `AppGraph` + `LocalAppGraph` | `:core:network`, DataStore, Compose runtime |
 | `:core:designsystem` | Default-dark brand theme (dark/light/system modes, dynamic color option), typography (Instrument Sans for text, Bricolage Grotesque for headings, JetBrains Mono for code, or for everything with `mono`), one hue per kind of media (`KindHues`), spacing, shapes, and the shared components (`JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `SchemaForm`, `ConfirmCostSheet`, `DisclosureAckSheet`, `NeedsGatewayState`, skeletons) | `:core:model`, Compose, Coil |
+| `:core:connect` | Sign-ins to other services and what the apps do with them: GitHub, Google Drive and twelve platforms; see [Connections to other services](#connections-to-other-services) | `:core:designsystem`, OkHttp, kotlinx-serialization |
+| `:core:voice` | Voice typing in the prompts of both apps; see [Voice typing](#voice-typing) | `:core:designsystem`, OkHttp, kotlinx-serialization |
 | `:feature:studio` | AMR image, video and audio generation, schema-driven parameters, references, cost confirmation, cover composition | `:core:*` |
 | `:feature:design` | Open Design projects, runs, project media generation (`od.media` jobs over the daemon's media routes), sandboxed previews, exports, design systems (with import) / skills / plugins / templates / brands, clip, the Automations hub (routines, templates, proposals), and the Open Design service screens (service settings, integrations, memory, marketplace) | `:core:*` |
 | `:feature:pipeline` | Platform picker, probe → plan → render → verify → loudness → metadata → upload/share with the disclosure gate; a real upload needs a passing verify of the file being sent | `:core:*` |
-| `:feature:library` | Asset grid, filters, detail (zoom, Media3 player), provenance, jobs, push/send/reference actions | `:core:*` |
+| `:feature:library` | Asset grid, filters, detail (zoom, Media3 player), provenance, jobs, push/send/reference actions, and the pages that publish a file, commit it to GitHub, save it to Drive or bring one in | `:core:*` |
 | `:app` | `MainActivity`, the shell frame (`NavigationSuiteScaffold`, connection and account line, activity sheet, the frame's snackbar), start gate and transitions, onboarding and pairing (QR camera or manual entry, deep link `opdapk://pair`), saved accounts (package `accounts`), settings and paired devices, licences, share targets | all of the above |
 
 ## App shell
@@ -165,6 +169,56 @@ Decisions worth knowing before changing something:
   `CloudEndpoints.loopback` refuses any other host, and a release build has the constant `""`.
   `MockCloudScriptTest` runs the client against that script.
 
+## Connections to other services
+
+`:core:connect` is shared by both apps. The root package is plain Kotlin and tested on the JVM against a scripted server;
+`android` holds what needs a `Context`, `ui` the Compose screens.
+
+| Part | Does |
+| --- | --- |
+| `Service`, `Registration` | Every service with what its sign-in asks for; the app registrations some of them want first, with their steps |
+| `Connections` | Signs in and out, and hands out an account whose token still works: `fresh` renews it first, one renewal at a time |
+| `OAuth`, `Loopback`, `SignInPage` | The browser sign-in with PKCE, and the port on `127.0.0.1` it comes back to |
+| `SignInDesk` | One sign-in at a time for the whole app, so that it survives a rotation and the trip to the browser |
+| `Vault` | All sign-ins in one sealed file, written atomically |
+| `ServiceHttp` (`Caller`) | The only way out: no redirects with a token, answers capped, errors as `ServiceException` in plain words, secrets cleaned from them |
+| `GitHub` | Commits files through the git data API, so no git is needed: only what changed is sent, on top of the branch as it is now |
+| `Drive` | Lists, fetches and uploads in pieces that can be resumed |
+| `Gh`, `GhCli`, `GhRules` | GitHub's own tool as a program: the device sign-in, its renewal, and the commands a model may run |
+| `publish` | One `Channel` per platform behind `Publisher`; `Limits` are checked before anything is sent |
+| `Transfers`, `TransferService` | Work that outlives a screen, with its progress, behind a `dataSync` foreground service |
+
+Decisions worth knowing before changing something:
+
+- **No client IDs in the repository.** Google, X and TikTok give each app its own review state, quota and bill, and TikTok
+  forbids publishing its secret. The person registers an app once. A build of your own can carry Google's and X's:
+  `google.id`, `google.secret` and `x.id` in `connect.properties` at the root, which git ignores.
+- **GitHub needs no registration**, because the device sign-in is the one of `gh`. That is why the tool travels in the APK as
+  `libgh.so`: the native library folder is the only place Android lets an app start a program from.
+- **An upload is never repeated blindly.** `Publisher` saves how far each one got under the content of the post. A retry goes on
+  from there, and a request whose answer was lost ends with the advice to look at the platform.
+- **The AI step comes first.** A file a model made cannot be published or committed before the acknowledgement
+  (`AssetCourier`), and the label goes into the request where the platform has a field for it.
+
+## Voice typing
+
+`:core:voice` puts a microphone into the prompts of both apps. A screen only adds `VoiceButton(text, onText)` to its field;
+the app provides one `Voice` through `LocalVoice`, and without one nothing is shown.
+
+| Part | What it does |
+| --- | --- |
+| `Packs` | The files of all languages with their size and SHA-256, at one fixed commit; written by `tools/tinyasr/packs.py` |
+| `LanguageStore` | Which languages the person added, and their files: downloaded one at a time, resumed, checked, then unpacked |
+| `Voice` | One dictation at a time: the microphone, the recognition on a thread of its own, the text so far |
+| `LanguageGuess` | With more than one language: listens to the first words, decides, and reads them again in the other language if needed |
+| `Transcript` | What TinyASR reports (fixed, provisional and replaced text) as one text |
+| `Speech`, `tools/tinyasr/voice.c` | The door to the library, `libopdvoice.so` |
+
+- **The library comes with the APK, the languages do not.** It takes 1 MB; each file of languages about 30 MB.
+- **A language is added before it is asked for the microphone**, so the first tap explains itself.
+- **The field stays the person's.** Typing or sending ends the dictation, and so do leaving the app and half a minute without words.
+- A language takes about 120 MB of memory while it is open. It is closed a minute after the last dictation.
+
 ## Conventions
 
 - **One codec.** `OpdJson` ignores unknown fields and coerces unknown enum values to a declared
@@ -197,8 +251,9 @@ Decisions worth knowing before changing something:
   own origin are fetched through the pinned client rather than the WebView's own TLS stack, and
   requests to any other origin are left to the WebView. A fetched HTML preview is read through the
   pinned client and rendered with every network load blocked.
-- The disclosure rule is enforced in the app as well as the gateway: uploading or sharing a
+- The disclosure rule is enforced in the app as well as the gateway: uploading, publishing or sharing a
   synthetic asset requires an explicit acknowledgement of the platform's AI-generated step.
+- Sign-ins to other services are sealed under a Keystore key of their own; `SECURITY.md` covers them in full.
 - External links are opened only for plain `http`/`https` URIs with a host and no embedded
   credentials; the intent carries `CATEGORY_BROWSABLE` and pins no browser. Licence links open in a
   Custom Tab; Design and Pipeline links open in the browser. `file:`, `tel:`, `intent:` and
@@ -220,8 +275,8 @@ Decisions worth knowing before changing something:
 
 ## OPD Code (`:coder`)
 
-A standalone app in one module. It depends on `:core:designsystem` for the theme and shared components
-and on nothing else of OPD Studio: no gateway, no pairing, no shared storage.
+A standalone app in one module. It depends on `:core:designsystem` for the theme and shared components, on
+`:core:connect` for GitHub and Google Drive, and on nothing else of OPD Studio: no gateway, no pairing, no shared storage.
 
 ```
 ui ──► run ──► engine.agent ──► engine.protocol ──► engine.net
@@ -239,7 +294,11 @@ ui ──► run ──► engine.agent ──► engine.protocol ──► engi
 | `engine.files` | Path rules, the project's files, versions stored by content, zip import and export |
 | `engine.preview` | `PreviewServer`: a project under its own `https://….opdcode.invalid` origin, with its content policy; `Runner`: the page below `/.opd/` that runs a program |
 | `engine.usage` | `UsageReader` (each provider's own usage address), `LimitHeaders` (limits printed on answers) |
-| `data` | Keys, settings, model lists, usage and projects, each a JSON file written atomically |
+| `engine.search` | `SearchQuery` (operators such as `site:`), `SearchClient` (the format of each search service), `WebSearch` (the first service that answers, and a rest for one that refused), `SearchTool` (`web_search` for the model, queries side by side) |
+| `engine.skills` | `Skill` and `SkillFile` (the `SKILL.md` format), `SlashCommands` (skills called at the start of a message, kept with that message as they were), `SkillTool` (`use_skill`: lists what each skill is for, so the model picks by meaning), `SkillShop` (skills.sh and public GitHub repositories) |
+| `connect` | `Cloud` (push a project, bring one in, Drive) and `ConnectTools` (the same for the model, plus `gh`), over [`:core:connect`](#connections-to-other-services) |
+| `own` | The app's own source as a project, its build on GitHub, the signature made on the phone and the hand-over to Android's installer; see [OWN_CODE.md](OWN_CODE.md) |
+| `data` | Keys, settings, skills, model lists, usage and projects, each a JSON file written atomically |
 | `run` | `ProjectSession` (one project's chat and its one run), `BuildService`, notifications, the WebView set-up and the hidden page checker and program runner |
 | `ui` | Compose screens over the state above; navigation is a saved list of screens |
 
@@ -278,6 +337,10 @@ Decisions worth knowing before changing something:
   be stopped in the middle of an endless loop, and the same request filter applies as for any page. The visible
   page starts a program only when the person presses Run; `run_code` does it in a hidden WebView, stops it after
   60 seconds and saves the files it wrote.
+
+- **The app is built on GitHub and signed on the phone.** A phone has no Android SDK, and a key on GitHub could be read
+  by any workflow the model writes. So `own-code.yml` makes an unsigned APK without any secret, and `SigningKey` signs it
+  with a key that the Android Keystore lets nobody read. Android's own question is the last step and cannot be skipped.
 
 The bundled content under `coder/src/main/assets/od` is generated. Change `tools/sync-open-design.py`, not
 the files; `CatalogueTest` checks that every entry is complete and has a licence that allows shipping it.

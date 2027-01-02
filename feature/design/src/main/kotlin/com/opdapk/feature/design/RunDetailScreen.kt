@@ -53,6 +53,7 @@ import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
 import com.opdapk.core.model.OdRun
 import com.opdapk.core.model.strings
+import com.opdapk.core.voice.ui.VoiceButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -908,6 +909,7 @@ private fun SteerCard(
                 value = text,
                 onValueChange = onTextChange,
                 label = { Text("Instruction") },
+                trailingIcon = { VoiceButton(text, onTextChange, enabled = !state.sending) },
                 enabled = !state.sending,
                 minLines = 2,
                 maxLines = 4,

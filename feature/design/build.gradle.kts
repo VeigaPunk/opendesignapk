@@ -10,11 +10,14 @@ android {
         compose = true
         buildConfig = false
     }
+    // Robolectric draws the chat and the field that starts it.
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 dependencies {
     api(project(":core:model"))
     api(project(":core:designsystem"))
+    api(project(":core:voice"))
     implementation(project(":core:data"))
     implementation(project(":core:network"))
     implementation(platform(libs.compose.bom))
@@ -31,4 +34,10 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

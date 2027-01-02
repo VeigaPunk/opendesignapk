@@ -4,7 +4,10 @@ import com.opdcode.AppGraph
 import com.opdcode.data.ModelRef
 import com.opdcode.data.OpenedKey
 import com.opdcode.data.Project
+import com.opdcode.connect.ConnectTools
 import com.opdcode.engine.agent.AgentLoop
+import com.opdcode.engine.agent.AllExtraTools
+import com.opdcode.engine.agent.Asker
 import com.opdcode.engine.agent.ChatLog
 import com.opdcode.engine.agent.CodeRunner
 import com.opdcode.engine.agent.ImageRef
@@ -12,9 +15,11 @@ import com.opdcode.engine.agent.LiveAnswer
 import com.opdcode.engine.agent.LoopEnd
 import com.opdcode.engine.agent.LoopHost
 import com.opdcode.engine.agent.LoopSetup
+import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.agent.RunReport
 import com.opdcode.engine.agent.SystemPrompt
 import com.opdcode.engine.agent.ToolRunner
+import com.opdcode.engine.agent.Tools
 import com.opdcode.engine.agent.Turn
 import com.opdcode.engine.files.FileRuleException
 import com.opdcode.engine.net.ErrorFix
@@ -23,6 +28,9 @@ import com.opdcode.engine.preview.PreviewServer
 import com.opdcode.engine.protocol.ImageData
 import com.opdcode.engine.protocol.TokenUsage
 import com.opdcode.engine.provider.ModelInfo
+import com.opdcode.engine.search.SearchTool
+import com.opdcode.engine.skills.SkillTool
+import com.opdcode.engine.skills.SlashCommands
 import java.io.IOException
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -69,7 +77,7 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
 
     val files get() = folder.files
     val versions get() = folder.versions
-    val server = PreviewServer(projectId, folder.files) { project()?.allowNetwork == true }
+    val server = PreviewServer(projectId, folder.files) { project()?.mayUseNetwork(graph.settings.settings.value) == true }
 
     /** Null until it has been read from the phone. */
     val chat: StateFlow<ChatLog?> = log.asStateFlow()
@@ -159,6 +167,12 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
     private fun filesChanged() {
         revision.update { it + 1 }
         try {
+            // A chat in which something was made is a project from here on.
+            val made = if (project()?.kind == ProjectKind.CHAT) files.list().map { it.path } else emptyList()
+            if (made.isNotEmpty()) {
+                val kind = if (PreviewServer.entryPage(made) != null) ProjectKind.WEB else ProjectKind.CODE
+                graph.projects.update(projectId) { it.copy(kind = kind) }
+            }
             graph.projects.touch(projectId)
         } catch (e: IOException) {
             // A full phone must not stop undo or a finished run from updating what is on screen.
@@ -188,7 +202,10 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
                     tellModel("[The person changed files by hand. Read a file again before editing it.]")
                 }
             }
-            if (text != null) write(current().let { it.copy(turns = it.turns + Turn.User(it.nextId, System.currentTimeMillis(), text, images)) })
+            if (text != null) {
+                val called = withContext(Dispatchers.IO) { SlashCommands.read(text, graph.skills.load()) }
+                write(current().let { it.copy(turns = it.turns + Turn.User(it.nextId, System.currentTimeMillis(), text, images, skills = SlashCommands.forModel(called))) })
+            }
             write(current().copy(open = true))
             pause = work()
         } catch (e: StoppedByPerson) {
@@ -243,18 +260,23 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         }
         val model = graph.models.find(ref)
         val useTools = model.tools != false && ref !in graph.settings.settings.value.withoutTools
-        fun prompt(tools: Boolean) = SystemPrompt.build(graph.catalogue, project.designSystem, project.template, tools, project.allowNetwork, project.kind)
+        fun prompt(tools: Boolean) = SystemPrompt.build(graph.catalogue, project.designSystem, project.template, tools, project.mayUseNetwork(graph.settings.settings.value), project.kind, project.own)
         val checker = graph.previewChecker(server)
         val references = graph.catalogue.referenceFiles(project.designSystem, project.template)
         val runner = checker as? CodeRunner ?: CodeRunner { _, _, _ -> RunReport(false, "", "programs cannot run on this phone") }
-        val tools = ToolRunner(files, references, checker, { question, choices -> ask(question, choices) }, runner)
+        val asker = Asker { question, choices -> ask(question, choices) }
+        val connected = ConnectTools(graph.connections, graph.cloud, projectId, asker, graph.cache, graph.connections.load()) {
+            graph.settings.settings.value.allowEverything
+        }
+        val extra = AllExtraTools(listOfNotNull(connected, SearchTool(graph.search, graph.settings.settings.value.webSearch), SkillTool(withContext(Dispatchers.IO) { graph.skills.load() }), graph.own.tools(project, asker)))
+        val tools = ToolRunner(files, references, checker, asker, runner, extra)
         val loop = AgentLoop(graph.client, files, tools, checker)
         loop.onToolsUnsupported = { graph.settings.update { it.copy(withoutTools = it.withoutTools + ref) } }
         graph.settings.used(ref)
 
         usingKey = ref.keyId
         val end = try {
-            withContext(Dispatchers.IO) { loop.run(LoopSetup(target.forModel(model), model, prompt(true), prompt(false), useTools, graph.settings.settings.value.effort(ref)), host) }
+            withContext(Dispatchers.IO) { loop.run(LoopSetup(target.forModel(model), model, prompt(true), prompt(false), useTools, graph.settings.settings.value.effort(ref), Tools.all + extra.specs), host) }
         } finally {
             // A stopped run has cost something too.
             graph.refreshUsage(ref.keyId)

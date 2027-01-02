@@ -1,5 +1,6 @@
 package com.opdapk.feature.design
 
+import com.opdapk.core.model.OdProjectDetail
 import com.opdapk.core.model.parseObject
 import com.opdapk.core.network.GatewayException
 import kotlinx.coroutines.CompletableDeferred
@@ -322,6 +323,8 @@ class RunControlViewModelTest {
         val noticeCursors = mutableListOf<Long>()
 
         override suspend fun startRun(body: JsonObject): JsonObject = error("unused")
+        override suspend fun createProject(name: String): OdProjectDetail = error("not part of this test")
+
         override suspend fun startCritique(projectId: String): JsonObject = error("unused")
         override suspend fun startRoutine(routineId: String): JsonObject = error("unused")
         override suspend fun cancelRun(runId: String): JsonObject = error("unused")

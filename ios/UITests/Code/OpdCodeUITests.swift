@@ -13,12 +13,12 @@ final class OpdCodeUITests: ScreenTests {
         type("127.0.0.1:8791", into: "Server address")
         type("sk-0123456789abWXYZ", into: "Key, if it needs one")
         tap("Check key and start")
-        see("What should we make?", 40)
+        see("What is on your mind?", 40)
     }
 
-    private func build(_ request: String, kind: String? = nil) {
-        if let kind { tap(kind) }
-        type(request, into: kind == nil ? "Describe a page" : "Describe a script")
+    private func build(_ request: String, kind: String = "Website") {
+        tap(kind)
+        type(request, into: kind == "Website" ? "Describe a page" : "Describe a script")
         tap("Build it")
         see("Pick a model", 10)
         tap("maker-1")
@@ -118,7 +118,7 @@ final class OpdCodeUITests: ScreenTests {
         see("The last step said", 60)
         app.terminate()
         launch(reset: false)
-        see("What should we make?", 60)
+        see("What is on your mind?", 60)
         // The key is read back from the Keychain's seal, and the project from its folder.
         see("Your projects")
         tap("Settings and keys")
@@ -135,12 +135,19 @@ final class OpdCodeUITests: ScreenTests {
         tap("Keys and usage")
         see("127.0.0.1")
         shot("44-keys")
+        tap("Back")
+        tap("Connections")
+        see("Google Drive")
+        shot("45-connections")
+        tap("GitHub")
+        see("A classic token")
+        shot("46-github")
     }
 
     func test5TemplatesAndFiles() {
         launch()
         tap("Look around first", 60)
-        see("What should we make?")
+        see("What is on your mind?")
         pause(2)
         shot("50-shelf")
         tap("See all")

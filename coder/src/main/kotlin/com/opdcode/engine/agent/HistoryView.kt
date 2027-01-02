@@ -6,6 +6,7 @@ import com.opdcode.engine.protocol.ImageData
 import com.opdcode.engine.protocol.Message
 import com.opdcode.engine.protocol.ToolCall
 import com.opdcode.engine.protocol.argumentsObject
+import com.opdcode.engine.skills.SkillTool
 
 /**
  * Turns the chat file into what one provider can read.
@@ -29,6 +30,8 @@ class HistoryView(
         val signedFrom = signedFrom(log)
         val out = mutableListOf<Message>()
         val notes = mutableListOf<String>()
+        // A long run may compact its own request away, but it still has to follow the skills called for it.
+        val request = log.turns.lastOrNull { it is Turn.User && !it.automatic }?.id
 
         fun flushNotes() {
             if (notes.isEmpty()) return
@@ -43,7 +46,8 @@ class HistoryView(
                     val compacted = turn.id < log.compactedBefore
                     val images = if (vision && !compacted) turn.images.mapNotNull(loadImage) else emptyList()
                     val missing = if (turn.images.size > images.size) "\n[${turn.images.size - images.size} attached image(s) not shown.]" else ""
-                    user(out, turn.text + missing, images)
+                    val skills = if (turn.skills.isEmpty() || (compacted && turn.id != request)) "" else "\n\n" + turn.skills
+                    user(out, turn.text + missing + skills, images)
                 }
 
                 is Turn.Assistant -> {
@@ -57,7 +61,7 @@ class HistoryView(
                             flushNotes()
                             assistant(out, turn.text)
                         }
-                        notes += turn.calls.filter { !it.failed && it.name in FILE_CHANGES }.map(::note)
+                        notes += turn.calls.filter { !it.failed && (it.name in FILE_CHANGES || it.name == SkillTool.NAME) }.map(::note)
                     }
                 }
             }
@@ -99,6 +103,7 @@ class HistoryView(
     companion object {
         private fun note(call: CallRecord): String {
             val arguments = ToolCall(call.id, call.name, call.arguments).argumentsObject()
+            if (call.name == SkillTool.NAME) return "read the skill ${arguments.at("name").text}, which ${SkillTool.NAME} shows again if you still need it"
             val path = arguments.at("path").text ?: arguments.at("from").text ?: "a file"
             return when (call.name) {
                 "write_file" -> "wrote $path"

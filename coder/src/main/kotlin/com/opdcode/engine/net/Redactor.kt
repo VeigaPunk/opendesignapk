@@ -10,6 +10,8 @@ object Redactor {
 
     private val KEY_SHAPES = listOf(
         Regex("""\b(?:sk|pk|rk|gsk|xai|nvapi|hf|vck|key|tgp)[-_][A-Za-z0-9_\-*.]{8,}"""),
+        Regex("""\b(?:gh[opsur]|github_pat)_[A-Za-z0-9_]{10,}"""),
+        Regex("""\b(?:ya29\.|GOCSPX-)[A-Za-z0-9_\-]{10,}"""),
         Regex("""\bAIza[A-Za-z0-9_\-*]{10,}"""),
         Regex("""(?i)\bbearer\s+[A-Za-z0-9_\-.=+/]{8,}"""),
     )
