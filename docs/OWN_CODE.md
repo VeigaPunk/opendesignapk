@@ -14,7 +14,8 @@ Ask for a change to OPD Code in any of its chats, for example "make the text in 
 
 Everything is in the app under **Settings, Change this app**.
 
-- **GitHub**: connect an account that may push to `VeigaPunk/opendesignapk`.
+- **GitHub**: connect an account that may push to `VeigaPunk/opendesignapk`. A fine-grained token needs write access to
+  Contents and Actions.
 - **Signing key**: pick the `.p12` file with the key that signed the installed copy, and type its password. Android only
   accepts an update with the same signature. The key goes into the Android Keystore, where it can sign but not be read.
   Delete the file from the phone afterwards.
