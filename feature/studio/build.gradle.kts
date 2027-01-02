@@ -15,6 +15,7 @@ android {
 dependencies {
     api(project(":core:model"))
     api(project(":core:designsystem"))
+    api(project(":core:voice"))
     implementation(project(":core:data"))
     implementation(project(":core:network"))
     implementation(platform(libs.compose.bom))

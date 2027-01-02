@@ -1,7 +1,7 @@
 # Architecture
 
 This repository builds two Android apps. OPD Studio (`:app`) is described first; OPD Code (`:coder`), which
-shares only `:core:designsystem` and `:core:connect` with it, has [its own section](#opd-code-coder) at the end.
+shares only `:core:designsystem`, `:core:connect` and `:core:voice` with it, has [its own section](#opd-code-coder) at the end.
 
 OPD Studio is one Android app over a host-side gateway. With a gateway the app never holds a provider
 secret: it holds one per-device bearer token for `opdgw`, and every AMR call, Open Design call and
@@ -29,6 +29,7 @@ depend on `:core:model`. `:core:data` also depends on `:core:network` and `:core
 | `:core:data` | `PairingStore` (the saved connections in DataStore, each with its own Android Keystore-wrapped token or key), `GatewayRepository` (which connection is in use, and its state machine), `JobsRepository` (SSE-fed job/asset cache), `ChatDesk` (the chats outside any project: with a key the phone asks Open Design Cloud itself, with a gateway each question is a run without a `projectId` in the daemon's chat mode, which the daemon does not keep), `SettingsRepository`, `AppGraph` + `LocalAppGraph` | `:core:network`, DataStore, Compose runtime |
 | `:core:designsystem` | Default-dark brand theme (dark/light/system modes, dynamic color option), typography (Instrument Sans for text, Bricolage Grotesque for headings, JetBrains Mono for code, or for everything with `mono`), one hue per kind of media (`KindHues`), spacing, shapes, and the shared components (`JobProgressCard`, `AssetThumbnail`, `ErrorState`, `EmptyState`, `SchemaForm`, `ConfirmCostSheet`, `DisclosureAckSheet`, `NeedsGatewayState`, skeletons) | `:core:model`, Compose, Coil |
 | `:core:connect` | Sign-ins to other services and what the apps do with them: GitHub, Google Drive and twelve platforms; see [Connections to other services](#connections-to-other-services) | `:core:designsystem`, OkHttp, kotlinx-serialization |
+| `:core:voice` | Voice typing in the prompts of both apps; see [Voice typing](#voice-typing) | `:core:designsystem`, OkHttp, kotlinx-serialization |
 | `:feature:studio` | AMR image, video and audio generation, schema-driven parameters, references, cost confirmation, cover composition | `:core:*` |
 | `:feature:design` | Open Design projects, runs, project media generation (`od.media` jobs over the daemon's media routes), sandboxed previews, exports, design systems (with import) / skills / plugins / templates / brands, clip, the Automations hub (routines, templates, proposals), and the Open Design service screens (service settings, integrations, memory, marketplace) | `:core:*` |
 | `:feature:pipeline` | Platform picker, probe → plan → render → verify → loudness → metadata → upload/share with the disclosure gate; a real upload needs a passing verify of the file being sent | `:core:*` |
@@ -198,6 +199,25 @@ Decisions worth knowing before changing something:
   from there, and a request whose answer was lost ends with the advice to look at the platform.
 - **The AI step comes first.** A file a model made cannot be published or committed before the acknowledgement
   (`AssetCourier`), and the label goes into the request where the platform has a field for it.
+
+## Voice typing
+
+`:core:voice` puts a microphone into the prompts of both apps. A screen only adds `VoiceButton(text, onText)` to its field;
+the app provides one `Voice` through `LocalVoice`, and without one nothing is shown.
+
+| Part | What it does |
+| --- | --- |
+| `Packs` | The files of all languages with their size and SHA-256, at one fixed commit; written by `tools/tinyasr/packs.py` |
+| `LanguageStore` | Which languages the person added, and their files: downloaded one at a time, resumed, checked, then unpacked |
+| `Voice` | One dictation at a time: the microphone, the recognition on a thread of its own, the text so far |
+| `LanguageGuess` | With more than one language: listens to the first words, decides, and reads them again in the other language if needed |
+| `Transcript` | What TinyASR reports (fixed, provisional and replaced text) as one text |
+| `Speech`, `tools/tinyasr/voice.c` | The door to the library, `libopdvoice.so` |
+
+- **The library comes with the APK, the languages do not.** It takes 1 MB; each file of languages about 30 MB.
+- **A language is added before it is asked for the microphone**, so the first tap explains itself.
+- **The field stays the person's.** Typing or sending ends the dictation, and so do leaving the app and half a minute without words.
+- A language takes about 120 MB of memory while it is open. It is closed a minute after the last dictation.
 
 ## Conventions
 

@@ -87,6 +87,7 @@ import com.opdapk.core.model.AmrModel
 import com.opdapk.core.model.Asset
 import com.opdapk.core.model.Platform
 import com.opdapk.core.network.GatewayApi
+import com.opdapk.core.voice.ui.VoiceButton
 import com.opdapk.feature.studio.state.AudioKind
 import com.opdapk.feature.studio.state.GenerationKind
 import com.opdapk.feature.studio.state.ModelOption
@@ -539,6 +540,7 @@ private fun PromptSection(state: StudioUiState, limit: Int, viewModel: StudioVie
                 value = prompt,
                 onValueChange = viewModel::setPrompt,
                 placeholder = { Text(promptHint(kind, state.model)) },
+                trailingIcon = { VoiceButton(prompt, viewModel::setPrompt) },
                 minLines = 3,
                 isError = issue != null,
                 textStyle = MaterialTheme.typography.bodyLarge,

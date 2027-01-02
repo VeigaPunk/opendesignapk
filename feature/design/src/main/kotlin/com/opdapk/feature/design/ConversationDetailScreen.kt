@@ -55,6 +55,7 @@ import com.opdapk.core.designsystem.components.EmptyState
 import com.opdapk.core.designsystem.components.ErrorState
 import com.opdapk.core.designsystem.components.SkeletonCardList
 import com.opdapk.core.designsystem.theme.OpdSpacing
+import com.opdapk.core.voice.ui.VoiceButton
 
 /**
  * One conversation's transcript: every message in order, an editor for a message's text, a link
@@ -214,6 +215,7 @@ internal fun ConversationDetailScreen(
                             value = draft,
                             onValueChange = { draft = it },
                             label = { Text("Message content") },
+                            trailingIcon = { VoiceButton(draft, { draft = it }, enabled = !state.saving) },
                             enabled = !state.saving,
                             modifier = Modifier
                                 .fillMaxWidth()

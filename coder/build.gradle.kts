@@ -160,6 +160,7 @@ tasks.withType<Test>().configureEach {
     // LicensesTest reads the repository NOTICE, so an edit to it must not leave a stale test task.
     inputs.file(rootProject.file("NOTICE"))
     inputs.file(rootProject.file("tools/gh/build.sh"))
+    inputs.file(rootProject.file("tools/tinyasr/build.sh"))
     // File names outside ASCII only exist on a JVM whose locale can write them, as Android's always can.
     environment("LC_ALL", "C.UTF-8")
 }
@@ -169,6 +170,8 @@ dependencies {
     implementation(project(":core:designsystem"))
     // GitHub and Google Drive.
     implementation(project(":core:connect"))
+    // The microphone in the prompts.
+    implementation(project(":core:voice"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

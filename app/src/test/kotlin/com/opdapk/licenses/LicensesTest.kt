@@ -166,6 +166,14 @@ class LicensesTest {
     }
 
     @Test
+    fun theRowsOfTheSpeechRecognitionNameWhatIsBuilt() {
+        val script = File("../tools/tinyasr/build.sh").readLines()
+        fun built(name: String) = script.single { it.startsWith("$name=") }.substringAfter('=')
+        assertEquals(built("COMMIT").take(12), Licenses.entries.single { it.name == "TinyASR" }.version)
+        assertEquals(built("RUST"), Licenses.entries.single { it.name == "Rust standard library" }.version)
+    }
+
+    @Test
     fun theListStaysGroupedForTheScreen() {
         val groups = Licenses.entries.map { it.group }
         assertEquals("groups must not interleave", groups, groups.sortedBy { it.ordinal })
