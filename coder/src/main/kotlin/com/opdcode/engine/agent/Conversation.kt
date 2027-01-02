@@ -24,6 +24,8 @@ sealed interface Turn {
         val images: List<ImageRef> = emptyList(),
         /** Written by the app to keep the model going; the chat shows it as a small note or not at all. */
         val automatic: Boolean = false,
+        /** What goes to the model beside [text]: the skills called with a slash command, as they were then. */
+        val skills: String = "",
     ) : Turn
 
     @Serializable

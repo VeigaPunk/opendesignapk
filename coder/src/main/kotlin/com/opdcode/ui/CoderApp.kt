@@ -42,6 +42,9 @@ import com.opdcode.ui.projects.HomeScreen
 import com.opdcode.ui.settings.SettingsScreen
 import com.opdcode.ui.settings.VoiceScreen
 import com.opdcode.ui.settings.WebSearchScreen
+import com.opdcode.ui.skills.EditSkillScreen
+import com.opdcode.ui.skills.OfferScreen
+import com.opdcode.ui.skills.SkillsScreen
 import com.opdcode.ui.workspace.VersionsScreen
 import com.opdcode.ui.workspace.WorkspaceScreen
 import kotlinx.coroutines.launch
@@ -117,6 +120,7 @@ private fun Show(screen: Screen, navigator: Navigator) {
             onOpen = { navigator.open(Screen.Workspace(it)) }, onSettings = { navigator.open(Screen.Settings) },
             onKeys = { navigator.open(Screen.Keys) }, onAddKey = { navigator.open(Screen.EditKey(null)) },
             onGitHub = { navigator.open(Screen.FromGitHub) }, onDrive = { navigator.open(Screen.FromDrive(null)) },
+            onSkills = { navigator.open(Screen.Skills) },
         )
         is Screen.Workspace -> WorkspaceScreen(screen.projectId, navigator)
         is Screen.Versions -> VersionsScreen(screen.projectId, back)
@@ -124,9 +128,15 @@ private fun Show(screen: Screen, navigator: Navigator) {
         is Screen.EditKey -> KeyEditScreen(keyId = screen.keyId, firstRun = false, onBack = back, onSaved = back, onSkip = null)
         Screen.Settings -> SettingsScreen(
             onBack = back, onKeys = { navigator.open(Screen.Keys) }, onConnections = { navigator.open(Screen.Connections) },
-            onWebSearch = { navigator.open(Screen.WebSearch) }, onVoice = { navigator.open(Screen.VoiceTyping) }, onLicences = { navigator.open(Screen.Licences) },
+            onSkills = { navigator.open(Screen.Skills) }, onWebSearch = { navigator.open(Screen.WebSearch) }, onVoice = { navigator.open(Screen.VoiceTyping) },
+            onLicences = { navigator.open(Screen.Licences) },
         )
         Screen.WebSearch -> WebSearchScreen(onBack = back, onAddPass = { navigator.open(Screen.EditKey(null)) })
+        Screen.Skills -> SkillsScreen(
+            onBack = back, onNew = { navigator.open(Screen.EditSkill(null)) }, onEdit = { navigator.open(Screen.EditSkill(it)) }, onOffer = { navigator.open(Screen.Offer(it)) },
+        )
+        is Screen.EditSkill -> EditSkillScreen(screen.name, back)
+        is Screen.Offer -> OfferScreen(screen.offer, back)
         Screen.VoiceTyping -> VoiceScreen(back)
         Screen.Licences -> LicensesScreen(onBack = back)
         Screen.Connections -> ConnectionsScreen(back) { navigator.open(Screen.Connection(it)) }

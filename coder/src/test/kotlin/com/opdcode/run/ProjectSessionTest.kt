@@ -18,6 +18,7 @@ import com.opdcode.engine.net.arr
 import com.opdcode.engine.net.at
 import com.opdcode.engine.net.text
 import com.opdcode.engine.provider.Protocol
+import com.opdcode.engine.skills.Skill
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -191,5 +192,26 @@ class ProjectSessionTest {
 
     private companion object {
         val testCipher = testCipher()
+    }
+
+    @Test fun `a skill is used when it is called by name, and when the model picks it`() {
+        graph.skills.save(Skill("menu-page", "Use for anything that lists food", "Sort by price."))
+        reply("Ready")
+        session.send("/menu-page for my bakery")
+        settled()
+        val first = provider.next().json()
+        val sent = first.at("messages").arr!!.last().at("content").text!!
+        assertTrue(sent.startsWith("/menu-page for my bakery") && "Sort by price." in sent)
+        assertEquals("the chat shows only what was typed", "/menu-page for my bakery", (session.chat.value!!.turns.first() as Turn.User).text)
+        val tool = first.at("tools").arr!!.single { it.at("function", "name").text == "use_skill" }
+        assertTrue("menu-page: Use for anything that lists food" in tool.at("function", "description").text!!)
+
+        provider.stream("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"s","function":{"name":"use_skill","arguments":${JsonPrimitive(json("name" to "menu-page"))}}}]},"finish_reason":"tool_calls"}]}""")
+        reply("Done")
+        session.send("Show what we bake")
+        settled()
+        assertEquals("Used the skill menu-page", answers().flatMap { it.calls }.single().summary)
+        provider.next()
+        assertTrue("Sort by price." in provider.next().json().at("messages").arr!!.last().at("content").text!!)
     }
 }

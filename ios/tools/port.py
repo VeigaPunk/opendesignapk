@@ -178,7 +178,7 @@ PORTS = {
     }),
     "code": ("coder/src/main/kotlin", ["com/opdcode"], [
         "com/opdcode/engine", "com/opdcode/connect", "com/opdcode/data/JsonFile.kt", "com/opdcode/data/KeyRing.kt", "com/opdcode/data/ModelLibrary.kt", "com/opdcode/data/ProjectStore.kt", "com/opdcode/data/SearchKeys.kt",
-        "com/opdcode/data/SecretCipher.kt", "com/opdcode/data/SettingsStore.kt", "com/opdcode/data/UsageBoard.kt", "com/opdcode/data/UsageLedger.kt",
+        "com/opdcode/data/SecretCipher.kt", "com/opdcode/data/SettingsStore.kt", "com/opdcode/data/SkillStore.kt", "com/opdcode/data/UsageBoard.kt", "com/opdcode/data/UsageLedger.kt",
         "com/opdcode/MainActivity.kt", "com/opdcode/CoderApplication.kt", "com/opdcode/run/BuildService.kt", "com/opdcode/run/Notices.kt", "com/opdcode/run/RunManager.kt",
         "com/opdcode/ui/workspace/Sharing.kt", "com/opdcode/licenses/Licenses.kt",
     ], "ios/code/overrides", {

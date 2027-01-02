@@ -295,8 +295,9 @@ ui ──► run ──► engine.agent ──► engine.protocol ──► engi
 | `engine.preview` | `PreviewServer`: a project under its own `https://….opdcode.invalid` origin, with its content policy; `Runner`: the page below `/.opd/` that runs a program |
 | `engine.usage` | `UsageReader` (each provider's own usage address), `LimitHeaders` (limits printed on answers) |
 | `engine.search` | `SearchQuery` (operators such as `site:`), `SearchClient` (the format of each search service), `WebSearch` (the first service that answers, and a rest for one that refused), `SearchTool` (`web_search` for the model, queries side by side) |
+| `engine.skills` | `Skill` and `SkillFile` (the `SKILL.md` format), `SlashCommands` (skills called at the start of a message, kept with that message as they were), `SkillTool` (`use_skill`: lists what each skill is for, so the model picks by meaning), `SkillShop` (skills.sh and public GitHub repositories) |
 | `connect` | `Cloud` (push a project, bring one in, Drive) and `ConnectTools` (the same for the model, plus `gh`), over [`:core:connect`](#connections-to-other-services) |
-| `data` | Keys, settings, model lists, usage and projects, each a JSON file written atomically |
+| `data` | Keys, settings, skills, model lists, usage and projects, each a JSON file written atomically |
 | `run` | `ProjectSession` (one project's chat and its one run), `BuildService`, notifications, the WebView set-up and the hidden page checker and program runner |
 | `ui` | Compose screens over the state above; navigation is a saved list of screens |
 

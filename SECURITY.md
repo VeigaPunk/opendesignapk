@@ -236,6 +236,9 @@ providers, and runs web pages and programs that a model wrote. The sections abov
    Web search is on by default and does not ask. A query is written by the model and goes to the search service, so it can carry
    something from the chat or the project there, also when a page or a file talked the model into it. What pages say comes back
    into the chat marked as information, which a page can still try to get around. Searching can be switched off in Settings.
+   A skill is different from a page: the model is told to follow it. One from the store was written by a stranger, so the app shows all of its
+   text before it is added, never updates it by itself, and says what "Always allow everything" means for it. Nobody checks these texts, and reading
+   one is the only protection against a bad one. A skill brings no code of its own into the app: its files are text that the model may read.
    Paths are normalised and then checked against the real location, so `..`, absolute paths and links
    cannot leave the project. Every request that changes files leaves a version to go back to.
 3. **Imported zips.** Names are checked like the model's paths; files, total size and count are limited
