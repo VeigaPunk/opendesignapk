@@ -359,6 +359,20 @@ internal fun ProjectDetailScreen(projectId: String, nav: NavHostController) {
                 }
 
                 SectionCard(
+                    title = "Post",
+                    subtitle = "Send a finished image or video to X, Instagram, TikTok or YouTube through your afg gateway. You approve the post before it goes out.",
+                ) {
+                    ActionButton(
+                        label = "Prepare a post",
+                        onClick = {
+                            nav.navigate(
+                                RunComposerRoute(projectId, latestConversationId, pluginId = PostPlugin.ID),
+                            ) { launchSingleTop = true }
+                        },
+                    )
+                }
+
+                SectionCard(
                     title = "Export",
                     subtitle = "Turn this project into a file you can open or send. It is kept in Library.",
                 ) {

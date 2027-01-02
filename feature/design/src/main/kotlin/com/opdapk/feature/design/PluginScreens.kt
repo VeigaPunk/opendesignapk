@@ -446,7 +446,7 @@ private fun PluginApplySummaryCard(summary: PluginApplySummary) {
 }
 
 /** A plugin record is the object itself; tolerate the `{plugin: …}` wrapper too. */
-private fun JsonElement.pluginRecord(): OdPluginInfo? {
+internal fun JsonElement.pluginRecord(): OdPluginInfo? {
     val objectValue = this as? JsonObject ?: return null
     val inner = objectValue.obj("plugin") ?: objectValue
     return OdPluginInfo(inner)
