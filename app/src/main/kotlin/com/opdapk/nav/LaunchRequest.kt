@@ -184,6 +184,9 @@ data object DevicesRoute
 @Serializable
 data object ConnectionsRoute
 
+@Serializable
+data object VoiceRoute
+
 /** One service, by its id. */
 @Serializable
 data class ConnectionRoute(val service: String)

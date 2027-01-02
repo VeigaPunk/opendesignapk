@@ -59,6 +59,7 @@ import com.opdapk.core.model.ConnectionState
 import com.opdapk.core.model.OPEN_DESIGN_CLOUD_NAME
 import com.opdapk.core.model.OpenDesignStatus
 import com.opdapk.core.model.PipelineStatus
+import com.opdapk.core.voice.ui.voiceSummary
 import kotlinx.coroutines.launch
 
 /**
@@ -85,6 +86,7 @@ fun SettingsScreen(
     onOpenMemory: () -> Unit = {},
     onOpenMarketplace: () -> Unit = {},
     onOpenConnections: () -> Unit = {},
+    onOpenVoice: () -> Unit = {},
 ) {
     val graph = LocalAppGraph.current
     val settings by graph.settings.settings.collectAsStateWithLifecycle(Settings())
@@ -166,6 +168,10 @@ fun SettingsScreen(
                     subtitle = "GitHub, Google Drive, YouTube and more",
                     onClick = onOpenConnections,
                 )
+            }
+
+            voiceSummary()?.let { summary ->
+                Section("Prompts") { ActionRow(title = "Voice typing", subtitle = summary, onClick = onOpenVoice) }
             }
 
             // Both belong to a gateway; without one they would only lead to empty screens.

@@ -56,6 +56,7 @@ import com.opdapk.onboarding.PairingScreen
 import com.opdapk.settings.DevicesScreen
 import com.opdapk.settings.ConnectionScreen
 import com.opdapk.settings.ConnectionsScreen
+import com.opdapk.settings.VoiceScreen
 import com.opdapk.settings.SettingsScreen
 import com.opdapk.shell.OpdShell
 import com.opdapk.shell.openWebLink
@@ -332,6 +333,7 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                         onOpenIntegrations = { nav.navigate(IntegrationsRoute) { launchSingleTop = true } },
                         onOpenMemory = { nav.navigate(MemoryRoute) { launchSingleTop = true } },
                         onOpenConnections = { nav.navigate(ConnectionsRoute) { launchSingleTop = true } },
+                        onOpenVoice = { nav.navigate(VoiceRoute) { launchSingleTop = true } },
                         onOpenMarketplace = { nav.navigate(MarketplaceRoute) { launchSingleTop = true } },
                     )
                 }
@@ -357,6 +359,10 @@ fun AppNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                     val back = dropUnlessResumed { nav.popBackStack() }
                     val service = Service.of(entry.toRoute<ConnectionRoute>().service)
                     if (service != null) ConnectionScreen(service, back) else LaunchedEffect(Unit) { back() }
+                }
+
+                composable<VoiceRoute> {
+                    VoiceScreen(onBack = dropUnlessResumed { nav.popBackStack() })
                 }
 
                 composable<LicensesRoute> {

@@ -40,6 +40,7 @@ import com.opdcode.ui.keys.KeyEditScreen
 import com.opdcode.ui.keys.KeysScreen
 import com.opdcode.ui.projects.HomeScreen
 import com.opdcode.ui.settings.SettingsScreen
+import com.opdcode.ui.settings.VoiceScreen
 import com.opdcode.ui.settings.WebSearchScreen
 import com.opdcode.ui.workspace.VersionsScreen
 import com.opdcode.ui.workspace.WorkspaceScreen
@@ -123,9 +124,10 @@ private fun Show(screen: Screen, navigator: Navigator) {
         is Screen.EditKey -> KeyEditScreen(keyId = screen.keyId, firstRun = false, onBack = back, onSaved = back, onSkip = null)
         Screen.Settings -> SettingsScreen(
             onBack = back, onKeys = { navigator.open(Screen.Keys) }, onConnections = { navigator.open(Screen.Connections) },
-            onWebSearch = { navigator.open(Screen.WebSearch) }, onLicences = { navigator.open(Screen.Licences) },
+            onWebSearch = { navigator.open(Screen.WebSearch) }, onVoice = { navigator.open(Screen.VoiceTyping) }, onLicences = { navigator.open(Screen.Licences) },
         )
         Screen.WebSearch -> WebSearchScreen(onBack = back, onAddPass = { navigator.open(Screen.EditKey(null)) })
+        Screen.VoiceTyping -> VoiceScreen(back)
         Screen.Licences -> LicensesScreen(onBack = back)
         Screen.Connections -> ConnectionsScreen(back) { navigator.open(Screen.Connection(it)) }
         is Screen.Connection -> ConnectionScreen(screen.service, back)

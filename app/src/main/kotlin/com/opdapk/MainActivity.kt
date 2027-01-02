@@ -20,6 +20,7 @@ import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.data.settings.Settings
 import com.opdapk.core.data.settings.ThemeMode
 import com.opdapk.core.designsystem.theme.OpdTheme
+import com.opdapk.core.voice.LocalVoice
 import com.opdapk.nav.AppNavHost
 import com.opdapk.nav.LaunchRequest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,7 +78,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             OpdTheme(darkTheme = dark, dynamicColor = settings.dynamicColor, mono = settings.codeFont) {
-                CompositionLocalProvider(LocalAppGraph provides graph) {
+                CompositionLocalProvider(LocalAppGraph provides graph, LocalVoice provides (application as OpdApplication).voice) {
                     val request by launch.collectAsStateWithLifecycle()
                     AppNavHost(launch = request, onLaunchHandled = { launch.value = null })
                 }

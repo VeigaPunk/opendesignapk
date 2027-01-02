@@ -133,6 +133,8 @@ against the resolved classpath, so a new dependency cannot ship without a row.
 | Jakarta Inject | 2.0.1 | Apache-2.0 | APK classes |
 | javax.inject | 1 | Apache-2.0 | APK classes |
 | GitHub CLI | 2.108.0 | MIT | `lib/arm64-v8a/libgh.so`; with the Go libraries it is built from; their licences ship in assets/gh-licences.txt |
+| TinyASR | 82df8aaa266b | Apache-2.0 | `lib/arm64-v8a/libopdvoice.so`; downloads its languages from Hugging Face when one is added |
+| Rust standard library | 1.100.1 | Apache-2.0 | `lib/arm64-v8a/libopdvoice.so`; part of TinyASR |
 
 Three `Compose Multiplatform` rows are JetBrains alias modules: their Android variants carry no
 classes and forward to the AndroidX Compose artifacts above; they are kept because the licence
@@ -638,6 +640,8 @@ or affiliated, and no logo or picture of any company is included.
 | Guava listenablefuture | 1.0 | Apache-2.0 | APK classes |
 | JSpecify | 1.0.0 | Apache-2.0 | APK classes |
 | GitHub CLI | 2.108.0 | MIT | `lib/arm64-v8a/libgh.so`; with the Go libraries it is built from; their licences ship in assets/gh-licences.txt |
+| TinyASR | 82df8aaa266b | Apache-2.0 | `lib/arm64-v8a/libopdvoice.so`; downloads its languages from Hugging Face when one is added |
+| Rust standard library | 1.100.1 | Apache-2.0 | `lib/arm64-v8a/libopdvoice.so`; part of TinyASR |
 | Open Design | cf58d3857424 | Apache-2.0 | `assets/od`; design systems, templates and craft guides; some files are shortened, none is official or affiliated |
 | awesome-design-md | via Open Design | MIT | `assets/od` |
 | awesome-design-skills | via Open Design | MIT | `assets/od` |

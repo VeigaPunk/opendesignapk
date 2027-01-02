@@ -36,6 +36,7 @@ On Linux, `../gradlew -p . :connect-core:linuxX64Test :code-core:linuxX64Test :s
   in through "Open with", not through the share sheet, which would need an extension that a free Apple ID cannot sign.
 - iOS lets no app start another program, so GitHub's `gh` is not in the iPhone apps, and the model has no `gh` tool there.
   You connect GitHub with a token instead; pushing, repositories and pull requests are the same.
+- There is no voice typing: the prompts have no microphone. iOS's own keyboard has one.
 - A sign-in page opens in Safari's sheet inside the app, not in a browser next to it: iOS would stop an app in the
   background, and the page has to come back to it.
 - An upload to a platform, to Drive or to GitHub that needs longer than the half minute stops when you leave. Keep the app open.

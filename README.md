@@ -119,6 +119,7 @@ core/model/          DTOs for every gateway route, cross-feature route objects
 core/network/        GatewayApi/GatewayClient: pinned OkHttp, SSE, uploads with progress; cloud/ answers the same interface on the phone
 core/data/           Saved accounts with Keystore-wrapped tokens and keys, connection state, SSE-fed job and asset cache
 core/connect/        GitHub, Google Drive and the platforms, for both apps: sign-in, sealed storage, uploads, their screens
+core/voice/          Voice typing for both apps: the microphone in the prompts, the languages and their downloads
 core/designsystem/   Theme, tokens, shared components (schema form, cost and disclosure sheets)
 feature/studio/      :feature:studio
 feature/design/      :feature:design
@@ -126,7 +127,7 @@ feature/pipeline/    :feature:pipeline
 feature/library/     :feature:library
 coder/               :coder — OPD Code, the standalone app (needs no gateway)
 gateway/             opdgw: the host service (Python, uv project) — see gateway/README.md
-tools/               Pretend services for trying both apps without a key, the content sync for OPD Code, the build of `gh`
+tools/               Pretend services for trying both apps without a key, the content sync for OPD Code, the builds of `gh` and of TinyASR
 research/            Reconnaissance that the design is based on, with sanitized fixtures
 docs/                ARCHITECTURE.md, the Open Design route inventory, the release checklist
 CONTRACT.md          The gateway API, DTOs and rules both sides implement
@@ -155,6 +156,7 @@ Describe something on your phone and watch a model write it: a website with a li
 - **Google Drive.** Save a project as a zip, take files from your Drive into a project, or let the model look something up there when you ask for it. With **Always allow everything** on, it does not ask first. It needs [an OAuth client of your own](#publish-github-and-google-drive).
 - **Building.** The model works with ten tools: list, read, write, edit, delete, rename and search files, check a page in a hidden browser, run a program, and ask you. Web search is one more, and GitHub and Google Drive add their own while they are connected. A model that cannot call tools writes whole files instead. Work goes on when you leave the app, and a request that stopped can be continued.
 - **Web search.** The model looks things up while it works, up to ten questions at the same time and as often as it needs, and can link its sources. With an omp pass in Keys it searches the way omp does: through Parallel, which every pass includes. Your own Parallel, Exa, Brave or Tavily key works too, and without any the app uses the free search of Parallel, then Exa's. Both free ones can also be picked. By default the next service answers when one cannot; you can also pick one, try it, or switch searching off under Web search in Settings. Every query goes to the service that answers it.
+- **Voice typing.** Press the microphone in a prompt and speak: the text appears while you talk, and you can change it before you send it. It is turned into text on the phone by [TinyASR](https://github.com/dkaraush/tinyasr); the sound is neither stored nor sent, and it works without a connection. The first time you choose your languages, of about 30 MB each, downloaded from Hugging Face; some share a file. With two or more, the app finds out which one you speak. Hold the microphone down to change them, or open Voice typing in Settings. The prompts of OPD Studio have the same microphone.
 - **Running.** Python 3 (with numpy, pandas, matplotlib and many other packages) and JavaScript (with npm packages that work in a browser) run in a closed sandbox on the phone, for you in the Run tab and for the model while it works. Python is a download of about 12 MB the first time. Other languages are written and exported, not run.
 - **Design.** 29 design systems, 16 templates and 11 craft guides from [Open Design](https://github.com/nexu-io/open-design), chosen by licence. Templates and projects are shown as pictures of the page, and design systems as a small specimen of their colours. The ones named after a company are aesthetic inspiration, not official or affiliated.
 - **Next steps.** After each answer the app offers a few requests in two words, such as "Refine the design" or "Perfect it on phones". A tap writes the request; you can change it before you send it.
@@ -175,6 +177,7 @@ adb install -r coder/build/outputs/apk/debug/coder-debug.apk
 - Android SDK with platform 36 and build-tools (`compileSdk`/`targetSdk` 36, `minSdk` 29)
 - Gradle 9.9.4 through the wrapper; AGP 9.5.2, Kotlin 2.4.21, Compose BOM 2026.06.01
 - For `gh` in the APK: Go 1.21 or newer and an Android NDK, for `tools/gh/build.sh`
+- For voice typing in the APK: [rustup](https://rustup.rs) and an Android NDK, for `tools/tinyasr/build.sh`
 
 **Gateway host**
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
@@ -228,10 +231,13 @@ opdgw pair --url https://192.0.2.10:8790
 
 ```sh
 tools/gh/build.sh                          # GitHub's command line tool, from its published source; once
+tools/tinyasr/build.sh                     # the speech recognition, from its published source; once
 ./gradlew :app:assembleDebug :app:assembleRelease :coder:assembleDebug :coder:assembleRelease testDebugUnitTest lintDebug
 ```
 
 `tools/gh/build.sh` builds one fixed version of [GitHub CLI](https://github.com/cli/cli) and checks the source against a checksum. Add `x86_64` to its arguments to have `gh` in a debug build on an emulator. A debug build without it works, and signs in to GitHub with a token. A release build stops without it, unless you pass `-Popd.gh=off`.
+
+`tools/tinyasr/build.sh` does the same for voice typing, from one fixed commit of TinyASR, and also takes `x86_64`. A debug build without it has no microphone in the prompts. A release build stops without it, unless you pass `-Popd.voice=off`. `tools/tinyasr/packs.py` writes the list of languages.
 
 `assembleRelease` runs R8 code shrinking and produces `app-release-unsigned.apk` unless a `keystore.properties` exists at the repository root:
 
