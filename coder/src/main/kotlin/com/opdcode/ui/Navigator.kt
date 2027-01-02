@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.opdapk.core.connect.Service
 import com.opdcode.engine.net.AppJson
+import com.opdcode.engine.skills.SkillOffer
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -20,6 +21,11 @@ sealed interface Screen {
     @Serializable data class EditKey(val keyId: String?) : Screen
     @Serializable data object Settings : Screen
     @Serializable data object WebSearch : Screen
+    @Serializable data object Skills : Screen
+
+    /** A new skill without [name]. */
+    @Serializable data class EditSkill(val name: String?) : Screen
+    @Serializable data class Offer(val offer: SkillOffer) : Screen
     @Serializable data object VoiceTyping : Screen
     @Serializable data object Licences : Screen
     @Serializable data object OwnCode : Screen

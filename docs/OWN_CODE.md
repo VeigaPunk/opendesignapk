@@ -25,7 +25,7 @@ Everything is in the app under **Settings, Change this app**.
 
 ## Versions
 
-A version built this way is called like the source it came from plus the number of the build, such as `0.6.5+own.12`, and has the
+A version built this way is called like the source it came from plus the number of the build, such as `0.6.6+own.12`, and has the
 same version code. So the official APK of that release, and every later one, installs over it.
 
 **If a change breaks the app**, install the official APK from the

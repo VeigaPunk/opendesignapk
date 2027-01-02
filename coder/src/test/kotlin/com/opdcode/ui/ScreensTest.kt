@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Insets
 import android.view.View
 import android.view.WindowInsets
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
@@ -52,7 +53,13 @@ import com.opdcode.engine.agent.json
 import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.Protocol
 import com.opdcode.engine.search.SearchService
+import com.opdcode.engine.skills.Skill
+import com.opdcode.engine.skills.SkillOffer
+import com.opdcode.engine.skills.SkillShop
 import com.opdcode.ui.common.LocalGraph
+import com.opdcode.ui.common.LocalMessages
+import com.opdcode.ui.common.Messages
+import com.opdcode.ui.skills.OfferScreen
 import kotlinx.serialization.json.JsonPrimitive
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -645,5 +652,60 @@ class ScreensTest {
 
         compose.onNodeWithText("Search models").assertIsDisplayed()
         compose.onNodeWithText("All keys are off").assertDoesNotExist()
+    }
+
+    @Test fun `a skill is written, called with a slash and edited`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        show()
+        waitForText("What is on your mind?")
+        request().performTextInput("/")
+        compose.onNodeWithText("No skills yet").performClick()
+        waitForText("My skills")
+        compose.onNodeWithContentDescription("New skill").performClick()
+        waitForText("When to use it")
+        compose.onNode(hasSetTextAction() and hasText("Instructions")).performScrollTo()
+            .performTextReplacement("---\nname: menu-page\ndescription: Use for food\n---\nSort by price.")
+        compose.onNodeWithText("Use for food").assertExists()
+        compose.onNodeWithText("Save").performClick()
+        waitForText("/menu-page")
+        assertEquals("Sort by price.", graph.skills.skills.value.single().instructions)
+
+        compose.onNodeWithContentDescription("Let the model pick menu-page by itself").assertIsOn().performClick()
+        compose.waitUntil(5_000) { !graph.skills.skills.value.single().automatic }
+        compose.onNodeWithText("Use for food").performClick()
+        waitForText("When to use it")
+        compose.onNode(hasSetTextAction() and hasText("menu-page")).performTextReplacement("Food List")
+        compose.onNodeWithText("Saved as /food-list").assertExists()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5_000) { graph.skills.skills.value.single().name == "food-list" }
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForText("What is on your mind?")
+        request().performTextReplacement("/fo")
+        compose.onNodeWithText("/food-list").performClick()
+        request().performTextInput("for my bakery")
+        request().assertTextContains("/food-list for my bakery")
+    }
+
+    @Test fun `a public skill is read in full before it is added, and replaces one of the same name only when told to`() {
+        graph.skills.save(Skill("c", "Mine", "My own text"))
+        provider.answer(200, """{"files":[{"path":"SKILL.md","contents":"---\nname: c\ndescription: Theirs\n---\nTheir text"}]}""")
+        val shop = SkillShop(provider.client, provider.server.url("/").toString().trimEnd('/'))
+        graph = AppGraph(ApplicationProvider.getApplicationContext(), testCipher(), provider.client, { PreviewChecker { _, _ -> PreviewReport("ok") } }, services.http, skillShop = shop)
+        graph.skills.load()
+        compose.setContent {
+            OpdTheme {
+                CompositionLocalProvider(LocalGraph provides graph, LocalMessages provides Messages(SnackbarHostState()) {}) {
+                    OfferScreen(SkillOffer("c", "a/b")) {}
+                }
+            }
+        }
+        waitForText("Their text")
+        compose.onNodeWithText("Read it before you add it").assertExists()
+        compose.onNodeWithText("Replace /c").performClick()
+        assertEquals("My own text", graph.skills.skills.value.single().instructions)
+        compose.onNodeWithText("Replace").performClick()
+        compose.waitUntil(5_000) { graph.skills.skills.value.single().instructions == "Their text" }
+        assertEquals("a/b", graph.skills.skills.value.single().source)
     }
 }

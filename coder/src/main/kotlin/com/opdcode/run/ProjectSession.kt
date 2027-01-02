@@ -29,6 +29,8 @@ import com.opdcode.engine.protocol.ImageData
 import com.opdcode.engine.protocol.TokenUsage
 import com.opdcode.engine.provider.ModelInfo
 import com.opdcode.engine.search.SearchTool
+import com.opdcode.engine.skills.SkillTool
+import com.opdcode.engine.skills.SlashCommands
 import java.io.IOException
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -200,7 +202,10 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
                     tellModel("[The person changed files by hand. Read a file again before editing it.]")
                 }
             }
-            if (text != null) write(current().let { it.copy(turns = it.turns + Turn.User(it.nextId, System.currentTimeMillis(), text, images)) })
+            if (text != null) {
+                val called = withContext(Dispatchers.IO) { SlashCommands.read(text, graph.skills.load()) }
+                write(current().let { it.copy(turns = it.turns + Turn.User(it.nextId, System.currentTimeMillis(), text, images, skills = SlashCommands.forModel(called))) })
+            }
             write(current().copy(open = true))
             pause = work()
         } catch (e: StoppedByPerson) {
@@ -263,7 +268,7 @@ class ProjectSession(val projectId: String, private val graph: AppGraph) {
         val connected = ConnectTools(graph.connections, graph.cloud, projectId, asker, graph.cache, graph.connections.load()) {
             graph.settings.settings.value.allowEverything
         }
-        val extra = AllExtraTools(listOfNotNull(connected, SearchTool(graph.search, graph.settings.settings.value.webSearch), graph.own.tools(project, asker)))
+        val extra = AllExtraTools(listOfNotNull(connected, SearchTool(graph.search, graph.settings.settings.value.webSearch), SkillTool(withContext(Dispatchers.IO) { graph.skills.load() }), graph.own.tools(project, asker)))
         val tools = ToolRunner(files, references, checker, asker, runner, extra)
         val loop = AgentLoop(graph.client, files, tools, checker)
         loop.onToolsUnsupported = { graph.settings.update { it.copy(withoutTools = it.withoutTools + ref) } }

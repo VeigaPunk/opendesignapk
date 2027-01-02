@@ -22,8 +22,8 @@ android {
         applicationId = "com.opdcode"
         minSdk = 29
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.6.5"
+        versionCode = 14
+        versionName = "0.6.6"
         // A version the app made of itself, see docs/OWN_CODE.md. The code stays, so that the next release goes on top.
         providers.gradleProperty("ownBuild").orNull?.let { versionName += "+own.$it" }
     }

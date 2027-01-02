@@ -241,6 +241,9 @@ providers, and runs web pages and programs that a model wrote. The sections abov
    public repository, is built there without any secret, and reaches the phone only when the person presses Install and then agrees
    to Android's question. An installed change runs with everything the app holds, provider keys included, so a text that talked the
    model into one is stopped by the person and by nothing else. The commit behind each version is linked under Settings, Change this app.
+   A skill is different from a page: the model is told to follow it. One from the store was written by a stranger, so the app shows all of its
+   text before it is added, never updates it by itself, and says what "Always allow everything" means for it. Nobody checks these texts, and reading
+   one is the only protection against a bad one. A skill brings no code of its own into the app: its files are text that the model may read.
    Paths are normalised and then checked against the real location, so `..`, absolute paths and links
    cannot leave the project. Every request that changes files leaves a version to go back to.
 3. **Imported zips.** Names are checked like the model's paths; files, total size and count are limited

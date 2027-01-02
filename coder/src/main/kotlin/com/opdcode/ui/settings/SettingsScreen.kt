@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Key
@@ -49,12 +50,16 @@ import com.opdcode.ui.own.OwnCodeRow
 private val THEMES = listOf(ThemeMode.DARK to "Dark", ThemeMode.LIGHT to "Light", ThemeMode.SYSTEM to "System")
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> Unit, onWebSearch: () -> Unit, onOwnCode: () -> Unit, onVoice: () -> Unit, onLicences: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> Unit, onSkills: () -> Unit, onWebSearch: () -> Unit, onVoice: () -> Unit, onOwnCode: () -> Unit,
+    onLicences: () -> Unit,
+) {
     val graph = LocalGraph.current
     val messages = LocalMessages.current
     val context = LocalContext.current
     val settings by graph.settings.settings.collectAsState()
     val keys by graph.keys.keys.collectAsState()
+    val skills by graph.skills.skills.collectAsState()
     val connected by graph.connections.state.collectAsState()
     LaunchedEffect(Unit) { graph.connections.load() }
     val scroll = rememberScrollState()
@@ -67,6 +72,7 @@ fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> 
                     Icons.Outlined.Hub, "Connections",
                     connected?.services?.filter { it in SERVICES }?.sorted()?.joinToString { it.label }?.ifEmpty { null } ?: "GitHub and Google Drive", onConnections,
                 )
+                ActionRow(Icons.Outlined.AutoStories, "Skills", if (skills.isEmpty()) "Your own instructions, and a store of public ones" else skills.joinToString { "/${it.name}" }, onSkills)
                 ActionRow(
                     Icons.Outlined.TravelExplore, "Web search",
                     (settings.searchWith ?: SearchService.entries.first(graph.searchKeys::has)).let { service ->
@@ -126,6 +132,10 @@ fun SettingsScreen(onBack: () -> Unit, onKeys: () -> Unit, onConnections: () -> 
                         "Automatic can fall back to the free searches of Parallel and Exa when nothing else is set up or answers.",
                 )
 
+                Paragraph(
+                    "What you search for in the skill store goes to skills.sh, and skills are fetched from there or from GitHub. Your own skills stay on this phone, " +
+                        "and go to the provider of your model together with the requests that use them.",
+                )
                 if (voice != null) {
                     Paragraph("Voice typing works on this phone. The sound is not stored and not sent anywhere; the text goes where the rest of the prompt goes. Languages are downloaded from Hugging Face when you add them.")
                 }
