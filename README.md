@@ -12,7 +12,7 @@ The walkthrough was captured on an Android emulator with `tools/mock-cloud.py` s
 
 OPD Studio is an Android app for generating media with AMR models, working with [Open Design](https://github.com/nexu-io/open-design) projects, and preparing video for YouTube, Vimeo, TikTok, X and others, and publishing it under your own accounts — plus the small host-side gateway, `opdgw`, that does the work. For images, video and audio it also works [on its own, without a gateway](#standalone-an-open-design-key-instead-of-a-gateway).
 
-This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites, scripts and any other code on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.6.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
+This repository also holds **OPD Code** (`:coder`), a second, standalone app that builds websites, scripts and any other code on the phone with your own model keys. [Download it here](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.7.apk), or read [its own section below](#opd-code); everything else on this page is about OPD Studio.
 
 Paired with a gateway, OPD Studio holds no secret of the host: AMR keys, Open Design tokens and the host's platform tokens stay there, and the phone holds one per-device token for each gateway you pair. What you connect on the phone itself, such as YouTube or GitHub, is kept [encrypted on the phone](SECURITY.md#sign-ins-to-other-services). In standalone mode it holds the Open Design keys you paste, [each encrypted on the phone](SECURITY.md#standalone-mode). It starts in the dark palette, with System and Light in Settings, and sets its text in Instrument Sans with headings in Bricolage Grotesque; Settings can switch every word back to the code font, JetBrains Mono.
 
@@ -140,7 +140,7 @@ Features depend only on `:core:*`, never on each other. `docs/ARCHITECTURE.md` e
 
 ## OPD Code
 
-**[Download the APK (0.6.6)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.6.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
+**[Download the APK (0.6.7)](https://github.com/VeigaPunk/opendesignapk/raw/downloads/opd-code-0.6.7.apk)** · Android 10 or newer · [checksum and install steps](https://github.com/VeigaPunk/opendesignapk/tree/downloads)
 
 The input bar starts as a plain chat that belongs to no project: ask anything, or pick **Website** or **Any code** to start from scratch. When you ask a chat to make something, it becomes a project by itself and keeps the conversation.
 
