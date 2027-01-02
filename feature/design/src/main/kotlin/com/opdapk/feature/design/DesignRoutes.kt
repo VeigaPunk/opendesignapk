@@ -60,8 +60,13 @@ data class ImportFolderRoute(val projectId: String? = null)
 @Serializable
 data class RunsRoute(val projectId: String? = null, val status: String? = null)
 
+/** With [pluginId] the run uses that plugin, which the composer shows with the access it asks for. */
 @Serializable
-data class RunComposerRoute(val projectId: String, val conversationId: String? = null)
+data class RunComposerRoute(
+    val projectId: String,
+    val conversationId: String? = null,
+    val pluginId: String? = null,
+)
 
 @Serializable
 data class RunDetailRoute(

@@ -16,6 +16,7 @@ internal fun NavGraphBuilder.runDestinations(nav: NavHostController) {
         RunComposerScreen(
             projectId = route.projectId,
             conversationId = route.conversationId,
+            pluginId = route.pluginId,
             nav = nav,
         )
     }

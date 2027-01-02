@@ -29,10 +29,20 @@ flowchart LR
 | Area | In the app | Behind it |
 | --- | --- | --- |
 | **Studio** | Generate images, video and audio from AMR models with a form built from each model's published schema; each model shows its price and curated use-case highlights, with an output tag where it adds something (Speech, Music, Sound effects); confirm cost before every paid call; fill the form again from a finished job; compose a text cover on a generated background | AMR native `/api/v1/media/*`, local HTML templates rendered by headless Chromium |
-| **Design** | Open Design projects (including clip a page into an existing project), live design runs with a streaming transcript, project media generation (`od.media` jobs), sandboxed previews, exports, design systems (including import), templates, skills, plugins, brands, clips; an Automations hub (routines create/pause/resume/delete and run history, automation templates with detail, proposals apply/reject); and Open Design service surfaces: privacy and custom instructions, Vela account status, media providers, Orbit, Integrations (connectors and MCP servers), Memory (list, tree and edit) and Marketplace (catalogues and plugin install) | `opdgw` proxy to the Open Design daemon (the explicit allowlist in `CONTRACT.md` — Appendix A and Amendments 17–18 — header stripping, response projections/scrubbing, preview capabilities) |
+| **Design** | Open Design projects (including clip a page into an existing project), live design runs with a streaming transcript, [a post to your social accounts](#post-a-design) from a project, project media generation (`od.media` jobs), sandboxed previews, exports, design systems (including import), templates, skills, plugins, brands, clips; an Automations hub (routines create/pause/resume/delete and run history, automation templates with detail, proposals apply/reject); and Open Design service surfaces: privacy and custom instructions, Vela account status, media providers, Orbit, Integrations (connectors and MCP servers), Memory (list, tree and edit) and Marketplace (catalogues and plugin install) | `opdgw` proxy to the Open Design daemon (the explicit allowlist in `CONTRACT.md` — Appendix A and Amendments 17–18 — header stripping, response projections/scrubbing, preview capabilities) |
 | **Pipeline** | Probe → plan → render → verify → loudness → metadata → upload or Android share, per platform profile, with the AI-disclosure gate | `trndsttr_media` library, FFmpeg/ffprobe, platform upload transports |
 | **Library** | Assets and jobs: thumbnails, playback, provenance, uploads, history; publish a file to your accounts, commit it to GitHub, save it to Google Drive or bring one in from there | Gateway asset store with Range reads and provenance sidecars; [the phone itself](#publish-github-and-google-drive) for the last four |
 | **Host gateway** | Pairing, devices, status, settings | `opdgw serve` / `opdgw pair` |
+
+## Post a design
+
+Open a project in Design and tap **Prepare a post**. It starts a run with the [AFG Post](https://github.com/VeigaPunk/ds4cc-marketplace/tree/main/allience-frontier-gateway/open-design/afg-post) plugin, which makes a copy of the deliverable for X, Instagram, TikTok or YouTube and shows you the post. Nothing goes out until you answer the run with a yes.
+
+- The first time, the composer offers to install the plugin, and lists what it may do before you start.
+- Your accounts stay in your own [afg gateway](https://github.com/VeigaPunk/ds4cc-marketplace/tree/main/allience-frontier-gateway). Connect it once in Open Design on the computer: Settings, External MCP. OPD Studio never sees a key of it.
+- This needs the host gateway and a run with an agent that gets Open Design's HTTP MCP servers, such as Claude Code or OpenCode.
+
+To send a file that is already in Library, use **Publish** below.
 
 ## Publish, GitHub and Google Drive
 

@@ -42,19 +42,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.opdapk.core.data.LocalAppGraph
 import com.opdapk.core.designsystem.theme.OpdSpacing
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import com.opdapk.core.network.GatewayException
 
 /**
  * Starts one agent run for [projectId]. The message is required; the agent and model come from the
  * service's own list; the design system and skill are optional and can arrive from a picker or from
  * the project's saved choices. When [conversationId] is present the message follows up in that
  * conversation unless the switch is turned off, in which case the field is left out entirely.
+ *
+ * With [pluginId] the run uses that plugin: its access is listed in place of the design system and
+ * skill, and the run cannot start before the plugin is installed.
  */
 @Composable
 internal fun RunComposerScreen(
     projectId: String,
     conversationId: String?,
+    pluginId: String?,
     nav: NavHostController,
 ) {
     val api = rememberGatewayApi()
@@ -70,7 +73,7 @@ internal fun RunComposerScreen(
     }
     val startState by starter.state.collectAsStateWithLifecycle()
     val starting = startState.starting
-    var message by rememberSaveable { mutableStateOf("") }
+    var message by rememberSaveable { mutableStateOf(startingMessage(pluginId)) }
     var agentId by rememberSaveable { mutableStateOf<String?>(null) }
     var modelId by rememberSaveable { mutableStateOf<String?>(null) }
     var designSystemId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -101,7 +104,17 @@ internal fun RunComposerScreen(
     PickedIdEffect(nav, PickerKeys.DESIGN_SYSTEM_ID) { designSystemId = it }
     PickedIdEffect(nav, PickerKeys.SKILL_ID) { skillId = it }
 
+    val pluginLoad = rememberOdLoad(pluginId) { client ->
+        try {
+            PluginLookup(pluginId?.let { client.odGet(OdPaths.plugin(it)).pluginRecord() })
+        } catch (e: GatewayException) {
+            if (e.isNotFound()) PluginLookup(null) else throw e
+        }
+    }
+    val plugin = pluginLoad.value?.info
+
     val canStart = !starting &&
+        (pluginId == null || plugin != null) &&
         agentReady &&
         !agentId.isNullOrBlank() &&
         message.isNotBlank()
@@ -122,6 +135,8 @@ internal fun RunComposerScreen(
                     onRetry = projectLoad.reload,
                 )
             }
+
+            if (pluginId != null) PluginRunSection(pluginId = pluginId, load = pluginLoad)
 
             SectionCard(title = "Message") {
                 OutlinedTextField(
@@ -159,22 +174,24 @@ internal fun RunComposerScreen(
                 )
             }
 
-            SectionCard(title = "Design system and skill") {
-                IdChooser(
-                    label = "Design system",
-                    id = designSystemId,
-                    chooseLabel = "Choose design system",
-                    onChoose = { nav.navigate(DesignSystemsRoute(pick = true)) },
-                    onClear = { designSystemId = null },
-                )
-                HorizontalDivider()
-                IdChooser(
-                    label = "Skill",
-                    id = skillId,
-                    chooseLabel = "Choose skill",
-                    onChoose = { nav.navigate(SkillsRoute(pick = true)) },
-                    onClear = { skillId = null },
-                )
+            if (pluginId == null) {
+                SectionCard(title = "Design system and skill") {
+                    IdChooser(
+                        label = "Design system",
+                        id = designSystemId,
+                        chooseLabel = "Choose design system",
+                        onChoose = { nav.navigate(DesignSystemsRoute(pick = true)) },
+                        onClear = { designSystemId = null },
+                    )
+                    HorizontalDivider()
+                    IdChooser(
+                        label = "Skill",
+                        id = skillId,
+                        chooseLabel = "Choose skill",
+                        onChoose = { nav.navigate(SkillsRoute(pick = true)) },
+                        onClear = { skillId = null },
+                    )
+                }
             }
 
             if (conversationId != null) {
@@ -213,17 +230,16 @@ internal fun RunComposerScreen(
                 onClick = {
                     val chosenAgent = agentId ?: return@Button
                     starter.start(
-                        buildJsonObject {
-                            put("projectId", projectId)
-                            put("message", message.trim())
-                            put("agentId", chosenAgent)
-                            modelId?.takeIf { it.isNotBlank() }?.let { put("model", it) }
-                            if (followUp) {
-                                conversationId?.let { put("conversationId", it) }
-                            }
-                            designSystemId?.let { put("designSystemId", it) }
-                            skillId?.let { put("skillId", it) }
-                        },
+                        runBody(
+                            projectId = projectId,
+                            message = message,
+                            agentId = chosenAgent,
+                            modelId = modelId,
+                            conversationId = conversationId.takeIf { followUp },
+                            designSystemId = designSystemId,
+                            skillId = skillId,
+                            plugin = plugin,
+                        ),
                     )
                 },
                 enabled = canStart,
