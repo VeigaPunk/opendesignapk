@@ -12,6 +12,7 @@ import com.opdcode.engine.provider.Target
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
@@ -32,6 +33,21 @@ class ProviderServer : AutoCloseable {
         val body = data.joinToString("") { "data: $it\n\n" }
         server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream").body(body).build())
     }
+
+    /** Answers by what was asked instead of in turn, for chats that run side by side. Null is a refusal. */
+    fun respond(answer: (JsonElement) -> String?) {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                // The list of models and the like.
+                if (request.body == null) return MockResponse.Builder().code(404).body("{}").build()
+                val data = answer(request.json()) ?: return MockResponse.Builder().code(400).body("""{"error":{"message":"no"}}""").build()
+                return MockResponse.Builder().addHeader("Content-Type", "text/event-stream").body("data: $data\n\n").build()
+            }
+        }
+    }
+
+    /** Every request so far. */
+    fun all(): List<RecordedRequest> = generateSequence { server.takeRequest(0, java.util.concurrent.TimeUnit.SECONDS) }.toList()
 
     fun answer(status: Int, body: String, vararg headers: Pair<String, String>) {
         val response = MockResponse.Builder().code(status).addHeader("Content-Type", "application/json").body(body)

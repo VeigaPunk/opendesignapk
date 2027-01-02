@@ -32,9 +32,12 @@ sealed interface Activity {
 
     /** A tool call the model is still writing. [path] appears as soon as it can be read. */
     data class Drafting(val tool: String, val path: String?, val characters: Int) : Activity
-    data class Running(val summary: String) : Activity
+    data class Running(val summary: String, val helpers: List<Helper> = emptyList()) : Activity
     data class Waiting(val error: ApiError, val untilMillis: Long) : Activity
 }
+
+/** One subagent, as the chat shows it while it works. */
+data class Helper(val title: String, val doing: String, val done: Boolean = false)
 
 /** The unfinished answer while it streams. */
 data class LiveAnswer(val text: String = "", val reasoning: String = "", val activity: Activity = Activity.Thinking)
@@ -46,6 +49,9 @@ interface LoopHost {
     fun live(answer: LiveAnswer?)
     fun loadImage(ref: ImageRef): ImageData?
     fun now(): Long
+
+    /** Adds to the chat what others wrote to it while the model worked. True when there was something. */
+    suspend fun arrivals(): Boolean = false
 
     /** One answer arrived. [usage] and [costUsd] are null when nobody said. */
     fun used(model: ModelInfo, usage: TokenUsage?, costUsd: Double?) = Unit
@@ -126,11 +132,13 @@ class AgentLoop(
             // Continuing after a stopped answer: providers refuse a conversation that ends with their own words.
             if ((host.log.turns.lastOrNull() as? Turn.Assistant)?.calls?.isEmpty() == true) note(host, "[Go on where you stopped.]")
             repeat(limits.steps) {
+                host.arrivals()
                 val answer = when (val result = askWithRetries(state, host)) {
                     is Result.Ok -> result.answer
                     is Result.Error -> return LoopEnd.Failed(result.error)
                 }
-                step(state, host, answer)?.let { return it }
+                // Words that came in during the last answer are still part of this request.
+                step(state, host, answer)?.let { end -> if (end != LoopEnd.Finished || !host.arrivals()) return end }
             }
             return LoopEnd.StepLimit
         } finally {
@@ -214,7 +222,9 @@ class AgentLoop(
             val outcome = tools.run(call)
             // The file is already changed; a stop that lands now must not lose the record of it.
             withContext(NonCancellable) {
-                val done = record.copy(result = outcome.text, failed = outcome.failed, summary = outcome.summary)
+                val done = record.copy(
+                    result = outcome.text, failed = outcome.failed, summary = outcome.summary, thread = outcome.thread, usage = outcome.usage, costUsd = outcome.costUsd,
+                )
                 val updated = turn.copy(calls = turn.calls.toMutableList().also { it[index] = done })
                 host.update(host.log.copy(turns = host.log.turns.dropLast(1) + updated))
             }

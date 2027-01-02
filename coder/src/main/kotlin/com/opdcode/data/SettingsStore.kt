@@ -32,6 +32,8 @@ data class Settings(
     val efforts: List<ModelEffort> = emptyList(),
     /** The model changes things on GitHub and in Drive without asking, and projects may use the network. */
     val allowEverything: Boolean = true,
+    /** The model may split work into threads and hand parts of it to subagents. */
+    val helpers: Boolean = true,
     /** The model may search the web. */
     val webSearch: Boolean = true,
     /** The only service that searches, or null to let the app take the first one that is set up and answers. */

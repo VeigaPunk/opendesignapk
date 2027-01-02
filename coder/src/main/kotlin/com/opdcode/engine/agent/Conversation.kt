@@ -26,6 +26,8 @@ sealed interface Turn {
         val automatic: Boolean = false,
         /** What goes to the model beside [text]: the skills called with a slash command, as they were then. */
         val skills: String = "",
+        /** The chat that wrote this instead of the person: a thread that reports to its project, or the project that writes to a thread. */
+        val sender: String? = null,
     ) : Turn
 
     @Serializable
@@ -63,6 +65,11 @@ data class CallRecord(
     val failed: Boolean = false,
     /** One line for the chat, such as "Wrote css/site.css". */
     val summary: String = "",
+    /** The thread this call started, for the chat to lead there. */
+    val thread: String? = null,
+    /** What the subagents of this call used, which no answer of this chat counts. */
+    val usage: TokenUsage? = null,
+    val costUsd: Double? = null,
 )
 
 @Serializable

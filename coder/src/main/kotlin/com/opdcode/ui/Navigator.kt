@@ -17,6 +17,9 @@ sealed interface Screen {
     @Serializable data object Projects : Screen
     @Serializable data class Workspace(val projectId: String) : Screen
     @Serializable data class Versions(val projectId: String) : Screen
+
+    /** What a thread changed. */
+    @Serializable data class Review(val threadId: String) : Screen
     @Serializable data object Keys : Screen
     @Serializable data class EditKey(val keyId: String?) : Screen
     @Serializable data object Settings : Screen

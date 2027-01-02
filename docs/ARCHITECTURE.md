@@ -290,8 +290,8 @@ ui ──► run ──► engine.agent ──► engine.protocol ──► engi
 | `engine.provider` | The presets with each provider's documented differences (`Quirks`), `HostRule` (where a key may go), `ModelInfo` |
 | `engine.protocol` | The four wire formats behind `ChatProtocol`: Messages, Responses, Gemini and chat completions. Each turns a `ChatRequest` into HTTP and a stream into `ChatEvent`s |
 | `engine.net` | `ProviderClient`, the only class that opens a connection; errors as `ApiError` with a plain explanation; redaction |
-| `engine.agent` | `AgentLoop` (ask, run tools, repeat), the ten tools, `HistoryView` (what one model may see of the chat), context compaction, file blocks for models without tools |
-| `engine.files` | Path rules, the project's files, versions stored by content, zip import and export |
+| `engine.agent` | `AgentLoop` (ask, run tools, repeat), the ten tools, `HistoryView` (what one model may see of the chat), context compaction, file blocks for models without tools, `SubagentTool` (`run_subagents`) |
+| `engine.files` | Path rules, the project's files, versions stored by content, zip import and export, `Worktree` (a branch: a copy of the files that remembers where it started) and `Lines` (comparing and three-way merging of text) |
 | `engine.preview` | `PreviewServer`: a project under its own `https://….opdcode.invalid` origin, with its content policy; `Runner`: the page below `/.opd/` that runs a program |
 | `engine.usage` | `UsageReader` (each provider's own usage address), `LimitHeaders` (limits printed on answers) |
 | `engine.search` | `SearchQuery` (operators such as `site:`), `SearchClient` (the format of each search service), `WebSearch` (the first service that answers, and a rest for one that refused), `SearchTool` (`web_search` for the model, queries side by side) |
@@ -299,7 +299,7 @@ ui ──► run ──► engine.agent ──► engine.protocol ──► engi
 | `connect` | `Cloud` (push a project, bring one in, Drive) and `ConnectTools` (the same for the model, plus `gh`), over [`:core:connect`](#connections-to-other-services) |
 | `own` | The app's own source as a project, its build on GitHub, the signature made on the phone and the hand-over to Android's installer; see [OWN_CODE.md](OWN_CODE.md) |
 | `data` | Keys, settings, skills, model lists, usage and projects, each a JSON file written atomically |
-| `run` | `ProjectSession` (one project's chat and its one run), `BuildService`, notifications, the WebView set-up and the hidden page checker and program runner |
+| `run` | `ProjectSession` (one project's chat and its one run), `Threads` (starting, merging and ending the threads of a project) and `ThreadTools` (the same for the project's chat), `BuildService`, notifications, the WebView set-up and the hidden page checker and program runner |
 | `ui` | Compose screens over the state above; navigation is a saved list of screens |
 
 `engine` is plain Kotlin and tested on the JVM against a scripted HTTP server.
@@ -337,6 +337,20 @@ Decisions worth knowing before changing something:
   be stopped in the middle of an endless loop, and the same request filter applies as for any page. The visible
   page starts a program only when the person presses Run; `run_code` does it in a hidden WebView, stops it after
   60 seconds and saves the files it wrote.
+
+- **A thread is a project inside a project.** It has the same session, chat, versions and screens; `Project.thread` adds
+  the parent, the branch and the state. So several threads run at the same time the way several projects always could.
+  A project's own run and its threads never write to the same folder: only a merge moves files between them.
+- **Worktrees without git.** A phone has no `git`, and its history would only be a second one next to the versions. A
+  worktree is a plain folder whose `Versions` also keep the files it started from. That start, the project's files and the
+  thread's files are the three sides of a merge, line by line as `git merge-file` does it. A merge into the project is all
+  or nothing: with a conflict it writes no file, and the thread takes in the project's files, with both sides marked, and
+  settles it. The copy is made when a run starts and put away after a merge, so a resolved thread costs only its chat.
+- **Chats talk through an inbox.** `ProjectSession.tell` adds words from another chat as an automatic turn with its
+  `sender`: at the next step of a run, or at once when none is going on. A report wakes the project's chat only when that
+  chat asked for the work and did not stop itself, so a thread the person started never spends tokens elsewhere.
+- **Subagents are not threads.** They live inside one tool call: a fresh `AgentLoop` with a log nobody keeps, of which the
+  last words are the result. They cannot start subagents or threads, and do not get GitHub or Drive.
 
 - **The app is built on GitHub and signed on the phone.** A phone has no Android SDK, and a key on GitHub could be read
   by any workflow the model writes. So `own-code.yml` makes an unsigned APK without any secret, and `SigningKey` signs it

@@ -11,11 +11,13 @@ import com.opdcode.engine.agent.Asker
 import com.opdcode.engine.agent.ExtraTools
 import com.opdcode.engine.agent.ToolOutcome
 import com.opdcode.engine.agent.ToolRunner
+import com.opdcode.engine.agent.Tools.flag
 import com.opdcode.engine.agent.Tools.schema
 import com.opdcode.engine.agent.Tools.text
 import com.opdcode.engine.agent.Tools.texts
 import com.opdcode.engine.files.FileRuleException
 import com.opdcode.engine.net.arr
+import com.opdcode.engine.net.flag
 import com.opdcode.engine.net.text
 import com.opdcode.engine.protocol.ToolSpec
 import java.io.File
@@ -41,6 +43,9 @@ class ConnectTools(
     /** What a search showed, so that a later call can name a file by its id alone. */
     private val found = HashMap<String, DriveFile>()
 
+    /** The branch of a thread, which pushes there and can ask for its changes to be taken over. */
+    private val own = cloud.thread(projectId)?.branch
+
     private val asks = if (allowed()) "" else "The person is asked first. "
 
     override val specs: List<ToolSpec> = buildList {
@@ -59,9 +64,12 @@ class ConnectTools(
                 "Commit all files of this project to a GitHub repository. Only what changed is sent; other files in the repository stay. " + asks +
                     "Leave repository out to use the one this project went to before.",
                 schema(
-                    "repository" to text("owner/name of an existing repository, or only a name to make a new private one"),
-                    "branch" to text("The branch; made when it does not exist. The repository's first branch when left out"),
-                    "message" to text("The commit message"),
+                    *listOfNotNull(
+                        "repository" to text("owner/name of an existing repository, or only a name to make a new private one"),
+                        "branch" to text("The branch; made when it does not exist. ${if (own == null) "The repository's first branch" else "This thread's branch, $own,"} when left out"),
+                        "message" to text("The commit message"),
+                        if (own == null) null else "pull_request" to flag("True to open a pull request for the branch as well"),
+                    ).toTypedArray(),
                     required = listOf("message"),
                 ),
             ),
@@ -138,9 +146,10 @@ class ConnectTools(
         val repository = named.ifEmpty { known?.repository ?: throw FileRuleException("This project went to no repository yet. Name one.") }
         val create = '/' !in repository
         val branch = arguments["branch"].text?.trim().orEmpty().ifEmpty { known?.branch.orEmpty().takeIf { named.isEmpty() || named == known?.repository }.orEmpty() }
-        val where = (if (create) "a new private repository called $repository" else repository) + if (branch.isEmpty()) "" else ", branch $branch"
+        val request = own != null && arguments["pull_request"].flag == true
+        val where = (if (create) "a new private repository called $repository" else repository) + (if (branch.isEmpty()) "" else ", branch $branch") + if (request) ", and open a pull request" else ""
         refusal("github_push", "Push this project's files to $where?")?.let { return it }
-        val outcome = cloud.push(projectId, PushPlan(repository, create, private = true, branch, arguments["message"].text.orEmpty()))
+        val outcome = cloud.push(projectId, PushPlan(repository, create, private = true, branch, arguments["message"].text.orEmpty(), pullRequest = request))
         return done("github_push", arguments, "${outcome.text} ${outcome.link.orEmpty()}".trim())
     }
 

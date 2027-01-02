@@ -132,8 +132,9 @@ fun PushScreen(projectId: String, onBack: () -> Unit) = Connected(Service.GITHUB
     var private by rememberSaveable { mutableStateOf(true) }
     var repository by rememberSaveable { mutableStateOf<String?>(null) }
     var branch by rememberSaveable { mutableStateOf<String?>(null) }
-    var message by rememberSaveable { mutableStateOf("") }
-    var pullRequest by rememberSaveable { mutableStateOf(false) }
+    // A thread goes to its own branch to be looked at there.
+    var message by rememberSaveable { mutableStateOf(if (project.thread == null) "" else project.name) }
+    var pullRequest by rememberSaveable { mutableStateOf(project.thread != null) }
     val known = links ?: return@Connected Page("Push to GitHub", onBack) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
 
     if (picking) {

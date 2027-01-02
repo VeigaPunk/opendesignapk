@@ -80,6 +80,11 @@ fun SettingsScreen(
                     },
                     onWebSearch,
                 )
+                SwitchRow(
+                    "Threads and subagents",
+                    if (settings.helpers) "The model may split a project's work into threads on branches of their own, and give parts of it to subagents. Several models working at once use your keys faster." else "The model does all work itself, one step after the other. You can still start threads.",
+                    settings.helpers,
+                ) { on -> graph.settings.update { it.copy(helpers = on) } }
                 val voice = voiceSummary()
                 if (voice != null) ActionRow(Icons.Outlined.Mic, "Voice typing", voice, onVoice)
                 OwnCodeRow(onOwnCode)

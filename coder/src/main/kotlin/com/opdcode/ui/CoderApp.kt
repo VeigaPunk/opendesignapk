@@ -47,6 +47,7 @@ import com.opdcode.ui.settings.WebSearchScreen
 import com.opdcode.ui.skills.EditSkillScreen
 import com.opdcode.ui.skills.OfferScreen
 import com.opdcode.ui.skills.SkillsScreen
+import com.opdcode.ui.workspace.ReviewScreen
 import com.opdcode.ui.workspace.VersionsScreen
 import com.opdcode.ui.workspace.WorkspaceScreen
 import kotlinx.coroutines.launch
@@ -59,7 +60,10 @@ fun CoderApp(requestedProject: String?, onRequestHandled: () -> Unit) {
     }
     LaunchedEffect(requestedProject) {
         if (requestedProject != null) {
-            if (graph.projects.get(requestedProject) != null) navigator.reset(Screen.Projects, Screen.Workspace(requestedProject))
+            graph.projects.get(requestedProject)?.let { project ->
+                // A thread opens on top of its project, so that back leads there.
+                navigator.reset(*listOfNotNull(Screen.Projects, project.thread?.let { Screen.Workspace(it.parent) }, Screen.Workspace(requestedProject)).toTypedArray())
+            }
             onRequestHandled()
         }
     }
@@ -126,6 +130,7 @@ private fun Show(screen: Screen, navigator: Navigator) {
         )
         is Screen.Workspace -> WorkspaceScreen(screen.projectId, navigator)
         is Screen.Versions -> VersionsScreen(screen.projectId, back)
+        is Screen.Review -> ReviewScreen(screen.threadId, navigator)
         Screen.Keys -> KeysScreen(onBack = back, onAdd = { navigator.open(Screen.EditKey(null)) }, onEdit = { navigator.open(Screen.EditKey(it)) })
         is Screen.EditKey -> KeyEditScreen(keyId = screen.keyId, firstRun = false, onBack = back, onSaved = back, onSkip = null)
         Screen.Settings -> SettingsScreen(

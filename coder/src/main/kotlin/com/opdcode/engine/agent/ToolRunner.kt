@@ -8,7 +8,9 @@ import com.opdcode.engine.net.long
 import com.opdcode.engine.net.text
 import com.opdcode.engine.preview.PreviewServer
 import com.opdcode.engine.preview.Runner
+import com.opdcode.engine.protocol.TokenUsage
 import com.opdcode.engine.protocol.ToolCall
+import com.opdcode.engine.protocol.ToolSpec
 import com.opdcode.engine.protocol.argumentsObject
 import com.opdcode.engine.search.SearchTool
 import com.opdcode.engine.skills.SkillTool
@@ -78,7 +80,13 @@ fun interface Asker {
     suspend fun ask(question: String, choices: List<String>): String
 }
 
-data class ToolOutcome(val text: String, val failed: Boolean, val summary: String, val changedFiles: Boolean = false)
+data class ToolOutcome(
+    val text: String, val failed: Boolean, val summary: String, val changedFiles: Boolean = false,
+    /** The thread it started. */
+    val thread: String? = null,
+    /** What subagents used for it, and what that cost when all of it has a price. */
+    val usage: TokenUsage? = null, val costUsd: Double? = null,
+)
 
 /** Runs one tool call against a project. A failure is an answer the model can act on, never an exception. */
 class ToolRunner(
@@ -88,12 +96,15 @@ class ToolRunner(
     private val asker: Asker,
     private val runner: CodeRunner,
     private val extra: ExtraTools? = null,
+    /** The tools of every project that this model got. */
+    private val basic: List<ToolSpec> = Tools.all,
 ) {
     suspend fun run(call: ToolCall): ToolOutcome {
         val arguments = call.argumentsObject()
             ?: return failed("The arguments were not valid JSON, so nothing was done. Send the call again with a complete JSON object.", "Unreadable request")
+        val withheld = Tools.all.any { it.name == call.name } && basic.none { it.name == call.name }
         return try {
-            when (call.name) {
+            when (if (withheld) "" else call.name) {
                 "list_files" -> listFiles()
                 "read_file" -> readFile(arguments)
                 "write_file" -> writeFile(arguments)
@@ -105,7 +116,7 @@ class ToolRunner(
                 "run_code" -> runCode(arguments)
                 "ask_user" -> askUser(arguments)
                 else -> extra?.run(call.name, arguments)
-                    ?: failed("There is no tool ${call.name}. Use one of: ${(Tools.all + extra?.specs.orEmpty()).joinToString { it.name }}.", "Unknown tool ${call.name}")
+                    ?: failed("There is no tool ${call.name}. Use one of: ${(basic + extra?.specs.orEmpty()).joinToString { it.name }}.", "Unknown tool ${call.name}")
             }
         } catch (e: FileRuleException) {
             failed(e.message.orEmpty(), summaryOf(call.name, arguments, failed = true))
@@ -292,6 +303,14 @@ class ToolRunner(
                 "drive_find" -> Triple("Searched for", "Searching for", "search for") to "“${arguments?.get("words").text.orEmpty()}” in Drive"
                 "drive_import" -> Triple("Brought in", "Bringing in", "bring in") to arg("path") + " from Drive"
                 "drive_save" -> Triple("Saved", "Saving", "save") to (arguments?.get("path").text?.takeIf { it.isNotBlank() } ?: "the project") + " to Drive"
+                SubagentTool.NAME -> Triple("Worked with", "Working with", "work with") to SubagentTool.countOf(arguments)
+                "start_thread" -> Triple("Started", "Starting", "start") to "the thread “${arguments?.get("title").text.orEmpty().take(60)}”"
+                "list_threads" -> Triple("Looked at", "Looking at", "look at") to "the threads"
+                "read_thread" -> Triple("Read", "Reading", "read") to "a thread"
+                "message_thread" -> Triple("Wrote to", "Writing to", "write to") to "a thread"
+                "merge_thread" -> Triple("Merged", "Merging", "merge") to "a thread"
+                "update_thread" -> Triple("Updated", "Updating", "update") to "a thread from the main files"
+                "resolve_thread" -> Triple("Resolved", "Resolving", "resolve") to "a thread"
                 "update_app" -> Triple("Built", "Building", "build") to "the new version of this app"
                 "change_this_app" -> Triple("Passed on", "Passing on", "pass on") to "the change to this app"
                 else -> Triple("Used", "Using", "use") to name

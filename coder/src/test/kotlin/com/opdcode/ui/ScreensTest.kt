@@ -50,6 +50,9 @@ import com.opdcode.engine.agent.PreviewChecker
 import com.opdcode.engine.agent.PreviewReport
 import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.agent.json
+import com.opdcode.engine.net.arr
+import com.opdcode.engine.net.at
+import com.opdcode.engine.net.text
 import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.Protocol
 import com.opdcode.engine.search.SearchService
@@ -467,6 +470,46 @@ class ScreensTest {
         compose.onNodeWithText("Waitlist").performClick()
         request().assertTextContains("Mine")
         compose.onNodeWithContentDescription("Surprise me with an idea").assertDoesNotExist()
+    }
+
+    // A small phone, for the same reason as at the dialog for a new name below.
+    @Config(qualifiers = "w320dp-h470dp-mdpi")
+    @Test fun `a thread is started, reviewed and merged on the screens`() {
+        val key = graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, provider.server.url("/v1").toString(), ""))
+        val project = graph.projects.create("Bakery", null, null, ModelRef(key.id, "m"))
+        val files = graph.projects.folder(project.id).files
+        files.write("index.html", "<h1>Bakery</h1>\n<p>Cake</p>\n")
+        provider.respond { asked ->
+            if (asked.at("messages").arr!!.last().at("role").text == "tool") """{"choices":[{"delta":{"content":"Jam is in"},"finish_reason":"stop"}]}"""
+            else """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"edit_file","arguments":${JsonPrimitive("""{"path":"index.html","old_text":"Cake","new_text":"Jam"}""")}}}]},"finish_reason":"tool_calls"}]}"""
+        }
+        show()
+        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What is on your mind?") or hasText("Your projects")))
+            .performScrollToNode(hasText("Bakery"))
+        compose.onNodeWithText("Bakery").performClick()
+        compose.onNodeWithText("Threads").performClick()
+        waitForText("No threads yet")
+        compose.onNodeWithText("New thread").performClick()
+        compose.onNode(hasSetTextAction() and hasText("What should it do?")).performTextReplacement("Sell jam instead of cake")
+        compose.onNodeWithText("Start").performClick()
+        waitForText("Ready for review")
+        compose.onNodeWithText("Threads 1").assertIsDisplayed()
+        compose.onNodeWithText("1 file changed", substring = true).performClick()
+        waitForText("Jam is in")
+        compose.onNodeWithText("thread/sell-jam-instead-of-cake").assertIsDisplayed()
+        compose.onNodeWithText("Review").performClick()
+        waitForText("<p>Jam</p>")
+        compose.onNodeWithText("<p>Cake</p>").assertIsDisplayed()
+        assertTrue("Cake" in files.readText("index.html"))
+        compose.onNodeWithText("Merge").performClick()
+        waitForText("Write here to go on with the newest files")
+        assertTrue("Jam" in files.readText("index.html"))
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForText("Resolved")
+        // The project's chat knows about it.
+        compose.onNodeWithText("Chat").performClick()
+        waitForText("Jam is in")
+        assertEquals("only the project is on the home screen", 1, graph.projects.projects.value.count { it.thread == null })
     }
 
     @Test fun `a project can be pinned, copied and deleted from the home screen`() {

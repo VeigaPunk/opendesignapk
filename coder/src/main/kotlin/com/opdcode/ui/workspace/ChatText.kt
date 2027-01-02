@@ -9,8 +9,8 @@ import com.opdcode.engine.protocol.argumentsObject
 /** The most that is put on the clipboard, in bytes. Android hands it over in one piece and fails above about a megabyte. */
 const val MOST_COPIED = 500_000
 
-/** What can be copied: everything but the line that says what a request used. */
-fun List<ChatItem>.copyable(): List<ChatItem> = filter { it !is ChatItem.Summary }
+/** What can be copied: everything but the line that says what a request used and the links to threads. */
+fun List<ChatItem>.copyable(): List<ChatItem> = filter { it !is ChatItem.Summary && it !is ChatItem.Started }
 
 /** One part of the chat as text. Answers keep their Markdown, so lists and code survive the paste. */
 fun textOf(item: ChatItem): String = when (item) {
@@ -24,6 +24,8 @@ fun textOf(item: ChatItem): String = when (item) {
     ).joinToString("\n\n")
     is ChatItem.Answer -> item.text.trim() + if (item.stopped) "\n\n[Stopped here]" else ""
     is ChatItem.Steps -> item.calls.joinToString("\n", transform = ::lineOf)
+    is ChatItem.Told -> item.text.trim()
+    is ChatItem.Started -> ""
     is ChatItem.Summary -> ""
 }
 
