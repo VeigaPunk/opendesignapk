@@ -290,6 +290,8 @@ class ToolRunner(
                 "drive_find" -> Triple("Searched for", "Searching for", "search for") to "“${arguments?.get("words").text.orEmpty()}” in Drive"
                 "drive_import" -> Triple("Brought in", "Bringing in", "bring in") to arg("path") + " from Drive"
                 "drive_save" -> Triple("Saved", "Saving", "save") to (arguments?.get("path").text?.takeIf { it.isNotBlank() } ?: "the project") + " to Drive"
+                "update_app" -> Triple("Built", "Building", "build") to "the new version of this app"
+                "change_this_app" -> Triple("Passed on", "Passing on", "pass on") to "the change to this app"
                 else -> Triple("Used", "Using", "use") to name
             }.let { (verbs, what) -> Triple("${verbs.first} $what", "${verbs.second} $what", "Could not ${verbs.third} $what") }
             return if (failed) could else if (running) doing else done

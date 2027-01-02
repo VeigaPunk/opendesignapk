@@ -357,6 +357,12 @@ object Licenses {
             shipsIn = "assets/PublicSuffixDatabase.list",
         ),
         LicenseEntry(
+            LicenseGroup.OTHER, "apksig", "9.5.2", "Apache-2.0", "https://developer.android.com/tools/apksigner",
+            artifacts = listOf(
+                "com.android.tools.build:apksig",
+            ),
+        ),
+        LicenseEntry(
             LicenseGroup.OTHER, "Coil image loading", "3.5.0", "Apache-2.0", "https://coil-kt.github.io/coil/",
             artifacts = listOf(
                 "io.coil-kt.coil3:coil-android",

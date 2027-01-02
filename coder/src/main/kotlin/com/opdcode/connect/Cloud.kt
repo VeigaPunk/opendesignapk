@@ -82,12 +82,15 @@ class Cloud(private val connections: Connections, private val projects: ProjectS
         Outcome("$count in ${repository.name}, branch $branch." + if (pull != null) " The pull request is open." else "", pull ?: pushed.link)
     }
 
-    /** A new project with everything in [branch], or in the repository's first branch. */
-    suspend fun bringIn(repository: Repository, branch: String = "", progress: (Float) -> Unit = {}): Outcome = inFolder { folder ->
+    /**
+     * A new project with everything in [branch], or in the repository's first branch. [keep] picks by path what comes
+     * along when that is not everything; a push leaves the rest of the repository as it is.
+     */
+    suspend fun bringIn(repository: Repository, branch: String = "", keep: (String) -> Boolean = { true }, progress: (Float) -> Unit = {}): Outcome = inFolder { folder ->
         val from = branch.trim().ifEmpty { repository.branch }
         val zip = File(folder, "repository.zip")
         connections.github.zip(repository.name, from, zip, DOWNLOAD_LIMIT) { progress((it.toFloat() / DOWNLOAD_LIMIT).coerceAtMost(1f)) }
-        unpack(repository.name.substringAfter('/'), zip, "Imported from GitHub") { id ->
+        unpack(repository.name.substringAfter('/'), zip, "Imported from GitHub", { keep(it.substringAfter('/')) }) { id ->
             val files = projects.folder(id).files
             val known = files.list().mapNotNull { entry -> files.find(entry.path)?.let { entry.path to GitHub.blobId(it) } }.toMap()
             keep(id) { it.copy(github = PushTarget(repository.name, from, known)) }
@@ -101,11 +104,11 @@ class Cloud(private val connections: Connections, private val projects: ProjectS
         unpack(file.name.substringBeforeLast('.'), zip, "Imported from Google Drive") {}
     }
 
-    private fun unpack(name: String, zip: File, version: String, then: (String) -> Unit): Outcome {
+    private fun unpack(name: String, zip: File, version: String, keep: (String) -> Boolean = { true }, then: (String) -> Unit): Outcome {
         val project = projects.create(name, null, null, null, ProjectKind.CODE)
         try {
             val folder = projects.folder(project.id)
-            val result = zip.inputStream().use { ProjectZip.import(it, folder.files) }
+            val result = zip.inputStream().use { ProjectZip.import(it, folder.files, keep) }
             if (PreviewServer.entryPage(folder.files.list().map { it.path }) != null) projects.update(project.id) { it.copy(kind = ProjectKind.WEB) }
             folder.versions.save(version)
             then(project.id)

@@ -630,6 +630,7 @@ or affiliated, and no logo or picture of any company is included.
 | OkHttp | 5.4.0 | Apache-2.0 | APK classes |
 | Okio | 3.17.0 | Apache-2.0 | APK classes |
 | OkHttp public suffix database | 5.4.0 | Apache-2.0 | `assets/PublicSuffixDatabase.list` |
+| apksig | 9.5.2 | Apache-2.0 | APK classes |
 | Coil image loading | 3.5.0 | Apache-2.0 | APK classes |
 | JetBrains Mono Nerd Font Mono NL | 3.5.1 | OFL-1.1 | `res/font/jetbrains_mono_nl_*.ttf`; eight weights |
 | Bricolage Grotesque | 1.001 | OFL-1.1 | `res/font/bricolage_grotesque.ttf`; one variable file |
