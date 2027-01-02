@@ -47,6 +47,7 @@ import com.opdcode.data.testCipher
 import com.opdcode.engine.ProviderServer
 import com.opdcode.engine.agent.PreviewChecker
 import com.opdcode.engine.agent.PreviewReport
+import com.opdcode.engine.agent.ProjectKind
 import com.opdcode.engine.agent.json
 import com.opdcode.engine.provider.Effort
 import com.opdcode.engine.provider.Protocol
@@ -124,7 +125,7 @@ class ScreensTest {
             view = LocalView.current
             OpdTheme { CompositionLocalProvider(LocalGraph provides graph) { CoderApp(null) {} } }
         }
-        waitForText("What should we make?")
+        waitForText("What is on your mind?")
         assertPageMeetsKeyboard(view)
     }
 
@@ -197,10 +198,12 @@ class ScreensTest {
         provider.answer(200, """{"data":[{"id":"maker-1"}]}""")
         compose.onNodeWithText("Check key and start").performScrollTo().performClick()
 
-        waitForText("What should we make?")
-        compose.onNodeWithText("Build it").assertIsNotEnabled()
+        waitForText("What is on your mind?")
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.onNodeWithText("Website").performClick()
+        compose.onNodeWithText("What should we make?").assertIsDisplayed()
         request().performTextInput("A bakery page")
-        compose.onNodeWithText("Build it").assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Build it").assertIsEnabled().performClick()
         waitForText("maker-1")
         provider.stream(
             """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"write_file","arguments":${JsonPrimitive(json("path" to "index.html", "content" to "<h1>Bread</h1>"))}}}]},"finish_reason":"tool_calls"}]}""",
@@ -227,7 +230,8 @@ class ScreensTest {
         show()
         request().performTextInput("What is rye?")
         provider.stream("""{"choices":[{"delta":{"content":"Rye is a **grain**."},"finish_reason":"stop"}]}""")
-        compose.onNodeWithText("Build it").performClick()
+        compose.onNodeWithText("Any code").performClick()
+        compose.onNodeWithContentDescription("Build it").performClick()
         waitForText("Rye is a grain.")
         compose.waitUntil(10_000) { compose.onAllNodesWithText("No files were changed").fetchSemanticsNodes().isNotEmpty() }
 
@@ -252,6 +256,52 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Project menu").performClick()
         compose.onNodeWithText("Copy the whole chat").performClick()
         assertEquals(whole, copied())
+    }
+
+    @Test fun `the input bar opens a chat outside any project, which becomes one when something is made`() {
+        val key = graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, provider.server.url("/v1").toString(), ""))
+        graph.settings.used(ModelRef(key.id, "maker-1"))
+        show()
+        compose.onNodeWithText("Design system").assertDoesNotExist()
+        request().performTextInput("What is rye?")
+        provider.stream("""{"choices":[{"delta":{"content":"Rye is a grain."},"finish_reason":"stop"}]}""")
+        compose.onNodeWithContentDescription("Send").performClick()
+        waitForText("Rye is a grain.")
+        compose.onNodeWithText("Ask anything").assertExists()
+        compose.onNodeWithText("Preview").assertDoesNotExist()
+        compose.onNodeWithText("No files were changed").assertDoesNotExist()
+        assertEquals(ProjectKind.CHAT, graph.projects.projects.value.single().kind)
+
+        compose.onNodeWithContentDescription("Chat menu").performClick()
+        compose.onNodeWithText("Push to GitHub").assertDoesNotExist()
+        compose.onNodeWithText("New chat").performClick()
+        compose.onNodeWithText("Ask a question", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What is on your mind?"))).performScrollToNode(hasText("What is rye?"))
+        compose.onNodeWithText("Your chats").assertExists()
+        compose.onNodeWithText("Your projects").assertDoesNotExist()
+        compose.onNodeWithText("What is rye?").performClick()
+
+        provider.stream(
+            """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"write_file","arguments":${JsonPrimitive(json("path" to "index.html", "content" to "<h1>Rye</h1>"))}}}]},"finish_reason":"tool_calls"}]}""",
+        )
+        provider.stream("""{"choices":[{"delta":{"content":"The page is ready."},"finish_reason":"stop"}]}""")
+        request().performTextInput("Make a page about it")
+        compose.onNodeWithContentDescription("Send").performClick()
+        waitForText("The page is ready.")
+        waitForText("See the page")
+        compose.onNodeWithText("Preview").assertExists()
+        compose.onNodeWithText("Rye is a grain.").assertExists()
+        assertEquals(ProjectKind.WEB, graph.projects.projects.value.single { it.name == "What is rye?" }.kind)
+    }
+
+    @Test fun `what starts without a request is a project, not an empty chat`() {
+        graph.keys.save(KeyDraft(null, "custom-openai", "Desk", Protocol.CHAT, "http://localhost:1/v1", ""))
+        show()
+        compose.onNodeWithContentDescription("More ways to start").performClick()
+        compose.onNodeWithText("Start with an empty project").performClick()
+        compose.onNodeWithText("Preview").assertIsDisplayed()
+        assertEquals(ProjectKind.WEB, graph.projects.projects.value.single().kind)
     }
 
     private fun copied(): String {
@@ -294,6 +344,7 @@ class ScreensTest {
         val restoration = StateRestorationTester(compose)
         restoration.setContent { OpdTheme { CompositionLocalProvider(LocalGraph provides graph) { CoderApp(null) {} } } }
         request().performTextInput("A tea shop")
+        compose.onNodeWithText("Website").performClick()
         compose.onNodeWithText("Design system").performClick()
         compose.onNodeWithText("Neutral Modern").performClick()
         restoration.emulateSavedInstanceStateRestore()
@@ -376,7 +427,7 @@ class ScreensTest {
         compose.onNodeWithText("Start with an empty project").performClick()
         compose.onNodeWithText("Run").performClick()
         waitForText("Nothing to show yet")
-        assertEquals(com.opdcode.engine.agent.ProjectKind.CODE, graph.projects.projects.value.single().kind)
+        assertEquals(ProjectKind.CODE, graph.projects.projects.value.single().kind)
     }
 
     @Test fun `a template brings its example but leaves the person's own words alone`() {
@@ -385,6 +436,7 @@ class ScreensTest {
         val starter = graph.catalogue.template("waitlist-page")!!.starter
         compose.onNodeWithText("Waitlist").performClick()
         request().assertTextContains(starter)
+        compose.onNodeWithText("What should we make?").assertIsDisplayed()
         compose.onNodeWithText("Gamified app").performClick()
         request().assertTextContains(graph.catalogue.template("gamified-app")!!.starter)
         request().performTextReplacement("Mine")
@@ -398,7 +450,7 @@ class ScreensTest {
         graph.projects.create("Newer", null, null, null)
         show()
         fun choose(entry: String) {
-            compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What should we make?") or hasText("Your projects")))
+            compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What is on your mind?") or hasText("Your projects")))
                 .performScrollToNode(hasContentDescription("Options for Older"))
             compose.onNodeWithContentDescription("Options for Older").performClick()
             compose.onNodeWithText(entry).performClick()
@@ -456,7 +508,7 @@ class ScreensTest {
         files.write("about.html", "<p>About</p>".toByteArray())
         show()
 
-        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What should we make?") or hasText("Your projects")))
+        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("What is on your mind?") or hasText("Your projects")))
             .performScrollToNode(hasText("Bakery"))
         compose.onNodeWithText("Bakery").performClick()
         compose.onNodeWithText("Code").performClick()
