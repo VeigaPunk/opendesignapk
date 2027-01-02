@@ -25,11 +25,13 @@ import com.opdcode.ui.models.PickerRow
 import com.opdcode.ui.models.facts
 import com.opdcode.ui.models.pickerRowKey
 import com.opdcode.ui.models.pickerRows
+import com.opdcode.ui.projects.another
 import com.opdcode.ui.workspace.ChatItem
 import com.opdcode.ui.workspace.chatItems
 import com.opdcode.ui.workspace.copyable
 import com.opdcode.ui.workspace.transcript
 import java.io.File
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -167,5 +169,13 @@ class PresentationTest {
         assertTrue(("// x" to TokenKind.COMMENT) in kinds("fun main() {} // x", "kt"))
         assertTrue(("select" to TokenKind.KEYWORD) in kinds("select 1 -- one", "sql"))
         assertTrue(kinds("select one from many", "txt").isEmpty())
+    }
+
+    @Test fun `a surprise is never the idea already on the screen`() {
+        val random = Random(7)
+        val seen = generateSequence("a") { another(listOf("a", "b", "c"), it, random) }.take(60).toList()
+        assertTrue(seen.zipWithNext().all { (now, next) -> now != next })
+        assertEquals(setOf("a", "b", "c"), seen.toSet())
+        assertNull(another(listOf("a"), "a"))
     }
 }

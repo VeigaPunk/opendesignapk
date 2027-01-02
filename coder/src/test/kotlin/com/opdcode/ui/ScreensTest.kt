@@ -461,9 +461,12 @@ class ScreensTest {
         compose.onNodeWithText("What should we make?").assertIsDisplayed()
         compose.onNodeWithText("Gamified app").performClick()
         request().assertTextContains(graph.catalogue.template("gamified-app")!!.starter)
+        compose.onNodeWithContentDescription("Surprise me with an idea").performClick()
+        assertTrue(graph.catalogue.index.templates.any { it.id != "gamified-app" && compose.onAllNodesWithText(it.starter).fetchSemanticsNodes().isNotEmpty() })
         request().performTextReplacement("Mine")
         compose.onNodeWithText("Waitlist").performClick()
         request().assertTextContains("Mine")
+        compose.onNodeWithContentDescription("Surprise me with an idea").assertDoesNotExist()
     }
 
     @Test fun `a project can be pinned, copied and deleted from the home screen`() {

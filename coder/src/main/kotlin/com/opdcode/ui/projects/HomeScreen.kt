@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DropdownMenu
@@ -93,6 +94,7 @@ import com.opdcode.ui.usage.UsageStrip
 import com.opdcode.ui.workspace.ChoiceChips
 import com.opdcode.ui.workspace.rememberNotificationRequest
 import java.io.IOException
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -230,6 +232,13 @@ fun HomeScreen(
         }
     }
 
+    /** Fills in an example nobody had to think of, and never the one that is already there. */
+    fun surprise() {
+        if (kind == ProjectKind.WEB) another(graph.catalogue.index.templates, template?.let(graph.catalogue::template))?.let(::take)
+        else another(IDEAS, request)?.let { request = it }
+    }
+
+    val written = request.isNotBlank() && request !in IDEAS && graph.catalogue.index.templates.none { it.starter == request }
     val (chats, built) = projects.partition { it.kind == ProjectKind.CHAT }
     val words = search.trim().lowercase().split(' ')
     val shown = built.filter { project -> words.all { it in project.name.lowercase() } }
@@ -256,7 +265,7 @@ fun HomeScreen(
                         if (kind == ProjectKind.CHAT) "What is on your mind?" else "What should we make?", style = MaterialTheme.typography.headlineLarge,
                         modifier = Modifier.padding(top = OpdSpacing.sm, bottom = OpdSpacing.lg).semantics { heading() },
                     )
-                    Request(request, { request = it }, kind, { kind = it }, canStart = request.isNotBlank(), onSkills = onSkills, onStart = {
+                    Request(request, { request = it }, kind, { kind = it }, onSurprise = if (written || kind == ProjectKind.CHAT) null else ::surprise, canStart = request.isNotBlank(), onSkills = onSkills, onStart = {
                         if (model != null) {
                             start(model)
                         } else {
@@ -340,7 +349,8 @@ private fun Centered(content: @Composable () -> Unit) {
 /** The one thing this screen is for: a sentence, the choices that shape it, and the button. */
 @Composable
 private fun Request(
-    text: String, onText: (String) -> Unit, kind: ProjectKind, onKind: (ProjectKind) -> Unit, canStart: Boolean, onSkills: () -> Unit, onStart: () -> Unit, chips: @Composable () -> Unit,
+    text: String, onText: (String) -> Unit, kind: ProjectKind, onKind: (ProjectKind) -> Unit, onSurprise: (() -> Unit)?, canStart: Boolean,
+    onSkills: () -> Unit, onStart: () -> Unit, chips: @Composable () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var field by rememberField(text)
@@ -362,7 +372,13 @@ private fun Request(
                         },
                     )
                 },
-                trailingIcon = { VoiceButton(text, onText) },
+                trailingIcon = {
+                    Column {
+                        // Gone once the person has written something of their own, so a tap cannot replace it.
+                        onSurprise?.let { IconButton(onClick = it) { Icon(Icons.Outlined.Casino, contentDescription = "Surprise me with an idea") } }
+                        VoiceButton(text, onText)
+                    }
+                },
                 textStyle = MaterialTheme.typography.bodyLarge,
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                 colors = TextFieldDefaults.colors(
@@ -454,12 +470,15 @@ private fun HomeMenu(onEmpty: () -> Unit, onImport: () -> Unit, onGitHub: () -> 
 }
 
 private val KINDS = listOf(ProjectKind.CHAT to "Chat", ProjectKind.WEB to "Website", ProjectKind.CODE to "Any code")
-private val SHELF = listOf("gamified-app", "waitlist-page", "mobile-onboarding", "web-prototype-taste-brutalist", "mobile-app", "kami-landing", "dashboard", "contact-widget")
+private val SHELF = listOf("gamified-app", "waitlist-page", "simple-deck", "webgl-experience", "magazine-poster", "motion-frames", "mobile-onboarding", "web-prototype-taste-brutalist", "mobile-app", "kami-landing", "dashboard", "contact-widget")
 private val IDEAS = listOf(
     "A Python script that reads expenses from a CSV file, adds them up per month and draws a chart",
     "A snake game in JavaScript that keeps the high score",
     "A Kotlin Android app that reminds me to drink water",
 )
+
+/** One of [all] at random, but not [now]. */
+internal fun <T> another(all: List<T>, now: T?, random: Random = Random.Default): T? = all.filter { it != now }.randomOrNull(random)
 
 /** Design choices belong to websites; a code project or a chat starts without them. */
 private fun String?.ifWeb(kind: ProjectKind): String? = takeIf { kind == ProjectKind.WEB }
