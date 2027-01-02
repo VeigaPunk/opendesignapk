@@ -4,6 +4,8 @@ name: OPD Code changes itself
 
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/own-code-try]
 
 permissions:
   contents: read
