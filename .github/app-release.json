@@ -1,7 +1,7 @@
 {
-  "tag": "v0.6.7",
-  "title": "OPD Code 0.6.7 and OPD Studio 0.5.1",
-  "notes": "OPD Code 0.6.7 installs over the version you have and keeps your keys, projects and chats. OPD Studio is unchanged at 0.5.1.\n\n## The app can change itself, in OPD Code 0.6.7\n\nAsk in any chat for a change to OPD Code. The model edits the app's own source on a branch of its own, GitHub compiles and tests it, the phone signs the result, and an **Install** button puts the new version over the running one.\n\n- **Who can use it.** It needs an account that may push to this repository and the key that signs the app, so as it is only its owner can. To do the same with your own copy, fork the repository and follow [the guide](https://github.com/VeigaPunk/opendesignapk/blob/main/docs/OWN_CODE.md).\n- **Set-up.** Settings, **Change this app**: connect GitHub and add the signing key once. The key stays in the phone's secure storage and never goes to GitHub.\n- **You decide.** Nothing is installed until you press Install and answer Android's question. With **Always allow everything** on, which is the default, the model starts a build without asking first.\n- **The way back.** If a change breaks the app, install the official APK over it. Your data stays, unless the change itself damaged it.\n\n**What was tested.** On an Android emulator the signed build installed over 0.6.6 and opened. An earlier test build went through the whole loop there, with a pretend model and a pretend GitHub, and updated itself with its keys, sign-in and projects kept. The build on GitHub was run for real. The whole loop was not yet tried with a real model or on a real phone.\n\n## iPhone\n\n`opd-code-0.6.6.ipa` and `opd-studio-0.5.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later, and the same files as in the last release. iOS does not let an app install apps, so there is no 0.6.7 for the iPhone. They have no voice typing yet. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They passed their tests on the iPhone simulator and were not yet tried on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.7.apk`: `529051b22107d9e55628e64569b897d258c44be451e2f8ed305c5e0f635fd290`\n- `opd-studio-0.5.1-release.apk`: `5892d92b1cff6f77f9535bd3f411f79edbb1ae2f0e1e2a8804df4ccf694631e6`\n- `opd-code-0.6.6.ipa`: `3d4bebbdfc2636f9180c3d999ec71ac2dca2a7b6dcb07a99743db590cabda946`\n- `opd-studio-0.5.1.ipa`: `a775acd94fd43ec17d43c50a87dda6a89f0effe877cd4d11b14afa0ab03ac879`\n",
+  "tag": "v0.6.8",
+  "title": "OPD Code 0.6.8 and OPD Studio 0.5.1",
+  "notes": "OPD Code 0.6.8 installs over the version you have and keeps your keys, projects, chats and skills. OPD Studio is unchanged at 0.5.1.\n\n## Add a skill by pasting its link, in OPD Code 0.6.8\n\nOpen **Skills**, **New skill**, and paste a link such as `github.com/VeigaPunk/tower-mode`. Then read the skill and press **Add**.\n\n- **Most forms work.** A GitHub link with or without `https://`, to a repository, folder or file; a skills.sh page; an `npx skills add` command; or just `owner/repo`. A button pastes what you copied.\n- **It finds the right one.** When a repository has several skills, the app opens the one made for OPD Code, in a folder called `opdcode`. Without one, it shows a list to choose from.\n- **GitHub's limit is no longer in the way.** GitHub answers 60 anonymous requests an hour for each address. When that is used up, the app downloads the repository instead, up to 15 MB.\n\nOnly public repositories work. Read a skill before you add it: nobody checked it for this app, and the model follows it with everything the app is allowed to do.\n\n**What was tested.** On an Android emulator the signed build installed over 0.6.7 and opened. An earlier test build of the same code added the real tower-mode repository there, from its link and from `VeigaPunk/tower-mode`, and a pretend model used it in a project. The skill's Python script reached the project unchanged, but was run on a computer only, because the emulator had no internet to fetch Python. It was not yet tried with a real model or on a real phone.\n\nThe new slide, poster, motion and 3D templates that are already in the source are not in these files. They come with a later version.\n\n## iPhone\n\n`opd-code-0.6.8.ipa` and `opd-studio-0.5.1.ipa` are the iPhone and iPad versions, for iOS 16.0 or later. OPD Code 0.6.8 has the new way to add skills; iOS does not let an app install apps, so changing itself is for Android only. They have no voice typing yet. Install them with SideStore, AltStore or Sideloadly, which sign them with your own Apple ID; with a free Apple ID they have to be refreshed every 7 days. They passed their tests on the iPhone simulator and were not yet tried on a real iPhone.\n\nSHA-256:\n- `opd-code-0.6.8.apk`: `6788ed5c81b8f91870fe8a465ed3a460227120fd4d2fb76f2fcbb8309bccfcba`\n- `opd-studio-0.5.1-release.apk`: `5892d92b1cff6f77f9535bd3f411f79edbb1ae2f0e1e2a8804df4ccf694631e6`\n- `opd-code-0.6.8.ipa`: `958c929a2865cfbe52c9f5923dcdd77640ccdda3edc6f70159a21a5f9fcc9092`\n- `opd-studio-0.5.1.ipa`: `a775acd94fd43ec17d43c50a87dda6a89f0effe877cd4d11b14afa0ab03ac879`\n",
   "files": [
     {
       "name": "opd-studio-0.5.1-release.apk",
@@ -10,18 +10,18 @@
       "sha256": "5892d92b1cff6f77f9535bd3f411f79edbb1ae2f0e1e2a8804df4ccf694631e6"
     },
     {
-      "name": "opd-code-0.6.7.apk",
+      "name": "opd-code-0.6.8.apk",
       "branch": "downloads",
-      "path": "opd-code-0.6.7.apk",
-      "sha256": "529051b22107d9e55628e64569b897d258c44be451e2f8ed305c5e0f635fd290"
+      "path": "opd-code-0.6.8.apk",
+      "sha256": "6788ed5c81b8f91870fe8a465ed3a460227120fd4d2fb76f2fcbb8309bccfcba"
     }
   ],
   "ipas": [
     {
-      "run": 53272486281,
+      "run": 53301154566,
       "artifact": "opd-code-ipa",
-      "name": "opd-code-0.6.6.ipa",
-      "sha256": "3d4bebbdfc2636f9180c3d999ec71ac2dca2a7b6dcb07a99743db590cabda946"
+      "name": "opd-code-0.6.8.ipa",
+      "sha256": "958c929a2865cfbe52c9f5923dcdd77640ccdda3edc6f70159a21a5f9fcc9092"
     },
     {
       "run": 53253128609,
